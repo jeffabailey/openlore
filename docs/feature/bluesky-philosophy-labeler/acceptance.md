@@ -2,7 +2,71 @@
 
 ## Slices
 
-None.
+### S1
+
+##### Covers
+
+P1
+
+P4
+
+```text
+A Bluesky client fetches the labeler DID document and queries labels for developer Sam after Sam publishes an active self-attested local-first philosophy claim.
+```
+
+```text
+The DID document advertises the labeler service endpoint and compressed P-256 Multikey, and the label query returns a deterministic signed version 1 positive account label for Sam with value local-first and omitted negation whose 64-byte low-S DAG-CBOR signature verifies against the advertised Multikey while tampering fails verification and the read-only index remains unchanged.
+```
+
+```text
+A Bluesky user subscribed to the OpenLore labeler sees a cryptographically verified local-first philosophy badge on Sam's profile.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/bluesky\_labeler\_walking\_skeleton\.rs\:\:advertises\_labeler\_discovery\_and\_returns\_signed\_positive\_label\_when\_developer\_has\_active\_self\_attested\_claim
+
+```text
+The labeler ignores non-self-attested provenance filtering or soft-retraction negation when no adversarial or retracted claims are present in the index, which is explicitly covered by slice two and pure-core property tests.
+```
+
+###### Obligations
+
+
+
+
+##### Covers
+
+P1
+
+P4
+
+```text
+A Bluesky client queries labels for an unclaimed developer account while developer Sam holds an active self-attested local-first philosophy claim in the same labeler index.
+```
+
+```text
+The labeler responds with HTTP 200, an empty labels list, and no pagination cursor.
+```
+
+```text
+A Bluesky user viewing an account with no published philosophy claims sees no OpenLore philosophy badge on that profile.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/bluesky\_labeler\_walking\_skeleton\.rs\:\:returns\_empty\_labels\_when\_queried\_account\_has\_no\_claims\_given\_populated\_labeler
+
+```text
+The labeler mishandles trailing prefix wildcards or multi-page cursors when only exact single-account queries are sent, which is explicitly covered by slice three and pure-core property tests.
+```
+
+###### Obligations
+
 
 ## Expectations
 

@@ -1,10 +1,50 @@
 {
+"acceptance": {
+"S1": [
+{
+"covers": [
+"P1",
+"P4"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L2",
+"L2/F117",
+"L2/F119"
+],
+"still_passes_if": "F282",
+"test": "tests/acceptance/bluesky_labeler_walking_skeleton.rs::advertises_labeler_discovery_and_returns_signed_positive_label_when_developer_has_active_self_attested_claim"
+},
+"expected": "F280",
+"stimulus": "F279",
+"user_result": "F281"
+},
+{
+"covers": [
+"P1",
+"P4"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3/F126"
+],
+"still_passes_if": "F286",
+"test": "tests/acceptance/bluesky_labeler_walking_skeleton.rs::returns_empty_labels_when_queried_account_has_no_claims_given_populated_labeler"
+},
+"expected": "F284",
+"stimulus": "F283",
+"user_result": "F285"
+}
+]
+},
 "counters": {
 "B": 3,
 "C": 3,
 "D": 7,
 "E": 5,
-"F": 278,
+"F": 286,
 "K": 7,
 "L": 5,
 "N": 6,
@@ -1384,7 +1424,15 @@
 "F276": "Malformed query strings covering absent uriPatterns, empty/whitespace/mid-wildcard patterns, malformed source DIDs, malformed cursors, and limits 0, negative, >250, or non-numeric",
 "F277": "malformed source DID (not a bare DID or containing #fragment)",
 "F278": "Quint 0.32.0 + Apalache 0.56.1 symbolically verified invAll (all 6 invariants, 7 VCGen conditions) across States 0..5 (--max-steps=5, exit 0, 48.6s, NoError) and quint run confirmed 0 violations across 5000x12 traces with 6/6 targeted mutants killed; Rust type system enforces private smart constructors and read-only LabelClaimReadPort.",
+"F279": "A Bluesky client fetches the labeler DID document and queries labels for developer Sam after Sam publishes an active self-attested local-first philosophy claim.",
 "F28": "[Core-1] Self-attested trust invariant: Only active, published ADR-071 self-attested philosophy claims emit positive labels; third-party, CLI app-signed, and unsigned/private claims never emit labels; soft-retraction emits a signed negation label (neg: true).",
+"F280": "The DID document advertises the labeler service endpoint and compressed P-256 Multikey, and the label query returns a deterministic signed version 1 positive account label for Sam with value local-first and omitted negation whose 64-byte low-S DAG-CBOR signature verifies against the advertised Multikey while tampering fails verification and the read-only index remains unchanged.",
+"F281": "A Bluesky user subscribed to the OpenLore labeler sees a cryptographically verified local-first philosophy badge on Sam's profile.",
+"F282": "The labeler ignores non-self-attested provenance filtering or soft-retraction negation when no adversarial or retracted claims are present in the index, which is explicitly covered by slice two and pure-core property tests.",
+"F283": "A Bluesky client queries labels for an unclaimed developer account while developer Sam holds an active self-attested local-first philosophy claim in the same labeler index.",
+"F284": "The labeler responds with HTTP 200, an empty labels list, and no pagination cursor.",
+"F285": "A Bluesky user viewing an account with no published philosophy claims sees no OpenLore philosophy badge on that profile.",
+"F286": "The labeler mishandles trailing prefix wildcards or multi-page cursors when only exact single-account queries are sent, which is explicitly covered by slice three and pure-core property tests.",
 "F29": "[Core-2] Labeler v1 scope boundary: HTTP com.atproto.label.queryLabels and /.well-known/did.json only; no moderation/takedown workflows and no WebSocket subscribeLabels firehose in v1.",
 "F3": "A Bluesky user who subscribes to the OpenLore labeler sees signed philosophy profile badges on accounts with active ADR-071 self-attested philosophy claims via standard ATProto labeler discovery (/.well-known/did.json with #atproto_label service and verification key) and com.atproto.label.queryLabels.",
 "F30": "[Core-3] ADR-023 signing boundary: openlore-indexer stays strictly read-only and signing-incapable; the labeler signing key lives outside openlore-indexer.",

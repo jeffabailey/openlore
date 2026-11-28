@@ -156,7 +156,63 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h2>Slices</h2>
 
-<p>None.</p>
+<h3>S1</h3>
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<p>P4</p>
+
+<pre><code>A Bluesky client fetches the labeler DID document and queries labels for developer Sam after Sam publishes an active self-attested local-first philosophy claim.
+</code></pre>
+
+<pre><code>The DID document advertises the labeler service endpoint and compressed P-256 Multikey, and the label query returns a deterministic signed version 1 positive account label for Sam with value local-first and omitted negation whose 64-byte low-S DAG-CBOR signature verifies against the advertised Multikey while tampering fails verification and the read-only index remains unchanged.
+</code></pre>
+
+<pre><code>A Bluesky user subscribed to the OpenLore labeler sees a cryptographically verified local-first philosophy badge on Sam&#x27;s profile.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/bluesky_labeler_walking_skeleton.rs::advertises_labeler_discovery_and_returns_signed_positive_label_when_developer_has_active_self_attested_claim</p>
+
+<pre><code>The labeler ignores non-self-attested provenance filtering or soft-retraction negation when no adversarial or retracted claims are present in the index, which is explicitly covered by slice two and pure-core property tests.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<p>P4</p>
+
+<pre><code>A Bluesky client queries labels for an unclaimed developer account while developer Sam holds an active self-attested local-first philosophy claim in the same labeler index.
+</code></pre>
+
+<pre><code>The labeler responds with HTTP 200, an empty labels list, and no pagination cursor.
+</code></pre>
+
+<pre><code>A Bluesky user viewing an account with no published philosophy claims sees no OpenLore philosophy badge on that profile.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/bluesky_labeler_walking_skeleton.rs::returns_empty_labels_when_queried_account_has_no_claims_given_populated_labeler</p>
+
+<pre><code>The labeler mishandles trailing prefix wildcards or multi-page cursors when only exact single-account queries are sent, which is explicitly covered by slice three and pure-core property tests.
+</code></pre>
+
+<h6>Obligations</h6>
+
 
 <h2>Expectations</h2>
 
