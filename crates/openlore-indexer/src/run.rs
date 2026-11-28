@@ -37,17 +37,19 @@ use adapter_xrpc_query_server::{
     QueryHandler, RateLimit, ServeLimits, TrustedProxies, XrpcQueryServer,
 };
 
+use appview_domain::feed::FeedConfig;
 use appview_domain::FallbackUrl;
 use chrono::{DateTime, Utc};
 use claim_domain::Did;
 use ports::net_policy::TransportPolicy;
 use ports::{
-    ClockPort, IdentityLookupPort, IdentityResolvePort, IndexPurgePort, IndexStorePort,
-    IngestSourcePort, RepoListingPort, SearchDimension,
+    ClockPort, FeedPostStorePort, IdentityLookupPort, IdentityResolvePort, IndexPurgePort,
+    IndexStorePort, IngestSourcePort, RepoListingPort, SearchDimension,
 };
 
 use crate::config::{parse_config, BuildProfile, ConfigError, IndexerConfig, TestFault};
 use crate::events::{Events, StdoutEvents};
+use crate::feed_handler::{feed_handler, SharedFeedAuth, SharedFeedReads};
 use crate::health::{health_handler, store_usability, LastPublishedAt};
 use crate::ingest_pass::{caught_pass_work, in_serve_pass, ingest, EndedPass};
 use crate::pass_runner::{PassRunner, StatusReader};
@@ -146,6 +148,14 @@ pub struct IndexerWiring {
     /// What search reads: the same handle through its read port only (B7),
     /// or, under the `search_store_read_fails` test fault, an unreadable one.
     pub index_reads: SharedIndexReads,
+    /// What the Bluesky feed handler reads: the same handle through its
+    /// read-only atomic snapshot port only (D2, D8).
+    pub feed_reads: SharedFeedReads,
+    /// Ingest-side write handle for `indexed_bsky_posts` (D6).
+    pub feed_post_store: Arc<dyn FeedPostStorePort + Send + Sync>,
+    /// SSRF-guarded ATProto client used during ingest passes to list recent
+    /// `app.bsky.feed.post` records for active self-attested authors.
+    pub bsky_post_listing: Arc<AtProtoIngestAdapter>,
     pub ingest_source: Box<dyn IngestSourcePort>,
     /// Read-only `listRecords` of ONE repo DID, cursor-paged (ADR-071 §4).
     pub repo_listing: Box<dyn RepoListingPort>,
@@ -192,6 +202,8 @@ pub struct IndexerWiring {
     pub trusted_proxies: TrustedProxies,
     /// The TEST-ONLY fault to provoke (never set in a release build).
     pub test_fault: Option<TestFault>,
+    /// Optional Bluesky Custom Feed Generator configuration; `None` leaves feed routes off.
+    pub feed_config: Option<FeedConfig>,
 }
 
 impl IndexerWiring {
@@ -239,10 +251,13 @@ impl IndexerWiring {
         } else {
             Arc::clone(&index_store) as SharedIndexReads
         };
+        let feed_reads = Arc::clone(&index_store) as SharedFeedReads;
+        let feed_post_store = Arc::clone(&index_store) as Arc<dyn FeedPostStorePort + Send + Sync>;
         // Read-only bounded PULL (ADR-024), SSRF-guarded (ADR-077 §4): every
         // outbound request obeys the transport policy, after DNS.
         let ingest_source = AtProtoIngestAdapter::guarded(fallback_base, cfg.policy);
         let repo_listing = AtProtoIngestAdapter::guarded(fallback_base, cfg.policy);
+        let bsky_post_listing = Arc::new(AtProtoIngestAdapter::guarded(fallback_base, cfg.policy));
         // DID → PDS, SSRF-guarded like every other outbound request.
         let pds_lookup = IdentityLookup::guarded(&cfg.plc_endpoint, &cfg.plc_endpoint, cfg.policy);
         // The query server is bound only for `serve` (Phase 04); the `ingest`
@@ -253,6 +268,9 @@ impl IndexerWiring {
         let wiring = Self {
             store_condition: Arc::clone(&index_store),
             index_reads,
+            feed_reads,
+            feed_post_store,
+            bsky_post_listing,
             index_store,
             ingest_source: Box::new(ingest_source),
             repo_listing: Box::new(repo_listing),
@@ -274,6 +292,7 @@ impl IndexerWiring {
             rate_limit: cfg.rate_limit,
             trusted_proxies: cfg.trusted_proxies,
             test_fault: cfg.test_fault,
+            feed_config: cfg.feed_config,
         };
         Ok(Wired {
             wiring,
@@ -565,16 +584,29 @@ fn serve_searches(wiring: &IndexerWiring, status: StatusReader) -> i32 {
 
     runtime.block_on(async move {
         let server = match XrpcQueryServer::bind(listen_addr, handler) {
-            Ok(server) => server
-                .with_health(health_handler(
-                    last_successful_pass(status),
-                    store_usability(Arc::clone(&wiring.store_condition)),
-                ))
-                .with_limits(ServeLimits {
-                    rate: wiring.rate_limit,
-                    trusted_proxies: wiring.trusted_proxies.clone(),
-                    ..ServeLimits::default()
-                }),
+            Ok(server) => {
+                let server = server
+                    .with_health(health_handler(
+                        last_successful_pass(status),
+                        store_usability(Arc::clone(&wiring.store_condition)),
+                    ))
+                    .with_limits(ServeLimits {
+                        rate: wiring.rate_limit,
+                        trusted_proxies: wiring.trusted_proxies.clone(),
+                        ..ServeLimits::default()
+                    });
+                match &wiring.feed_config {
+                    Some(feed_cfg) => {
+                        let feed_auth: SharedFeedAuth = Arc::new(AtProtoDidAdapter::resolve_only());
+                        server.with_feed(feed_handler(
+                            Arc::clone(&wiring.feed_reads),
+                            feed_auth,
+                            feed_cfg.clone(),
+                        ))
+                    }
+                    None => server,
+                }
+            }
             Err(err) => {
                 eprintln!("openlore-indexer serve: bind query server: {err}");
                 return EXIT_FATAL;

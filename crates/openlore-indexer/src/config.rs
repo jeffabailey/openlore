@@ -20,6 +20,7 @@ use adapter_xrpc_query_server::{RateLimit, TrustedProxies};
 use appview_domain::did_list::read_did_list;
 #[cfg(test)]
 use appview_domain::did_list::MAX_DID_LENGTH;
+use appview_domain::feed::FeedConfig;
 use appview_domain::ingest_pass::pds_endpoint_admissible;
 use appview_domain::FallbackUrl;
 use claim_domain::Did;
@@ -66,6 +67,14 @@ const HOME_VAR: &str = "OPENLORE_HOME";
 const LISTEN_ADDR_VAR: &str = "OPENLORE_INDEXER_LISTEN_ADDR";
 /// The PLC directory repo DIDs are resolved from.
 const PLC_ENDPOINT_VAR: &str = "OPENLORE_INDEXER_PLC_ENDPOINT";
+/// Bluesky Custom Feed Generator service `did:web` identity.
+pub const FEED_SERVICE_DID_VAR: &str = "OPENLORE_INDEXER_FEED_SERVICE_DID";
+/// Bluesky Custom Feed Generator public HTTPS endpoint.
+pub const FEED_SERVICE_ENDPOINT_VAR: &str = "OPENLORE_INDEXER_FEED_SERVICE_ENDPOINT";
+/// Bluesky Custom Feed Generator single feed AT-URI.
+pub const FEED_URI_VAR: &str = "OPENLORE_INDEXER_FEED_URI";
+/// Bluesky Custom Feed Generator onboarding post AT-URI for cold-start page 1.
+pub const FEED_ONBOARDING_POST_URI_VAR: &str = "OPENLORE_INDEXER_FEED_ONBOARDING_POST_URI";
 
 /// The production PLC directory (ADR-026 §"Config + default").
 const DEFAULT_PLC_ENDPOINT: &str = "https://plc.directory";
@@ -193,6 +202,8 @@ pub struct IndexerConfig {
     pub trusted_proxies: TrustedProxies,
     /// The TEST-ONLY fault to provoke; always `None` in a release build.
     pub test_fault: Option<TestFault>,
+    /// Optional Bluesky Custom Feed Generator configuration; `None` disables feed routes.
+    pub feed_config: Option<FeedConfig>,
 }
 
 /// Why the configuration was refused: the variable, its offending value (the
@@ -284,6 +295,12 @@ pub fn parse_config(
         set(RATE_LIMIT_BURST_VAR).as_deref(),
     )?;
     let trusted_proxies = trusted_proxies(setting(TRUSTED_PROXIES_VAR).as_deref())?;
+    let feed_config = parse_feed_config(
+        setting(FEED_SERVICE_DID_VAR).as_deref(),
+        setting(FEED_SERVICE_ENDPOINT_VAR).as_deref(),
+        setting(FEED_URI_VAR).as_deref(),
+        setting(FEED_ONBOARDING_POST_URI_VAR).as_deref(),
+    )?;
     Ok(IndexerConfig {
         index_path: lookup(INDEX_PATH_VAR)
             .map(PathBuf::from)
@@ -304,7 +321,56 @@ pub fn parse_config(
         rate_limit,
         trusted_proxies,
         test_fault,
+        feed_config,
     })
+}
+
+/// Parse optional Bluesky Custom Feed Generator env vars: all four unset -> `Ok(None)`;
+/// any set -> all four must be set and pass [`FeedConfig::new`].
+fn parse_feed_config(
+    service_did: Option<&str>,
+    service_endpoint: Option<&str>,
+    feed_uri: Option<&str>,
+    onboarding_post_uri: Option<&str>,
+) -> Result<Option<FeedConfig>, ConfigError> {
+    if service_did.is_none()
+        && service_endpoint.is_none()
+        && feed_uri.is_none()
+        && onboarding_post_uri.is_none()
+    {
+        return Ok(None);
+    }
+    let service_did = service_did.ok_or_else(|| {
+        ConfigError::new(
+            FEED_SERVICE_DID_VAR,
+            "",
+            "required when any OPENLORE_INDEXER_FEED_* variable is set",
+        )
+    })?;
+    let service_endpoint = service_endpoint.ok_or_else(|| {
+        ConfigError::new(
+            FEED_SERVICE_ENDPOINT_VAR,
+            "",
+            "required when any OPENLORE_INDEXER_FEED_* variable is set",
+        )
+    })?;
+    let feed_uri = feed_uri.ok_or_else(|| {
+        ConfigError::new(
+            FEED_URI_VAR,
+            "",
+            "required when any OPENLORE_INDEXER_FEED_* variable is set",
+        )
+    })?;
+    let onboarding_post_uri = onboarding_post_uri.ok_or_else(|| {
+        ConfigError::new(
+            FEED_ONBOARDING_POST_URI_VAR,
+            "",
+            "required when any OPENLORE_INDEXER_FEED_* variable is set",
+        )
+    })?;
+    FeedConfig::new(service_did, service_endpoint, feed_uri, onboarding_post_uri)
+        .map(Some)
+        .map_err(|err| ConfigError::new(FEED_URI_VAR, feed_uri, err.to_string()))
 }
 
 /// The per-client rate limit: each number within its range, unset taking

@@ -30,6 +30,7 @@
 #![forbid(unsafe_code)]
 
 mod dispatch;
+pub mod feed;
 pub mod rate_limit;
 
 use std::net::{IpAddr, SocketAddr};
@@ -48,6 +49,10 @@ use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 
 pub use dispatch::{dispatch, BodyRead, Handlers, PublicAnswer, PublicRequest};
+pub use feed::{
+    dispatch_feed, feed_route, FeedHandler, FeedHandlerError, FeedHttpRequest, FeedRoute,
+    FeedSkeletonFuture, FeedSkeletonQuery,
+};
 use rate_limit::{client_ip, RateDecision, RateLimiter};
 pub use rate_limit::{RateLimit, TrustedProxies};
 
@@ -187,12 +192,14 @@ pub struct XrpcQueryServer {
     local_addr: SocketAddr,
     handler: QueryHandler,
     health: Option<HealthHandler>,
+    feed: Option<FeedHandler>,
     limits: ServeLimits,
 }
 
 /// What every connection's requests are answered with.
 struct Answering {
     handlers: Handlers,
+    feed: Option<FeedHandler>,
     timeouts: ServeTimeouts,
     trusted_proxies: TrustedProxies,
     limiter: RateLimiter,
@@ -279,6 +286,7 @@ impl XrpcQueryServer {
             local_addr,
             handler,
             health: None,
+            feed: None,
             limits: ServeLimits::default(),
         })
     }
@@ -294,6 +302,16 @@ impl XrpcQueryServer {
     pub fn with_health(self, health: HealthHandler) -> Self {
         Self {
             health: Some(health),
+            ..self
+        }
+    }
+
+    /// Serve the Bluesky Custom Feed Generator routes (`/.well-known/did.json`,
+    /// `describeFeedGenerator`, `getFeedSkeleton`) through `feed`.
+    #[must_use]
+    pub fn with_feed(self, feed: FeedHandler) -> Self {
+        Self {
+            feed: Some(feed),
             ..self
         }
     }
@@ -316,6 +334,7 @@ impl XrpcQueryServer {
                 query: self.handler,
                 health: self.health,
             },
+            feed: self.feed,
             timeouts: self.limits.timeouts,
             trusted_proxies: self.limits.trusted_proxies,
             limiter: RateLimiter::new(self.limits.rate),
@@ -367,6 +386,24 @@ async fn route(
         }
     }
     let (parts, body) = req.into_parts();
+    if let Some(feed_handler) = &answering.feed {
+        if feed_route(parts.method.as_str(), parts.uri.path()) != FeedRoute::NotFeed {
+            let authorization = parts
+                .headers
+                .get("authorization")
+                .and_then(|value| value.to_str().ok());
+            let feed_request = FeedHttpRequest {
+                method: parts.method.as_str(),
+                path: parts.uri.path(),
+                query: parts.uri.query(),
+                authorization,
+                time_allowed: answering.timeouts.request,
+            };
+            return Ok(http_response(
+                dispatch_feed(feed_request, feed_handler).await,
+            ));
+        }
+    }
     let request = PublicRequest {
         method: parts.method.as_str(),
         path: parts.uri.path(),

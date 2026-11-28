@@ -71,9 +71,11 @@ use claim_domain::{
 };
 use ed25519_dalek::{SigningKey as DalekSigningKey, VerifyingKey as DalekVerifyingKey};
 use ports::{
-    IdentityError, IdentityPort, IdentityResolvePort, PeerInfo, ProbeOutcome, ResolveError,
+    FeedAuthError, FeedAuthPort, IdentityError, IdentityPort, IdentityResolvePort, PeerInfo,
+    ProbeOutcome, ResolveError,
 };
 
+pub mod feed_auth;
 pub mod probe;
 
 // Slice-03 (federated read): peer DID-document resolution backing
@@ -413,6 +415,18 @@ impl IdentityResolvePort for AtProtoDidAdapter {
         // design); this call site holds NO seam token literal so the `xtask
         // check-arch` pubkey-seam guard on lib.rs stays green.
         peer_resolve::resolve_verification_key(did).await
+    }
+}
+
+#[async_trait]
+impl FeedAuthPort for AtProtoDidAdapter {
+    async fn verify_service_jwt(
+        &self,
+        token: &str,
+        expected_aud: &str,
+        expected_lxm: &str,
+    ) -> Result<Did, FeedAuthError> {
+        feed_auth::verify_service_jwt(token, expected_aud, expected_lxm).await
     }
 }
 

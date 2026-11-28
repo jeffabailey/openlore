@@ -39,8 +39,9 @@ use chrono::{DateTime, Utc};
 use claim_domain::{distinct_references, Cid, ClaimReference, Did, KeyId, ReferenceType};
 use duckdb::Connection;
 use ports::{
-    AuthorRelationship, IndexReadPort, IndexStoreError, IndexStorePort, IndexedClaim,
-    PeerClaimProvenance, ProbeOutcome, ProbeRefusalReason, NEAR_OBJECTS_CAP,
+    AuthorRelationship, FeedIndexReadPort, FeedPostRow, FeedPostStorePort, FeedSnapshot,
+    IndexReadPort, IndexStoreError, IndexStorePort, IndexedClaim, PeerClaimProvenance,
+    ProbeOutcome, ProbeRefusalReason, NEAR_OBJECTS_CAP,
 };
 
 mod purge;
@@ -665,6 +666,128 @@ impl IndexReadPort for IndexStoreAdapter {
             })
             .map_err(near)?;
         rows.map(|row| row.map_err(near)).collect()
+    }
+}
+
+/// Strictly read-only atomic feed snapshot port (D8): reads both claims (with
+/// full provenance, `verified_against`, and `references`) and recent public
+/// Bluesky posts under a SINGLE `self.lock()?` acquisition so an ingest pass
+/// cannot interleave between the two tables.
+impl FeedIndexReadPort for IndexStoreAdapter {
+    fn read_feed_snapshot(&self, max_posts: usize) -> Result<FeedSnapshot, IndexStoreError> {
+        let conn = self.lock()?;
+        let failed = |what: &'static str| {
+            move |err: duckdb::Error| IndexStoreError::QueryFailed {
+                message: format!("{what}: {err}"),
+            }
+        };
+
+        let mut claim_stmt = conn
+            .prepare(
+                "SELECT author_did, cid, subject, predicate, object, confidence, \
+                        composed_at, verified_against, COALESCE(provenance, 'app-signed') \
+                 FROM indexed_claims \
+                 ORDER BY cid",
+            )
+            .map_err(failed("prepare feed claims snapshot"))?;
+        let claims: Vec<IndexedClaim> = claim_stmt
+            .query_map([], row_to_indexed_claim)
+            .map_err(failed("run feed claims snapshot"))?
+            .collect::<duckdb::Result<Vec<_>>>()
+            .map_err(failed("decode feed claims snapshot"))?;
+
+        let mut ref_stmt = conn
+            .prepare(
+                "SELECT referencing_cid, referenced_cid, ref_type \
+                 FROM indexed_claim_references",
+            )
+            .map_err(failed("prepare feed references snapshot"))?;
+        let raw_refs: Vec<(String, String, String)> = ref_stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(failed("run feed references snapshot"))?
+            .collect::<duckdb::Result<Vec<_>>>()
+            .map_err(failed("decode feed references snapshot"))?;
+        let decoded_refs = raw_refs
+            .into_iter()
+            .filter_map(|(referencing, referenced, token)| {
+                reference_type_from_wire(&token).map(|ref_type| {
+                    (
+                        Cid(referencing),
+                        ClaimReference {
+                            ref_type,
+                            cid: Cid(referenced),
+                        },
+                    )
+                })
+            });
+        let claims = attach_references(claims, decoded_refs);
+
+        let limit = i64::try_from(max_posts).unwrap_or(i64::MAX);
+        let mut post_stmt = conn
+            .prepare(
+                "SELECT post_uri, author_did, indexed_at \
+                 FROM indexed_bsky_posts \
+                 ORDER BY indexed_at DESC, post_uri DESC \
+                 LIMIT ?",
+            )
+            .map_err(failed("prepare feed posts snapshot"))?;
+        let posts: Vec<FeedPostRow> = post_stmt
+            .query_map(duckdb::params![limit], |row| {
+                Ok(FeedPostRow {
+                    post_uri: row.get(0)?,
+                    author_did: row.get(1)?,
+                    indexed_at_ms: row.get(2)?,
+                })
+            })
+            .map_err(failed("run feed posts snapshot"))?
+            .collect::<duckdb::Result<Vec<_>>>()
+            .map_err(failed("decode feed posts snapshot"))?;
+
+        Ok(FeedSnapshot { claims, posts })
+    }
+}
+
+/// Write-side port for ingesting recent public Bluesky posts into
+/// `indexed_bsky_posts` (D6). Idempotent upsert keyed on `post_uri`.
+impl FeedPostStorePort for IndexStoreAdapter {
+    fn upsert_bsky_posts(&self, posts: &[FeedPostRow]) -> Result<(), IndexStoreError> {
+        if posts.is_empty() {
+            return Ok(());
+        }
+        let mut conn = self.lock()?;
+        let failed = |what: &'static str| {
+            move |err: duckdb::Error| IndexStoreError::QueryFailed {
+                message: format!("{what}: {err}"),
+            }
+        };
+        let tx = conn
+            .transaction()
+            .map_err(failed("begin bsky posts upsert tx"))?;
+        for post in posts {
+            if post.post_uri.trim().is_empty() || post.author_did.trim().is_empty() {
+                return Err(IndexStoreError::QueryFailed {
+                    message: format!(
+                        "refusing empty post_uri or author_did in indexed_bsky_posts upsert: {post:?}"
+                    ),
+                });
+            }
+            tx.execute(
+                "INSERT INTO indexed_bsky_posts (post_uri, author_did, indexed_at) \
+                 VALUES (?, ?, ?) \
+                 ON CONFLICT (post_uri) DO UPDATE SET \
+                    author_did = excluded.author_did, \
+                    indexed_at = excluded.indexed_at",
+                duckdb::params![post.post_uri, post.author_did, post.indexed_at_ms],
+            )
+            .map_err(failed("upsert indexed_bsky_posts"))?;
+        }
+        tx.commit().map_err(failed("commit bsky posts upsert tx"))
     }
 }
 

@@ -1,9 +1,91 @@
 {
+"acceptance": {
+"S1": [
+{
+"covers": [
+"P1",
+"P4"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L2"
+],
+"still_passes_if": "F336",
+"test": "crates/openlore-indexer/tests/feed_generator_acceptance.rs::s1_developer_sees_matching_peer_posts_newest_first_excluding_own_with_discovery_metadata"
+},
+"expected": "F334",
+"stimulus": "F333",
+"user_result": "F335"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L5/F160",
+"L5/F161",
+"L5/F162",
+"L5/F163"
+],
+"still_passes_if": "F320",
+"test": "crates/openlore-indexer/tests/feed_generator_acceptance.rs::s1_invalid_feed_requests_are_refused_with_zero_items"
+},
+"expected": "F318",
+"stimulus": "F317",
+"user_result": "F319"
+},
+{
+"covers": [
+"P1",
+"P4"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "nw-functional-software-crafter",
+"reason": "F324"
+},
+"expected": "F322",
+"stimulus": "F321",
+"user_result": "F323"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "nw-functional-software-crafter",
+"reason": "F328"
+},
+"expected": "F326",
+"stimulus": "F325",
+"user_result": "F327"
+},
+{
+"covers": [
+"P1",
+"P4"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "nw-functional-software-crafter",
+"reason": "F332"
+},
+"expected": "F330",
+"stimulus": "F329",
+"user_result": "F331"
+}
+]
+},
 "counters": {
 "B": 4,
 "C": 2,
 "D": 8,
-"F": 298,
+"E": 7,
+"F": 336,
 "K": 13,
 "L": 5,
 "N": 7,
@@ -1352,6 +1434,73 @@
 }
 }
 },
+"expectations": {
+"rows": [
+{
+"id": "E1",
+"lacuna": "F300",
+"promises": [
+"P1",
+"P4"
+],
+"text": "F299"
+},
+{
+"id": "E2",
+"lacuna": "F302",
+"promises": [
+"P1",
+"P4"
+],
+"text": "F301"
+},
+{
+"id": "E3",
+"lacuna": "F304",
+"promises": [
+"P2",
+"P5"
+],
+"text": "F303"
+},
+{
+"id": "E4",
+"lacuna": "F306",
+"promises": [
+"P2",
+"P6"
+],
+"text": "F305"
+},
+{
+"id": "E5",
+"lacuna": "F308",
+"promises": [
+"P3",
+"P7"
+],
+"text": "F307"
+},
+{
+"id": "E6",
+"lacuna": "F310",
+"promises": [
+"P3",
+"P8"
+],
+"text": "F309"
+},
+{
+"id": "E7",
+"lacuna": "F312",
+"promises": [
+"P3",
+"P8"
+],
+"text": "F311"
+}
+]
+},
 "facts": {
 "F1": "Deliver a Bluesky Custom Feed Generator for OpenLore (J-010 Request 1) so developers who have published self-attested philosophy claims can find and follow developers on Bluesky who share their philosophies inside the Bluesky app, without leaving their social habitat and with only self-attested published claims feeding the feed.",
 "F10": "Third-party and unpublished claims never place a developer into the feed",
@@ -1568,11 +1717,45 @@
 "F295": "Add base64 0.22, p256 0.13 (ecdsa), and k256 0.13 (ecdsa) dependencies.",
 "F297": "Add openlore-test-support under [dev-dependencies] for feed_generator_acceptance.rs.",
 "F298": "Ensure FeedIndexReadPort::read_feed_snapshot reads indexed_claims (with references, provenance, verified_against) and indexed_bsky_posts under a single self.lock()? acquisition.",
+"F299": "When a signed-in Bluesky developer with at least one active published ADR-071 self-attested philosophy claim opens the single OpenLore custom feed, the feed returns recent public Bluesky posts from other developers who share at least one active self-attested philosophy, ordered newest-first, excludes the viewer's own posts, and resolves to real Bluesky post URIs so the viewer can open a peer's profile and follow them without leaving Bluesky.",
 "F3": "A developer on Bluesky who has published active ADR-071 self-attested philosophy claims can open the single OpenLore personalized custom feed inside the Bluesky app and see recent public Bluesky posts (newest-first, excluding their own posts) from other developers who share at least one active self-attested philosophy, so they can follow those developers without leaving Bluesky.",
 "F30": "Stable newest-first pagination, non-personalized cold-start fallback (recent posts from active self-attested developers plus an onboarding post) for logged-out or zero-claim viewers, and clean empty-item errors for unknown feed URIs or malformed cursors.",
+"F300": "Automated feed-skeleton or fixture tests may verify post URI ordering and self-exclusion without observing that returned URIs actually hydrate and render as followable profiles inside the Bluesky app, how ties on identical timestamps break, or what exact recency window defines 'recent'.",
+"F301": "A signed-in developer with active published ADR-071 self-attested philosophy claims does not see posts from another developer whose active self-attested philosophy claims share zero philosophies with the viewer.",
+"F302": "P4 verifies a matching peer appears and self is excluded, while P5 verifies an unattested developer is excluded; an oracle without a non-overlapping attested peer could pass even if the personalized feed returned the unpersonalized fallback list.",
+"F303": "A developer who holds only third-party philosophy claims (author DID differs from repo DID), CLI app-signed claims, or unsigned or private review-app suggestions—and zero active published ADR-071 self-attested claims—never appears in either a personalized feed or the cold-start fallback feed.",
+"F304": "P5 exercises a third-party claim and a private review-app suggestion, leaving CLI app-signed claims (named in P2) and mixed-claim cases (a developer with an unrelated self-attested claim plus a third-party claim matching the viewer) potentially unverified.",
+"F305": "After a developer soft-retracts a self-attested philosophy claim and the retraction is ingested, subsequent feed refreshes and next-page requests no longer include that developer on the basis of the retracted claim in either personalized feeds or the cold-start fallback.",
+"F306": "Synchronous fixture tests may not observe real-world ingestion delay between retraction publication and feed disappearance, whether a developer retaining a second shared active claim remains included, or whether mid-pagination retraction causes cursor skips or errors.",
+"F307": "When a viewer opens the OpenLore custom feed while logged out or while signed in with zero active published ADR-071 self-attested philosophy claims, the feed returns a non-personalized newest-first fallback of recent public posts from developers with active self-attested claims plus an onboarding post explaining how to publish self-attested claims via OpenLore, and excludes unattested developers.",
+"F308": "An oracle checking only for a fallback post URI and an onboarding post URI may not verify that the onboarding post is public, readable, and explains how to publish claims via OpenLore, nor resolve the contract ambiguity of what a signed-in viewer with active claims but zero matching peers sees (empty feed vs. fallback).",
+"F309": "Paging through the OpenLore custom feed with each returned cursor advances newest-first across pages without repeating any already-seen post and stops cleanly at the end of the feed without errors.",
 "F31": "Bluesky Labeler and profile philosophy badges (second half of J-010; deferred to a separate request).",
+"F310": "Static multi-page fixtures may not observe behavior when new posts arrive between page requests, when the total item count is an exact multiple of page size, or when paging through the cold-start fallback (ensuring the onboarding post is not duplicated on later pages).",
+"F311": "Requesting the custom feed with an unknown feed URI or a malformed cursor is refused with a clear error and zero feed items.",
+"F312": "Contract checks for an error status and empty item list may not verify that the error is a clear, client-safe Bluesky/XRPC error (not a generic 500), nor cover boundary inputs such as an empty-string cursor, stale cursor, or invalid viewer authorization header.",
+"F317": "A client requests the feed skeleton with an unknown feed identifier, a malformed pagination cursor, an out-of-range page limit of zero or one hundred one, or an invalid or expired authorization token.",
+"F318": "Each invalid request is refused with a client or authentication error carrying zero feed items and no pagination cursor.",
+"F319": "Malformed or unauthorized requests fail cleanly without leaking feed items or broken cursors.",
 "F32": "Per-philosophy topic feeds (v1 ships one personalized feed only per D-3).",
+"F320": "A server rejects the six concrete invalid requests with matching error codes and zero items but fails to reject other malformed cursor shapes or other out-of-range limits (covered by pure-core property tests).",
+"F321": "Generated collections of mixed self-attested, app-signed, foreign-repo, and retracted claims, public posts with equal timestamps, pagination cursors, and page limits are evaluated across the pure feed core.",
+"F322": "Only active self-attested authors ever appear, personalized feeds strictly exclude the viewer and sort newest-first, valid cursors round-trip while malformed cursors fail, and multi-page walks visit every matching post once.",
+"F323": "Every combination of claims, posts, and page sizes preserves self-attested trust, newest-first ordering, and duplicate-free paging.",
+"F324": "Broad property tests for L1/F139, L2/F145, L3/F151, and L4/F156 target crates/appview-domain/src/feed.rs, which is a craft Create target absent on the unchanged baseline and outside the acceptance designer write set.",
+"F325": "The workspace architectural checker inspects the feed handler and pure domain dependencies.",
+"F326": "The feed handler holds only read-only index access with no write, purge, or signing handles, the pure feed core has zero input-output dependencies, and forbidden web frameworks remain absent.",
+"F327": "The feed generator remains strictly read-only and cannot modify or sign claims.",
+"F328": "Architectural rule T1 lives in xtask/src/check_arch.rs, which is a declared craft production target outside the acceptance designer write set.",
+"F329": "Real feed handler output is serialized and parsed against the Bluesky feed generator wire contract for discovery, feed skeleton, and error responses.",
 "F33": "Authoring, approving, editing, or retracting philosophy claims inside Bluesky (stays in the J-009 review app and J-001 CLI; the feed generator is strictly read-only).",
+"F330": "All discovery, feed skeleton, and error payloads parse cleanly with valid post identifiers, optional cursors, and zero items on errors.",
+"F331": "Bluesky clients parse OpenLore discovery, feed, and error responses without schema mismatches.",
+"F332": "Contract test T2 targets crates/openlore-indexer/tests/feed_contract.rs and requires craft Create targets lexicon::bsky_feed and openlore_indexer::feed_handler, outside the acceptance designer S1 write set.",
+"F333": "Developer Maya and developer Sam each hold an active self-attested philosophy claim for local-first, developer Jordan holds an active self-attested philosophy claim for memory-safety only, and all three have recent public Bluesky posts (including a newer post by Maya and a recent post by Jordan); Maya opens the OpenLore feed discovery endpoints and requests the personalized feed skeleton.",
+"F334": "The service DID document advertises the feed generator endpoint, feed discovery lists only the single OpenLore feed, and the feed skeleton returns only Sam's recent public Bluesky posts ordered newest-first while excluding both Maya's own posts and Jordan's posts from a non-overlapping philosophy.",
+"F335": "Maya discovers the single OpenLore custom feed in Bluesky and sees only Sam's recent public Bluesky posts newest-first without seeing her own posts or posts from attested developers who share zero philosophies with her, so she can follow matching peers inside Bluesky.",
+"F336": "A feed generator matches philosophies and excludes self and non-overlapping attested peers while accepting a test bearer token instead of verifying live ES256/ES256K signatures, or does not yet exclude non-self-attested and soft-retracted claims (covered in later slices).",
 "F34": "Third-party claims, CLI app-signed claims (per D-5), unsigned candidates, private pending or declined review-app suggestions, or unverified claims feeding the feed.",
 "F35": "Network-wide consensus scores or opaque ML ranking (OpenLore forbids faceless consensus views and opaque ML scoring).",
 "F36": "[Core-1] Self-attested trust invariant: Only active, published, self-attested philosophy claims may feed the Bluesky custom feed; third-party claims, unsigned or private suggestions, and soft-retracted claims are strictly excluded (from Request and J-010 anxiety).",

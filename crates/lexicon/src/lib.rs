@@ -76,6 +76,8 @@ pub use appview_query::{
     SearchQueryRequest, SearchQueryResponse, SearchResultDto, SEARCH_CLAIMS_NSID,
 };
 
+pub mod bsky_feed;
+
 // =============================================================================
 // org.openlore.philosophy — real implementation in `philosophy.rs` (slice-01)
 // =============================================================================

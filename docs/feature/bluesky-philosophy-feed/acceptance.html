@@ -156,9 +156,274 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h2>Slices</h2>
 
-<p>None.</p>
+<h3>S1</h3>
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<p>P4</p>
+
+<pre><code>Developer Maya and developer Sam each hold an active self-attested philosophy claim for local-first, developer Jordan holds an active self-attested philosophy claim for memory-safety only, and all three have recent public Bluesky posts (including a newer post by Maya and a recent post by Jordan); Maya opens the OpenLore feed discovery endpoints and requests the personalized feed skeleton.
+</code></pre>
+
+<pre><code>The service DID document advertises the feed generator endpoint, feed discovery lists only the single OpenLore feed, and the feed skeleton returns only Sam&#x27;s recent public Bluesky posts ordered newest-first while excluding both Maya&#x27;s own posts and Jordan&#x27;s posts from a non-overlapping philosophy.
+</code></pre>
+
+<pre><code>Maya discovers the single OpenLore custom feed in Bluesky and sees only Sam&#x27;s recent public Bluesky posts newest-first without seeing her own posts or posts from attested developers who share zero philosophies with her, so she can follow matching peers inside Bluesky.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/openlore-indexer/tests/feed_generator_acceptance.rs::s1_developer_sees_matching_peer_posts_newest_first_excluding_own_with_discovery_metadata</p>
+
+<pre><code>A feed generator matches philosophies and excludes self and non-overlapping attested peers while accepting a test bearer token instead of verifying live ES256/ES256K signatures, or does not yet exclude non-self-attested and soft-retracted claims (covered in later slices).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>A client requests the feed skeleton with an unknown feed identifier, a malformed pagination cursor, an out-of-range page limit of zero or one hundred one, or an invalid or expired authorization token.
+</code></pre>
+
+<pre><code>Each invalid request is refused with a client or authentication error carrying zero feed items and no pagination cursor.
+</code></pre>
+
+<pre><code>Malformed or unauthorized requests fail cleanly without leaking feed items or broken cursors.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/openlore-indexer/tests/feed_generator_acceptance.rs::s1_invalid_feed_requests_are_refused_with_zero_items</p>
+
+<pre><code>A server rejects the six concrete invalid requests with matching error codes and zero items but fails to reject other malformed cursor shapes or other out-of-range limits (covered by pure-core property tests).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<p>P4</p>
+
+<pre><code>Generated collections of mixed self-attested, app-signed, foreign-repo, and retracted claims, public posts with equal timestamps, pagination cursors, and page limits are evaluated across the pure feed core.
+</code></pre>
+
+<pre><code>Only active self-attested authors ever appear, personalized feeds strictly exclude the viewer and sort newest-first, valid cursors round-trip while malformed cursors fail, and multi-page walks visit every matching post once.
+</code></pre>
+
+<pre><code>Every combination of claims, posts, and page sizes preserves self-attested trust, newest-first ordering, and duplicate-free paging.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>NotTested</p>
+
+<pre><code>Broad property tests for L1/F139, L2/F145, L3/F151, and L4/F156 target crates/appview-domain/src/feed.rs, which is a craft Create target absent on the unchanged baseline and outside the acceptance designer write set.
+</code></pre>
+
+<p>nw-functional-software-crafter</p>
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>The workspace architectural checker inspects the feed handler and pure domain dependencies.
+</code></pre>
+
+<pre><code>The feed handler holds only read-only index access with no write, purge, or signing handles, the pure feed core has zero input-output dependencies, and forbidden web frameworks remain absent.
+</code></pre>
+
+<pre><code>The feed generator remains strictly read-only and cannot modify or sign claims.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>NotTested</p>
+
+<pre><code>Architectural rule T1 lives in xtask/src/check_arch.rs, which is a declared craft production target outside the acceptance designer write set.
+</code></pre>
+
+<p>nw-functional-software-crafter</p>
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<p>P4</p>
+
+<pre><code>Real feed handler output is serialized and parsed against the Bluesky feed generator wire contract for discovery, feed skeleton, and error responses.
+</code></pre>
+
+<pre><code>All discovery, feed skeleton, and error payloads parse cleanly with valid post identifiers, optional cursors, and zero items on errors.
+</code></pre>
+
+<pre><code>Bluesky clients parse OpenLore discovery, feed, and error responses without schema mismatches.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>NotTested</p>
+
+<pre><code>Contract test T2 targets crates/openlore-indexer/tests/feed_contract.rs and requires craft Create targets lexicon::bsky_feed and openlore_indexer::feed_handler, outside the acceptance designer S1 write set.
+</code></pre>
+
+<p>nw-functional-software-crafter</p>
 
 <h2>Expectations</h2>
+
+<h3>Rows</h3>
+
+<h4>E1</h4>
+
+<h5>Promises</h5>
+
+<p>P1</p>
+
+<p>P4</p>
+
+<pre><code>When a signed-in Bluesky developer with at least one active published ADR-071 self-attested philosophy claim opens the single OpenLore custom feed, the feed returns recent public Bluesky posts from other developers who share at least one active self-attested philosophy, ordered newest-first, excludes the viewer&#x27;s own posts, and resolves to real Bluesky post URIs so the viewer can open a peer&#x27;s profile and follow them without leaving Bluesky.
+</code></pre>
+
+<pre><code>Automated feed-skeleton or fixture tests may verify post URI ordering and self-exclusion without observing that returned URIs actually hydrate and render as followable profiles inside the Bluesky app, how ties on identical timestamps break, or what exact recency window defines &#x27;recent&#x27;.
+</code></pre>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>E2</h4>
+
+<h5>Promises</h5>
+
+<p>P1</p>
+
+<p>P4</p>
+
+<pre><code>A signed-in developer with active published ADR-071 self-attested philosophy claims does not see posts from another developer whose active self-attested philosophy claims share zero philosophies with the viewer.
+</code></pre>
+
+<pre><code>P4 verifies a matching peer appears and self is excluded, while P5 verifies an unattested developer is excluded; an oracle without a non-overlapping attested peer could pass even if the personalized feed returned the unpersonalized fallback list.
+</code></pre>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>E3</h4>
+
+<h5>Promises</h5>
+
+<p>P2</p>
+
+<p>P5</p>
+
+<pre><code>A developer who holds only third-party philosophy claims (author DID differs from repo DID), CLI app-signed claims, or unsigned or private review-app suggestions—and zero active published ADR-071 self-attested claims—never appears in either a personalized feed or the cold-start fallback feed.
+</code></pre>
+
+<pre><code>P5 exercises a third-party claim and a private review-app suggestion, leaving CLI app-signed claims (named in P2) and mixed-claim cases (a developer with an unrelated self-attested claim plus a third-party claim matching the viewer) potentially unverified.
+</code></pre>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>E4</h4>
+
+<h5>Promises</h5>
+
+<p>P2</p>
+
+<p>P6</p>
+
+<pre><code>After a developer soft-retracts a self-attested philosophy claim and the retraction is ingested, subsequent feed refreshes and next-page requests no longer include that developer on the basis of the retracted claim in either personalized feeds or the cold-start fallback.
+</code></pre>
+
+<pre><code>Synchronous fixture tests may not observe real-world ingestion delay between retraction publication and feed disappearance, whether a developer retaining a second shared active claim remains included, or whether mid-pagination retraction causes cursor skips or errors.
+</code></pre>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>E5</h4>
+
+<h5>Promises</h5>
+
+<p>P3</p>
+
+<p>P7</p>
+
+<pre><code>When a viewer opens the OpenLore custom feed while logged out or while signed in with zero active published ADR-071 self-attested philosophy claims, the feed returns a non-personalized newest-first fallback of recent public posts from developers with active self-attested claims plus an onboarding post explaining how to publish self-attested claims via OpenLore, and excludes unattested developers.
+</code></pre>
+
+<pre><code>An oracle checking only for a fallback post URI and an onboarding post URI may not verify that the onboarding post is public, readable, and explains how to publish claims via OpenLore, nor resolve the contract ambiguity of what a signed-in viewer with active claims but zero matching peers sees (empty feed vs. fallback).
+</code></pre>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>E6</h4>
+
+<h5>Promises</h5>
+
+<p>P3</p>
+
+<p>P8</p>
+
+<pre><code>Paging through the OpenLore custom feed with each returned cursor advances newest-first across pages without repeating any already-seen post and stops cleanly at the end of the feed without errors.
+</code></pre>
+
+<pre><code>Static multi-page fixtures may not observe behavior when new posts arrive between page requests, when the total item count is an exact multiple of page size, or when paging through the cold-start fallback (ensuring the onboarding post is not duplicated on later pages).
+</code></pre>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>E7</h4>
+
+<h5>Promises</h5>
+
+<p>P3</p>
+
+<p>P8</p>
+
+<pre><code>Requesting the custom feed with an unknown feed URI or a malformed cursor is refused with a clear error and zero feed items.
+</code></pre>
+
+<pre><code>Contract checks for an error status and empty item list may not verify that the error is a clear, client-safe Bluesky/XRPC error (not a generic 500), nor cover boundary inputs such as an empty-string cursor, stale cursor, or invalid viewer authorization header.
+</code></pre>
+
+<p>None.</p>
+
+<p>None.</p>
 
 <p>None.</p>
 

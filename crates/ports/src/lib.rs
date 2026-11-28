@@ -231,7 +231,14 @@ pub use identity_resolve::{
 // `Page<T>`/`StoreReadError` are FLAT DTOs the pure `viewer-domain` core
 // projects its view-model from.
 
+mod feed_auth;
+mod feed_index;
 mod store_read;
+
+pub use feed_auth::{FeedAuthError, FeedAuthPort};
+pub use feed_index::{
+    BskyPostListingPort, FeedIndexReadPort, FeedPostRow, FeedPostStorePort, FeedSnapshot,
+};
 
 pub use index_query::{
     HealthBody, IndexQueryError, IndexQueryPort, NetworkResultRowRaw, NetworkSearchResultRaw,

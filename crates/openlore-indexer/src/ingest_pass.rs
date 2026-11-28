@@ -25,7 +25,7 @@ use appview_domain::{
     ListingBudget, ListingPlan, ListingSource, PassSummary, RejectReason, ResolutionFailure,
 };
 use claim_domain::{ClaimRecord, Did, VerificationKey};
-use ports::{IdentityLookupError, IngestError};
+use ports::{IdentityLookupError, IngestError, PeerClaimProvenance};
 
 use crate::config::{TestFault, REPO_DIDS_FILE_VAR};
 use crate::events::Events;
@@ -632,6 +632,7 @@ fn gate_fetch(
     let origin = origin_of(source, &listing.fetched_from);
     let bound = records_of(repo_did, &listing.records);
     tally.count(RefusalCause::ForeignRepo, bound.foreign);
+    let mut has_self_attested = false;
     for (rkey, decoded) in bound.own {
         let Ok(record) = decoded else {
             tally.reject(&RejectReason::SchemaUnknown);
@@ -639,12 +640,70 @@ fn gate_fetch(
         };
         let key = author_keys.of(wiring, runtime, &record)?;
         let outcome = ingest_repo_record(&record, &rkey, repo_did, origin, key.as_ref());
+        if let IngestOutcome::Index(ref claim) = outcome {
+            if claim.provenance == PeerClaimProvenance::SelfAttested {
+                has_self_attested = true;
+            }
+        }
         record_outcome(wiring, repo_did, &rkey, outcome, tally).map_err(|err| {
             eprintln!("openlore-indexer: index upsert failed: {err}");
             GateStop::UpsertFailed
         })?;
     }
+    if has_self_attested {
+        sync_bsky_posts_for_author(wiring, runtime, source.base(), repo_did);
+    }
     Ok(())
+}
+
+/// Maximum recent public Bluesky posts fetched per active self-attested author
+/// during an ingest pass.
+const BSKY_POSTS_PER_AUTHOR_LIMIT: usize = 50;
+
+/// Best-effort per-DID Bluesky post fetch for an active self-attested author
+/// (D6, Y3): runs under `per_did_time_budget` through the SSRF-guarded
+/// `AtProtoIngestAdapter`; transport/parse failures are logged and isolated so
+/// other authors' claims and posts continue indexing.
+fn sync_bsky_posts_for_author(
+    wiring: &IndexerWiring,
+    runtime: &tokio::runtime::Runtime,
+    pds_base: &str,
+    repo_did: &Did,
+) {
+    let deadline = tokio::time::Instant::now() + wiring.per_did_time_budget;
+    let fetched = runtime.block_on(async {
+        tokio::time::timeout_at(
+            deadline,
+            wiring.bsky_post_listing.list_bsky_posts_from(
+                pds_base,
+                repo_did,
+                BSKY_POSTS_PER_AUTHOR_LIMIT,
+            ),
+        )
+        .await
+    });
+    match fetched {
+        Ok(Ok(posts)) => {
+            if let Err(err) = wiring.feed_post_store.upsert_bsky_posts(&posts) {
+                eprintln!(
+                    "openlore-indexer: upsert bsky posts for {} failed: {err}",
+                    repo_did.0
+                );
+            }
+        }
+        Ok(Err(err)) => {
+            eprintln!(
+                "openlore-indexer: list bsky posts for {} skipped: {err}",
+                repo_did.0
+            );
+        }
+        Err(_elapsed) => {
+            eprintln!(
+                "openlore-indexer: list bsky posts for {} timed out",
+                repo_did.0
+            );
+        }
+    }
 }
 
 /// Act on one record's gate decision: upsert an admitted claim, count a

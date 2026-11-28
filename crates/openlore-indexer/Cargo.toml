@@ -59,6 +59,8 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 tempfile = { workspace = true }
 # Property tests for the pure `config::parse_config` (indexer-per-did-pds-fetch).
 proptest = { workspace = true }
+# Bluesky custom feed acceptance & contract tests.
+openlore-test-support = { path = "../test-support" }
 
 [lints]
 workspace = true

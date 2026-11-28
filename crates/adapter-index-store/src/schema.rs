@@ -25,7 +25,7 @@ use duckdb::Connection;
 use ports::IndexStoreError;
 
 /// The index-store schema version this binary knows how to read.
-pub const LATEST_VERSION: i32 = 2;
+pub const LATEST_VERSION: i32 = 3;
 
 /// One migration step. Forward-only by construction.
 struct Migration {
@@ -86,6 +86,24 @@ const MIGRATIONS: &[Migration] = &[
         sql: r"
         ALTER TABLE indexed_claims
             ADD COLUMN IF NOT EXISTS provenance VARCHAR DEFAULT 'app-signed';
+    ",
+    },
+    Migration {
+        version: 3,
+        description:
+            "bluesky-philosophy-feed: indexed_bsky_posts table for recent public Bluesky posts",
+        sql: r"
+        CREATE TABLE IF NOT EXISTS indexed_bsky_posts (
+            post_uri    VARCHAR PRIMARY KEY,
+            author_did  VARCHAR NOT NULL,
+            indexed_at  BIGINT  NOT NULL,
+            CHECK (post_uri <> ''),
+            CHECK (author_did <> '')
+        );
+        CREATE INDEX IF NOT EXISTS idx_indexed_bsky_posts_order
+            ON indexed_bsky_posts (indexed_at DESC, post_uri DESC);
+        CREATE INDEX IF NOT EXISTS idx_indexed_bsky_posts_author
+            ON indexed_bsky_posts (author_did);
     ",
     },
 ];

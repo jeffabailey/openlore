@@ -128,7 +128,10 @@ impl IndexStoreAdapter {
         delete_in_transaction(
             &mut conn,
             bare,
-            &[&format!("DELETE FROM indexed_claims WHERE {AUTHOR_MATCH}")],
+            &[
+                &format!("DELETE FROM indexed_claims WHERE {AUTHOR_MATCH}"),
+                &format!("DELETE FROM indexed_bsky_posts WHERE {AUTHOR_MATCH}"),
+            ],
         )?;
         Ok(PurgeReport {
             claims_removed: rows.len() as u64,

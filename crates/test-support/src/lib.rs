@@ -25,6 +25,7 @@
 // `openlore_test_support::fixture_jeff_rust_memory_safety()` directly.
 pub mod fixtures;
 pub use fixtures::*;
+pub mod fake_bsky_feed;
 
 // Step 04-03: deterministic IdentityPort test double. Lives in its own
 // module so the Ed25519 dependency and seeded-keypair logic stay

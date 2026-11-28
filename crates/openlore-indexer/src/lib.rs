@@ -12,6 +12,7 @@ pub mod config;
 #[cfg(unix)]
 mod control;
 pub mod events;
+pub mod feed_handler;
 pub mod health;
 pub mod ingest_pass;
 pub mod pass_runner;

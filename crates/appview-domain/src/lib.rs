@@ -43,6 +43,7 @@
 
 mod compose;
 pub mod did_list;
+pub mod feed;
 pub mod health;
 mod ingest;
 pub mod ingest_pass;

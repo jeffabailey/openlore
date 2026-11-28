@@ -28,19 +28,21 @@
 #![forbid(unsafe_code)]
 
 use async_trait::async_trait;
-use claim_domain::{Cid, ClaimRecord, SignedClaim};
+use claim_domain::{Cid, ClaimRecord, Did, SignedClaim};
 use std::sync::Arc;
 
 use net_guard::{refused_by_policy, system_lookup};
 pub use net_guard::{AddressRefusedByPolicy, GuardedResolver, HostLookup};
 use ports::net_policy::{url_admissible, TransportPolicy};
 use ports::{
-    IngestError, IngestSourcePort, ProbeOutcome, RawRecord, RepoListing, RepoListingPort,
-    RepoRecord,
+    BskyPostListingPort, FeedPostRow, IngestError, IngestSourcePort, ProbeOutcome, RawRecord,
+    RepoListing, RepoListingPort, RepoRecord,
 };
 
 /// The ATProto collection the indexer pulls (public signed claims).
 const CLAIM_COLLECTION: &str = "org.openlore.claim";
+/// The ATProto collection for public Bluesky posts.
+const BSKY_POST_COLLECTION: &str = "app.bsky.feed.post";
 
 /// How long a `listRecords` request may take: to connect, and in all
 /// (connect, send and read the body). `request: None` leaves the overall
@@ -341,6 +343,185 @@ impl AtProtoIngestAdapter {
         let body: serde_json::Value = response.json().await.map_err(body_failure)?;
         parse_listed_page(&body)
     }
+
+    /// List up to `limit` recent public `app.bsky.feed.post` records for
+    /// `author_did` from `pds_base` using the SSRF-guarded client and
+    /// `TransportPolicy`. Malformed individual records are skipped (Y3).
+    pub async fn list_bsky_posts_from(
+        &self,
+        pds_base: &str,
+        author_did: &Did,
+        limit: usize,
+    ) -> Result<Vec<FeedPostRow>, String> {
+        let bare = author_did.0.split('#').next().unwrap_or(&author_did.0);
+        if !bare.starts_with("did:") || bare.trim().is_empty() {
+            return Err(format!("invalid author DID: {:?}", author_did.0));
+        }
+        if limit == 0 {
+            return Err("limit must be at least 1".to_string());
+        }
+        let base = pds_base.trim().trim_end_matches('/');
+        if base.is_empty() {
+            return Err("PDS base URL must not be empty".to_string());
+        }
+        let bounded = limit.min(PAGE_LIMIT);
+        let mut url = url::Url::parse(&format!("{base}/xrpc/com.atproto.repo.listRecords"))
+            .map_err(|err| format!("PDS URL is not a URL: {err}"))?;
+        url.query_pairs_mut()
+            .append_pair("repo", bare)
+            .append_pair("collection", BSKY_POST_COLLECTION)
+            .append_pair("limit", &bounded.to_string());
+        if !url_admissible(&url, self.policy) {
+            return Err(format!(
+                "{base} is refused by the transport policy {:?}",
+                self.policy
+            ));
+        }
+        let response = self
+            .client
+            .get(url)
+            .send()
+            .await
+            .map_err(|err| transport_failure(err).to_string())?;
+        if let Some(failure) = listing_status_failure(response.status().as_u16()) {
+            return Err(failure.to_string());
+        }
+        let body: serde_json::Value = response
+            .json()
+            .await
+            .map_err(|err| body_failure(err).to_string())?;
+        let records = body
+            .get("records")
+            .and_then(|r| r.as_array())
+            .ok_or_else(|| "listRecords response missing `records` array".to_string())?;
+        let expected_prefix = format!("at://{bare}/{BSKY_POST_COLLECTION}/");
+        let posts = records
+            .iter()
+            .filter_map(|view| parse_bsky_post_view(view, bare, &expected_prefix))
+            .take(bounded)
+            .collect();
+        Ok(posts)
+    }
+}
+
+#[async_trait]
+impl BskyPostListingPort for AtProtoIngestAdapter {
+    async fn list_bsky_posts(
+        &self,
+        author_did: &Did,
+        limit: usize,
+    ) -> Result<Vec<FeedPostRow>, String> {
+        self.list_bsky_posts_from(&self.source, author_did, limit)
+            .await
+    }
+}
+
+/// Parse one `app.bsky.feed.post` view from `com.atproto.repo.listRecords`.
+/// Returns `None` for malformed URIs, foreign-author records, or unparseable timestamps.
+fn parse_bsky_post_view(
+    view: &serde_json::Value,
+    expected_author: &str,
+    expected_prefix: &str,
+) -> Option<FeedPostRow> {
+    let uri = view.get("uri").and_then(|u| u.as_str())?;
+    let rkey = uri.strip_prefix(expected_prefix)?;
+    if rkey.is_empty() || rkey.contains('/') || rkey.chars().any(char::is_whitespace) {
+        return None;
+    }
+    let created_at = view
+        .get("value")
+        .and_then(|v| v.get("createdAt"))
+        .and_then(|c| c.as_str())?;
+    let indexed_at_ms = parse_rfc3339_utc_ms(created_at)?;
+    Some(FeedPostRow {
+        post_uri: uri.to_string(),
+        author_did: expected_author.to_string(),
+        indexed_at_ms,
+    })
+}
+
+/// Minimal pure RFC3339 timestamp parser returning Unix epoch milliseconds.
+fn parse_rfc3339_utc_ms(raw: &str) -> Option<i64> {
+    let s = raw.trim();
+    if s.len() < 20 {
+        return None;
+    }
+    let bytes = s.as_bytes();
+    if bytes[4] != b'-' || bytes[7] != b'-' || (bytes[10] != b'T' && bytes[10] != b't') {
+        return None;
+    }
+    if bytes[13] != b':' || bytes[16] != b':' {
+        return None;
+    }
+    let year: i64 = s[0..4].parse().ok()?;
+    let month: u32 = s[5..7].parse().ok()?;
+    let day: u32 = s[8..10].parse().ok()?;
+    let hour: i64 = s[11..13].parse().ok()?;
+    let minute: i64 = s[14..16].parse().ok()?;
+    let second: i64 = s[17..19].parse().ok()?;
+    if !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || !(0..=23).contains(&hour)
+        || !(0..=59).contains(&minute)
+        || !(0..=60).contains(&second)
+    {
+        return None;
+    }
+    let rest = &s[19..];
+    let (frac_ms, tz_part) = if let Some(after_dot) = rest.strip_prefix('.') {
+        let digits_len = after_dot.bytes().take_while(|b| b.is_ascii_digit()).count();
+        if digits_len == 0 {
+            return None;
+        }
+        let frac = &after_dot[..digits_len];
+        let mut ms = 0i64;
+        for (idx, b) in frac.bytes().take(3).enumerate() {
+            let weight = match idx {
+                0 => 100,
+                1 => 10,
+                _ => 1,
+            };
+            ms += i64::from(b - b'0') * weight;
+        }
+        (ms, &after_dot[digits_len..])
+    } else {
+        (0, rest)
+    };
+    let tz_offset_secs: i64 = if tz_part == "Z" || tz_part == "z" {
+        0
+    } else if tz_part.len() == 6 && tz_part.as_bytes()[3] == b':' {
+        let sign = match tz_part.as_bytes()[0] {
+            b'+' => 1i64,
+            b'-' => -1i64,
+            _ => return None,
+        };
+        let tz_h: i64 = tz_part[1..3].parse().ok()?;
+        let tz_m: i64 = tz_part[4..6].parse().ok()?;
+        if tz_h > 23 || tz_m > 59 {
+            return None;
+        }
+        sign * (tz_h * 3600 + tz_m * 60)
+    } else {
+        return None;
+    };
+    let days = days_from_civil(year, month, day)?;
+    let secs = days
+        .checked_mul(86_400)?
+        .checked_add(hour * 3600 + minute * 60 + second)?
+        .checked_sub(tz_offset_secs)?;
+    secs.checked_mul(1000)?.checked_add(frac_ms)
+}
+
+/// Howard Hinnant's civil-from-days inverse (days since 1970-01-01).
+fn days_from_civil(year: i64, month: u32, day: u32) -> Option<i64> {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let m = i64::from(month);
+    let d = i64::from(day);
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some(era * 146_097 + doe - 719_468)
 }
 
 /// A transport error: refused by the guard, or the source is unreachable.
