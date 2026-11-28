@@ -283,6 +283,252 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>nw-functional-software-crafter</p>
 
+<h3>S2</h3>
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<p>P5</p>
+
+<pre><code>An authenticated developer with active self-attested philosophy claims, a logged-out visitor, and a zero-claim authenticated developer open the custom feed while another developer has a newer public post backed only by an app-signed claim, a foreign-repo third-party claim, and an unindexed private suggestion.
+</code></pre>
+
+<pre><code>Personalized and cold-start feed responses return only posts from developers holding active self-attested claims in newest-first order and strictly exclude the developer without active self-attested claims.
+</code></pre>
+
+<pre><code>Opening the personalized or cold-start feed never displays a developer whose only claims are app-signed, third-party, or unpublished private suggestions.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/openlore-indexer/tests/feed_generator_acceptance.rs::s2_third_party_app_signed_and_unpublished_claims_never_place_developer_in_feed</p>
+
+<pre><code>A fragment-qualified author identifier or a soft-retracted claim were mistakenly admitted (falsified separately by the domain property test and the soft-retraction scenario).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<p>P6</p>
+
+<pre><code>A developer opens page one of the custom feed while a peer shares a sole self-attested philosophy, a third party attempts to retract that peer&#x27;s claim, then the peer publishes a same-author soft-retraction, and the viewer requests page two with the prior cursor, refreshes from the top, and opens cold-start.
+</code></pre>
+
+<pre><code>The peer remains visible after the third-party retraction attempt, is excluded cleanly on page two alongside equal-millisecond posts with zero duplicates, is excluded on refresh, and is excluded from cold-start fallback after the peer&#x27;s own soft-retraction.
+</code></pre>
+
+<pre><code>Soft-retracting a sole shared philosophy claim removes that peer from all subsequent personalized refreshes, next pages, and cold-start reads, while third-party retractions cannot silence them.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/openlore-indexer/tests/feed_generator_acceptance.rs::s2_soft_retracted_sole_shared_claim_excludes_peer_from_subsequent_reads_and_pages</p>
+
+<pre><code>A peer holding two distinct active self-attested claims who retracts only one were mistakenly excluded (falsified by the domain property test over arbitrary claim sets).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<p>P5</p>
+
+<p>P6</p>
+
+<pre><code>Generated sets of mixed self-attested, app-signed, foreign-repo, fragment-qualified, and retracted claims with public posts are evaluated for authenticated and unauthenticated viewers.
+</code></pre>
+
+<pre><code>Every non-onboarding post returned belongs to an author in the independently computed active self-attested author set.
+</code></pre>
+
+<pre><code>No combination of app-signed, third-party, or self-retracted claims can admit an unattested developer into any feed response.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/appview-domain/src/feed.rs::feed::tests::l1_self_attested_only_trust_invariant</p>
+
+<pre><code>The database snapshot adapter dropped provenance or retraction reference columns before reaching the pure core (falsified by the real-database HTTP acceptance scenarios).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<pre><code>Generated claim sets, public posts including viewer own posts and equal-millisecond ties, and authenticated viewers are queried for personalized feeds.
+</code></pre>
+
+<pre><code>Every returned post excludes the viewer&#x27;s own posts, matches at least one shared active self-attested philosophy, and follows strict newest-first order.
+</code></pre>
+
+<pre><code>Personalized feeds always show only matching peers&#x27; posts in strict newest-first order and never include the viewer&#x27;s own posts.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/appview-domain/src/feed.rs::feed::tests::l2_personalized_match_self_exclusion_and_newest_first</p>
+
+<pre><code>HTTP query routing failed to pass the verified viewer identity from the bearer token (falsified by the HTTP acceptance scenarios).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+<h5>Covers</h5>
+
+<p>P6</p>
+
+<pre><code>Generated valid pagination cursors are encoded and parsed back, and arbitrary strings are passed to cursor parsing.
+</code></pre>
+
+<pre><code>Every valid cursor round-trips identically and every non-canonical string is rejected as an invalid cursor.
+</code></pre>
+
+<pre><code>Valid pagination cursors never corrupt across pages and malformed cursors are always refused.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/appview-domain/src/feed.rs::feed::tests::l3_feed_cursor_round_trip</p>
+
+<pre><code>HTTP query decoding failed to reject malformed cursors with an empty-item error (falsified by the invalid-request refusal acceptance scenario and l3_malformed_cursor_is_refused).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+<h5>Covers</h5>
+
+<p>P6</p>
+
+<pre><code>Generated claim and post snapshots are walked page by page from the start until no cursor remains across all valid page limits for personalized and cold-start viewers.
+</code></pre>
+
+<pre><code>Concatenated pages match the full single-shot stream with zero duplicates, zero skipped posts, clean termination, and the onboarding post once at index zero in cold-start.
+</code></pre>
+
+<pre><code>Paging through the custom feed from start to end never repeats or drops posts and stops cleanly at the end.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/appview-domain/src/feed.rs::feed::tests::l4_pagination_completeness_and_non_duplication</p>
+
+<pre><code>A live retraction arriving between page one and page two leaked a retracted peer on page two (falsified by the mid-pagination soft-retraction HTTP acceptance scenario).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<pre><code>Requests carrying an unknown feed identifier, a malformed cursor, an out-of-range page limit, or an invalid or expired authorization token are sent to the feed endpoint.
+</code></pre>
+
+<pre><code>Each invalid request is refused with the expected client or authentication error status, zero feed items, and no cursor.
+</code></pre>
+
+<pre><code>Invalid or unauthorized feed requests fail closed with a clear error and never leak feed items.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/openlore-indexer/tests/feed_generator_acceptance.rs::s1_invalid_feed_requests_are_refused_with_zero_items</p>
+
+<pre><code>An unreadable database returned an empty success response instead of a server error (falsified by the feed wire contract test).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<pre><code>Workspace architectural check inspects feed handler dependencies, pure domain crate dependencies, and banned HTTP frameworks.
+</code></pre>
+
+<pre><code>The feed handler depends only on read-only index reads with no write or signing ports, the pure domain crate has zero I/O dependencies, and banned frameworks remain absent.
+</code></pre>
+
+<pre><code>The feed generator remains strictly read-only and structurally isolated from write or signing capabilities.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>xtask/src/check_arch.rs::check-arch</p>
+
+<pre><code>A read-only query inside the index adapter filtered out retraction references at SQL time (falsified by the real-database soft-retraction acceptance scenario).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<pre><code>Real feed handler and wire serialization output are exercised through the HTTP feed dispatcher for discovery metadata, feed skeleton responses, and error responses.
+</code></pre>
+
+<pre><code>All responses deserialize cleanly into the expected Bluesky feed generator wire shapes with valid post identifiers, optional cursor, and zero-item error payloads.
+</code></pre>
+
+<pre><code>The Bluesky client receives well-formed discovery, skeleton, and error payloads on every feed request.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/openlore-indexer/tests/feed_contract.rs::t2_feed_wire_contract_discovery_skeleton_and_errors</p>
+
+<pre><code>Real TCP HTTP framing failed over loopback sockets (falsified by the real-server HTTP acceptance scenarios).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
 <h2>Expectations</h2>
 
 <h3>Rows</h3>

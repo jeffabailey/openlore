@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{DateTime, TimeZone, Utc};
-use claim_domain::{Cid, Did, KeyId};
+use claim_domain::{Cid, ClaimReference, Did, KeyId, ReferenceType};
 use ports::{
     AuthorRelationship, BskyPostListingPort, FeedAuthError, FeedAuthPort, FeedPostRow,
     IndexedClaim, PeerClaimProvenance,
@@ -46,6 +46,9 @@ pub const SAM_DID: &str = "did:plc:sam-feed-test";
 /// Developer Jordan (attested peer with a non-overlapping philosophy; must not match Maya).
 pub const JORDAN_DID: &str = "did:plc:jordan-feed-test";
 
+/// Developer Alex (holds only non-self-attested / third-party / unpublished claims; must never appear).
+pub const ALEX_DID: &str = "did:plc:alex-feed-test";
+
 /// Shared philosophy URI for Maya and Sam.
 pub const LOCAL_FIRST_PHILOSOPHY: &str = "org.openlore.philosophy.local-first";
 
@@ -54,6 +57,9 @@ pub const MEMORY_SAFETY_PHILOSOPHY: &str = "org.openlore.philosophy.memory-safet
 
 /// Deterministic Bearer token representing Maya's service-auth JWT in tests.
 pub const MAYA_BEARER_TOKEN: &str = "openlore-test-jwt-maya";
+
+/// Deterministic Bearer token representing Alex's service-auth JWT (zero active self-attested claims).
+pub const ALEX_BEARER_TOKEN: &str = "openlore-test-jwt-alex";
 
 /// Deterministic expired Bearer token for auth-refusal tests.
 pub const EXPIRED_BEARER_TOKEN: &str = "openlore-test-jwt-expired";
@@ -69,6 +75,13 @@ pub const MAYA_OWN_POST_URI: &str = "at://did:plc:maya-feed-test/app.bsky.feed.p
 
 /// Jordan's recent public Bluesky post AT-URI (non-overlapping philosophy; must be excluded).
 pub const JORDAN_POST_URI: &str = "at://did:plc:jordan-feed-test/app.bsky.feed.post/3k7jordan001";
+
+/// Jordan's second public Bluesky post AT-URI (shares timestamp with Sam's older post for tie-break tests).
+pub const JORDAN_EQUAL_TS_POST_URI: &str =
+    "at://did:plc:jordan-feed-test/app.bsky.feed.post/3k7jordan002";
+
+/// Alex's public Bluesky post AT-URI (must never appear in personalized or cold-start feeds).
+pub const ALEX_POST_URI: &str = "at://did:plc:alex-feed-test/app.bsky.feed.post/3k7alex00001";
 
 /// Validating constructor for a [`FeedPostRow`] fixture: enforces AT-URI shape
 /// and non-empty DID matching the post authority, mirroring the production
@@ -225,6 +238,60 @@ pub fn self_attested_claim(
         relationship: AuthorRelationship::NetworkUnfollowed,
         provenance: PeerClaimProvenance::SelfAttested,
     }
+}
+
+/// Build a CLI app-signed [`IndexedClaim`] (`provenance == AppSigned`); must be
+/// excluded from personalized and cold-start feeds.
+#[must_use]
+pub fn app_signed_claim(
+    cid: &str,
+    author_did: &str,
+    subject: &str,
+    philosophy: &str,
+    composed_at_ms: i64,
+) -> IndexedClaim {
+    let mut claim = self_attested_claim(cid, author_did, subject, philosophy, composed_at_ms);
+    claim.provenance = PeerClaimProvenance::AppSigned;
+    claim.verified_against = KeyId(format!("{author_did}#org.openlore.application"));
+    claim
+}
+
+/// Build a foreign-repo third-party [`IndexedClaim`] where `verified_against`
+/// belongs to a different DID than `author_did`; must be excluded from feeds.
+#[must_use]
+pub fn foreign_repo_claim(
+    cid: &str,
+    author_did: &str,
+    repo_did: &str,
+    subject: &str,
+    philosophy: &str,
+    composed_at_ms: i64,
+) -> IndexedClaim {
+    assert_ne!(
+        author_did, repo_did,
+        "foreign_repo_claim requires repo_did != author_did"
+    );
+    let mut claim = self_attested_claim(cid, author_did, subject, philosophy, composed_at_ms);
+    claim.verified_against = KeyId(repo_did.to_string());
+    claim
+}
+
+/// Build a self-attested `Retracts` [`IndexedClaim`] targeting `target_cid`.
+#[must_use]
+pub fn retraction_claim(
+    cid: &str,
+    author_did: &str,
+    target_cid: &str,
+    subject: &str,
+    philosophy: &str,
+    composed_at_ms: i64,
+) -> IndexedClaim {
+    let mut claim = self_attested_claim(cid, author_did, subject, philosophy, composed_at_ms);
+    claim.references = vec![ClaimReference {
+        ref_type: ReferenceType::Retracts,
+        cid: Cid(target_cid.to_string()),
+    }];
+    claim
 }
 
 /// Percent-encode a single query parameter value (RFC 3986 unreserved chars stay literal).
@@ -414,6 +481,18 @@ pub fn assert_skeleton_posts_in_order_excluding(
     expected_posts: &[&str],
     forbidden_posts: &[&str],
 ) {
+    let _ = assert_skeleton_page_and_cursor(response, expected_posts, forbidden_posts);
+}
+
+/// Assert `app.bsky.feed.getFeedSkeleton` returns HTTP 200 with `expected_posts`
+/// in exact order and none of `forbidden_posts`, returning the optional opaque
+/// pagination cursor for follow-up page requests.
+#[must_use]
+pub fn assert_skeleton_page_and_cursor(
+    response: &HttpResponse,
+    expected_posts: &[&str],
+    forbidden_posts: &[&str],
+) -> Option<String> {
     assert_eq!(
         response.status, 200,
         "GET /xrpc/app.bsky.feed.getFeedSkeleton must return HTTP 200; got HTTP {} body: {:?}",
@@ -430,7 +509,7 @@ pub fn assert_skeleton_posts_in_order_excluding(
         .collect();
     assert_eq!(
         actual_posts, expected_posts,
-        "getFeedSkeleton must return matching peer posts newest-first; got {doc}"
+        "getFeedSkeleton must return expected posts newest-first; got {doc}"
     );
     for forbidden in forbidden_posts {
         assert!(
@@ -438,6 +517,9 @@ pub fn assert_skeleton_posts_in_order_excluding(
             "forbidden post {forbidden:?} must not appear in feed skeleton; got {doc}"
         );
     }
+    doc.get("cursor")
+        .and_then(Value::as_str)
+        .map(str::to_string)
 }
 
 /// Assert an invalid feed request fails closed with the expected HTTP status,
