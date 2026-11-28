@@ -1,0 +1,1603 @@
+{
+"counters": {
+"B": 3,
+"C": 3,
+"D": 7,
+"E": 5,
+"F": 278,
+"K": 7,
+"L": 5,
+"N": 6,
+"P": 8,
+"S": 3,
+"T": 2,
+"Y": 5
+},
+"design": {
+"adrs": [
+{
+"key": "ADR-001",
+"status": "Accepted",
+"title": "OpenLore Bluesky Labeler as Fifth Composition Root with Pure P-256 DAG-CBOR Core"
+}
+],
+"paradigm": "functional",
+"shared": {
+"agreement": [
+{
+"contract": "ATProto Labeler Discovery (/.well-known/did.json)",
+"decision": "Migrated",
+"locator": "crates/openlore-labeler/src/http.rs:1",
+"party": "Producer",
+"reason": "F82"
+},
+{
+"contract": "ATProto Labeler Discovery (/.well-known/did.json)",
+"decision": "UnchangedCompatible",
+"locator": "docs/feature/bluesky-philosophy-labeler/brief.md:28",
+"party": "Consumer",
+"reason": "F83"
+},
+{
+"contract": "ATProto com.atproto.label.queryLabels v1",
+"decision": "Migrated",
+"locator": "crates/openlore-labeler/src/http.rs:1",
+"party": "Producer",
+"reason": "F84"
+},
+{
+"contract": "ATProto com.atproto.label.queryLabels v1",
+"decision": "UnchangedCompatible",
+"locator": "docs/feature/bluesky-philosophy-labeler/brief.md:28",
+"party": "Consumer",
+"reason": "F85"
+},
+{
+"contract": "index.duckdb indexed_claims and indexed_claim_references v3 schema",
+"decision": "UnchangedCompatible",
+"locator": "crates/adapter-index-store/src/schema.rs:39",
+"party": "Producer",
+"reason": "F86"
+},
+{
+"contract": "index.duckdb indexed_claims and indexed_claim_references v3 schema",
+"decision": "Migrated",
+"locator": "crates/adapter-index-store/src/lib.rs:676",
+"party": "Consumer",
+"reason": "F87"
+}
+],
+"architectural_tests": [
+{
+"command": "cargo xtask check-arch",
+"id": "T1",
+"obligation": "F222",
+"oracle": "xtask/src/check_arch.rs"
+}
+],
+"boundaries": {
+"dependency_direction": "F91",
+"driven_ports": [
+"F89",
+"F90"
+],
+"driving_port": "F88",
+"failures": [
+{
+"condition": "F92",
+"id": "B1",
+"observation": "F93",
+"outcome": "Refusal"
+},
+{
+"condition": "F94",
+"id": "B2",
+"observation": "F95",
+"outcome": "Indeterminate"
+},
+{
+"condition": "F96",
+"id": "B3",
+"observation": "F97",
+"outcome": "Refusal"
+}
+]
+},
+"claims": [
+{
+"admitted_input": "F154",
+"bypass": "F156",
+"constructor": "EligibleLabelState::from_indexed(&[IndexedClaim])",
+"consumer": "materialize_labels -> sign_label -> query_labels",
+"harm": "F153",
+"id": "C1",
+"owner": "labeler_domain::materialize_labels",
+"proposition": "F152",
+"public_observation": "F155"
+},
+{
+"admitted_input": "F159",
+"bypass": "F161",
+"constructor": "sign_label(&UnsignedLabel, &LabelSigningKey) -> Result<SignedLabel, LabelerError>",
+"consumer": "QueryLabelsResponseDto serialization and labeler_did_document(config, key.verifying_key())",
+"harm": "F158",
+"id": "C2",
+"owner": "labeler_domain::SignedLabel",
+"proposition": "F157",
+"public_observation": "F160"
+},
+{
+"admitted_input": "F164",
+"bypass": "F166",
+"constructor": "QueryLabelsRequest::parse(uri_patterns, sources, limit, cursor)",
+"consumer": "query_labels(&[SignedLabel], &QueryLabelsRequest)",
+"harm": "F163",
+"id": "C3",
+"owner": "labeler_domain::QueryLabelsRequest",
+"proposition": "F162",
+"public_observation": "F165"
+}
+],
+"closure": [
+{
+"axis": "Safety",
+"basis": "F278",
+"design": "Pass",
+"evidence": [
+"/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-labeler/design-verify/evidence.md"
+],
+"runtime": "DesignedNotBuilt",
+"subject": "F193"
+},
+{
+"axis": "Inhabitation",
+"basis": "F195",
+"design": "Pass",
+"evidence": [
+"/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-labeler/design-verify/evidence.md"
+],
+"runtime": "DesignedNotBuilt",
+"subject": "F193"
+},
+{
+"axis": "PublicReachability",
+"basis": "F196",
+"design": "Pass",
+"evidence": [
+"/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-labeler/design-verify/evidence.md"
+],
+"runtime": "DesignedNotBuilt",
+"subject": "F193"
+},
+{
+"axis": "Liveness",
+"basis": "F197",
+"design": "Pass",
+"evidence": [
+"/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-labeler/design-verify/evidence.md"
+],
+"runtime": "DesignedNotBuilt",
+"subject": "F193"
+}
+],
+"constraints": [
+{
+"id": "K1",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F28"
+},
+{
+"id": "K2",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F29"
+},
+{
+"id": "K3",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F30"
+},
+{
+"id": "K4",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F265"
+},
+{
+"id": "K5",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F48"
+},
+{
+"id": "K6",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F49"
+},
+{
+"id": "K7",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F266"
+}
+],
+"constructors": [
+{
+"name": "LabelVal::from_philosophy_object",
+"signature": "fn(&str) -> Result<LabelVal, LabelerError>"
+},
+{
+"name": "UriPattern::parse",
+"signature": "fn(&str) -> Result<UriPattern, LabelerError>"
+},
+{
+"name": "LabelLimit::try_new",
+"signature": "fn(u32) -> Result<LabelLimit, LabelerError>"
+},
+{
+"name": "LabelCursor::parse",
+"signature": "fn(&str) -> Result<LabelCursor, LabelerError>"
+},
+{
+"name": "LabelSigningKey::from_bytes",
+"signature": "fn(&[u8]) -> Result<LabelSigningKey, LabelerError>"
+},
+{
+"name": "materialize_labels",
+"signature": "fn(&Did, &[IndexedClaim], &LabelSigningKey) -> Result<Vec<SignedLabel>, LabelerError>"
+},
+{
+"name": "sign_label",
+"signature": "fn(&UnsignedLabel, &LabelSigningKey) -> Result<SignedLabel, LabelerError>"
+},
+{
+"name": "verify_label",
+"signature": "fn(&SignedLabel, &LabelVerifyingKey) -> Result<(), LabelerError>"
+},
+{
+"name": "query_labels",
+"signature": "fn(&[SignedLabel], &QueryLabelsRequest) -> QueryLabelsPage"
+},
+{
+"name": "labeler_did_document",
+"signature": "fn(&LabelerConfig, &LabelVerifyingKey) -> LabelerDidDocumentDto"
+}
+],
+"contract_tests": [
+{
+"command": "cargo test -p openlore-labeler --test labeler_contract",
+"consumer": "crates/labeler-domain/src/lib.rs:1",
+"contract": "ATProto Labeler Discovery + com.atproto.label.queryLabels v1 + LabelClaimReadPort",
+"id": "T2",
+"obligation": "F223",
+"observation": "F224",
+"oracle": "crates/openlore-labeler/tests/labeler_contract.rs",
+"producer": "crates/openlore-labeler/src/http.rs:1"
+}
+],
+"decisions": [
+{
+"id": "D1",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F37"
+},
+{
+"id": "D2",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F38"
+},
+{
+"id": "D3",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F39"
+},
+{
+"id": "D4",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F40"
+},
+{
+"id": "D5",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F41"
+},
+{
+"id": "D6",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F264"
+},
+{
+"id": "D7",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F43"
+}
+],
+"equality": [
+{
+"definition": "F104",
+"under": "O1 + O2 + O3"
+}
+],
+"impact": [
+{
+"decision": "Changed",
+"kind": "workspace-manifest",
+"locator": "Cargo.toml:12",
+"reason": "F67"
+},
+{
+"decision": "Changed",
+"kind": "ports-export",
+"locator": "crates/ports/src/lib.rs:234",
+"reason": "F68"
+},
+{
+"decision": "Changed",
+"kind": "lexicon-export",
+"locator": "crates/lexicon/src/lib.rs:79",
+"reason": "F69"
+},
+{
+"decision": "Changed",
+"kind": "adapter-impl",
+"locator": "crates/adapter-index-store/src/lib.rs:676",
+"reason": "F70"
+},
+{
+"decision": "Changed",
+"kind": "arch-checker",
+"locator": "xtask/src/check_arch.rs:126",
+"reason": "F71"
+},
+{
+"decision": "UnchangedCompatible",
+"kind": "composition-root",
+"locator": "crates/openlore-indexer/src/lib.rs:1",
+"reason": "F72"
+},
+{
+"decision": "UnchangedCompatible",
+"kind": "composition-root",
+"locator": "crates/openlore-indexer-lambda/src/main.rs:1",
+"reason": "F73"
+},
+{
+"decision": "Changed",
+"kind": "lexicon-dto",
+"locator": "crates/lexicon/src/bsky_labeler.rs:1",
+"reason": "F74"
+},
+{
+"decision": "Changed",
+"kind": "port-trait",
+"locator": "crates/ports/src/labeler.rs:1",
+"reason": "F75"
+},
+{
+"decision": "Changed",
+"kind": "crate-manifest",
+"locator": "crates/labeler-domain/Cargo.toml:1",
+"reason": "F76"
+},
+{
+"decision": "Changed",
+"kind": "domain-core",
+"locator": "crates/labeler-domain/src/lib.rs:1",
+"reason": "F77"
+},
+{
+"decision": "Changed",
+"kind": "crate-manifest",
+"locator": "crates/openlore-labeler/Cargo.toml:1",
+"reason": "F78"
+},
+{
+"decision": "Changed",
+"kind": "composition-root",
+"locator": "crates/openlore-labeler/src/lib.rs:1",
+"reason": "F79"
+},
+{
+"decision": "Changed",
+"kind": "http-server",
+"locator": "crates/openlore-labeler/src/http.rs:1",
+"reason": "F80"
+},
+{
+"decision": "Changed",
+"kind": "cli-entrypoint",
+"locator": "crates/openlore-labeler/src/main.rs:1",
+"reason": "F81"
+}
+],
+"laws": [
+{
+"evidence": [
+"/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-labeler/design-verify/evidence.md"
+],
+"id": "L1",
+"kind": "Invariant",
+"layer": "Domain",
+"owner": "labeler_domain::materialize_labels",
+"statement": "F105",
+"treatment": {
+"falsifier": "F114",
+"generator": {
+"depth_bound": "1-hop Retracts reference graph",
+"domain": "F106",
+"must_include": [
+"F107",
+"F108",
+"F109",
+"F110",
+"F111"
+],
+"seed_policy": "proptest default 256 cases, replayable via proptest-regressions",
+"shrinking": "F112",
+"size_bound": "0..=24 claims per generated snapshot"
+},
+"independent_observation": "F113",
+"kind": "Broad"
+}
+},
+{
+"evidence": [
+"/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-labeler/design-verify/evidence.md"
+],
+"id": "L2",
+"kind": "RoundTrip",
+"layer": "Domain",
+"owner": "labeler_domain::sign_label",
+"statement": "F115",
+"treatment": {
+"falsifier": "F122",
+"generator": {
+"depth_bound": "flat DAG-CBOR map",
+"domain": "F116",
+"must_include": [
+"F117",
+"F118",
+"F119"
+],
+"seed_policy": "proptest default 256 cases, replayable seed",
+"shrinking": "F120",
+"size_bound": "1..=64 char slugs, 1..=256 cases"
+},
+"independent_observation": "F121",
+"kind": "Broad"
+}
+},
+{
+"evidence": [
+"/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-labeler/design-verify/evidence.md"
+],
+"id": "L3",
+"kind": "Algebraic",
+"layer": "Domain",
+"owner": "labeler_domain::query_labels",
+"statement": "F269",
+"treatment": {
+"falsifier": "F274",
+"generator": {
+"depth_bound": "flat pattern and source lists",
+"domain": "F270",
+"must_include": [
+"F125",
+"F126",
+"F127",
+"F128",
+"F271"
+],
+"seed_policy": "proptest default 256 cases, replayable seed",
+"shrinking": "F272",
+"size_bound": "1..=8 patterns, 0..=4 sources, 0..=30 labels"
+},
+"independent_observation": "F273",
+"kind": "Broad"
+}
+},
+{
+"evidence": [
+"/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-labeler/design-verify/evidence.md"
+],
+"id": "L4",
+"kind": "Invariant",
+"layer": "Domain",
+"owner": "labeler_domain::query_labels",
+"statement": "F132",
+"treatment": {
+"falsifier": "F139",
+"generator": {
+"depth_bound": "bounded walk <= labels.len() + 1 pages",
+"domain": "F133",
+"must_include": [
+"F134",
+"F135",
+"F136"
+],
+"seed_policy": "proptest default 256 cases, replayable seed",
+"shrinking": "F137",
+"size_bound": "0..=40 labels, limit 1..=10 plus boundary 250"
+},
+"independent_observation": "F138",
+"kind": "Broad"
+}
+},
+{
+"evidence": [
+"/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-labeler/design-verify/evidence.md"
+],
+"id": "L5",
+"kind": "Invariant",
+"layer": "Application",
+"owner": "openlore_labeler::http::dispatch_labeler",
+"statement": "F275",
+"treatment": {
+"falsifier": "F148",
+"generator": {
+"depth_bound": "single HTTP request",
+"domain": "F276",
+"must_include": [
+"F142",
+"F143",
+"F277",
+"F144",
+"F145"
+],
+"seed_policy": "proptest default 256 cases, replayable seed",
+"shrinking": "F146",
+"size_bound": "1..=64 byte malformed tokens"
+},
+"independent_observation": "F147",
+"kind": "Broad"
+}
+}
+],
+"models": [
+{
+"assumptions": [
+"F184",
+"F185",
+"F186"
+],
+"atoms": [
+{
+"kind": "State",
+"name": "claims",
+"site": "crates/ports/src/labeler.rs:1",
+"symbol": "Vec<IndexedClaim>"
+},
+{
+"kind": "State",
+"name": "emittedLabels",
+"site": "crates/labeler-domain/src/lib.rs:1",
+"symbol": "Vec<SignedLabel>"
+},
+{
+"atomicity": "F180",
+"kind": "Action",
+"name": "materializeLabels",
+"site": "crates/labeler-domain/src/lib.rs:1",
+"symbol": "labeler_domain::materialize_labels"
+},
+{
+"atomicity": "F181",
+"kind": "Action",
+"name": "queryValidStart",
+"site": "crates/labeler-domain/src/lib.rs:1",
+"symbol": "labeler_domain::query_labels"
+},
+{
+"atomicity": "F182",
+"kind": "Action",
+"name": "queryValidContinue",
+"site": "crates/labeler-domain/src/lib.rs:1",
+"symbol": "labeler_domain::query_labels"
+},
+{
+"atomicity": "F183",
+"kind": "Action",
+"name": "queryInvalidRequest",
+"site": "crates/openlore-labeler/src/http.rs:1",
+"symbol": "openlore_labeler::http::dispatch_labeler"
+}
+],
+"language": "Quint",
+"mutants": [
+{
+"description": "F187",
+"id": "N1",
+"kills": [
+"invOnlySelfAttestedEmit"
+]
+},
+{
+"description": "F188",
+"id": "N2",
+"kills": [
+"invPositiveIffActiveSelfAttested"
+]
+},
+{
+"description": "F189",
+"id": "N3",
+"kills": [
+"invNegationIffAllSelfRetracted"
+]
+},
+{
+"description": "F190",
+"id": "N4",
+"kills": [
+"invSingleSignedLabelPerPair"
+]
+},
+{
+"description": "F191",
+"id": "N5",
+"kills": [
+"invDeterministicUniquePagination"
+]
+},
+{
+"description": "F192",
+"id": "N6",
+"kills": [
+"invFailClosedOnInvalidQuery"
+]
+}
+],
+"path": "docs/architecture/models/philosophy_labeler.qnt",
+"properties": [
+{
+"kind": "Invariant",
+"name": "invOnlySelfAttestedEmit",
+"site": "crates/labeler-domain/src/lib.rs:1",
+"statement": "F174",
+"symbol": "materialize_labels"
+},
+{
+"kind": "Invariant",
+"name": "invPositiveIffActiveSelfAttested",
+"site": "crates/labeler-domain/src/lib.rs:1",
+"statement": "F175",
+"symbol": "materialize_labels"
+},
+{
+"kind": "Invariant",
+"name": "invNegationIffAllSelfRetracted",
+"site": "crates/labeler-domain/src/lib.rs:1",
+"statement": "F176",
+"symbol": "materialize_labels"
+},
+{
+"kind": "Invariant",
+"name": "invSingleSignedLabelPerPair",
+"site": "crates/labeler-domain/src/lib.rs:1",
+"statement": "F177",
+"symbol": "sign_label"
+},
+{
+"kind": "Invariant",
+"name": "invDeterministicUniquePagination",
+"site": "crates/labeler-domain/src/lib.rs:1",
+"statement": "F178",
+"symbol": "query_labels"
+},
+{
+"kind": "Invariant",
+"name": "invFailClosedOnInvalidQuery",
+"site": "crates/openlore-labeler/src/http.rs:1",
+"statement": "F179",
+"symbol": "dispatch_labeler"
+}
+]
+}
+],
+"observations": [
+{
+"cannot_distinguish": "F99",
+"description": "F98",
+"result_type": "HTTP 200 JSON LabelerDidDocumentDto"
+},
+{
+"cannot_distinguish": "F101",
+"description": "F100",
+"result_type": "HTTP 200 JSON QueryLabelsResponseDto"
+},
+{
+"cannot_distinguish": "F103",
+"description": "F102",
+"result_type": "HTTP 400 JSON XrpcErrorDto"
+}
+],
+"refuted": [
+{
+"cause": "F150",
+"counterexample": "F151",
+"statement": "F149"
+}
+],
+"reuse": [
+{
+"decision": "Reuse",
+"locator": "crates/claim-domain/src/retraction.rs:43",
+"reason": "F50",
+"symbol": "is_self_retracted"
+},
+{
+"decision": "Reuse",
+"locator": "crates/claim-domain/src/retraction.rs:37",
+"reason": "F267",
+"symbol": "is_own_retraction_marker"
+},
+{
+"decision": "Reuse",
+"locator": "crates/ports/src/indexed_claim.rs:56",
+"reason": "F52",
+"symbol": "IndexedClaim"
+},
+{
+"decision": "Reuse",
+"locator": "crates/lexicon/src/bsky_feed.rs:82",
+"reason": "F53",
+"symbol": "XrpcErrorDto"
+},
+{
+"decision": "Extend",
+"locator": "crates/adapter-index-store/src/lib.rs:60",
+"reason": "F54",
+"symbol": "IndexStoreAdapter"
+},
+{
+"decision": "Extend",
+"locator": "xtask/src/check_arch.rs:126",
+"reason": "F55",
+"symbol": "COMPOSITION_ROOTS"
+},
+{
+"decision": "CreateNew",
+"locator": "crates/ports/src/labeler.rs:1",
+"reason": "F56",
+"symbol": "ports::labeler::LabelClaimReadPort"
+},
+{
+"decision": "CreateNew",
+"locator": "crates/lexicon/src/bsky_labeler.rs:1",
+"reason": "F57",
+"symbol": "lexicon::bsky_labeler"
+},
+{
+"decision": "CreateNew",
+"locator": "crates/labeler-domain/src/lib.rs:1",
+"reason": "F58",
+"symbol": "labeler_domain"
+},
+{
+"decision": "CreateNew",
+"locator": "crates/openlore-labeler/src/main.rs:1",
+"reason": "F59",
+"symbol": "openlore_labeler"
+},
+{
+"decision": "Extend",
+"locator": "Cargo.toml:14",
+"reason": "F60",
+"symbol": "members"
+},
+{
+"decision": "Extend",
+"locator": "crates/lexicon/src/lib.rs:79",
+"reason": "F61",
+"symbol": "bsky_feed"
+},
+{
+"decision": "Extend",
+"locator": "crates/ports/src/lib.rs:235",
+"reason": "F62",
+"symbol": "feed_index"
+},
+{
+"decision": "CreateNew",
+"locator": "crates/labeler-domain/Cargo.toml:1",
+"reason": "F63",
+"symbol": "labeler-domain"
+},
+{
+"decision": "CreateNew",
+"locator": "crates/openlore-labeler/Cargo.toml:1",
+"reason": "F64",
+"symbol": "openlore-labeler"
+},
+{
+"decision": "CreateNew",
+"locator": "crates/openlore-labeler/src/lib.rs:1",
+"reason": "F65",
+"symbol": "openlore_labeler_lib"
+},
+{
+"decision": "CreateNew",
+"locator": "crates/openlore-labeler/src/http.rs:1",
+"reason": "F66",
+"symbol": "dispatch_labeler"
+},
+{
+"decision": "Reuse",
+"locator": "crates/claim-domain/src/retraction.rs:28",
+"reason": "F268",
+"symbol": "is_retraction"
+}
+],
+"risks": [
+{
+"allowed": "F95",
+"forbidden": "F200",
+"id": "Y1",
+"kind": "Stressor",
+"owner": "openlore-labeler",
+"preserved": "F199",
+"residue": "F201",
+"source": "F198"
+},
+{
+"allowed": "F204",
+"forbidden": "F205",
+"id": "Y2",
+"kind": "Stressor",
+"owner": "labeler-domain",
+"preserved": "F203",
+"residue": "F206",
+"source": "F202"
+},
+{
+"allowed": "F209",
+"forbidden": "F210",
+"id": "Y3",
+"kind": "Stressor",
+"owner": "openlore-labeler",
+"preserved": "F208",
+"residue": "F211",
+"source": "F207"
+},
+{
+"allowed": "F214",
+"forbidden": "F215",
+"id": "Y4",
+"kind": "SinglePointOfFailure",
+"owner": "adapter-index-store",
+"preserved": "F213",
+"residue": "F216",
+"source": "F212"
+},
+{
+"allowed": "F219",
+"forbidden": "F220",
+"id": "Y5",
+"kind": "Bypass",
+"owner": "openlore-labeler",
+"preserved": "F218",
+"residue": "F221",
+"source": "F217"
+}
+],
+"states": [
+{
+"kind": "Admitted",
+"state": "F167"
+},
+{
+"kind": "Admitted",
+"state": "F168"
+},
+{
+"kind": "Admitted",
+"state": "F169"
+},
+{
+"kind": "Excluded",
+"state": "F170"
+},
+{
+"kind": "Excluded",
+"state": "F171"
+},
+{
+"kind": "Excluded",
+"state": "F172"
+},
+{
+"kind": "Unknown",
+"owner": "openlore-indexer",
+"state": "F173"
+}
+]
+},
+"slices": {
+"S1": {
+"oracle": "tests/acceptance/bluesky_labeler_walking_skeleton.rs",
+"public_oracle": {
+"expected": "F239",
+"falsifier": "F240",
+"promises": [
+"P1",
+"P4"
+],
+"stimulus": "F238"
+},
+"records": {
+"not_applicable": [
+{
+"analysis": "prefactoring",
+"reason": "F241"
+}
+]
+},
+"supports": [
+"tests/acceptance/support/bluesky_labeler.rs"
+],
+"targets": [
+{
+"change": "Extend",
+"path": "Cargo.toml",
+"reason": "F225"
+},
+{
+"change": "Create",
+"path": "crates/lexicon/src/bsky_labeler.rs",
+"reason": "F226"
+},
+{
+"change": "Extend",
+"path": "crates/lexicon/src/lib.rs",
+"reason": "F227"
+},
+{
+"change": "Create",
+"path": "crates/ports/src/labeler.rs",
+"reason": "F228"
+},
+{
+"change": "Extend",
+"path": "crates/ports/src/lib.rs",
+"reason": "F229"
+},
+{
+"change": "Extend",
+"path": "crates/adapter-index-store/src/lib.rs",
+"reason": "F230"
+},
+{
+"change": "Create",
+"path": "crates/labeler-domain/Cargo.toml",
+"reason": "F231"
+},
+{
+"change": "Create",
+"path": "crates/labeler-domain/src/lib.rs",
+"reason": "F232"
+},
+{
+"change": "Create",
+"path": "crates/openlore-labeler/Cargo.toml",
+"reason": "F233"
+},
+{
+"change": "Create",
+"path": "crates/openlore-labeler/src/lib.rs",
+"reason": "F234"
+},
+{
+"change": "Create",
+"path": "crates/openlore-labeler/src/http.rs",
+"reason": "F235"
+},
+{
+"change": "Create",
+"path": "crates/openlore-labeler/src/main.rs",
+"reason": "F236"
+},
+{
+"change": "Extend",
+"path": "xtask/src/check_arch.rs",
+"reason": "F237"
+}
+],
+"verification": [
+"cargo test -p openlore-labeler --test bluesky_labeler_walking_skeleton",
+"cargo test -p labeler-domain",
+"cargo test -p openlore-labeler --test labeler_contract",
+"cargo xtask check-arch"
+]
+},
+"S2": {
+"oracle": "tests/acceptance/bluesky_labeler_provenance_and_retraction.rs",
+"public_oracle": {
+"expected": "F245",
+"falsifier": "F246",
+"promises": [
+"P2",
+"P5",
+"P6"
+],
+"stimulus": "F244"
+},
+"records": {
+"not_applicable": [
+{
+"analysis": "prefactoring",
+"reason": "F247"
+}
+]
+},
+"supports": [
+"tests/acceptance/support/bluesky_labeler.rs"
+],
+"targets": [
+{
+"change": "Extend",
+"path": "crates/labeler-domain/src/lib.rs",
+"reason": "F242"
+},
+{
+"change": "Extend",
+"path": "crates/openlore-labeler/src/http.rs",
+"reason": "F243"
+}
+],
+"verification": [
+"cargo test -p openlore-labeler --test bluesky_labeler_provenance_and_retraction",
+"cargo test -p labeler-domain"
+]
+},
+"S3": {
+"oracle": "tests/acceptance/bluesky_labeler_query_and_pagination.rs",
+"public_oracle": {
+"expected": "F251",
+"falsifier": "F252",
+"promises": [
+"P3",
+"P7",
+"P8"
+],
+"stimulus": "F250"
+},
+"records": {
+"not_applicable": [
+{
+"analysis": "prefactoring",
+"reason": "F253"
+}
+]
+},
+"supports": [
+"tests/acceptance/support/bluesky_labeler.rs"
+],
+"targets": [
+{
+"change": "Extend",
+"path": "crates/labeler-domain/src/lib.rs",
+"reason": "F248"
+},
+{
+"change": "Extend",
+"path": "crates/openlore-labeler/src/http.rs",
+"reason": "F249"
+}
+],
+"verification": [
+"cargo test -p openlore-labeler --test bluesky_labeler_query_and_pagination",
+"cargo test -p labeler-domain"
+]
+}
+}
+},
+"expectations": {
+"rows": [
+{
+"id": "E1",
+"lacuna": "F255",
+"promises": [
+"P1",
+"P4"
+],
+"text": "F254"
+},
+{
+"id": "E2",
+"lacuna": "F257",
+"promises": [
+"P2",
+"P5"
+],
+"text": "F256"
+},
+{
+"id": "E3",
+"lacuna": "F259",
+"promises": [
+"P2",
+"P6"
+],
+"text": "F258"
+},
+{
+"id": "E4",
+"lacuna": "F261",
+"promises": [
+"P3",
+"P7"
+],
+"text": "F260"
+},
+{
+"id": "E5",
+"lacuna": "F263",
+"promises": [
+"P3",
+"P8"
+],
+"text": "F262"
+}
+]
+},
+"facts": {
+"F1": "Deliver a Bluesky Labeler for OpenLore (J-010 Request 2) so developers who have published self-attested philosophy claims can display opt-in philosophy profile badges inside the Bluesky app, without leaving their social habitat and with only active, published, ADR-071 self-attested claims driving labels.",
+"F10": "Third-party, CLI app-signed, and unpublished claims never emit labels",
+"F100": "O2: Valid GET /xrpc/com.atproto.label.queryLabels returns HTTP 200 QueryLabelsResponseDto with deterministically ordered, P-256 DAG-CBOR signed v1 labels matching uriPatterns and optional opaque cursor.",
+"F101": "Multiple active self-attested claims for the same (uri, val) beyond latest composed_at, or excluded third-party/app-signed/private claims from absent claims.",
+"F102": "O3: Malformed GET /xrpc/com.atproto.label.queryLabels (missing/invalid uriPatterns, malformed cursor, out-of-range limit) returns HTTP 400 XrpcErrorDto with zero labels and no cursor.",
+"F103": "Contents of index.duckdb or whether valid labels exist.",
+"F104": "Two labeler states are observationally equal iff /.well-known/did.json matches and every valid queryLabels request yields the identical ordered sequence of (ver, src, uri, val, neg, cts, sig) labels and cursor, with every signature verifying against the advertised #atproto_label Multikey, and every invalid request returns HTTP 400 XrpcErrorDto with zero labels.",
+"F105": "L1 ADR-071 provenance and soft-retraction law: For any claim snapshot, a positive signed label is emitted for (uri, val) iff >= 1 active non-self-retracted SelfAttested claim (bare author_did == verified_against) exists; a signed negation label (neg: true) is emitted iff >= 1 SelfAttested claim exists and all are same-author soft-retracted; third-party, CLI AppSigned, and foreign-repo claims emit zero labels and third-party retractions never negate.",
+"F106": "Vec<IndexedClaim> over 1..=6 DIDs, 1..=4 philosophy slugs, all provenance modes (SelfAttested, AppSigned, foreign verified_against), and same-author plus third-party Retracts references",
+"F107": "active self-attested claim",
+"F108": "same-author soft-retraction of sole claim",
+"F109": "same-author retraction leaving one sibling active claim",
+"F11": "Developer Alex has a third-party claim, a CLI app-signed claim, and an unsigned or private review-app suggestion for memory-safety, but zero active ADR-071 self-attested published claims.",
+"F110": "third-party retraction (no heckler veto)",
+"F111": "CLI AppSigned and foreign-repo claims",
+"F112": "proptest automatic shrinking to minimal failing claim vector",
+"F113": "Independent reference set-comprehension over raw claims comparing emitted (uri, val, neg) pairs",
+"F114": "Any emitted label backed only by non-SelfAttested claims, missing negation after full self-retraction, or positive label suppressed by third-party retraction",
+"F115": "L2 DAG-CBOR and P-256 low-S sign/verify round-trip: Every UnsignedLabel signed with LabelSigningKey verifies under the Multikey zDn... verifying key advertised in /.well-known/did.json, produces identical deterministic 64-byte low-S signatures on repeated signing, and fails verification if any field (ver, src, uri, val, neg, cts) or signature byte is mutated.",
+"F116": "Valid P-256 32-byte secret keys, valid labeler DIDs, subject DIDs, LabelVal slugs, positive/negation flags, RFC 3339 timestamps, and 1-byte tamper offsets",
+"F117": "positive label (neg omitted in DAG-CBOR)",
+"F118": "negation label (neg: true in DAG-CBOR)",
+"F119": "1-bit signature flip and field tamper",
+"F12": "A Bluesky client queries com.atproto.label.queryLabels for Alex's DID or with wildcard uriPatterns.",
+"F120": "proptest shrinking to minimal failing label and tamper offset",
+"F121": "Decode publicKeyMultibase zDn... from LabelerDidDocumentDto, re-encode unsigned label to RFC 8949 CBOR + SHA-256, and verify compact low-S ECDSA signature",
+"F122": "Verification failure on valid signed label, non-deterministic signature bytes, non-low-S signature, or verification succeeding on tampered label/signature",
+"F125": "global wildcard *",
+"F126": "exact DID match and non-match",
+"F127": "trailing prefix wildcard did:plc:s*",
+"F128": "overlapping patterns matching same DID",
+"F13": "No label is returned for Alex.",
+"F132": "L4 Deterministic keyset cursor pagination completeness and uniqueness: Following returned cursors from page 1 until cursor is omitted over a fixed snapshot yields the exact ordered sequence of all matching labels in (uri ASC, val ASC) order with zero duplicates, zero skips, every page len <= limit, and final page omitting cursor.",
+"F133": "Sorted SignedLabel sets (0..=40 items), valid UriPattern lists, and LabelLimit in 1..=250",
+"F134": "empty result set",
+"F135": "exact multiple of limit (no trailing empty page cursor)",
+"F136": "limit = 1 multi-page walk",
+"F137": "proptest shrinking to smallest label set and limit exhibiting duplicate or skip",
+"F138": "Concatenation of all walked pages equals single-shot full sorted filter result element-for-element",
+"F139": "Duplicate label across pages, skipped label, out-of-order pair, page exceeding limit, or non-None cursor on final page",
+"F14": "Soft-retracted self-attested claim emits signed negation label",
+"F142": "missing uriPatterns",
+"F143": "mid-string wildcard did:*:sam",
+"F144": "malformed cursor without ::",
+"F145": "limit=0 and limit=251",
+"F146": "proptest shrinking to minimal rejected query string",
+"F147": "HTTP status == 400, JSON decodes to XrpcErrorDto with non-empty error and message, and response body contains no labels or cursor keys",
+"F148": "HTTP 200 on invalid input, non-empty labels in error payload, or store read invoked on invalid request",
+"F149": "Emit one signed label per indexed claim row rather than per (uri, val) account-philosophy pair",
+"F15": "Developer Sam previously had an active self-attested philosophy claim for local-first and later publishes a soft-retraction for that claim.",
+"F150": "A developer attesting the same philosophy on two repositories produced duplicate profile labels and contradictory positive+negation labels when retracting only one of the two claims.",
+"F151": "Sam attests local-first on repo-A and repo-B, then retracts repo-A: row-level emission produced both positive and neg:true labels for (did:plc:sam, local-first); replaced with per-(uri, val) Absent|Active|Retracted state machine.",
+"F152": "C1: Unattested, CLI AppSigned, or third-party claims cannot produce emitted labels",
+"F153": "Bluesky accounts would receive unconsented or unverified philosophy badges violating Core-1.",
+"F154": "Vec<IndexedClaim> from LabelClaimReadPort",
+"F155": "O2: queryLabels returns zero labels for accounts lacking ADR-071 self-attested claims",
+"F156": "Direct SQL tampering of index.duckdb provenance column outside openlore-indexer (mitigated by OS file permissions and bare author_did == verified_against check in EligibleLabelState)",
+"F157": "C2: Unsigned labels or labels signed with an unadvertised key cannot be served",
+"F158": "Bluesky clients would reject unverified badges or fail signature verification against /.well-known/did.json.",
+"F159": "UnsignedLabel + validated LabelSigningKey (32-byte P-256 scalar)",
+"F16": "A Bluesky client queries com.atproto.label.queryLabels for Sam's DID after the retraction is ingested.",
+"F160": "O1 + O2: Every label in queryLabels verifies against #atproto_label Multikey in /.well-known/did.json",
+"F161": "Manual JSON serialization bypassing SignedLabel DTO (prevented by private fields on SignedLabel and contract test verifying real HTTP output)",
+"F162": "C3: Invalid uriPatterns, malformed cursors, or out-of-range limits cannot reach pagination",
+"F163": "Invalid queries could return unbounded pages, panic, or leak unintended labels.",
+"F164": "Raw HTTP query string parameters",
+"F165": "O3: HTTP 400 XrpcErrorDto with zero labels on any malformed parameter",
+"F166": "Constructing QueryLabelsRequest directly without smart constructors (prevented by private fields on UriPattern, LabelLimit, LabelCursor, and QueryLabelsRequest)",
+"F167": "Active(uri, val): >= 1 non-retracted ADR-071 self-attested claim -> emits signed positive v1 label (neg omitted)",
+"F168": "Retracted(uri, val): 0 active and >= 1 same-author soft-retracted ADR-071 self-attested claim -> emits signed negation v1 label (neg: true)",
+"F169": "Absent(uri, val): 0 ADR-071 self-attested claims -> emits no label",
+"F17": "The labeler returns a signed v1 negation label (neg: true) for Sam's DID and local-first so the badge is removed.",
+"F170": "Simultaneous positive and negation label for the same (uri, val) in one snapshot",
+"F171": "Unsigned label or non-low-S signature emitted by queryLabels",
+"F172": "Positive or negation label emitted from third-party, CLI AppSigned, or unpublished claim",
+"F173": "Live PDS claim or retraction not yet ingested into index.duckdb (eventual consistency bounded by openlore-indexer pass cadence)",
+"F174": "Every emitted label (positive or negation) is backed by >= 1 ADR-071 self-attested (author == repo) non-retraction claim.",
+"F175": "A positive label (neg == false) exists for (uri, val) iff >= 1 active non-self-retracted self-attested claim exists.",
+"F176": "A negation label (neg == true) exists for (uri, val) iff >= 1 self-attested claim exists and all are same-author soft-retracted.",
+"F177": "At most one label exists per (uri, val) and every emitted label is cryptographically signed.",
+"F178": "Valid queryLabels pages are strictly ordered by (uri, val), bounded by limit, and duplicate-free across cursor continuation.",
+"F179": "Invalid queryLabels requests fail closed with zero labels and omitted cursor.",
+"F18": "Client pages through queryLabels with uriPatterns and cursor without duplicates",
+"F180": "Pure deterministic snapshot projection",
+"F181": "Pure page 1 keyset query",
+"F182": "Pure cursor-continued keyset query",
+"F183": "Fail-closed HTTP 400 validation refusal",
+"F184": "Atomic point-in-time snapshot read of indexed_claims and indexed_claim_references under one DuckDB lock",
+"F185": "Cryptographic P-256 low-S signing and DAG-CBOR encoding abstracted as signed: true and checked separately by Rust proptest L2",
+"F186": "Finite bounded domain of 3 DIDs x 2 philosophy slugs x 4 provenance modes x 4 uriPatterns x limits {1, 2}",
+"F187": "m1_drop_provenance: drop self-attested and author==repo check in materializeLabels",
+"F188": "m2_ignore_retraction_pos: emit positive label even when all self-attested claims are retracted",
+"F189": "m3_drop_negation: drop negation emission when all self-attested claims are retracted",
+"F19": "Multiple developers hold active self-attested philosophy claims matching the requested uriPatterns, exceeding the requested page limit.",
+"F190": "m4_unsigned_label: emit unsigned positive label (signed: false)",
+"F191": "m5_inclusive_cursor: use >= instead of > for keyset cursor filtering causing duplicate across pages",
+"F192": "m6_leak_on_invalid: return emitted labels instead of [] on queryInvalidRequest",
+"F193": "philosophy_labeler",
+"F195": "All 3 admitted states (Active, Retracted, Absent) and valid P-256 signed labels have explicit construction paths from IndexedClaim + LabelSigningKey; Quint witnesses reached all 5 behavioral states.",
+"F196": "Every promise P1-P8 maps to GET /.well-known/did.json or GET /xrpc/com.atproto.label.queryLabels on openlore-labeler with independent verification against advertised #atproto_label Multikey.",
+"F197": "no liveness claim: openlore-labeler serves synchronous, stateless, read-only HTTP queries over an atomic DuckDB snapshot with no asynchronous multi-actor protocol, lock handoff, or retry loop requiring fairness.",
+"F198": "Stressor 1 (negates DuckDB availability): index.duckdb locked, missing, or corrupted during queryLabels",
+"F199": "O1 /.well-known/did.json remains served; O3 invalid query validation still returns HTTP 400; zero unsigned or stale forged labels emitted",
+"F2": "Display self-attested philosophy profile badges on Bluesky accounts via an OpenLore ATProto labeler backed only by active published self-attested claims",
+"F20": "A Bluesky client requests page 1 with limit and follows the returned cursor across subsequent pages until no cursor is returned.",
+"F200": "Returning partial/unverified labels, panicking the HTTP server, or mutating index.duckdb",
+"F201": "Fail-closed read-only labeler; recovers automatically once index.duckdb is readable",
+"F202": "Stressor 2 (negates benign claim corpus): adversarial third-party claims, CLI AppSigned claims, and third-party Retracts references targeting another developer",
+"F203": "O2 emits positive labels only for active ADR-071 self-attested claims; third-party retractions never negate another developer's badge",
+"F204": "Adversarial rows silently ignored by EligibleLabelState",
+"F205": "Emitting a badge for an unattested developer or suppressing a valid badge via heckler's veto",
+"F206": "Core-1 trust invariant holds unconditionally in pure labeler-domain",
+"F207": "Stressor 3 (second independent stressor set: key material failure / rotation mismatch at startup)",
+"F208": "No HTTP endpoint binds or serves mismatched did.json vs queryLabels signatures",
+"F209": "Non-zero startup refusal before binding TCP listener when key is missing, malformed, or wrong length",
+"F21": "Every matching label appears exactly once in deterministic order and the final page omits the cursor.",
+"F210": "Serving /.well-known/did.json with a different key than queryLabels signs with, or falling back to a hardcoded/ephemeral key",
+"F211": "Single LabelSigningKey derives both did.json Multikey and queryLabels signatures; startup fails closed on invalid key",
+"F212": "Shared index.duckdb file readability between openlore-indexer writer and openlore-labeler read-only reader",
+"F213": "openlore-labeler opens index.duckdb read-only and never blocks or corrupts indexer writes; /.well-known/did.json stays up",
+"F214": "Transient HTTP 500 XrpcErrorDto if DuckDB read snapshot fails during file replacement",
+"F215": "Opening index.duckdb read-write from openlore-labeler or running migrations from the labeler",
+"F216": "Read-only open + single-lock snapshot read isolates labeler from indexer write path",
+"F217": "Direct out-of-band SQL mutation of index.duckdb provenance or verified_against columns bypassing openlore-indexer",
+"F218": "EligibleLabelState still enforces bare author_did == verified_against, non-retraction marker check, and valid org.openlore.philosophy.<slug> syntax",
+"F219": "Rows passing all ADR-071 shape checks in index.duckdb are treated as authoritative indexer output",
+"F22": "Malformed queryLabels inputs return clean HTTP 400 XRPC error",
+"F220": "Skipping bare-DID or author_did == verified_against verification in labeler-domain",
+"F221": "Host OS file permissions restrict write access on index.duckdb to openlore-indexer; labeler-domain re-checks structural ADR-071 invariants",
+"F222": "Enforce labeler-domain pure-core (zero I/O crates), Core-3 / ADR-023 signing boundary (openlore-indexer and openlore-indexer-lambda never reach labeler-domain or openlore-labeler), and openlore-labeler read-only LabelClaimReadPort isolation (no write/purge/PDS/local-store ports).",
+"F223": "Real /.well-known/did.json #atproto_label Multikey (zDn...) cryptographically verifies real com.atproto.label.queryLabels signed v1 DAG-CBOR labels produced by openlore-labeler, and real IndexStoreAdapter::read_claims_snapshot feeds labeler_domain::materialize_labels.",
+"F224": "O1 + O2: Multikey parsed from HTTP did.json verifies every signed label returned by HTTP queryLabels over a real DuckDB index snapshot.",
+"F225": "Register crates/labeler-domain and crates/openlore-labeler workspace members",
+"F226": "Pure ATProto labeler discovery and v1 queryLabels DTOs",
+"F227": "Export pub mod bsky_labeler",
+"F228": "Strictly read-only LabelClaimReadPort trait",
+"F229": "Export LabelClaimReadPort",
+"F23": "The OpenLore labeler service is running.",
+"F230": "Implement LabelClaimReadPort and IndexStoreAdapter::open_read_only",
+"F231": "Pure functional core manifest (p256, ciborium, sha2, multibase, base64, zero I/O)",
+"F232": "Pure labeler core: LabelVal, LabelSigningKey, DAG-CBOR P-256 low-S sign/verify, materialize_labels, labeler_did_document, query_labels",
+"F233": "Fifth composition root manifest with hyper 1.x and acceptance/contract test targets",
+"F234": "Labeler config, key loading, and wiring",
+"F235": "Transport-free dispatch_labeler and hyper 1.x HTTP server for /.well-known/did.json and com.atproto.label.queryLabels",
+"F236": "openlore-labeler CLI entrypoint",
+"F237": "Enforce labeler-domain pure-core and ADR-023 labeler/indexer isolation",
+"F238": "Start openlore-labeler against a real temporary index.duckdb containing Sam's active ADR-071 self-attested philosophy claim for local-first, then send HTTP GET /.well-known/did.json and HTTP GET /xrpc/com.atproto.label.queryLabels?uriPatterns=did:plc:sam.",
+"F239": "GET /.well-known/did.json returns HTTP 200 with #atproto_label AtprotoLabeler serviceEndpoint and #atproto_label Multikey (zDn...); queryLabels returns HTTP 200 with a v1 signed label (ver=1, src=labeler DID, uri=did:plc:sam, val=local-first, neg omitted) whose 64-byte low-S P-256 DAG-CBOR signature verifies against the advertised Multikey.",
+"F24": "A client calls com.atproto.label.queryLabels with missing uriPatterns, a malformed cursor, or an out-of-range limit.",
+"F240": "Missing #atproto_label service or Multikey in did.json, missing or unsigned label, wrong val/uri/ver, neg present on positive label, or P-256 DAG-CBOR signature failing verification against did.json key.",
+"F241": "Greenfield fifth composition root (openlore-labeler) and pure core (labeler-domain); existing adapter-index-store, ports, lexicon, and xtask require only additive extensions.",
+"F242": "Strict ADR-071 provenance filtering, same-author soft-retraction negation labels (neg: true), and third-party retraction immunity",
+"F243": "Serialize neg: true on signed negation labels and omit neg on positive labels",
+"F244": "Seed index.duckdb with Alex's third-party claim, CLI AppSigned claim, and foreign-repo/unsigned rows (zero ADR-071 self-attested claims) plus Sam's self-attested local-first claim followed by Sam's same-author self-attested soft-retraction (and a third-party retraction attempt on another active claim), then query GET /xrpc/com.atproto.label.queryLabels for Alex, Sam, and wildcard *.",
+"F245": "Zero labels are returned for Alex; Sam receives a signed v1 negation label (neg: true, val=local-first) whose P-256 DAG-CBOR signature verifies against did.json #atproto_label Multikey; third-party retractions never produce negation labels.",
+"F246": "Any label emitted for Alex, missing neg: true or unverifiable signature for Sam's retracted claim, simultaneous positive+negation label for Sam, or third-party retraction suppressing an active self-attested badge.",
+"F247": "Extends S1's pure materialize_labels and SignedLabel without modifying existing callers or schemas.",
+"F248": "UriPattern exact/prefix/wildcard matching with deduplication, LabelCursor keyset pagination, LabelLimit 1..=250 bounds, and QueryLabelsRequest validation",
+"F249": "Parse repeated uriPatterns/sources, limit, cursor and fail closed with HTTP 400 XrpcErrorDto containing zero labels on invalid inputs",
+"F25": "The labeler responds with HTTP 400 and a structured XRPC error payload containing zero labels.",
+"F250": "Seed index.duckdb with multiple developers holding active self-attested philosophy claims exceeding limit=2, walk GET /xrpc/com.atproto.label.queryLabels with uriPatterns (exact, prefix*, and *) and limit=2 following each returned cursor until omitted, and also send requests with missing uriPatterns, invalid wildcard pattern, malformed cursor, limit=0, and limit=251.",
+"F251": "Cursor walk returns every matching label exactly once in deterministic (uri ASC, val ASC) order with final page omitting cursor; every malformed request returns HTTP 400 with structured XrpcErrorDto (error + message) and zero labels.",
+"F252": "Duplicate or skipped label across pages, cursor present on final page, non-matching label returned, or non-400 status / non-empty labels on any invalid input.",
+"F253": "Extends S1/S2's pure query_labels and transport-free dispatch_labeler without altering upstream contracts.",
+"F254": "Fetching /.well-known/did.json exposes a valid DID document advertising the #atproto_label service endpoint and multibase verification key, and querying com.atproto.label.queryLabels for an account with an ingested active ADR-071 self-attested philosophy claim returns a signed v1 ATProto label (ver: 1, src matching labeler DID, uri matching account DID, val matching the philosophy slug such as local-first, cts, and sig) whose cryptographic signature verifies against that advertised verification key.",
+"F255": "An acceptance oracle checking one sample DID and verification key against HTTP responses does not prove that live Bluesky AppView/clients actually render the badge UI, nor that the labeler DID document resolves over public HTTPS/DNS or handles key rotation.",
+"F256": "Querying com.atproto.label.queryLabels by target DID or wildcard uriPatterns returns zero labels for accounts that only have third-party claims (author differs from repo DID), CLI app-signed claims, or unsigned/private review-app suggestions, emitting positive labels exclusively for active, published, ADR-071 self-attested philosophy claims.",
+"F257": "A finite test fixture with one example per excluded claim class does not prove absence of leakage for all malformed, forged, or mixed-provenance ATProto records or when an account simultaneously holds both eligible and ineligible claims for different philosophies.",
+"F258": "After an account publishes a soft-retraction for a previously active ADR-071 self-attested philosophy claim and the labeler ingests it, com.atproto.label.queryLabels for that account DID returns a signed v1 negation label (neg: true) for that account and philosophy val whose signature verifies against the advertised verification key so subscribing clients remove the badge.",
+"F259": "Checking that queryLabels returns a neg: true label for a single retraction does not verify how live Bluesky clients reconcile prior positive and subsequent negation labels in feed/profile caches, nor behavior on repeated retract/re-attest cycles or retracting a never-published claim.",
+"F26": "ATProto Labeler /.well-known/did.json with #atproto_label service endpoint and #atproto_label multibase verification key, com.atproto.label.queryLabels returning cryptographically signed ATProto v1 DAG-CBOR labels over account DIDs, signed negation labels (neg: true) on soft-retraction, uriPatterns matching, cursor pagination, and fail-closed input validation.",
+"F260": "When matching active labels exceed the requested limit, paginating com.atproto.label.queryLabels with uriPatterns and following each returned cursor returns every matching label exactly once in deterministic order, enforces the requested bounded page size, and omits cursor on the final page.",
+"F261": "A static multi-record pagination scenario does not observe pagination stability under concurrent label ingestion or retraction mid-traversal, nor exact behavior of every wildcard uriPatterns variant beyond tested patterns.",
+"F262": "Calling com.atproto.label.queryLabels with missing or invalid uriPatterns, a malformed cursor, or an out-of-range limit returns HTTP 400 with a structured XRPC error payload (error and message) and zero labels.",
+"F263": "Testing representative invalid inputs (missing uriPatterns, malformed cursor, out-of-range limit) does not exhaustively cover every invalid query parameter combination, boundary integer value, encoding edge case, or rate-limit/5xx failure mode.",
+"F264": "Formal verification via Quint Apalache plus proptest: Quint 0.32.0 with Apalache 0.56.1 symbolically verifies all 6 safety, trust, retraction, signing, pagination, and fail-closed invariants (invAll) over docs/architecture/models/philosophy_labeler.qnt through States 0..5 (--max-steps=5, exit 0, 48.6s), complemented by quint run (5000x12 traces, 5/5 witnesses, 6/6 targeted mutants killed); liveness is non-applicable for synchronous read-only snapshot queries; Rust proptest covers broad pure-core laws.",
+"F265": "ATProto queryLabels input bounds: uriPatterns is required and non-empty with each pattern non-empty, whitespace-free, and wildcard * allowed only as trailing suffix or sole *; sources is optional repeated bare DIDs (did:plc:... or did:web:..., no #fragment, no whitespace) where malformed DID fails closed with HTTP 400 and non-empty sources excluding this labeler's DID returns HTTP 200 empty labels with cursor omitted; limit is bounded 1..=250 (default 50); cursor is canonical <did>::<val>; val matches [a-z0-9-]+ up to 128 bytes; any invalid input fails closed with HTTP 400 XrpcErrorDto and zero labels.",
+"F266": "Test feedback-loop budgets (test:feedback-loop-budget): Per-unit test median wall-time <= 10 ms; proptest cases ~10 ms each (<= 2.6 s per 256-case law, <= 13 s across L1-L5); total feature share of the 300 s default CI suite <= 20 s (<= 7% of 300 s across labeler-domain unit/proptest, openlore-labeler contract tests, and S1-S3 real-DuckDB acceptance tests); no infrastructure derogation ADR is required.",
+"F267": "Binary predicate matching a target claim's own same-author retraction marker; reused to locate same-author retraction markers for D7 negation composed_at timestamps.",
+"F268": "Unary predicate ClaimLineage::is_retraction(&self) excluding retraction marker claims from emitting positive philosophy labels.",
+"F269": "L3 uriPatterns and sources filtering and deduplication law: query_labels returns every materialized label whose uri matches at least one pattern in uriPatterns (exact, trailing prefix*, or global *) and whose src is permitted by sources (omitted/empty sources admits labeler DID; non-empty sources containing labeler DID admits it; non-empty sources excluding labeler DID returns empty labels with cursor omitted), emitting each matching (uri, val) at most once even when multiple overlapping patterns match.",
+"F27": "Live WebSocket com.atproto.label.subscribeLabels firehose streaming (deferred beyond v1), Bluesky moderation/takedown/report workflows, third-party or judgment labels, and adding any signing key to openlore-indexer (ADR-023).",
+"F270": "Non-empty Vec<UriPattern> mixing exact DIDs, prefix wildcards, and global *, optional Vec<Did> sources (empty, including labeler DID, excluding labeler DID), over materialized SignedLabel sets",
+"F271": "non-empty sources excluding labeler DID returning empty labels and omitted cursor",
+"F272": "proptest shrinking to minimal pattern/source list and label set",
+"F273": "Independent set filter checking (sources.is_empty() || sources.contains(label.src)) && any(pattern.matches(l.uri)) with unique (uri, val) keys",
+"F274": "Missing matching label, included non-matching label, non-empty result when sources excludes labeler DID, or duplicate (uri, val) in response",
+"F275": "L5 Fail-closed query validation law: Any queryLabels request with missing or empty uriPatterns, invalid wildcard placement, malformed DID in sources (empty, whitespace, missing did: prefix, or #fragment), malformed cursor, or limit outside 1..=250 returns HTTP 400 XrpcErrorDto containing zero labels and no cursor without reading the store.",
+"F276": "Malformed query strings covering absent uriPatterns, empty/whitespace/mid-wildcard patterns, malformed source DIDs, malformed cursors, and limits 0, negative, >250, or non-numeric",
+"F277": "malformed source DID (not a bare DID or containing #fragment)",
+"F278": "Quint 0.32.0 + Apalache 0.56.1 symbolically verified invAll (all 6 invariants, 7 VCGen conditions) across States 0..5 (--max-steps=5, exit 0, 48.6s, NoError) and quint run confirmed 0 violations across 5000x12 traces with 6/6 targeted mutants killed; Rust type system enforces private smart constructors and read-only LabelClaimReadPort.",
+"F28": "[Core-1] Self-attested trust invariant: Only active, published ADR-071 self-attested philosophy claims emit positive labels; third-party, CLI app-signed, and unsigned/private claims never emit labels; soft-retraction emits a signed negation label (neg: true).",
+"F29": "[Core-2] Labeler v1 scope boundary: HTTP com.atproto.label.queryLabels and /.well-known/did.json only; no moderation/takedown workflows and no WebSocket subscribeLabels firehose in v1.",
+"F3": "A Bluesky user who subscribes to the OpenLore labeler sees signed philosophy profile badges on accounts with active ADR-071 self-attested philosophy claims via standard ATProto labeler discovery (/.well-known/did.json with #atproto_label service and verification key) and com.atproto.label.queryLabels.",
+"F30": "[Core-3] ADR-023 signing boundary: openlore-indexer stays strictly read-only and signing-incapable; the labeler signing key lives outside openlore-indexer.",
+"F31": "Labeler /.well-known/did.json advertises #atproto_label service and key, and com.atproto.label.queryLabels returns signed v1 account labels for active self-attested philosophy claims",
+"F32": "Walking skeleton for OpenLore Bluesky Labeler discovery and signed self-attested philosophy labels",
+"F33": "Third-party, CLI app-signed, and unsigned/private claims emit zero labels, and soft-retracted self-attested claims emit signed negation labels (neg: true)",
+"F34": "Strict ADR-071 provenance filtering and signed negation labels on soft-retraction",
+"F35": "queryLabels supports uriPatterns filtering and duplicate-free cursor pagination with bounded limit, and returns HTTP 400 XRPC errors on invalid inputs",
+"F36": "URI pattern matching, deterministic cursor pagination, and fail-closed queryLabels validation",
+"F37": "Dedicated fifth composition root openlore-labeler: Preserves Core-3 and ADR-023 by keeping openlore-indexer and openlore-indexer-lambda strictly read-only and signing-incapable while isolating the #atproto_label signing key in crates/openlore-labeler.",
+"F38": "Pure functional core in labeler-domain crate: Isolates ADR-071 eligibility, soft-retraction negation state, DAG-CBOR P-256 signing/verification, uriPatterns matching, and keyset cursor pagination in crates/labeler-domain with zero I/O or async dependencies.",
+"F39": "P-256 ECDSA low-S with DAG-CBOR signing: Uses p256 0.13 deterministic RFC 6979 ECDSA with low-S normalization, ciborium 0.2 RFC 8949 canonical CBOR, sha2 0.10, multibase 0.9 zDn... Multikey encoding, and base64 0.22 — all already in Cargo.lock with zero new third-party dependencies.",
+"F4": "Only active, published, ADR-071 self-attested philosophy claims (author equals repo DID, not soft-retracted) emit positive profile labels; third-party claims, CLI app-signed claims, and unsigned or private review-app suggestions never emit labels, and soft-retracting a self-attested claim emits a signed negation label (neg: true).",
+"F40": "Strictly read-only LabelClaimReadPort over index.duckdb: Adds crates/ports/src/labeler.rs implemented on IndexStoreAdapter with a single-lock atomic snapshot of indexed_claims and indexed_claim_references plus read-only DuckDB open so openlore-labeler cannot write, migrate, or purge the index.",
+"F41": "Cross-layer algebra and carrier ownership: Domain (labeler-domain) owns LabelVal, UriPattern, LabelCursor, LabelLimit, UnsignedLabel, SignedLabel, LabelSigningKey, LabelVerifyingKey, and LabelerError; Wire (lexicon::bsky_labeler) owns ATProto DTOs; Ports (ports::labeler) owns LabelClaimReadPort; Application/Adapter (openlore-labeler) owns config, key loading, read-only DuckDB wiring, and hand-rolled hyper 1.x HTTP serving.",
+"F43": "Deterministic label timestamps from claim composed_at: Positive labels use latest active self-attested composed_at and negation labels use latest same-author retraction composed_at so signatures and cursor walks stay deterministic without wall-clock jitter.",
+"F48": "ATProto v1 label and DID document wire format: Label ver is 1, neg is omitted on positive labels and true on negations, sig is 64-byte low-S P-256 ECDSA over SHA-256(DAG-CBOR(unsigned)) encoded as {$bytes: base64}; /.well-known/did.json advertises #atproto_label AtprotoLabeler service and #atproto_label Multikey zDn... derived directly from the active signing key.",
+"F49": "Supply-chain and HTTP framework constraints: Hand-rolled hyper 1.x server matching openlore-review-app and adapter-xrpc-query-server; axum, actix-web, openssl, and serde_cbor remain banned per deny.toml; zero new external crates beyond Cargo.lock.",
+"F5": "A Bluesky client can query com.atproto.label.queryLabels by uriPatterns with deterministic cursor pagination and bounded limit without duplicates, and receives a clean HTTP 400 XRPC error with zero labels on missing or invalid uriPatterns, malformed cursor, or out-of-range limit.",
+"F50": "Single SSOT for same-author soft-retraction detection (prevents heckler's veto).",
+"F52": "Already carries non-Option author_did, provenance, verified_against, object, composed_at, and references.",
+"F53": "Standard ATProto XRPC JSON error envelope reused verbatim for HTTP 400/500 responses.",
+"F54": "Add LabelClaimReadPort impl (single-lock atomic claims+references snapshot) and read-only DuckDB open.",
+"F55": "Register openlore-labeler as 5th composition root, labeler-domain pure-core check, and ADR-023 labeler capability boundary.",
+"F56": "Strictly read-only claims snapshot port isolating openlore-labeler from IndexStorePort write/purge methods.",
+"F57": "Pure serde DTOs for /.well-known/did.json (#atproto_label service + Multikey) and com.atproto.label.queryLabels v1.",
+"F58": "Pure functional core for ADR-071 label materialization, DAG-CBOR P-256 signing/verification, uriPatterns, and keyset cursor pagination.",
+"F59": "Fifth composition root holding the #atproto_label signing key and hyper 1.x HTTP server outside openlore-indexer (Core-3 / ADR-023).",
+"F6": "Developer with active self-attested philosophy claim receives signed account label",
+"F60": "Register crates/labeler-domain and crates/openlore-labeler workspace members.",
+"F61": "Export pub mod bsky_labeler alongside bsky_feed.",
+"F62": "Export pub mod labeler (LabelClaimReadPort) alongside feed_index.",
+"F63": "New pure functional core crate manifest with zero I/O dependencies.",
+"F64": "New fifth composition root manifest isolating signing key from openlore-indexer (Core-3 / ADR-023).",
+"F65": "Labeler configuration, signing-key loading, and read-only store wiring.",
+"F66": "Transport-free HTTP dispatcher and hyper 1.x server for /.well-known/did.json and com.atproto.label.queryLabels.",
+"F67": "Add crates/labeler-domain and crates/openlore-labeler to workspace members.",
+"F68": "Export strictly read-only LabelClaimReadPort.",
+"F69": "Export pub mod bsky_labeler DTOs.",
+"F7": "Developer Sam has published an active ADR-071 self-attested philosophy claim for local-first in their own PDS and the OpenLore labeler has ingested it.",
+"F70": "Implement LabelClaimReadPort and IndexStoreAdapter::open_read_only without altering index.duckdb schema.",
+"F71": "Enforce openlore-labeler root, pure labeler-domain, and ADR-023 isolation from openlore-indexer.",
+"F72": "Strictly untouched; remains read-only and signing-incapable per Core-3 and ADR-023.",
+"F73": "Strictly untouched; remains signing-incapable per Core-3 and ADR-023.",
+"F74": "New ATProto labeler discovery and queryLabels v1 DTOs.",
+"F75": "New strictly read-only LabelClaimReadPort trait.",
+"F76": "New pure-core crate manifest reusing existing Cargo.lock dependencies.",
+"F77": "New pure functional core for ADR-071 label materialization, P-256 DAG-CBOR signing, uriPatterns, and cursor pagination.",
+"F78": "New fifth composition root manifest.",
+"F79": "New labeler config, signing-key loader, and wiring.",
+"F8": "A Bluesky client fetches /.well-known/did.json and queries com.atproto.label.queryLabels for Sam's DID.",
+"F80": "New transport-free dispatch_labeler and hyper 1.x HTTP server.",
+"F81": "New openlore-labeler binary entrypoint.",
+"F82": "Serves W3C/ATProto did:web document with #atproto_label AtprotoLabeler service and Multikey zDn... verificationMethod.",
+"F83": "Standard Bluesky AppView / ATProto clients resolve #atproto_label service and key.",
+"F84": "Serves signed v1 DAG-CBOR P-256 labels with uriPatterns, sources, limit, cursor, and HTTP 400 XrpcErrorDto.",
+"F85": "Standard Bluesky clients query labels and verify signatures against did.json #atproto_label key.",
+"F86": "Existing v3 schema already stores provenance, verified_against, composed_at, and retracts references.",
+"F87": "LabelClaimReadPort reads claims and references under one lock without altering schema.",
+"F88": "HTTP GET /.well-known/did.json and GET /xrpc/com.atproto.label.queryLabels on openlore-labeler (transport-free dispatch_labeler and hyper 1.x server)",
+"F89": "LabelClaimReadPort (strictly read-only atomic snapshot over index.duckdb via adapter-index-store)",
+"F9": "The DID document advertises the #atproto_label service and multibase verification key, and queryLabels returns a signed v1 ATProto label for Sam's DID with val matching local-first whose signature verifies against the advertised key.",
+"F90": "LabelSigningKey loader (P-256 32-byte secret key loaded at openlore-labeler startup from operator env/file)",
+"F91": "openlore-labeler -> {labeler-domain, lexicon, ports, adapter-index-store}; labeler-domain -> {claim-domain, lexicon, ports} (zero I/O); openlore-indexer and openlore-indexer-lambda have zero dependency on labeler-domain or openlore-labeler",
+"F92": "Missing/empty uriPatterns, invalid wildcard placement, malformed cursor, or limit outside 1..=250",
+"F93": "O3: HTTP 400 XrpcErrorDto with zero labels and no cursor",
+"F94": "index.duckdb unreadable or snapshot query error",
+"F95": "HTTP 500 XrpcErrorDto with zero labels and no cursor",
+"F96": "Missing or malformed 32-byte P-256 signing key at openlore-labeler startup",
+"F97": "Process exits non-zero with structured diagnostic before binding HTTP listener",
+"F98": "O1: GET /.well-known/did.json returns HTTP 200 LabelerDidDocumentDto advertising labeler DID, #atproto_label AtprotoLabeler serviceEndpoint, and #atproto_label Multikey publicKeyMultibase (zDn...).",
+"F99": "Internal index.duckdb contents, claim counts, or whether any labels exist."
+},
+"product": {
+"decisions": [
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F28"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F29"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F30"
+}
+],
+"promises": [
+{
+"id": "P1",
+"kind": "Outcome",
+"text": "F3"
+},
+{
+"id": "P2",
+"kind": "Outcome",
+"text": "F4"
+},
+{
+"id": "P3",
+"kind": "Outcome",
+"text": "F5"
+},
+{
+"given": "F7",
+"id": "P4",
+"kind": "Scenario",
+"then": "F9",
+"title": "F6",
+"when": "F8"
+},
+{
+"given": "F11",
+"id": "P5",
+"kind": "Scenario",
+"then": "F13",
+"title": "F10",
+"when": "F12"
+},
+{
+"given": "F15",
+"id": "P6",
+"kind": "Scenario",
+"then": "F17",
+"title": "F14",
+"when": "F16"
+},
+{
+"given": "F19",
+"id": "P7",
+"kind": "Scenario",
+"then": "F21",
+"title": "F18",
+"when": "F20"
+},
+{
+"given": "F23",
+"id": "P8",
+"kind": "Scenario",
+"then": "F25",
+"title": "F22",
+"when": "F24"
+}
+],
+"scope_in": [
+"F26"
+],
+"scope_out": [
+"F27"
+],
+"slices": [
+{
+"id": "S1",
+"observation": "F31",
+"promises": [
+"P1",
+"P4"
+],
+"work": {
+"size": "M",
+"value": "F32"
+}
+},
+{
+"depends_on": [
+"S1"
+],
+"id": "S2",
+"observation": "F33",
+"promises": [
+"P2",
+"P5",
+"P6"
+],
+"work": {
+"size": "S",
+"value": "F34"
+}
+},
+{
+"depends_on": [
+"S2"
+],
+"id": "S3",
+"observation": "F35",
+"promises": [
+"P3",
+"P7",
+"P8"
+],
+"work": {
+"size": "S",
+"value": "F36"
+}
+}
+]
+},
+"request": "F1",
+"schema": "nwdes.handoff",
+"scope": {
+"id": "bluesky-philosophy-labeler",
+"kind": "Feature"
+},
+"version": 4,
+"work": {
+"size": "L",
+"value": "F2"
+}
+}
