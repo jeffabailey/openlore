@@ -1,0 +1,1847 @@
+{
+"counters": {
+"B": 4,
+"C": 2,
+"D": 8,
+"F": 298,
+"K": 13,
+"L": 5,
+"N": 7,
+"P": 8,
+"S": 3,
+"T": 2,
+"Y": 6
+},
+"design": {
+"adrs": [
+{
+"key": "001",
+"status": "Proposed",
+"title": "In-place Bluesky Custom Feed Generator inside openlore-indexer"
+}
+],
+"paradigm": "functional",
+"shared": {
+"agreement": [
+{
+"contract": "IndexReadPort",
+"decision": "UnchangedCompatible",
+"locator": "crates/ports/src/index_store.rs:65",
+"party": "Producer",
+"reason": "F111"
+},
+{
+"contract": "IndexReadPort",
+"decision": "UnchangedCompatible",
+"locator": "crates/adapter-index-store/src/lib.rs:618",
+"party": "Consumer",
+"reason": "F112"
+},
+{
+"contract": "IndexReadPort",
+"decision": "UnchangedCompatible",
+"locator": "crates/openlore-indexer/src/search_handler.rs:30",
+"party": "Consumer",
+"reason": "F113"
+},
+{
+"contract": "adapter_xrpc_query_server::dispatch",
+"decision": "UnchangedCompatible",
+"locator": "crates/adapter-xrpc-query-server/src/dispatch.rs:73",
+"party": "Producer",
+"reason": "F114"
+},
+{
+"contract": "adapter_xrpc_query_server::dispatch",
+"decision": "UnchangedCompatible",
+"locator": "crates/openlore-indexer-lambda/src/search.rs:114",
+"party": "Consumer",
+"reason": "F115"
+},
+{
+"contract": "app.bsky.feed.getFeedSkeleton",
+"decision": "Migrated",
+"locator": "crates/lexicon/src/bsky_feed.rs:1",
+"party": "Producer",
+"reason": "F116"
+},
+{
+"contract": "app.bsky.feed.getFeedSkeleton",
+"decision": "Migrated",
+"locator": "crates/adapter-xrpc-query-server/src/feed.rs:1",
+"party": "Consumer",
+"reason": "F117"
+}
+],
+"architectural_tests": [
+{
+"command": "limactl shell local-dev -- sh -c 'cd ~/openlore && cargo xtask check-arch'",
+"id": "T1",
+"obligation": "F235",
+"oracle": "xtask/src/check_arch.rs"
+}
+],
+"boundaries": {
+"dependency_direction": "F123",
+"driven_ports": [
+"F291",
+"F120",
+"F121",
+"F292"
+],
+"driving_port": "F118",
+"failures": [
+{
+"condition": "F124",
+"id": "B1",
+"observation": "F125",
+"outcome": "Refusal"
+},
+{
+"condition": "F126",
+"id": "B2",
+"observation": "F127",
+"outcome": "Refusal"
+},
+{
+"condition": "F128",
+"id": "B3",
+"observation": "F129",
+"outcome": "Refusal"
+},
+{
+"condition": "F130",
+"id": "B4",
+"observation": "F131",
+"outcome": "Indeterminate"
+}
+]
+},
+"claims": [
+{
+"admitted_input": "F170",
+"bypass": "F172",
+"constructor": "EligibleSelfClaims::from_indexed(&[IndexedClaim])",
+"consumer": "appview_domain::feed::build_feed_skeleton",
+"harm": "F169",
+"id": "C1",
+"owner": "appview_domain::feed::EligibleSelfClaims",
+"proposition": "F168",
+"public_observation": "F171"
+},
+{
+"admitted_input": "F175",
+"bypass": "F177",
+"constructor": "FeedCursor::parse(&str) and FeedLimit::try_new(u32)",
+"consumer": "appview_domain::feed::build_feed_skeleton",
+"harm": "F174",
+"id": "C2",
+"owner": "appview_domain::feed::FeedCursor",
+"proposition": "F173",
+"public_observation": "F176"
+}
+],
+"closure": [
+{
+"axis": "Safety",
+"basis": "F201",
+"design": "Pass",
+"evidence": [
+"/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/evidence.md"
+],
+"runtime": "DesignedNotBuilt",
+"subject": "F200"
+},
+{
+"axis": "Inhabitation",
+"basis": "F202",
+"design": "Pass",
+"evidence": [
+"/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/evidence.md"
+],
+"runtime": "DesignedNotBuilt",
+"subject": "F200"
+},
+{
+"axis": "PublicReachability",
+"basis": "F203",
+"design": "Pass",
+"evidence": [
+"/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/evidence.md"
+],
+"runtime": "DesignedNotBuilt",
+"subject": "F200"
+},
+{
+"axis": "Liveness",
+"basis": "F204",
+"design": "Pass",
+"evidence": [
+"/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/evidence.md"
+],
+"runtime": "DesignedNotBuilt",
+"subject": "F200"
+}
+],
+"constraints": [
+{
+"id": "K1",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F63"
+},
+{
+"id": "K2",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F64"
+},
+{
+"id": "K3",
+"slices": [
+"S1",
+"S3"
+],
+"text": "F65"
+},
+{
+"id": "K4",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F66"
+},
+{
+"id": "K5",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F36"
+},
+{
+"id": "K6",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F37"
+},
+{
+"id": "K7",
+"slices": [
+"S1"
+],
+"text": "F38"
+},
+{
+"id": "K8",
+"slices": [
+"S3"
+],
+"text": "F39"
+},
+{
+"id": "K9",
+"slices": [
+"S1"
+],
+"text": "F40"
+},
+{
+"id": "K10",
+"slices": [
+"S1"
+],
+"text": "F41"
+},
+{
+"id": "K11",
+"slices": [
+"S2"
+],
+"text": "F42"
+},
+{
+"id": "K12",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F43"
+},
+{
+"id": "K13",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F277"
+}
+],
+"constructors": [
+{
+"name": "EligibleSelfClaims::from_indexed",
+"signature": "fn from_indexed(claims: &[IndexedClaim]) -> EligibleSelfClaims"
+},
+{
+"name": "FeedUri::parse",
+"signature": "fn parse(raw: &str) -> Result<FeedUri, FeedError>"
+},
+{
+"name": "PostUri::parse",
+"signature": "fn parse(raw: &str) -> Result<PostUri, FeedError>"
+},
+{
+"name": "FeedCursor::parse",
+"signature": "fn parse(raw: &str) -> Result<FeedCursor, FeedError>"
+},
+{
+"name": "FeedLimit::try_new",
+"signature": "fn try_new(raw: u32) -> Result<FeedLimit, FeedError>"
+},
+{
+"name": "build_feed_skeleton",
+"signature": "fn build_feed_skeleton(req: &FeedRequest, claims: &EligibleSelfClaims, posts: &[FeedPost], cfg: &FeedConfig) -> Result<FeedSkeletonResponse, FeedError>"
+}
+],
+"contract_tests": [
+{
+"command": "limactl shell local-dev -- sh -c 'cd ~/openlore && cargo test -p openlore-indexer --test feed_contract'",
+"consumer": "crates/adapter-xrpc-query-server/src/feed.rs:1",
+"contract": "ATProto app.bsky.feed.getFeedSkeleton + describeFeedGenerator + did:web document",
+"id": "T2",
+"obligation": "F236",
+"observation": "F237",
+"oracle": "crates/openlore-indexer/tests/feed_contract.rs",
+"producer": "crates/openlore-indexer/src/feed_handler.rs:1"
+}
+],
+"decisions": [
+{
+"id": "D1",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F57"
+},
+{
+"id": "D2",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F58"
+},
+{
+"id": "D3",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F59"
+},
+{
+"id": "D4",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F60"
+},
+{
+"id": "D5",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F61"
+},
+{
+"id": "D6",
+"slices": [
+"S1",
+"S3"
+],
+"text": "F62"
+},
+{
+"id": "D7",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F275"
+},
+{
+"id": "D8",
+"slices": [
+"S1",
+"S2",
+"S3"
+],
+"text": "F276"
+}
+],
+"equality": [
+{
+"definition": "F136",
+"under": "FeedSkeletonResponse over all valid (ViewerIdentity, FeedUri, FeedLimit, Option<FeedCursor>) queries"
+}
+],
+"impact": [
+{
+"decision": "Changed",
+"kind": "module",
+"locator": "crates/appview-domain/src/lib.rs:44",
+"reason": "F89"
+},
+{
+"decision": "Changed",
+"kind": "module",
+"locator": "crates/lexicon/src/lib.rs:1",
+"reason": "F90"
+},
+{
+"decision": "Changed",
+"kind": "module",
+"locator": "crates/ports/src/lib.rs:1",
+"reason": "F91"
+},
+{
+"decision": "Changed",
+"kind": "schema",
+"locator": "crates/adapter-index-store/src/schema.rs:28",
+"reason": "F92"
+},
+{
+"decision": "Changed",
+"kind": "adapter",
+"locator": "crates/adapter-index-store/src/lib.rs:59",
+"reason": "F93"
+},
+{
+"decision": "Changed",
+"kind": "adapter",
+"locator": "crates/adapter-index-store/src/purge.rs:1",
+"reason": "F94"
+},
+{
+"decision": "Changed",
+"kind": "adapter",
+"locator": "crates/adapter-atproto-ingest/src/lib.rs:79",
+"reason": "F95"
+},
+{
+"decision": "Changed",
+"kind": "adapter",
+"locator": "crates/adapter-xrpc-query-server/src/lib.rs:185",
+"reason": "F96"
+},
+{
+"decision": "UnchangedCompatible",
+"kind": "contract",
+"locator": "crates/adapter-xrpc-query-server/src/dispatch.rs:37",
+"reason": "F97"
+},
+{
+"decision": "UnchangedCompatible",
+"kind": "test",
+"locator": "crates/adapter-xrpc-query-server/tests/public_surface_properties.rs:28",
+"reason": "F98"
+},
+{
+"decision": "UnchangedCompatible",
+"kind": "consumer",
+"locator": "crates/openlore-indexer-lambda/src/search.rs:108",
+"reason": "F99"
+},
+{
+"decision": "Changed",
+"kind": "root",
+"locator": "crates/openlore-indexer/src/lib.rs:11",
+"reason": "F100"
+},
+{
+"decision": "Changed",
+"kind": "config",
+"locator": "crates/openlore-indexer/src/config.rs:158",
+"reason": "F101"
+},
+{
+"decision": "Changed",
+"kind": "root",
+"locator": "crates/openlore-indexer/src/ingest_pass.rs:40",
+"reason": "F102"
+},
+{
+"decision": "Changed",
+"kind": "root",
+"locator": "crates/openlore-indexer/src/run.rs:138",
+"reason": "F103"
+},
+{
+"decision": "Changed",
+"kind": "arch_check",
+"locator": "xtask/src/check_arch.rs:1",
+"reason": "F104"
+},
+{
+"decision": "Changed",
+"kind": "dto",
+"locator": "crates/lexicon/src/bsky_feed.rs:1",
+"reason": "F105"
+},
+{
+"decision": "Changed",
+"kind": "port",
+"locator": "crates/ports/src/feed_index.rs:1",
+"reason": "F106"
+},
+{
+"decision": "Changed",
+"kind": "port",
+"locator": "crates/ports/src/feed_auth.rs:1",
+"reason": "F107"
+},
+{
+"decision": "Changed",
+"kind": "domain",
+"locator": "crates/appview-domain/src/feed.rs:1",
+"reason": "F108"
+},
+{
+"decision": "Changed",
+"kind": "adapter",
+"locator": "crates/adapter-xrpc-query-server/src/feed.rs:1",
+"reason": "F109"
+},
+{
+"decision": "Changed",
+"kind": "root",
+"locator": "crates/openlore-indexer/src/feed_handler.rs:1",
+"reason": "F110"
+},
+{
+"decision": "Changed",
+"kind": "adapter",
+"locator": "crates/adapter-atproto-did/src/lib.rs:102",
+"reason": "F284"
+},
+{
+"decision": "Changed",
+"kind": "adapter",
+"locator": "crates/adapter-atproto-did/src/feed_auth.rs:1",
+"reason": "F285"
+},
+{
+"decision": "Changed",
+"kind": "manifest",
+"locator": "crates/adapter-atproto-did/Cargo.toml:31",
+"reason": "F286"
+},
+{
+"decision": "Changed",
+"kind": "manifest",
+"locator": "crates/openlore-indexer/Cargo.toml:58",
+"reason": "F288"
+},
+{
+"decision": "Changed",
+"kind": "test_support",
+"locator": "crates/test-support/src/lib.rs:26",
+"reason": "F289"
+},
+{
+"decision": "Changed",
+"kind": "test_support",
+"locator": "crates/test-support/src/fake_bsky_feed.rs:1",
+"reason": "F290"
+}
+],
+"laws": [
+{
+"evidence": [
+"/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/evidence.md"
+],
+"id": "L1",
+"kind": "Invariant",
+"layer": "Domain",
+"owner": "appview_domain::feed::EligibleSelfClaims",
+"statement": "F137",
+"treatment": {
+"falsifier": "F142",
+"generator": {
+"depth_bound": "depth = 1 (flat claim and post collections)",
+"domain": "F138",
+"must_include": [
+"F139"
+],
+"seed_policy": "proptest default replayable seed persisted in proptest-regressions",
+"shrinking": "F140",
+"size_bound": "claims <= 20, posts <= 30, cases = 256"
+},
+"independent_observation": "F141",
+"kind": "Broad"
+}
+},
+{
+"evidence": [
+"/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/evidence.md"
+],
+"id": "L2",
+"kind": "Invariant",
+"layer": "Domain",
+"owner": "appview_domain::feed::build_feed_skeleton",
+"statement": "F143",
+"treatment": {
+"falsifier": "F148",
+"generator": {
+"depth_bound": "depth = 1",
+"domain": "F144",
+"must_include": [
+"F145"
+],
+"seed_policy": "proptest default replayable seed",
+"shrinking": "F146",
+"size_bound": "claims <= 20, posts <= 30, limit in 1..=100, cases = 256"
+},
+"independent_observation": "F147",
+"kind": "Broad"
+}
+},
+{
+"evidence": [
+"/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/evidence.md"
+],
+"id": "L3",
+"kind": "RoundTrip",
+"layer": "Domain",
+"owner": "appview_domain::feed::FeedCursor",
+"statement": "F149",
+"treatment": {
+"falsifier": "F153",
+"generator": {
+"depth_bound": "depth = 1",
+"domain": "F150",
+"must_include": [
+"F151"
+],
+"seed_policy": "proptest default replayable seed",
+"shrinking": "F146",
+"size_bound": "uri_rkey <= 32 chars, malformed_str <= 128 bytes, cases = 256"
+},
+"independent_observation": "F152",
+"kind": "Broad"
+}
+},
+{
+"evidence": [
+"/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/evidence.md"
+],
+"id": "L4",
+"kind": "Algebraic",
+"layer": "Domain",
+"owner": "appview_domain::feed::build_feed_skeleton",
+"statement": "F154",
+"treatment": {
+"falsifier": "F158",
+"generator": {
+"depth_bound": "depth = 1 (bounded loop <= posts.len() + 2 pages)",
+"domain": "F155",
+"must_include": [
+"F156"
+],
+"seed_policy": "proptest default replayable seed",
+"shrinking": "F146",
+"size_bound": "posts <= 40, limit in 1..=100, cases = 256"
+},
+"independent_observation": "F157",
+"kind": "Broad"
+}
+},
+{
+"evidence": [
+"/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/evidence.md"
+],
+"id": "L5",
+"kind": "Invariant",
+"layer": "Adapter",
+"owner": "adapter_xrpc_query_server::feed::dispatch_feed",
+"statement": "F159",
+"treatment": {
+"cases": [
+"F160",
+"F161",
+"F162",
+"F163"
+],
+"kind": "Finite",
+"reason": "F164"
+}
+}
+],
+"models": [
+{
+"assumptions": [
+"F190",
+"F191",
+"F192"
+],
+"atoms": [
+{
+"kind": "State",
+"name": "indexedClaims",
+"site": "crates/adapter-index-store/src/schema.rs:47",
+"symbol": "indexed_claims"
+},
+{
+"kind": "State",
+"name": "indexedPosts",
+"site": "crates/adapter-index-store/src/schema.rs:91",
+"symbol": "indexed_bsky_posts"
+},
+{
+"atomicity": "F188",
+"kind": "Action",
+"name": "isEligibleSelfClaim",
+"site": "crates/appview-domain/src/feed.rs:1",
+"symbol": "eligible_self_attested_claims"
+},
+{
+"atomicity": "F189",
+"kind": "Action",
+"name": "buildFeedSkeleton",
+"site": "crates/appview-domain/src/feed.rs:1",
+"symbol": "build_feed_skeleton"
+},
+{
+"kind": "State",
+"name": "seenInSession",
+"site": "/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/feed_generator.qnt",
+"symbol": "model-only"
+},
+{
+"kind": "State",
+"name": "lastAction",
+"site": "/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/feed_generator.qnt",
+"symbol": "model-only"
+}
+],
+"language": "Quint",
+"mutants": [
+{
+"description": "F193",
+"id": "N1",
+"kills": [
+"invSelfAttestedOnly"
+]
+},
+{
+"description": "F194",
+"id": "N2",
+"kills": [
+"invSelfAttestedOnly"
+]
+},
+{
+"description": "F195",
+"id": "N3",
+"kills": [
+"invPersonalizedMatchAndNoSelf"
+]
+},
+{
+"description": "F196",
+"id": "N4",
+"kills": [
+"invErrorHasZeroItems"
+]
+},
+{
+"description": "F197",
+"id": "N5",
+"kills": [
+"invNewestFirstNoPageDuplicates"
+]
+},
+{
+"description": "F198",
+"id": "N6",
+"kills": [
+"invOnboardingAtMostOnce"
+]
+},
+{
+"description": "F199",
+"id": "N7",
+"kills": [
+"invCrossPageNoDuplicates"
+]
+}
+],
+"path": "/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/feed_generator.qnt",
+"properties": [
+{
+"kind": "Invariant",
+"name": "invSelfAttestedOnly",
+"site": "crates/appview-domain/src/feed.rs:1",
+"statement": "F182",
+"symbol": "eligible_self_attested_claims"
+},
+{
+"kind": "Invariant",
+"name": "invPersonalizedMatchAndNoSelf",
+"site": "crates/appview-domain/src/feed.rs:1",
+"statement": "F183",
+"symbol": "build_feed_skeleton"
+},
+{
+"kind": "Invariant",
+"name": "invErrorHasZeroItems",
+"site": "crates/adapter-xrpc-query-server/src/feed.rs:1",
+"statement": "F184",
+"symbol": "dispatch_feed"
+},
+{
+"kind": "Invariant",
+"name": "invNewestFirstNoPageDuplicates",
+"site": "crates/appview-domain/src/feed.rs:1",
+"statement": "F185",
+"symbol": "build_feed_skeleton"
+},
+{
+"kind": "Invariant",
+"name": "invOnboardingAtMostOnce",
+"site": "crates/appview-domain/src/feed.rs:1",
+"statement": "F186",
+"symbol": "build_feed_skeleton"
+},
+{
+"kind": "Invariant",
+"name": "invCrossPageNoDuplicates",
+"site": "crates/appview-domain/src/feed.rs:1",
+"statement": "F187",
+"symbol": "build_feed_skeleton"
+}
+]
+}
+],
+"observations": [
+{
+"cannot_distinguish": "F133",
+"description": "F132",
+"result_type": "Result<FeedSkeletonResponse, FeedError>"
+},
+{
+"cannot_distinguish": "F135",
+"description": "F134",
+"result_type": "(DidWebDocument, DescribeFeedGeneratorResponse)"
+}
+],
+"refuted": [
+{
+"cause": "F166",
+"counterexample": "F167",
+"statement": "F165"
+}
+],
+"reuse": [
+{
+"decision": "Reuse",
+"locator": "crates/claim-domain/src/retraction.rs:43",
+"reason": "F67",
+"symbol": "is_self_retracted"
+},
+{
+"decision": "Reuse",
+"locator": "crates/ports/src/indexed_claim.rs:56",
+"reason": "F68",
+"symbol": "IndexedClaim"
+},
+{
+"decision": "Reuse",
+"locator": "crates/appview-domain/src/purge_plan.rs:1",
+"reason": "F69",
+"symbol": "BareDid"
+},
+{
+"decision": "Extend",
+"locator": "crates/adapter-xrpc-query-server/src/lib.rs:185",
+"reason": "F70",
+"symbol": "XrpcQueryServer"
+},
+{
+"decision": "Extend",
+"locator": "crates/adapter-index-store/src/lib.rs:59",
+"reason": "F71",
+"symbol": "IndexStoreAdapter"
+},
+{
+"decision": "Extend",
+"locator": "crates/adapter-atproto-ingest/src/lib.rs:79",
+"reason": "F72",
+"symbol": "AtProtoIngestAdapter"
+},
+{
+"decision": "Extend",
+"locator": "crates/openlore-indexer/src/run.rs:372",
+"reason": "F73",
+"symbol": "AtProtoDidAdapter"
+},
+{
+"decision": "Extend",
+"locator": "crates/openlore-indexer/src/config.rs:158",
+"reason": "F74",
+"symbol": "IndexerConfig"
+},
+{
+"decision": "CreateNew",
+"locator": "crates/appview-domain/src/feed.rs:1",
+"reason": "F75",
+"symbol": "appview_domain::feed"
+},
+{
+"decision": "CreateNew",
+"locator": "crates/lexicon/src/bsky_feed.rs:1",
+"reason": "F76",
+"symbol": "lexicon::bsky_feed"
+},
+{
+"decision": "CreateNew",
+"locator": "crates/openlore-indexer/src/feed_handler.rs:1",
+"reason": "F77",
+"symbol": "openlore_indexer::feed_handler"
+},
+{
+"decision": "Extend",
+"locator": "crates/lexicon/src/lib.rs:1",
+"reason": "F78",
+"symbol": "appview_query"
+},
+{
+"decision": "CreateNew",
+"locator": "crates/ports/src/feed_index.rs:1",
+"reason": "F79",
+"symbol": "FeedIndexReadPort"
+},
+{
+"decision": "CreateNew",
+"locator": "crates/ports/src/feed_auth.rs:1",
+"reason": "F80",
+"symbol": "FeedAuthPort"
+},
+{
+"decision": "Extend",
+"locator": "crates/ports/src/lib.rs:240",
+"reason": "F81",
+"symbol": "IndexReadPort"
+},
+{
+"decision": "Extend",
+"locator": "crates/appview-domain/src/lib.rs:44",
+"reason": "F82",
+"symbol": "compose"
+},
+{
+"decision": "Extend",
+"locator": "crates/adapter-index-store/src/schema.rs:28",
+"reason": "F83",
+"symbol": "LATEST_VERSION"
+},
+{
+"decision": "Extend",
+"locator": "crates/adapter-index-store/src/purge.rs:1",
+"reason": "F84",
+"symbol": "purge_author"
+},
+{
+"decision": "CreateNew",
+"locator": "crates/adapter-xrpc-query-server/src/feed.rs:1",
+"reason": "F85",
+"symbol": "adapter_xrpc_query_server::feed"
+},
+{
+"decision": "Extend",
+"locator": "crates/openlore-indexer/src/ingest_pass.rs:40",
+"reason": "F86",
+"symbol": "in_serve_pass"
+},
+{
+"decision": "Extend",
+"locator": "crates/openlore-indexer/src/lib.rs:21",
+"reason": "F87",
+"symbol": "search_handler"
+},
+{
+"decision": "Extend",
+"locator": "xtask/src/check_arch.rs:143",
+"reason": "F88",
+"symbol": "Workspace"
+},
+{
+"decision": "Extend",
+"locator": "crates/adapter-atproto-did/src/lib.rs:102",
+"reason": "F278",
+"symbol": "AtProtoDidAdapter"
+},
+{
+"decision": "CreateNew",
+"locator": "crates/adapter-atproto-did/src/feed_auth.rs:1",
+"reason": "F279",
+"symbol": "feed_auth"
+},
+{
+"decision": "Extend",
+"locator": "crates/adapter-atproto-did/Cargo.toml:47",
+"reason": "F280",
+"symbol": "ed25519-dalek"
+},
+{
+"decision": "Extend",
+"locator": "crates/openlore-indexer/Cargo.toml:61",
+"reason": "F282",
+"symbol": "proptest"
+},
+{
+"decision": "Extend",
+"locator": "crates/test-support/src/lib.rs:26",
+"reason": "F283",
+"symbol": "fixtures"
+}
+],
+"risks": [
+{
+"allowed": "F207",
+"forbidden": "F208",
+"id": "Y1",
+"kind": "Stressor",
+"owner": "openlore_indexer::feed_handler",
+"preserved": "F206",
+"residue": "F209",
+"source": "F205"
+},
+{
+"allowed": "F212",
+"forbidden": "F213",
+"id": "Y2",
+"kind": "Stressor",
+"owner": "adapter_xrpc_query_server::feed",
+"preserved": "F211",
+"residue": "F214",
+"source": "F210"
+},
+{
+"allowed": "F217",
+"forbidden": "F218",
+"id": "Y3",
+"kind": "Stressor",
+"owner": "openlore_indexer::ingest_pass",
+"preserved": "F216",
+"residue": "F219",
+"source": "F215"
+},
+{
+"allowed": "F222",
+"forbidden": "F223",
+"id": "Y4",
+"kind": "Stressor",
+"owner": "appview_domain::feed",
+"preserved": "F221",
+"residue": "F224",
+"source": "F220"
+},
+{
+"allowed": "F227",
+"forbidden": "F228",
+"id": "Y5",
+"kind": "SinglePointOfFailure",
+"owner": "openlore_indexer::run",
+"preserved": "F226",
+"residue": "F229",
+"source": "F225"
+},
+{
+"allowed": "F232",
+"forbidden": "F233",
+"id": "Y6",
+"kind": "Bypass",
+"owner": "appview_domain::feed::EligibleSelfClaims",
+"preserved": "F231",
+"residue": "F234",
+"source": "F230"
+}
+],
+"states": [
+{
+"kind": "Admitted",
+"owner": "appview_domain::feed",
+"state": "F178"
+},
+{
+"kind": "Admitted",
+"owner": "appview_domain::feed",
+"state": "F179"
+},
+{
+"kind": "Excluded",
+"owner": "appview_domain::feed",
+"state": "F180"
+},
+{
+"kind": "Unknown",
+"owner": "openlore_indexer",
+"state": "F181"
+}
+]
+},
+"slices": {
+"S1": {
+"oracle": "crates/openlore-indexer/tests/feed_generator_acceptance.rs",
+"public_oracle": {
+"expected": "F256",
+"falsifier": "F257",
+"promises": [
+"P1",
+"P4"
+],
+"stimulus": "F255"
+},
+"records": {
+"decisions": [
+"F258"
+],
+"not_applicable": [
+{
+"analysis": "prefactoring",
+"reason": "F259"
+}
+]
+},
+"supports": [
+"crates/test-support/src/fake_bsky_feed.rs"
+],
+"targets": [
+{
+"change": "Create",
+"path": "crates/lexicon/src/bsky_feed.rs",
+"reason": "F238"
+},
+{
+"change": "Extend",
+"path": "crates/lexicon/src/lib.rs",
+"reason": "F239"
+},
+{
+"change": "Create",
+"path": "crates/ports/src/feed_index.rs",
+"reason": "F240"
+},
+{
+"change": "Create",
+"path": "crates/ports/src/feed_auth.rs",
+"reason": "F241"
+},
+{
+"change": "Extend",
+"path": "crates/ports/src/lib.rs",
+"reason": "F242"
+},
+{
+"change": "Create",
+"path": "crates/appview-domain/src/feed.rs",
+"reason": "F243"
+},
+{
+"change": "Extend",
+"path": "crates/appview-domain/src/lib.rs",
+"reason": "F244"
+},
+{
+"change": "Extend",
+"path": "crates/adapter-index-store/src/schema.rs",
+"reason": "F245"
+},
+{
+"change": "Extend",
+"path": "crates/adapter-index-store/src/lib.rs",
+"reason": "F93"
+},
+{
+"change": "Extend",
+"path": "crates/adapter-index-store/src/purge.rs",
+"reason": "F246"
+},
+{
+"change": "Extend",
+"path": "crates/adapter-atproto-ingest/src/lib.rs",
+"reason": "F247"
+},
+{
+"change": "Create",
+"path": "crates/adapter-xrpc-query-server/src/feed.rs",
+"reason": "F248"
+},
+{
+"change": "Extend",
+"path": "crates/adapter-xrpc-query-server/src/lib.rs",
+"reason": "F249"
+},
+{
+"change": "Create",
+"path": "crates/openlore-indexer/src/feed_handler.rs",
+"reason": "F250"
+},
+{
+"change": "Extend",
+"path": "crates/openlore-indexer/src/config.rs",
+"reason": "F251"
+},
+{
+"change": "Extend",
+"path": "crates/openlore-indexer/src/ingest_pass.rs",
+"reason": "F252"
+},
+{
+"change": "Extend",
+"path": "crates/openlore-indexer/src/run.rs",
+"reason": "F253"
+},
+{
+"change": "Extend",
+"path": "crates/openlore-indexer/src/lib.rs",
+"reason": "F100"
+},
+{
+"change": "Extend",
+"path": "xtask/src/check_arch.rs",
+"reason": "F254"
+},
+{
+"change": "Create",
+"path": "crates/adapter-atproto-did/src/feed_auth.rs",
+"reason": "F293"
+},
+{
+"change": "Extend",
+"path": "crates/adapter-atproto-did/src/lib.rs",
+"reason": "F294"
+},
+{
+"change": "Extend",
+"path": "crates/adapter-atproto-did/Cargo.toml",
+"reason": "F295"
+},
+{
+"change": "Extend",
+"path": "crates/openlore-indexer/Cargo.toml",
+"reason": "F297"
+}
+],
+"verification": [
+"limactl shell local-dev -- sh -c 'cd ~/openlore && cargo test -p openlore-indexer --test feed_generator_acceptance s1_'"
+]
+},
+"S2": {
+"oracle": "crates/openlore-indexer/tests/feed_generator_acceptance.rs",
+"public_oracle": {
+"expected": "F263",
+"falsifier": "F264",
+"promises": [
+"P2",
+"P5",
+"P6"
+],
+"stimulus": "F262"
+},
+"records": {
+"decisions": [
+"F265"
+],
+"not_applicable": [
+{
+"analysis": "prefactoring",
+"reason": "F266"
+}
+]
+},
+"supports": [
+"crates/test-support/src/fake_bsky_feed.rs"
+],
+"targets": [
+{
+"change": "Extend",
+"path": "crates/appview-domain/src/feed.rs",
+"reason": "F260"
+},
+{
+"change": "Extend",
+"path": "crates/adapter-index-store/src/lib.rs",
+"reason": "F298"
+}
+],
+"verification": [
+"limactl shell local-dev -- sh -c 'cd ~/openlore && cargo test -p openlore-indexer --test feed_generator_acceptance s2_'"
+]
+},
+"S3": {
+"oracle": "crates/openlore-indexer/tests/feed_generator_acceptance.rs",
+"public_oracle": {
+"expected": "F271",
+"falsifier": "F272",
+"promises": [
+"P3",
+"P7",
+"P8"
+],
+"stimulus": "F270"
+},
+"records": {
+"decisions": [
+"F273"
+],
+"not_applicable": [
+{
+"analysis": "prefactoring",
+"reason": "F274"
+}
+]
+},
+"supports": [
+"crates/test-support/src/fake_bsky_feed.rs"
+],
+"targets": [
+{
+"change": "Extend",
+"path": "crates/appview-domain/src/feed.rs",
+"reason": "F267"
+},
+{
+"change": "Extend",
+"path": "crates/adapter-xrpc-query-server/src/feed.rs",
+"reason": "F268"
+},
+{
+"change": "Extend",
+"path": "crates/openlore-indexer/src/feed_handler.rs",
+"reason": "F269"
+}
+],
+"verification": [
+"limactl shell local-dev -- sh -c 'cd ~/openlore && cargo test -p openlore-indexer --test feed_generator_acceptance s3_'"
+]
+}
+}
+},
+"facts": {
+"F1": "Deliver a Bluesky Custom Feed Generator for OpenLore (J-010 Request 1) so developers who have published self-attested philosophy claims can find and follow developers on Bluesky who share their philosophies inside the Bluesky app, without leaving their social habitat and with only self-attested published claims feeding the feed.",
+"F10": "Third-party and unpublished claims never place a developer into the feed",
+"F100": "Export pub mod feed_handler.",
+"F101": "Parse optional feed generator settings in IndexerConfig.",
+"F102": "Pull recent Bluesky posts for active self-attested authors during ingest pass.",
+"F103": "Wire FeedHandler onto XrpcQueryServer when feed config is set.",
+"F104": "Add feed_handler_read_only_and_self_attested_only architectural rule.",
+"F105": "New pure ATProto Bluesky Feed Generator DTO module.",
+"F106": "New FeedIndexReadPort, FeedPostStorePort, BskyPostListingPort traits.",
+"F107": "New FeedAuthPort trait for Bluesky AppView service-auth JWTs.",
+"F108": "New pure feed core module (EligibleSelfClaims, FeedCursor, build_feed_skeleton).",
+"F109": "New FeedRoute and transport-free dispatch_feed module.",
+"F11": "Developer Maya has published an active self-attested claim for memory-safety, and developer Alex has a public Bluesky post plus a third-party claim for local-first and a private review-app suggestion for memory-safety, but zero active self-attested published claims.",
+"F110": "New read-only feed handler module wired into openlore-indexer.",
+"F111": "Unmodified; feed reads use separate FeedIndexReadPort.",
+"F112": "Existing search read impl untouched.",
+"F113": "Search handler untouched.",
+"F114": "Unmodified; feed uses separate dispatch_feed.",
+"F115": "Lambda consumer untouched.",
+"F116": "New ATProto Bluesky Feed Generator wire DTO contract.",
+"F117": "New HTTP handler parsing query params and serializing FeedSkeletonResponseDto / XrpcErrorDto.",
+"F118": "HTTP GET /.well-known/did.json, GET /xrpc/app.bsky.feed.describeFeedGenerator, GET /xrpc/app.bsky.feed.getFeedSkeleton via XrpcQueryServer::with_feed and transport-free adapter_xrpc_query_server::feed::dispatch_feed",
+"F12": "Maya opens the OpenLore philosophy custom feed inside the Bluesky app (personalized or cold-start).",
+"F120": "FeedPostStorePort (sync write-only ingest upsert of indexed_bsky_posts)",
+"F121": "BskyPostListingPort (async SSRF-guarded ATProto listRecords for app.bsky.feed.post)",
+"F123": "openlore-indexer -> {adapter-xrpc-query-server, adapter-index-store, adapter-atproto-ingest, adapter-atproto-did, appview-domain, ports, lexicon, claim-domain}; adapter-* -> ports; appview-domain -> {ports, claim-domain} (pure, zero I/O)",
+"F124": "Unknown feed URI requested on getFeedSkeleton",
+"F125": "HTTP 400 JSON {\"error\":\"UnknownFeed\",\"message\":\"...\"} with zero feed items and no cursor",
+"F126": "Malformed cursor or limit outside 1..=100 on getFeedSkeleton",
+"F127": "HTTP 400 JSON {\"error\":\"InvalidRequest\",\"message\":\"...\"} with zero feed items and no cursor",
+"F128": "Invalid, wrong-audience, or expired Bearer JWT on getFeedSkeleton",
+"F129": "HTTP 401 JSON {\"error\":\"AuthMissing\"|\"ExpiredToken\",\"message\":\"...\"} with zero feed items",
+"F13": "Alex does not appear in Maya's feed.",
+"F130": "index.duckdb unreadable or exceeds request timeout",
+"F131": "HTTP 500 IndexUnavailable or HTTP 503 IndexBusy with zero feed items",
+"F132": "Feed skeleton HTTP response: ordered list of Bluesky post AT-URIs and optional opaque cursor",
+"F133": "Internal DuckDB row order, ignored AppSigned/third-party/private/retracted claims, or client-side Bluesky AppView hydration text",
+"F134": "Feed discovery metadata: DID web document and describeFeedGenerator feed URI list",
+"F135": "Whether any claims or posts are currently indexed",
+"F136": "Two index snapshots are equivalent iff every valid query produces the exact same ordered PostUri sequence and Option<FeedCursor> (or same FeedError variant), invariant to non-self-attested claims, retracted claim pairs, and storage insertion order.",
+"F137": "Self-attested-only trust invariant: for every personalized or cold-start feed response, every returned non-onboarding post belongs to an author with at least one active, non-retracted ADR-071 SelfAttested claim (author == repo DID); AppSigned, third-party, private, and soft-retracted claims never admit an author.",
+"F138": "Sets of 0..20 IndexedClaims across 4 DIDs, 3 philosophies, mixed SelfAttested/AppSigned/foreign-repo/retraction markers, plus 0..30 FeedPosts",
+"F139": "AppSigned claim only; foreign-repo SelfAttested claim; soft-retracted sole shared claim; third-party Counter/Retracts",
+"F14": "Developer who soft-retracts their only shared philosophy claim stops matching subsequent feed reads",
+"F140": "proptest integrated shrinking over claim/post vectors",
+"F141": "Independent spec filter recomputing active self-attested author set directly from raw claims without calling EligibleSelfClaims",
+"F142": "Any returned non-onboarding post whose author is absent from the independent active-self-attested author set",
+"F143": "Personalized match, self-exclusion, and newest-first order: when authenticated viewer holds >=1 active self-attested claim, every returned post has author != viewer, shares >=1 active self-attested philosophy with viewer, and consecutive posts satisfy strict (indexed_at_ms DESC, post_uri DESC) order.",
+"F144": "Authenticated viewer DID, 0..20 claims, 0..30 posts including viewer's own posts and equal-millisecond posts, limit in 1..=100",
+"F145": "viewer has own posts newer than peer posts; two peer posts with identical indexed_at_ms",
+"F146": "proptest integrated shrinking",
+"F147": "Independent set-intersection check and pairwise tuple order comparison (ts_i, uri_i) > (ts_{i+1}, uri_{i+1})",
+"F148": "Any post authored by viewer, any post whose author shares 0 active self-attested philosophies, or any pair violating strict descending order",
+"F149": "FeedCursor round-trip and malformed refusal: for every valid FeedCursor, FeedCursor::parse(&c.encode()) == Ok(c), and arbitrary non-canonical strings without valid timestamp::at-uri or 'onboarding' return Err(FeedError::InvalidCursor).",
+"F15": "Developer Sam previously shared only the philosophy local-first with Maya via a self-attested claim, and Sam later soft-retracts that claim.",
+"F150": "FeedCursor::AfterOnboarding and FeedCursor::AtPost(i64, valid PostUri), plus arbitrary UTF-8 strings for refusal",
+"F151": "AfterOnboarding; negative/zero/max timestamp; empty string; missing separator; invalid AT-URI",
+"F152": "Structural equality of decoded FeedCursor and Ok/Err discrimination",
+"F153": "Round-trip mismatch or Ok(_) returned for a malformed cursor string",
+"F154": "Pagination completeness and cross-page non-duplication: walking build_feed_skeleton from cursor=None until cursor=None with any limit in 1..=100 yields the exact full matching stream (with onboarding_post once at index 0 in cold-start) with zero duplicates and zero skipped posts.",
+"F155": "ViewerIdentity (Authenticated/Unauthenticated), 0..20 claims, 0..40 posts (including equal timestamps and onboarding_post collision), limit in 1..=100",
+"F156": "limit = 1 on cold-start with >=2 posts; posts.len() exact multiple of limit; empty feed",
+"F157": "Concatenated multi-page output compared against single-shot full reference sort/filter",
+"F158": "Any duplicate URI across pages, any missing matching post, onboarding_post appearing != 1 time in cold-start, or non-terminating cursor",
+"F159": "Fail-closed invalid request refusal: unknown feed URI, malformed cursor, out-of-range limit (0 or >100), or invalid service-auth JWT returns HTTP 400/401 JSON error with zero feed items and no cursor.",
+"F16": "Maya refreshes the OpenLore philosophy custom feed or requests a subsequent page after the retraction is ingested.",
+"F160": "unknown feed URI -> HTTP 400 UnknownFeed, 0 items",
+"F161": "malformed cursor -> HTTP 400 InvalidRequest, 0 items",
+"F162": "limit=0 and limit=101 -> HTTP 400 InvalidRequest, 0 items",
+"F163": "invalid/expired Bearer JWT -> HTTP 401 AuthMissing/ExpiredToken, 0 items",
+"F164": "Closed 4-case error-mapping table at HTTP adapter boundary; pure cursor/limit parsing already covered by Broad laws.",
+"F165": "A previously fetched feed response remains valid against current index claims after a peer retracts a claim without a new feed read.",
+"F166": "Feed responses are point-in-time snapshots cached by the Bluesky client until refresh or next page request; retraction applies to all subsequent reads, not retroactively to already-delivered HTTP responses.",
+"F167": "Quint seed 0x48b State 10->11: Maya fetched [0, 4, 3] while Sam held cid 1; Sam then retracted cid 1 (cid 7) without a subsequent openFirstPage/openNextPage.",
+"F168": "Unattested, AppSigned, third-party, or self-retracted claims cannot enter build_feed_skeleton",
+"F169": "Unconsented or retracted developers leak into personalized or cold-start feeds (Core-1 / D-5 violation)",
+"F17": "Sam no longer appears in subsequent feed responses based on the retracted claim (while any page Maya already fetched remains client-cached only until refresh).",
+"F170": "Slice of IndexedClaim rows read from index.duckdb",
+"F171": "GET /xrpc/app.bsky.feed.getFeedSkeleton returns only posts from authors in EligibleSelfClaims (plus onboarding_post on cold-start page 1)",
+"F172": "Direct SQL mutation of index.duckdb forging provenance='self-attested' and verified_against=author_did; mitigated by ingest_repo_record gate and read-only FeedIndexReadPort",
+"F173": "Malformed cursors and out-of-range limits cannot reach pagination arithmetic",
+"F174": "Silent truncation, infinite pagination loop, or panic on untrusted query parameters",
+"F175": "Raw HTTP query parameters cursor and limit",
+"F176": "HTTP 400 InvalidRequest JSON error with zero feed items on malformed cursor or limit outside 1..=100",
+"F177": "None on typed Rust paths; serde/HTTP boundary always routes through parse/try_new",
+"F178": "Authenticated viewer with >=1 active self-attested claim: personalized feed of peers' newest-first posts excluding own posts",
+"F179": "Unauthenticated or zero-claim viewer: cold-start fallback of active self-attested developers' newest-first posts plus single onboarding post on page 1",
+"F18": "Logged-out or zero-claim viewer sees non-personalized fallback of self-attested developers plus onboarding",
+"F180": "AppSigned claims, third-party claims (author != repo DID), private/unsigned suggestions, soft-retracted claims, viewer's own posts in personalized mode, duplicate posts across pages, or non-empty items alongside an error",
+"F181": "Remote Bluesky post deleted on author PDS after indexing before AppView hydration; Bluesky AppView skips deleted URIs during hydration",
+"F182": "Every non-onboarding item returned on a feed read belongs to a developer with >=1 active non-retracted SelfAttested claim",
+"F183": "On a personalized read, no post is authored by viewer and every author shares >=1 active self-attested philosophy with viewer",
+"F184": "Error responses always carry zero items and no cursor",
+"F185": "Returned post items are strictly newest-first (ts DESC, uri DESC) with no duplicates within a page",
+"F186": "Onboarding post appears at most once on page 1 and never duplicates",
+"F187": "Sequential pagination across pages never repeats any already-seen item including onboarding",
+"F188": "pure single-step filter over snapshot",
+"F189": "pure single-step snapshot query",
+"F19": "A Bluesky user is logged out or has zero active published self-attested philosophy claims, while developer Sam has an active self-attested claim and a public post and developer Alex has zero self-attested claims.",
+"F190": "Indexed claims and posts are read from a consistent point-in-time snapshot per HTTP request",
+"F191": "Posts are ordered deterministically by (indexed_at_ms DESC, post_uri DESC)",
+"F192": "Client passes back opaque cursor verbatim when requesting next page",
+"F193": "Drop provenance == self_attested check in isEligibleSelfClaim (seed 0x42)",
+"F194": "Drop not(isSelfRetracted) check in isEligibleSelfClaim (seed 0x54d)",
+"F195": "Drop p.author != viewer self-exclusion guard (seed 0xe5e)",
+"F196": "Leak onboarding item in error response (seed 0x42)",
+"F197": "Append new post at tail instead of newest-first head (seed 0x18dd)",
+"F198": "Emit onboarding post twice on cold-start page 1 (seed 0x42)",
+"F199": "Use inclusive <= instead of strict < on cursor tie-breaker (seed 0x171)",
+"F2": "Find developers on Bluesky who share my philosophies via a Bluesky custom feed backed only by self-attested published claims",
+"F20": "The user opens the OpenLore philosophy custom feed inside the Bluesky app.",
+"F200": "Bluesky custom feed generator",
+"F201": "Quint 0.33.1 5000x12 traces passed all 6 invariants with 7/7 mutant kills; Rust EligibleSelfClaims and FeedCursor enforce local invariants on typed paths.",
+"F202": "Quint traces witness personalized match, cold-start fallback, multi-page pagination, and error refusal states.",
+"F203": "All promises P1..P8 are observable via HTTP GET /.well-known/did.json, describeFeedGenerator, and getFeedSkeleton on XrpcQueryServer.",
+"F204": "No liveness claim: synchronous read-only snapshot query with no async retry loop, lock acquisition, or background progress obligation.",
+"F205": "Bluesky AppView sends malformed/expired/forged Bearer JWT or omits Authorization header",
+"F206": "Self-attested-only invariant and zero-item error refusal",
+"F207": "Missing Authorization header degrades cleanly to cold-start fallback with onboarding post; invalid JWT returns HTTP 401 with zero items",
+"F208": "Treating forged JWT as authenticated viewer or returning unattested posts",
+"F209": "Read-only cold-start fallback and fail-closed 401 refusal survive untrusted auth input",
+"F21": "The feed returns a non-personalized fallback showing recent posts from developers with active self-attested claims (such as Sam) plus an onboarding post explaining how to publish self-attested claims via OpenLore, and never includes unattested developers (such as Alex).",
+"F210": "index.duckdb unreadable, poisoned, or exceeds 5s request timeout during getFeedSkeleton",
+"F211": "No false-empty 200 response and no unattested fallback leak",
+"F212": "HTTP 500 IndexUnavailable or 503 IndexBusy with Retry-After and zero items",
+"F213": "Returning HTTP 200 with empty feed or unattested posts when store fails",
+"F214": "Fail-closed HTTP error boundary preserves caller trust; store watchdog exits 2 for restart (ADR-080)",
+"F215": "Peer PDS unreachable, slow, or returning malformed app.bsky.feed.post records during ingest pass",
+"F216": "Other authors' claims and posts continue indexing; previously indexed posts remain readable",
+"F217": "Per-DID skip logged under ADR-078 isolation; stale posts for unreachable DID until next pass",
+"F218": "Whole ingest pass aborting or indexing unverified/malformed post URIs",
+"F219": "Per-DID failure isolation and PostUri parser keep feed serving healthy authors",
+"F22": "Paging through the feed handles end-of-feed and invalid requests cleanly",
+"F220": "Second unseen stressor set: burst of equal-millisecond posts combined with mid-pagination soft-retraction of a peer's sole shared claim",
+"F221": "Strict newest-first order, zero duplicate posts across pages, and immediate exclusion of retracted peer on page 2+",
+"F222": "Already-fetched page 1 stays client-cached until refresh; page 2+ excludes retracted peer cleanly",
+"F223": "Duplicate posts on equal timestamps, cursor corruption, or retracted peer appearing on subsequent pages",
+"F224": "Deterministic (indexed_at_ms DESC, post_uri DESC) tie-breaker and fresh snapshot EligibleSelfClaims evaluation survive both concurrent mutations",
+"F225": "Single index.duckdb handle shared across serve HTTP queries and ingest passes",
+"F226": "Read-only feed handler cannot corrupt store; unusable store triggers exit 2 restart",
+"F227": "Temporary 500/503 during store restart",
+"F228": "Silent serving from a poisoned handle",
+"F229": "Read-only FeedIndexReadPort split and ADR-080 watchdog",
+"F23": "Developer Maya has more matching newest-first posts than fit on one page, or a client sends a malformed cursor or an unknown feed URI.",
+"F230": "Direct SQL write to index.duckdb inserting AppSigned or third-party row with forged provenance",
+"F231": "Pure EligibleSelfClaims::from_indexed re-checks provenance == SelfAttested, bare author == verified_against, and !is_self_retracted on every read",
+"F232": "None on normal indexer ingest path; defense-in-depth re-check on read",
+"F233": "Serving an author whose indexed row fails ADR-071 shape or is self-retracted",
+"F234": "Pure-core witness re-verification at read time",
+"F235": "feed_handler holds read-only FeedIndexReadPort only (no write/purge/signing ports), appview-domain stays pure with zero I/O deps, and axum remains banned",
+"F236": "Real feed_handler + lexicon::bsky_feed output satisfies adapter_xrpc_query_server::feed HTTP wire contract for did.json, describeFeedGenerator, getFeedSkeleton, and XrpcErrorDto",
+"F237": "Serialized JSON responses parse cleanly into ATProto Bluesky feed generator DTOs with valid post AT-URIs, optional cursor, and zero-item errors on 400/401/500",
+"F238": "ATProto Bluesky Feed Generator wire DTOs and NSID constants.",
+"F239": "Export pub mod bsky_feed.",
+"F24": "The Bluesky app requests the next page with the returned cursor, or sends a malformed cursor or unknown feed URI.",
+"F240": "Sync read-only FeedIndexReadPort, FeedPostStorePort, BskyPostListingPort, and FeedPostRow.",
+"F241": "FeedAuthPort and FeedAuthError for Bluesky AppView service-auth JWT verification.",
+"F242": "Export feed_index and feed_auth modules.",
+"F243": "Pure feed core: EligibleSelfClaims, FeedUri, PostUri, FeedCursor, FeedLimit, ViewerIdentity, build_feed_skeleton, describe_feed_generator, did_web_document.",
+"F244": "Export pub mod feed.",
+"F245": "Forward-only migration v3 creating indexed_bsky_posts.",
+"F246": "Remove purged author's rows from indexed_bsky_posts.",
+"F247": "Implement BskyPostListingPort reusing SSRF-guarded listRecords.",
+"F248": "FeedRoute, FeedHttpRequest, FeedHandler, and transport-free dispatch_feed.",
+"F249": "Add optional XrpcQueryServer::with_feed routing through FeedRoute.",
+"F25": "Valid paging advances newest-first without repeating already-seen items and stops cleanly at the end; a malformed cursor or unknown feed URI is refused with a clear error and zero feed items.",
+"F250": "Read-only feed HTTP handler wiring FeedIndexReadPort, FeedAuthPort, and appview_domain::feed.",
+"F251": "Parse optional feed generator env vars in IndexerConfig.",
+"F252": "Fetch and store recent app.bsky.feed.post records for active self-attested authors.",
+"F253": "Wire FeedHandler onto XrpcQueryServer::with_feed when configured.",
+"F254": "Add feed_handler_read_only_and_self_attested_only structural check.",
+"F255": "Start real XrpcQueryServer::with_feed over a real temp index.duckdb populated with Maya and Sam holding active ADR-071 SelfAttested claims for local-first and recent public Bluesky posts by Sam and Maya; issue HTTP GET /.well-known/did.json, GET /xrpc/app.bsky.feed.describeFeedGenerator, and authenticated (Maya JWT) GET /xrpc/app.bsky.feed.getFeedSkeleton?feed=<uri>.",
+"F256": "did.json advertises #bsky_fg BskyFeedGenerator service endpoint; describeFeedGenerator lists the single OpenLore feed URI; getFeedSkeleton returns HTTP 200 with Sam's recent public Bluesky posts ordered newest-first and excludes all of Maya's own posts.",
+"F257": "Missing or wrong #bsky_fg service in did.json, missing feed URI in describeFeedGenerator, any missing Sam post, wrong timestamp ordering, or any Maya post present in the returned feed skeleton.",
+"F258": "Walking skeleton wires full read-only feed path: Wire lexicon::bsky_feed, ports (FeedIndexReadPort, FeedPostStorePort, BskyPostListingPort, FeedAuthPort), pure appview_domain::feed, index.duckdb v3 indexed_bsky_posts, SSRF-guarded post listing, adapter-xrpc-query-server::feed, openlore-indexer::feed_handler, and xtask check-arch rule.",
+"F259": "All S1 additions are additive new modules (feed.rs, bsky_feed.rs, feed_handler.rs) and separate traits (FeedIndexReadPort, FeedRoute) that leave existing IndexReadPort, PublicRoute, and Lambda untouched.",
+"F26": "A single personalized Bluesky Custom Feed Generator ('Developers who share my philosophies') for OpenLore inside the Bluesky app (J-010 Request 1).",
+"F260": "Complete EligibleSelfClaims::from_indexed provenance/retraction enforcement and proptest suite.",
+"F262": "Seed real temp index.duckdb with Maya holding active self-attested memory-safety and local-first claims, Alex holding a public Bluesky post plus an AppSigned claim, a foreign-repo third-party claim, and zero active self-attested claims (plus unindexed private suggestion), and Sam holding an active self-attested local-first claim; query getFeedSkeleton (personalized and cold-start), then ingest Sam's same-author Retracts claim and query getFeedSkeleton again (refresh and next page).",
+"F263": "Alex never appears in either personalized or cold-start responses; Sam appears before retraction and stops appearing in all subsequent feed reads and pages after Sam's soft-retraction is ingested.",
+"F264": "Any post by Alex appearing in personalized or cold-start responses, or any post by Sam appearing in a feed read or subsequent page fetched after Sam's soft-retraction is ingested.",
+"F265": "Enforce ADR-071 provenance and self-retraction in EligibleSelfClaims: EligibleSelfClaims::from_indexed requires provenance == PeerClaimProvenance::SelfAttested, bare author_did == verified_against, non-retraction assertion, and !claim_domain::is_self_retracted; adapter-index-store projects full references and provenance.",
+"F266": "claim_domain::is_self_retracted is already hoisted and pure; S2 extends EligibleSelfClaims and read projection directly without restructuring existing code.",
+"F267": "Complete FeedCursor codec, cold-start onboarding pagination, FeedError refusals, and proptest suite.",
+"F268": "Parse query params (feed, limit, cursor), validate Authorization header, and map FeedError/FeedAuthError to 400/401 JSON with 0 items.",
+"F269": "Wire unauthenticated/zero-claim cold-start fallback and structured error responses.",
+"F27": "Matching viewing developers to other Bluesky developers strictly via active, published, ADR-071 self-attested philosophy claims (author equals repo DID, not soft-retracted).",
+"F270": "Page through >1 page of matching newest-first posts (including equal-timestamp posts) via GET /xrpc/app.bsky.feed.getFeedSkeleton with limit and returned cursor until end-of-feed; issue getFeedSkeleton logged-out (no Authorization header) and as a zero-claim authenticated user; issue getFeedSkeleton with a malformed cursor and with an unknown feed URI.",
+"F271": "Valid paging returns every matching post newest-first with zero duplicates and terminates with cursor absent; logged-out and zero-claim viewers receive cold-start fallback containing the configured onboarding post once on page 1 plus recent posts only from active self-attested developers; malformed cursor and unknown feed URI return HTTP 400 error JSON with zero feed items.",
+"F272": "Any duplicate or skipped post across pages, non-terminating cursor, missing or duplicated onboarding post, unattested developer in cold-start fallback, or HTTP 200 / non-empty feed items on unknown feed URI or malformed cursor.",
+"F273": "Canonical FeedCursor, cold-start onboarding, and fail-closed errors: FeedCursor::AfterOnboarding and FeedCursor::AtPost(ms, uri) guarantee lossless limit=1..=100 pagination without duplicates; cold-start injects onboarding_post once on page 1; unknown feed URI, malformed cursor, invalid limit, and invalid JWT return 400/401 JSON with 0 items.",
+"F274": "FeedCursor, cold-start onboarding, and HTTP error mapping extend S1/S2 feed modules additively with no existing callers to refactor.",
+"F275": "Verify ATProto service-auth JWTs in adapter-atproto-did: Add crates/adapter-atproto-did/src/feed_auth.rs implementing FeedAuthPort for ES256 (p256 = 0.13, already in Cargo.lock), ES256K (k256 = 0.13, MIT/Apache-2.0, same RustCrypto ecdsa 0.16.9 family), and base64 = 0.22 (already in Cargo.lock); adapter-atproto-did is an effect adapter so no xtask pure-core allowlist update is needed.",
+"F276": "Single-lock atomic snapshot read on FeedIndexReadPort: FeedIndexReadPort exposes one method read_feed_snapshot(&self, max_posts: usize) -> Result<FeedSnapshot, IndexStoreError> returning both self-attested IndexedClaims (with references, provenance, verified_against) and recent FeedPostRows under a single self.lock()? acquisition on IndexStoreAdapter.conn (crates/adapter-index-store/src/lib.rs:60), preventing ingest-pass interleaving and refining feed_generator.qnt's point-in-time snapshot assumption.",
+"F277": "test:feedback-loop-budget: unit test median <= 10 ms; property tests <= 10 ms/case (256 cases <= 2.56 s per property, <= 10.5 s across 4 broad laws); total feature test share <= 30 s of the 300 s default CI suite ceiling; derogation status: no derogation requested.",
+"F278": "Implement FeedAuthPort on AtProtoDidAdapter reusing verify-only DID resolution.",
+"F279": "No existing module verifies ATProto service-auth JWTs (ES256/ES256K + aud/exp/lxm).",
+"F28": "Serving recent public Bluesky posts from matching developers ordered newest-first, excluding the viewer's own posts, so viewers can follow peers inside Bluesky.",
+"F280": "Add base64 = 0.22, p256 = 0.13 (ecdsa), and k256 = 0.13 (ecdsa) for ATProto service-auth JWT verification.",
+"F282": "Add openlore-test-support dev-dependency for feed_generator_acceptance.rs.",
+"F283": "Re-export fake_bsky_feed acceptance support module.",
+"F284": "Expose pub mod feed_auth and implement FeedAuthPort on AtProtoDidAdapter.",
+"F285": "New ATProto service-auth JWT verifier (ES256/ES256K, aud, exp, lxm).",
+"F286": "Add base64 = 0.22, p256 = { version = 0.13, features = [ecdsa] }, k256 = { version = 0.13, features = [ecdsa] }.",
+"F288": "Add [dev-dependencies] openlore-test-support = { path = \"../test-support\" } for acceptance tests.",
+"F289": "Export pub mod fake_bsky_feed.",
+"F29": "Excluding third-party claims, CLI app-signed claims, unsigned or private review-app suggestions, and soft-retracted claims from both personalized and fallback feeds.",
+"F290": "Acceptance test support doubles for FeedAuthPort and BskyPostListingPort (owned by acceptance designer).",
+"F291": "FeedIndexReadPort::read_feed_snapshot (sync read-only atomic snapshot of self-attested claims + recent posts under one IndexStoreAdapter::lock()? on conn: Arc<Mutex<Connection>>)",
+"F292": "FeedAuthPort (Bluesky AppView service-auth JWT verification in adapter-atproto-did returning BareDid)",
+"F293": "ATProto service-auth JWT verifier implementing FeedAuthPort (ES256/ES256K).",
+"F294": "Export feed_auth module and wire FeedAuthPort impl on AtProtoDidAdapter.",
+"F295": "Add base64 0.22, p256 0.13 (ecdsa), and k256 0.13 (ecdsa) dependencies.",
+"F297": "Add openlore-test-support under [dev-dependencies] for feed_generator_acceptance.rs.",
+"F298": "Ensure FeedIndexReadPort::read_feed_snapshot reads indexed_claims (with references, provenance, verified_against) and indexed_bsky_posts under a single self.lock()? acquisition.",
+"F3": "A developer on Bluesky who has published active ADR-071 self-attested philosophy claims can open the single OpenLore personalized custom feed inside the Bluesky app and see recent public Bluesky posts (newest-first, excluding their own posts) from other developers who share at least one active self-attested philosophy, so they can follow those developers without leaving Bluesky.",
+"F30": "Stable newest-first pagination, non-personalized cold-start fallback (recent posts from active self-attested developers plus an onboarding post) for logged-out or zero-claim viewers, and clean empty-item errors for unknown feed URIs or malformed cursors.",
+"F31": "Bluesky Labeler and profile philosophy badges (second half of J-010; deferred to a separate request).",
+"F32": "Per-philosophy topic feeds (v1 ships one personalized feed only per D-3).",
+"F33": "Authoring, approving, editing, or retracting philosophy claims inside Bluesky (stays in the J-009 review app and J-001 CLI; the feed generator is strictly read-only).",
+"F34": "Third-party claims, CLI app-signed claims (per D-5), unsigned candidates, private pending or declined review-app suggestions, or unverified claims feeding the feed.",
+"F35": "Network-wide consensus scores or opaque ML ranking (OpenLore forbids faceless consensus views and opaque ML scoring).",
+"F36": "[Core-1] Self-attested trust invariant: Only active, published, self-attested philosophy claims may feed the Bluesky custom feed; third-party claims, unsigned or private suggestions, and soft-retracted claims are strictly excluded (from Request and J-010 anxiety).",
+"F37": "[Core-2] Feed generator only: Scope of J-010 Request 1 is the Bluesky Custom Feed Generator only; Bluesky labeler and profile philosophy badges remain out of scope (from Request).",
+"F38": "[D-1] Post content in feed (human confirmed Option A): Show recent public Bluesky posts from developers who share at least one active self-attested philosophy with the viewer.",
+"F39": "[D-2] Cold-start and unauthenticated viewer (human confirmed Option A): For logged-out or zero-claim viewers, show a non-personalized fallback of recent posts from developers with active self-attested claims plus an onboarding post explaining how to publish claims via OpenLore (unattested developers never appear).",
+"F4": "Only active, published, ADR-071 self-attested philosophy claims (author equals repo DID, not soft-retracted) feed the custom feed; third-party claims, CLI app-signed claims, unsigned or private review-app suggestions, and soft-retracted claims never cause a developer to appear in either the personalized feed or the cold-start fallback.",
+"F40": "[D-3] Feed granularity (human confirmed Option A): Ship a single personalized feed in v1 ('Developers who share my philosophies'); no per-philosophy topic feeds in v1.",
+"F41": "[D-4] Ordering and self-exclusion (human confirmed Option A): Exclude the viewer's own posts from the personalized feed and order matching posts chronological newest-first.",
+"F42": "[D-5] Self-attested provenance boundary (human confirmed Option A): Accept strictly ADR-071 SelfAttested published claims (author equals repo DID, active/non-retracted); exclude CLI AppSigned claims.",
+"F43": "[Q-1] Bounded Quint scenario exploration completed (quint 0.33.1; model feed.qnt sha256 3e4858104c6419e1ef3f4f750b4d88fd9ce194a7febf36a2b9926ac77219b441; renderer render.py sha256 a30cddfa77541602b4c2e2915cde432838c69d85e11ab7989f7ea59fb70de859; command: quint run feed.qnt --seed 0x42 --max-steps 8 --max-samples 500 --n-traces 2 --invariants invAll --witnesses witnessPersonalizedMatch witnessColdStart witnessErrorRefused witnessPaginated; exit 0). 500 bounded traces (min=9, max=9) passed invNoUnattestedLeak, invNoSelfInPersonalized, invErrorHasNoItems with 0 violations; all 4 witnesses reached (14, 383, 487, 21 of 500). Trace-derived behavior integrated: unattested developers never leak in personalized or cold-start responses; invalid_cursor/unknown_feed always return 0 items; soft-retraction removes the peer from all subsequent feed reads/pages while an already-fetched page remains client-cached until refresh. Per-value relevance: S1, S2, S3 all Quint-relevant due to self-exclusion, provenance/retraction, and cold-start/cursor sad paths.",
+"F44": "Developer who has published active ADR-071 self-attested philosophy claims (J-009) opens the OpenLore personalized custom feed inside the Bluesky app.",
+"F45": "Familiar habit — stays inside Bluesky social habitat (from J-010).",
+"F46": "Developer browses recent public Bluesky posts (newest-first, excluding own posts) from other Bluesky developers who share at least one active self-attested philosophy.",
+"F47": "Reassured that only consented, self-attested published claims drive the feed, not a judgment or blacklist mechanism (from J-010).",
+"F48": "Developer taps a matching developer's Bluesky profile and follows them inside Bluesky.",
+"F49": "Not supplied.",
+"F5": "A Bluesky user can page through the custom feed newest-first without duplicates or errors, sees a non-personalized fallback of recent posts from developers with active self-attested claims plus an onboarding post when logged out or holding zero active self-attested claims, and receives a clean empty-item error on an unknown feed URI or malformed cursor.",
+"F50": "If a peer soft-retracts their only shared claim, subsequent feed refreshes/pages exclude them; if a logged-out or zero-claim visitor opens the feed, they see the non-personalized self-attested fallback plus an onboarding post.",
+"F51": "A Bluesky developer with an active published ADR-071 self-attested philosophy claim opens the single OpenLore personalized custom feed in Bluesky and sees recent public Bluesky posts (newest-first, excluding own posts) from other developers who share at least one active self-attested philosophy, with feed discovery metadata served end-to-end.",
+"F52": "Walking skeleton: end-to-end Bluesky custom feed matching a developer's active self-attested philosophy claims to peers' recent public Bluesky posts inside Bluesky.",
+"F53": "Only active published ADR-071 self-attested philosophy claims (author equals repo DID, not soft-retracted) feed the custom feed; third-party claims, CLI app-signed claims, unsigned or private review-app suggestions, and soft-retracted claims are strictly excluded from all subsequent personalized and fallback feed reads.",
+"F54": "Enforces the ADR-071 self-attested-only and soft-retraction-honoring trust invariant across personalized and fallback reads.",
+"F55": "A Bluesky user pages newest-first through the custom feed without duplicates; logged-out or zero-claim viewers receive a non-personalized fallback of recent posts from active self-attested developers plus an onboarding post; malformed cursors and unknown feed URIs return clean empty-item errors.",
+"F56": "Makes the Bluesky custom feed dependable under pagination, cold-start fallback, and invalid-request edge cases.",
+"F57": "Extend openlore-indexer in-place, zero new crates: Reuse the existing read-only, signing-incapable indexer subsystem (appview-domain, lexicon, ports, adapter-index-store, adapter-atproto-ingest, adapter-xrpc-query-server, openlore-indexer, xtask) to preserve ADR-023 capability boundaries and avoid duplicating DuckDB, SSRF-guarded PDS fetching, and hyper HTTP serving.",
+"F58": "Isolate feed ports and routes from search: Add read-only FeedIndexReadPort (ports/src/feed_index.rs) and FeedRoute/dispatch_feed (adapter-xrpc-query-server/src/feed.rs) rather than mutating IndexReadPort, PublicRoute, Handlers, or dispatch, keeping openlore-indexer-lambda and existing searchClaims/public_surface_properties tests UnchangedCompatible.",
+"F59": "Pure core owns feed matching and trust: crates/appview-domain/src/feed.rs owns EligibleSelfClaims (ADR-071 provenance + claim_domain::is_self_retracted), ViewerIdentity, FeedCursor, FeedLimit, FeedError, build_feed_skeleton, describe_feed_generator, and did_web_document; effect adapters perform only I/O and pass values into the pure core.",
+"F6": "Developer sees recent posts from peers who share a self-attested philosophy inside Bluesky",
+"F60": "Formal verification via Quint plus Rust proptest: Quint 0.33.1 checks all 6 safety, trust, ordering, pagination, and fail-closed invariants over feed_generator.qnt (5000x12 traces, 7/7 targeted mutants killed); liveness is explicitly non-applicable (synchronous read-only snapshot query); Rust proptest verifies broad laws on appview_domain::feed.",
+"F61": "Cross-layer algebra and carrier ownership: Domain (appview_domain::feed) owns EligibleSelfClaims, FeedRequest, ViewerIdentity, FeedCursor, FeedLimit, FeedSkeletonResponse, FeedError; Application (openlore_indexer::feed_handler) owns stateless read-only request orchestration; Adapter (adapter_xrpc_query_server::feed, adapter_index_store, adapter_atproto_ingest, adapter_atproto_did) owns HTTP/DuckDB/PDS/JWT effects; Infrastructure owns index.duckdb v3 indexed_bsky_posts.",
+"F62": "Store recent Bluesky posts in index.duckdb v3: Migration v3 adds indexed_bsky_posts (post_uri PK, non-empty author_did, indexed_at) populated by SSRF-guarded BskyPostListingPort during ingest passes and cleaned by purge_author; onboarding_post AT-URI is configured via FeedConfig and injected once on cold-start page 1 using FeedCursor::AfterOnboarding.",
+"F63": "Core-1 and D-5 trust invariant: Only active, published ADR-071 SelfAttested claims (provenance == SelfAttested, bare author DID == verified repo DID, not author-self-retracted) feed personalized or cold-start responses; AppSigned CLI claims, third-party claims, unsigned/private suggestions, and soft-retracted claims are strictly excluded.",
+"F64": "Core-2 and D-3 scope boundary: Single personalized Bluesky Custom Feed Generator in v1 ('Developers who share my philosophies'); read-only with zero write/sign/publish capability; no Bluesky labeler, no per-philosophy topic feeds, no ML ranking or faceless network consensus scores.",
+"F65": "D-1, D-2, D-4 ordering and fallback bounds: Personalized feeds exclude the viewer's own posts and order matching peers' public Bluesky posts newest-first (indexed_at_ms DESC, post_uri DESC); logged-out or zero-claim viewers receive cold-start fallback of active self-attested developers' posts plus one onboarding post on page 1; limit is bounded 1..=100 (default 50, ATProto getFeedSkeleton protocol bound).",
+"F66": "Workspace invariants: Pure core appview-domain has zero I/O deps; axum remains banned (hyper 1.x only); outbound PDS post listing uses SSRF-guarded TransportPolicy + GuardedResolver; feed_handler holds read-only FeedIndexReadPort only; all Rust/cargo checks run inside Lima VM local-dev.",
+"F67": "Canonical pure author-self-retraction rule (ADR-060 D-RF-D3); EligibleSelfClaims reuses it directly so no second retraction predicate exists.",
+"F68": "Already carries non-Option author_did, provenance (PeerClaimProvenance), verified_against, and references needed for ADR-071 self-attested gating.",
+"F69": "Existing bare DID value type in appview-domain; reused for viewer identity and author matching.",
+"F7": "Developer Maya has published an active self-attested philosophy claim for local-first, developer Sam has also published an active self-attested philosophy claim for local-first and published recent public Bluesky posts, and Maya has also published a Bluesky post.",
+"F70": "Add optional .with_feed(FeedHandler) builder reusing the existing hyper 1.x server, connection cap, timeouts, and rate limiter.",
+"F71": "Implement FeedIndexReadPort and FeedPostStorePort over index.duckdb migration v3 (indexed_bsky_posts) and extend purge_author.",
+"F72": "Implement BskyPostListingPort reusing the existing SSRF-guarded reqwest client and listRecords paging for app.bsky.feed.post.",
+"F73": "Reuse verify-only DID resolution to implement FeedAuthPort for Bluesky AppView service-auth JWT verification.",
+"F74": "Add optional feed generator config env vars validated at startup by parse_config.",
+"F75": "No existing module owns Bluesky feed skeleton matching, EligibleSelfClaims witness, FeedCursor codec, or cold-start onboarding assembly.",
+"F76": "No existing module defines ATProto app.bsky.feed.describeFeedGenerator or getFeedSkeleton wire DTOs.",
+"F77": "Isolates read-only feed HTTP orchestration from search_handler and ingest_pass so xtask can enforce zero write/purge handles.",
+"F78": "Re-export new bsky_feed DTO module alongside appview_query.",
+"F79": "Separate read-only feed port keeps IndexReadPort and its existing implementors UnchangedCompatible.",
+"F8": "Maya opens the OpenLore philosophy custom feed inside the Bluesky app.",
+"F80": "No existing port verifies Bluesky AppView service-auth JWTs.",
+"F81": "Re-export feed_index and feed_auth traits alongside IndexReadPort.",
+"F82": "Expose pub mod feed alongside compose in existing pure appview-domain crate.",
+"F83": "Bump LATEST_VERSION to 3 and append forward-only migration v3 for indexed_bsky_posts.",
+"F84": "Clean up indexed_bsky_posts when an author is purged.",
+"F85": "Separate FeedRoute and dispatch_feed keeps PublicRoute and dispatch UnchangedCompatible.",
+"F86": "Fetch recent app.bsky.feed.post records for active self-attested authors inside existing per-DID ingest pass.",
+"F87": "Expose pub mod feed_handler alongside search_handler.",
+"F88": "Add feed_handler_read_only_and_self_attested_only rule to existing xtask check-arch.",
+"F89": "Expose pub mod feed.",
+"F9": "Maya sees Sam's recent public Bluesky posts ordered newest-first so Maya can open Sam's profile and follow Sam without leaving Bluesky, and Maya's own posts are excluded.",
+"F90": "Expose pub mod bsky_feed.",
+"F91": "Export FeedIndexReadPort, FeedPostStorePort, BskyPostListingPort, FeedAuthPort.",
+"F92": "Forward-only migration v3 adds indexed_bsky_posts table.",
+"F93": "Implement FeedIndexReadPort and FeedPostStorePort on IndexStoreAdapter.",
+"F94": "Delete author rows from indexed_bsky_posts in purge_author.",
+"F95": "Implement BskyPostListingPort over SSRF-guarded listRecords.",
+"F96": "Add optional .with_feed(FeedHandler) routed via FeedRoute.",
+"F97": "Handlers, PublicRequest, and dispatch stay untouched; feed routes via separate dispatch_feed.",
+"F98": "PublicRoute remains a closed 2-route enum so exhaustive match stays green.",
+"F99": "Lambda search calls unchanged dispatch and IndexReadPort."
+},
+"product": {
+"decisions": [
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F36"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F37"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F38"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F39"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F40"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F41"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F42"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F43"
+}
+],
+"journey": [
+{
+"emotion": "F45",
+"step": "F44"
+},
+{
+"emotion": "F47",
+"step": "F46"
+},
+{
+"emotion": "F49",
+"step": "F48"
+},
+{
+"emotion": "F49",
+"step": "F50"
+}
+],
+"promises": [
+{
+"id": "P1",
+"kind": "Outcome",
+"text": "F3"
+},
+{
+"id": "P2",
+"kind": "Outcome",
+"text": "F4"
+},
+{
+"id": "P3",
+"kind": "Outcome",
+"text": "F5"
+},
+{
+"given": "F7",
+"id": "P4",
+"kind": "Scenario",
+"then": "F9",
+"title": "F6",
+"when": "F8"
+},
+{
+"given": "F11",
+"id": "P5",
+"kind": "Scenario",
+"then": "F13",
+"title": "F10",
+"when": "F12"
+},
+{
+"given": "F15",
+"id": "P6",
+"kind": "Scenario",
+"then": "F17",
+"title": "F14",
+"when": "F16"
+},
+{
+"given": "F19",
+"id": "P7",
+"kind": "Scenario",
+"then": "F21",
+"title": "F18",
+"when": "F20"
+},
+{
+"given": "F23",
+"id": "P8",
+"kind": "Scenario",
+"then": "F25",
+"title": "F22",
+"when": "F24"
+}
+],
+"scope_in": [
+"F26",
+"F27",
+"F28",
+"F29",
+"F30"
+],
+"scope_out": [
+"F31",
+"F32",
+"F33",
+"F34",
+"F35"
+],
+"slices": [
+{
+"id": "S1",
+"observation": "F51",
+"promises": [
+"P1",
+"P4"
+],
+"work": {
+"size": "M",
+"value": "F52"
+}
+},
+{
+"depends_on": [
+"S1"
+],
+"id": "S2",
+"observation": "F53",
+"promises": [
+"P2",
+"P5",
+"P6"
+],
+"work": {
+"size": "S",
+"value": "F54"
+}
+},
+{
+"depends_on": [
+"S2"
+],
+"id": "S3",
+"observation": "F55",
+"promises": [
+"P3",
+"P7",
+"P8"
+],
+"work": {
+"size": "S",
+"value": "F56"
+}
+}
+]
+},
+"request": "F1",
+"schema": "nwdes.handoff",
+"scope": {
+"id": "bluesky-philosophy-feed",
+"kind": "Feature"
+},
+"version": 4,
+"work": {
+"size": "L",
+"value": "F2"
+}
+}

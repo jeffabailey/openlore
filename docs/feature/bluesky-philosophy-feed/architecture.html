@@ -1,0 +1,2294 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>:root{
+  /* The font stack is inlined here because the nwdes renderer injects only
+     this stylesheet; the nwave_ai page builder takes the same stack from
+     manifest.json. Both carriers are pinned by tests. */
+  --nwave-font-stack:"Lato", -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --paper:#131316; --ink:#F2F2F2; --muted:#A3A3A8; --rule:#313135;
+  --panel:#181820; --raised:#1F1F24; --accent:#FBCF09; --accent-soft:rgba(251,207,9,0.14);
+  --ready:#0f766e; --wip:#1d4ed8; --done:#15803d;
+  --quar:#a16207; --cont:#7e22ce; --guard:#475569; --dsn:#c2410c;
+  --keep:#15803d; --simp:#1d4ed8; --drop:#b91c1c; --unk:#6b7280;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --paper:#131316; --ink:#F2F2F2; --muted:#A3A3A8; --rule:#313135;
+    --panel:#181820; --raised:#1F1F24; --accent:#FBCF09; --accent-soft:rgba(251,207,9,0.14);
+    --ready:#5eead4; --wip:#93c5fd; --done:#86efac;
+    --quar:#fcd34d; --cont:#d8b4fe; --guard:#94a3b8; --dsn:#fb923c;
+    --keep:#86efac; --simp:#93c5fd; --drop:#fca5a5; --unk:#9ca3af;
+  }
+}
+:root[data-theme="light"]{
+  --paper:#131316; --ink:#F2F2F2; --muted:#A3A3A8; --rule:#313135;
+  --panel:#181820; --raised:#1F1F24; --accent:#FBCF09; --accent-soft:rgba(251,207,9,0.14);
+  --ready:#0f766e; --wip:#1d4ed8; --done:#15803d;
+  --quar:#a16207; --cont:#7e22ce; --guard:#475569; --dsn:#c2410c;
+  --keep:#15803d; --simp:#1d4ed8; --drop:#b91c1c; --unk:#6b7280;
+}
+:root[data-theme="dark"]{
+  --paper:#131316; --ink:#F2F2F2; --muted:#A3A3A8; --rule:#313135;
+  --panel:#181820; --raised:#1F1F24; --accent:#FBCF09; --accent-soft:rgba(251,207,9,0.14);
+  --ready:#5eead4; --wip:#93c5fd; --done:#86efac;
+  --quar:#fcd34d; --cont:#d8b4fe; --guard:#94a3b8; --dsn:#fb923c;
+  --keep:#86efac; --simp:#93c5fd; --drop:#fca5a5; --unk:#9ca3af;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--paper); color:var(--ink);
+  font-family:var(--nwave-font-stack);
+  font-size:15px; line-height:1.62; -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1180px;margin:0 auto;padding:2.5rem 1.5rem 6rem;
+  display:flex;flex-direction:column;gap:1.1rem}
+.brandbar{background:#131316;border-radius:4px;padding:.7rem 1rem;display:flex;align-items:center}
+.brandbar-logo{height:1.9rem;width:auto;display:block}
+.provenance{
+  display:flex;flex-wrap:wrap;gap:.5rem .9rem;align-items:baseline;
+  background:var(--accent-soft);border-left:3px solid var(--accent);
+  padding:.7rem .95rem;border-radius:0 4px 4px 0;font-size:.8rem;color:var(--muted);
+}
+.provenance strong{color:var(--ink);font-weight:600}
+.provenance code{background:none;padding:0;color:var(--accent)}
+h1,h2,h3,h4{text-wrap:balance;line-height:1.22;margin:0;font-weight:640}
+h1{font-size:1.9rem;letter-spacing:-.018em;margin-top:.6rem}
+h2{font-size:1.28rem;letter-spacing:-.01em;margin-top:2.2rem;
+  padding-bottom:.4rem;border-bottom:1px solid var(--rule)}
+h3{font-size:1.02rem;margin-top:1.5rem;color:var(--accent)}
+h4{font-size:.9rem;margin-top:1.1rem;text-transform:uppercase;
+  letter-spacing:.07em;color:var(--muted)}
+p{margin:0;max-width:74ch}
+ul,ol{margin:0;padding-left:1.3rem;display:flex;flex-direction:column;gap:.35rem;max-width:74ch}
+hr{border:0;border-top:1px solid var(--rule);margin:1.6rem 0;width:100%}
+a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:2px}
+a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+code{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:.86em;
+  background:var(--accent-soft);padding:.1em .34em;border-radius:3px}
+pre{background:var(--panel);border:1px solid var(--rule);border-radius:5px;
+  padding:1rem 1.1rem;overflow-x:auto;margin:0;font-size:.78rem;line-height:1.5}
+pre code{background:none;padding:0;font-size:inherit}
+blockquote{margin:0;padding:.75rem 1rem;background:var(--panel);
+  border-left:3px solid var(--quar);border-radius:0 4px 4px 0;color:var(--muted);max-width:74ch}
+.tablewrap{overflow-x:auto;border:1px solid var(--rule);border-radius:5px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:.83rem;
+  font-variant-numeric:tabular-nums}
+th{position:sticky;top:0;background:var(--panel);text-align:left;
+  font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;
+  color:var(--muted);font-weight:620;padding:.6rem .75rem;
+  border-bottom:1px solid var(--rule);white-space:nowrap}
+td{padding:.55rem .75rem;border-bottom:1px solid var(--rule);vertical-align:top}
+tbody tr:last-child td{border-bottom:0}
+.chip{display:inline-block;padding:.12em .55em;border-radius:100px;
+  font-size:.7rem;font-weight:650;letter-spacing:.03em;white-space:nowrap;
+  border:1px solid currentColor}
+.s-ready{color:var(--ready)} .s-wip{color:var(--wip)} .s-done{color:var(--done)}
+.s-quar{color:var(--quar)} .s-cont{color:var(--cont)} .s-guard{color:var(--guard)}
+.s-dsn{color:var(--dsn)}
+.v-keep{color:var(--keep)} .v-simp{color:var(--simp)}
+.v-drop{color:var(--drop)} .v-unk{color:var(--unk)}
+/* --- directory tree: connectors drawn with borders, not characters,
+   so the chips stay aligned regardless of name length --- */
+.treewrap{border:1px solid var(--rule);border-radius:5px;background:var(--panel);
+  padding:.9rem 1.1rem;overflow-x:auto}
+ul.tree{list-style:none;margin:0;padding:0;display:block;max-width:none;
+  font-size:.83rem;line-height:1.5}
+ul.tree ul.tree{margin-left:.62rem;padding-left:.95rem;border-left:1px solid var(--rule)}
+ul.tree li{position:relative;padding:.16rem 0 .16rem .95rem;margin:0}
+ul.tree ul.tree>li::before{content:"";position:absolute;left:-.95rem;top:.72rem;
+  width:.82rem;border-top:1px solid var(--rule)}
+ul.tree ul.tree>li:last-child::after{content:"";position:absolute;left:-1.02rem;
+  top:.75rem;bottom:0;width:1px;background:var(--panel)}
+ul.tree summary{cursor:pointer;list-style:none;padding:.16rem 0;margin-left:-.95rem;
+  padding-left:.95rem;border-radius:3px}
+ul.tree summary::-webkit-details-marker{display:none}
+ul.tree summary::before{content:"▾";position:absolute;left:-.15rem;color:var(--muted);
+  font-size:.7rem;transition:transform .12s ease}
+ul.tree details:not([open])>summary::before{content:"▸"}
+ul.tree summary:hover{background:var(--accent-soft)}
+ul.tree summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.t-id{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-weight:650;
+  color:var(--accent);margin-right:.55rem;white-space:nowrap}
+.t-name{color:var(--ink);margin-right:.55rem}
+.t-badge{display:inline-block;font-size:.7rem;color:var(--muted);
+  border:1px solid var(--rule);border-radius:3px;padding:.02em .4em;
+  margin-right:.35rem;white-space:nowrap}
+li.t-branch>details>summary .t-id{font-size:.86rem;letter-spacing:.01em}
+/* --- colore del TESTO per stato: si legge la riga intera, non solo la chip --- */
+li.row-s-done>.t-name,li.row-s-done>details>summary .t-name{color:var(--done);
+  text-decoration:line-through;text-decoration-thickness:1px;opacity:.82}
+li.row-s-done>.t-id,li.row-s-done>details>summary .t-id{color:var(--done)}
+li.row-s-wip>.t-name,li.row-s-wip>details>summary .t-name{color:var(--wip);font-weight:560}
+li.row-s-wip>.t-id,li.row-s-wip>details>summary .t-id{color:var(--wip)}
+li.row-s-wip>details>summary{background:color-mix(in srgb,var(--wip) 9%,transparent);
+  border-left:2px solid var(--wip);margin-left:-1.15rem;padding-left:1.1rem}
+li.row-s-quar>.t-name,li.row-s-quar>details>summary .t-name{color:var(--muted);opacity:.72}
+li.row-s-cont>.t-name,li.row-s-cont>details>summary .t-name{color:var(--cont)}
+li.row-s-dsn>.t-name,li.row-s-dsn>details>summary .t-name{color:var(--dsn)}
+li.row-s-dsn>.t-id,li.row-s-dsn>details>summary .t-id{color:var(--dsn)}
+/* leaf with detail: closed by default, so the tree stays scannable
+   and the full row is a click away instead of a table to search */
+li.t-has-detail>details>summary::before{content:"›";font-size:.85rem}
+li.t-has-detail>details[open]>summary::before{content:"⌄";font-size:.7rem}
+li.t-has-detail>details[open]>summary{background:var(--accent-soft)}
+dl.t-detail{display:grid;grid-template-columns:auto 1fr;gap:.28rem .9rem;
+  margin:.45rem 0 .6rem .3rem;padding:.6rem .8rem;font-size:.78rem;
+  background:var(--paper);border:1px solid var(--rule);border-radius:4px}
+dl.t-detail dt{color:var(--muted);font-size:.7rem;text-transform:uppercase;
+  letter-spacing:.05em;font-weight:620;white-space:nowrap;padding-top:.06rem}
+dl.t-detail dd{margin:0;color:var(--ink)}
+@media (max-width:640px){.wrap{padding:1.5rem 1rem 4rem}h1{font-size:1.5rem}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200.0001 281.99999" width="1200" height="282">
+  <!-- nWave wordmark (nWave-logo-tYW) — yellow n + white Wave, for dark backgrounds -->
+  <g transform="matrix(1.4449288,0,0,1.4449288,-451.84019,-521.62622)">
+    <path
+      d="m 452.34925,552.58492 q -15.46668,0 -25.60003,-10.13335 -10.13334,-10.13334 -10.13334,-26.40003 0,-8.00001 2.13333,-18.66669 2.13334,-10.93335 4.80001,-21.86669 2.93334,-10.93335 5.60001,-19.46669 2.93333,-8.80001 4,-12.80002 3.46667,-11.20001 2.93334,-16.53335 -0.53334,-5.60001 -3.73334,-7.46668 -3.2,-1.86667 -7.73334,-1.86667 -5.86668,0 -13.06669,4.80001 -7.2,4.8 -15.73335,18.13335 -2.66667,4.26668 -8.00001,13.86669 -5.33334,9.33334 -12.00001,21.60002 -6.40001,12.00002 -13.33335,25.33337 -6.93334,13.06668 -13.06668,25.33336 -6.13335,12.00002 -10.66668,21.06669 -2.93334,5.86668 -8.80001,6.40001 -5.86668,0.8 -10.66668,-2.66667 -4.53334,-3.73334 -4.26668,-10.13334 2.13334,-29.86671 6.40001,-60.00008 4.53334,-30.13337 11.73335,-60.00007 1.6,-6.13334 5.86667,-8.26668 4.53334,-2.13333 9.33335,-0.8 5.06667,1.33334 8.00001,5.33334 3.2,3.73334 1.86667,9.60001 -2.66667,11.46668 -5.33334,23.4667 -2.40001,11.73335 -4.53334,23.46669 8.26667,-15.46668 15.20002,-28.2667 7.20001,-12.80001 10.93334,-18.66669 9.86668,-15.46668 22.13336,-25.06669 12.53335,-9.60001 28.00004,-9.60001 15.73335,0 24.53336,8.53334 8.80001,8.26668 10.93335,21.60003 2.13333,13.33334 -2.40001,28.2667 -1.06666,3.73333 -3.73333,12.53335 -2.40001,8.53334 -5.06668,19.20002 -2.66667,10.40001 -4.8,19.73336 -1.86667,9.06667 -1.86667,13.86668 0,4.26667 1.6,8.00001 1.86667,3.46667 8.53334,3.46667 5.06668,0 11.20002,-2.93334 6.40001,-3.2 13.06668,-9.33334 4.53334,-4.26667 9.33335,-3.46667 4.8,0.8 8.00001,4.53334 3.46667,3.73333 3.73333,8.80001 0.53334,4.8 -4,8.80001 -9.06668,8.26667 -19.46669,13.60001 -10.13335,5.06668 -21.8667,5.06668 z"
+      fill="#fbcf09" aria-label="n" />
+    <path
+      fill="#ffffff"
+      d="m 491.73113,362.45678 h 29.19637 q 4.52157,0 7.49288,2.19618 3.1005,2.067 4.134,5.68425 L 564.3345,482.0844 q 1.16269,4.134 2.067,9.04313 1.0335,4.77993 1.93782,10.20581 1.0335,-5.42588 2.19618,-10.20581 1.29188,-4.90913 2.71294,-9.04313 l 36.68925,-111.74719 q 1.0335,-2.97131 4.00481,-5.42587 3.1005,-2.45456 7.49288,-2.45456 h 10.20581 q 4.52156,0 7.49288,2.19618 2.97131,2.067 4.134,5.68425 l 36.43087,111.74719 q 2.84213,8.268 4.90913,18.34463 0.90431,-5.03832 1.80862,-9.68907 1.0335,-4.65075 2.067,-8.65556 l 31.78013,-111.74719 q 0.90431,-3.22968 4.00481,-5.55506 3.1005,-2.32537 7.49287,-2.32537 h 27.25857 L 701.01488,549.2619 H 669.62232 L 628.79907,421.62465 q -0.77513,-2.45456 -1.67944,-5.29669 -0.77513,-2.84212 -1.55025,-6.07181 -0.77513,3.22969 -1.67944,6.07181 -0.77512,2.84213 -1.55025,5.29669 L 581.12888,549.2619 H 549.73632 Z M 868.7002,549.2619 h -14.33981 q -4.52156,0 -7.10531,-1.29187 -2.58375,-1.42107 -3.87563,-5.55507 l -2.84212,-9.43068 q -5.03832,4.52156 -9.94744,8.00962 -4.77994,3.35888 -9.94744,5.68425 -5.1675,2.32538 -10.98094,3.48806 -5.81343,1.16269 -12.91875,1.16269 -8.39718,0 -15.5025,-2.19619 -7.10531,-2.32537 -12.27281,-6.84693 -5.03831,-4.52157 -7.88044,-11.23932 -2.84212,-6.71775 -2.84212,-15.63168 0,-7.49288 3.87562,-14.72738 4.00482,-7.36369 13.17713,-13.17712 9.17231,-5.94263 24.41644,-9.81825 15.24412,-3.87563 37.85193,-4.39238 v -7.75125 q 0,-13.30631 -5.68425,-19.6365 -5.55506,-6.45937 -16.27762,-6.45937 -7.75125,0 -12.91875,1.80862 -5.1675,1.80863 -9.04313,4.134 -3.74643,2.19619 -6.97612,4.00481 -3.22969,1.80863 -7.10531,1.80863 -3.22969,0 -5.55507,-1.67944 -2.32537,-1.67944 -3.74643,-4.134 l -5.81344,-10.20581 q 22.86619,-20.92838 55.16306,-20.92838 11.62688,0 20.67,3.87563 9.17231,3.74644 15.5025,10.59337 6.33019,6.71775 9.55988,16.14844 3.35887,9.43069 3.35887,20.67 z m -62.01,-19.89487 q 4.90913,0 9.04313,-0.90432 4.134,-0.90431 7.75125,-2.71293 3.74643,-1.80863 7.10531,-4.39238 3.48806,-2.71294 6.97612,-6.33019 v -22.34943 q -13.95225,0.64593 -23.38293,2.45456 -9.3015,1.67944 -14.98575,4.39237 -5.68425,2.71294 -8.13882,6.33019 -2.32537,3.61725 -2.32537,7.88044 0,8.39719 4.90912,12.01444 5.03832,3.61725 13.04794,3.61725 z m 155.15439,19.89487 h -28.938 l -52.7085,-132.54637 h 26.48344 q 3.48806,0 5.81344,1.67943 2.45456,1.67944 3.35887,4.26319 l 25.57913,70.79475 q 2.19618,6.201 3.61725,12.14363 1.55025,5.94262 2.71293,11.88525 1.16269,-5.94263 2.58375,-11.88525 1.55025,-5.94263 3.87563,-12.14363 l 26.22506,-70.79475 q 0.90431,-2.58375 3.22969,-4.26319 2.32537,-1.67943 5.55506,-1.67943 h 25.19156 z M 1083.7976,414.64853 q 12.5312,0 22.9954,4.00481 10.5934,4.00481 18.2155,11.75606 7.622,7.62206 11.8852,18.86138 4.2632,11.11012 4.2632,25.44993 0,3.61725 -0.3876,6.07182 -0.2583,2.32537 -1.1627,3.74643 -0.7751,1.29188 -2.1961,1.93782 -1.4211,0.51675 -3.6173,0.51675 h -81.9049 q 1.4211,20.41162 10.981,29.9715 9.5598,9.55987 25.3207,9.55987 7.7513,0 13.3063,-1.80862 5.6843,-1.80863 9.8183,-4.00482 4.2632,-2.19618 7.3637,-4.00481 3.2297,-1.80862 6.201,-1.80862 1.9378,0 3.3588,0.77512 1.4211,0.77513 2.4546,2.19619 l 9.3015,11.62687 q -5.2967,6.201 -11.8852,10.46419 -6.5886,4.134 -13.8231,6.71775 -7.1053,2.45456 -14.5982,3.48806 -7.3637,1.0335 -14.3398,1.0335 -13.8231,0 -25.7083,-4.52156 -11.8853,-4.65075 -20.67,-13.56469 -8.7848,-9.04312 -13.8231,-22.22025 -5.0383,-13.30631 -5.0383,-30.74662 0,-13.56469 4.3924,-25.44994 4.3924,-12.01444 12.5312,-20.79919 8.268,-8.91393 20.024,-14.08143 11.8853,-5.1675 26.7418,-5.1675 z m 0.646,22.86618 q -13.9523,0 -21.8327,7.88044 -7.8804,7.88044 -10.0766,22.34944 h 59.943 q 0,-6.201 -1.6795,-11.62688 -1.6794,-5.55506 -5.1675,-9.68906 -3.488,-4.134 -8.7847,-6.45937 -5.2967,-2.45457 -12.402,-2.45457 z"
+      aria-label="Wave" />
+  </g>
+</svg>
+
+<h1>Architecture brief: bluesky-philosophy-feed</h1>
+
+<h2>Paradigm</h2>
+
+<p>functional</p>
+
+<h2>Shared records</h2>
+
+<h3>Decisions</h3>
+
+<h4>D1</h4>
+
+<pre><code>Extend openlore-indexer in-place, zero new crates: Reuse the existing read-only, signing-incapable indexer subsystem (appview-domain, lexicon, ports, adapter-index-store, adapter-atproto-ingest, adapter-xrpc-query-server, openlore-indexer, xtask) to preserve ADR-023 capability boundaries and avoid duplicating DuckDB, SSRF-guarded PDS fetching, and hyper HTTP serving.
+</code></pre>
+<p>Governed slices: S1, S2, S3</p>
+
+<h4>D2</h4>
+
+<pre><code>Isolate feed ports and routes from search: Add read-only FeedIndexReadPort (ports/src/feed_index.rs) and FeedRoute/dispatch_feed (adapter-xrpc-query-server/src/feed.rs) rather than mutating IndexReadPort, PublicRoute, Handlers, or dispatch, keeping openlore-indexer-lambda and existing searchClaims/public_surface_properties tests UnchangedCompatible.
+</code></pre>
+<p>Governed slices: S1, S2, S3</p>
+
+<h4>D3</h4>
+
+<pre><code>Pure core owns feed matching and trust: crates/appview-domain/src/feed.rs owns EligibleSelfClaims (ADR-071 provenance + claim_domain::is_self_retracted), ViewerIdentity, FeedCursor, FeedLimit, FeedError, build_feed_skeleton, describe_feed_generator, and did_web_document; effect adapters perform only I/O and pass values into the pure core.
+</code></pre>
+<p>Governed slices: S1, S2, S3</p>
+
+<h4>D4</h4>
+
+<pre><code>Formal verification via Quint plus Rust proptest: Quint 0.33.1 checks all 6 safety, trust, ordering, pagination, and fail-closed invariants over feed_generator.qnt (5000x12 traces, 7/7 targeted mutants killed); liveness is explicitly non-applicable (synchronous read-only snapshot query); Rust proptest verifies broad laws on appview_domain::feed.
+</code></pre>
+<p>Governed slices: S1, S2, S3</p>
+
+<h4>D5</h4>
+
+<pre><code>Cross-layer algebra and carrier ownership: Domain (appview_domain::feed) owns EligibleSelfClaims, FeedRequest, ViewerIdentity, FeedCursor, FeedLimit, FeedSkeletonResponse, FeedError; Application (openlore_indexer::feed_handler) owns stateless read-only request orchestration; Adapter (adapter_xrpc_query_server::feed, adapter_index_store, adapter_atproto_ingest, adapter_atproto_did) owns HTTP/DuckDB/PDS/JWT effects; Infrastructure owns index.duckdb v3 indexed_bsky_posts.
+</code></pre>
+<p>Governed slices: S1, S2, S3</p>
+
+<h4>D6</h4>
+
+<pre><code>Store recent Bluesky posts in index.duckdb v3: Migration v3 adds indexed_bsky_posts (post_uri PK, non-empty author_did, indexed_at) populated by SSRF-guarded BskyPostListingPort during ingest passes and cleaned by purge_author; onboarding_post AT-URI is configured via FeedConfig and injected once on cold-start page 1 using FeedCursor::AfterOnboarding.
+</code></pre>
+<p>Governed slices: S1, S3</p>
+
+<h4>D7</h4>
+
+<pre><code>Verify ATProto service-auth JWTs in adapter-atproto-did: Add crates/adapter-atproto-did/src/feed_auth.rs implementing FeedAuthPort for ES256 (p256 = 0.13, already in Cargo.lock), ES256K (k256 = 0.13, MIT/Apache-2.0, same RustCrypto ecdsa 0.16.9 family), and base64 = 0.22 (already in Cargo.lock); adapter-atproto-did is an effect adapter so no xtask pure-core allowlist update is needed.
+</code></pre>
+<p>Governed slices: S1, S2, S3</p>
+
+<h4>D8</h4>
+
+<pre><code>Single-lock atomic snapshot read on FeedIndexReadPort: FeedIndexReadPort exposes one method read_feed_snapshot(&amp;self, max_posts: usize) -&gt; Result&lt;FeedSnapshot, IndexStoreError&gt; returning both self-attested IndexedClaims (with references, provenance, verified_against) and recent FeedPostRows under a single self.lock()? acquisition on IndexStoreAdapter.conn (crates/adapter-index-store/src/lib.rs:60), preventing ingest-pass interleaving and refining feed_generator.qnt&#x27;s point-in-time snapshot assumption.
+</code></pre>
+<p>Governed slices: S1, S2, S3</p>
+
+<h3>Constraints</h3>
+
+<h4>K1</h4>
+
+<pre><code>Core-1 and D-5 trust invariant: Only active, published ADR-071 SelfAttested claims (provenance == SelfAttested, bare author DID == verified repo DID, not author-self-retracted) feed personalized or cold-start responses; AppSigned CLI claims, third-party claims, unsigned/private suggestions, and soft-retracted claims are strictly excluded.
+</code></pre>
+<p>Governed slices: S1, S2, S3</p>
+
+<h4>K2</h4>
+
+<pre><code>Core-2 and D-3 scope boundary: Single personalized Bluesky Custom Feed Generator in v1 (&#x27;Developers who share my philosophies&#x27;); read-only with zero write/sign/publish capability; no Bluesky labeler, no per-philosophy topic feeds, no ML ranking or faceless network consensus scores.
+</code></pre>
+<p>Governed slices: S1, S2, S3</p>
+
+<h4>K3</h4>
+
+<pre><code>D-1, D-2, D-4 ordering and fallback bounds: Personalized feeds exclude the viewer&#x27;s own posts and order matching peers&#x27; public Bluesky posts newest-first (indexed_at_ms DESC, post_uri DESC); logged-out or zero-claim viewers receive cold-start fallback of active self-attested developers&#x27; posts plus one onboarding post on page 1; limit is bounded 1..=100 (default 50, ATProto getFeedSkeleton protocol bound).
+</code></pre>
+<p>Governed slices: S1, S3</p>
+
+<h4>K4</h4>
+
+<pre><code>Workspace invariants: Pure core appview-domain has zero I/O deps; axum remains banned (hyper 1.x only); outbound PDS post listing uses SSRF-guarded TransportPolicy + GuardedResolver; feed_handler holds read-only FeedIndexReadPort only; all Rust/cargo checks run inside Lima VM local-dev.
+</code></pre>
+<p>Governed slices: S1, S2, S3</p>
+
+<h4>K5</h4>
+
+<pre><code>[Core-1] Self-attested trust invariant: Only active, published, self-attested philosophy claims may feed the Bluesky custom feed; third-party claims, unsigned or private suggestions, and soft-retracted claims are strictly excluded (from Request and J-010 anxiety).
+</code></pre>
+<p>Governed slices: S1, S2, S3</p>
+
+<h4>K6</h4>
+
+<pre><code>[Core-2] Feed generator only: Scope of J-010 Request 1 is the Bluesky Custom Feed Generator only; Bluesky labeler and profile philosophy badges remain out of scope (from Request).
+</code></pre>
+<p>Governed slices: S1, S2, S3</p>
+
+<h4>K7</h4>
+
+<pre><code>[D-1] Post content in feed (human confirmed Option A): Show recent public Bluesky posts from developers who share at least one active self-attested philosophy with the viewer.
+</code></pre>
+<p>Governed slices: S1</p>
+
+<h4>K8</h4>
+
+<pre><code>[D-2] Cold-start and unauthenticated viewer (human confirmed Option A): For logged-out or zero-claim viewers, show a non-personalized fallback of recent posts from developers with active self-attested claims plus an onboarding post explaining how to publish claims via OpenLore (unattested developers never appear).
+</code></pre>
+<p>Governed slices: S3</p>
+
+<h4>K9</h4>
+
+<pre><code>[D-3] Feed granularity (human confirmed Option A): Ship a single personalized feed in v1 (&#x27;Developers who share my philosophies&#x27;); no per-philosophy topic feeds in v1.
+</code></pre>
+<p>Governed slices: S1</p>
+
+<h4>K10</h4>
+
+<pre><code>[D-4] Ordering and self-exclusion (human confirmed Option A): Exclude the viewer&#x27;s own posts from the personalized feed and order matching posts chronological newest-first.
+</code></pre>
+<p>Governed slices: S1</p>
+
+<h4>K11</h4>
+
+<pre><code>[D-5] Self-attested provenance boundary (human confirmed Option A): Accept strictly ADR-071 SelfAttested published claims (author equals repo DID, active/non-retracted); exclude CLI AppSigned claims.
+</code></pre>
+<p>Governed slices: S2</p>
+
+<h4>K12</h4>
+
+<pre><code>[Q-1] Bounded Quint scenario exploration completed (quint 0.33.1; model feed.qnt sha256 3e4858104c6419e1ef3f4f750b4d88fd9ce194a7febf36a2b9926ac77219b441; renderer render.py sha256 a30cddfa77541602b4c2e2915cde432838c69d85e11ab7989f7ea59fb70de859; command: quint run feed.qnt --seed 0x42 --max-steps 8 --max-samples 500 --n-traces 2 --invariants invAll --witnesses witnessPersonalizedMatch witnessColdStart witnessErrorRefused witnessPaginated; exit 0). 500 bounded traces (min=9, max=9) passed invNoUnattestedLeak, invNoSelfInPersonalized, invErrorHasNoItems with 0 violations; all 4 witnesses reached (14, 383, 487, 21 of 500). Trace-derived behavior integrated: unattested developers never leak in personalized or cold-start responses; invalid_cursor/unknown_feed always return 0 items; soft-retraction removes the peer from all subsequent feed reads/pages while an already-fetched page remains client-cached until refresh. Per-value relevance: S1, S2, S3 all Quint-relevant due to self-exclusion, provenance/retraction, and cold-start/cursor sad paths.
+</code></pre>
+<p>Governed slices: S1, S2, S3</p>
+
+<h4>K13</h4>
+
+<pre><code>test:feedback-loop-budget: unit test median &lt;= 10 ms; property tests &lt;= 10 ms/case (256 cases &lt;= 2.56 s per property, &lt;= 10.5 s across 4 broad laws); total feature test share &lt;= 30 s of the 300 s default CI suite ceiling; derogation status: no derogation requested.
+</code></pre>
+<p>Governed slices: S1, S2, S3</p>
+
+<h3>Reuse</h3>
+
+<p>is_self_retracted</p>
+
+<p>crates/claim-domain/src/retraction.rs:43</p>
+
+<p>Reuse</p>
+
+<pre><code>Canonical pure author-self-retraction rule (ADR-060 D-RF-D3); EligibleSelfClaims reuses it directly so no second retraction predicate exists.
+</code></pre>
+
+<p>IndexedClaim</p>
+
+<p>crates/ports/src/indexed_claim.rs:56</p>
+
+<p>Reuse</p>
+
+<pre><code>Already carries non-Option author_did, provenance (PeerClaimProvenance), verified_against, and references needed for ADR-071 self-attested gating.
+</code></pre>
+
+<p>BareDid</p>
+
+<p>crates/appview-domain/src/purge_plan.rs:1</p>
+
+<p>Reuse</p>
+
+<pre><code>Existing bare DID value type in appview-domain; reused for viewer identity and author matching.
+</code></pre>
+
+<p>XrpcQueryServer</p>
+
+<p>crates/adapter-xrpc-query-server/src/lib.rs:185</p>
+
+<p>Extend</p>
+
+<pre><code>Add optional .with_feed(FeedHandler) builder reusing the existing hyper 1.x server, connection cap, timeouts, and rate limiter.
+</code></pre>
+
+<p>IndexStoreAdapter</p>
+
+<p>crates/adapter-index-store/src/lib.rs:59</p>
+
+<p>Extend</p>
+
+<pre><code>Implement FeedIndexReadPort and FeedPostStorePort over index.duckdb migration v3 (indexed_bsky_posts) and extend purge_author.
+</code></pre>
+
+<p>AtProtoIngestAdapter</p>
+
+<p>crates/adapter-atproto-ingest/src/lib.rs:79</p>
+
+<p>Extend</p>
+
+<pre><code>Implement BskyPostListingPort reusing the existing SSRF-guarded reqwest client and listRecords paging for app.bsky.feed.post.
+</code></pre>
+
+<p>AtProtoDidAdapter</p>
+
+<p>crates/openlore-indexer/src/run.rs:372</p>
+
+<p>Extend</p>
+
+<pre><code>Reuse verify-only DID resolution to implement FeedAuthPort for Bluesky AppView service-auth JWT verification.
+</code></pre>
+
+<p>IndexerConfig</p>
+
+<p>crates/openlore-indexer/src/config.rs:158</p>
+
+<p>Extend</p>
+
+<pre><code>Add optional feed generator config env vars validated at startup by parse_config.
+</code></pre>
+
+<p>appview_domain::feed</p>
+
+<p>crates/appview-domain/src/feed.rs:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>No existing module owns Bluesky feed skeleton matching, EligibleSelfClaims witness, FeedCursor codec, or cold-start onboarding assembly.
+</code></pre>
+
+<p>lexicon::bsky_feed</p>
+
+<p>crates/lexicon/src/bsky_feed.rs:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>No existing module defines ATProto app.bsky.feed.describeFeedGenerator or getFeedSkeleton wire DTOs.
+</code></pre>
+
+<p>openlore_indexer::feed_handler</p>
+
+<p>crates/openlore-indexer/src/feed_handler.rs:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>Isolates read-only feed HTTP orchestration from search_handler and ingest_pass so xtask can enforce zero write/purge handles.
+</code></pre>
+
+<p>appview_query</p>
+
+<p>crates/lexicon/src/lib.rs:1</p>
+
+<p>Extend</p>
+
+<pre><code>Re-export new bsky_feed DTO module alongside appview_query.
+</code></pre>
+
+<p>FeedIndexReadPort</p>
+
+<p>crates/ports/src/feed_index.rs:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>Separate read-only feed port keeps IndexReadPort and its existing implementors UnchangedCompatible.
+</code></pre>
+
+<p>FeedAuthPort</p>
+
+<p>crates/ports/src/feed_auth.rs:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>No existing port verifies Bluesky AppView service-auth JWTs.
+</code></pre>
+
+<p>IndexReadPort</p>
+
+<p>crates/ports/src/lib.rs:240</p>
+
+<p>Extend</p>
+
+<pre><code>Re-export feed_index and feed_auth traits alongside IndexReadPort.
+</code></pre>
+
+<p>compose</p>
+
+<p>crates/appview-domain/src/lib.rs:44</p>
+
+<p>Extend</p>
+
+<pre><code>Expose pub mod feed alongside compose in existing pure appview-domain crate.
+</code></pre>
+
+<p>LATEST_VERSION</p>
+
+<p>crates/adapter-index-store/src/schema.rs:28</p>
+
+<p>Extend</p>
+
+<pre><code>Bump LATEST_VERSION to 3 and append forward-only migration v3 for indexed_bsky_posts.
+</code></pre>
+
+<p>purge_author</p>
+
+<p>crates/adapter-index-store/src/purge.rs:1</p>
+
+<p>Extend</p>
+
+<pre><code>Clean up indexed_bsky_posts when an author is purged.
+</code></pre>
+
+<p>adapter_xrpc_query_server::feed</p>
+
+<p>crates/adapter-xrpc-query-server/src/feed.rs:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>Separate FeedRoute and dispatch_feed keeps PublicRoute and dispatch UnchangedCompatible.
+</code></pre>
+
+<p>in_serve_pass</p>
+
+<p>crates/openlore-indexer/src/ingest_pass.rs:40</p>
+
+<p>Extend</p>
+
+<pre><code>Fetch recent app.bsky.feed.post records for active self-attested authors inside existing per-DID ingest pass.
+</code></pre>
+
+<p>search_handler</p>
+
+<p>crates/openlore-indexer/src/lib.rs:21</p>
+
+<p>Extend</p>
+
+<pre><code>Expose pub mod feed_handler alongside search_handler.
+</code></pre>
+
+<p>Workspace</p>
+
+<p>xtask/src/check_arch.rs:143</p>
+
+<p>Extend</p>
+
+<pre><code>Add feed_handler_read_only_and_self_attested_only rule to existing xtask check-arch.
+</code></pre>
+
+<p>AtProtoDidAdapter</p>
+
+<p>crates/adapter-atproto-did/src/lib.rs:102</p>
+
+<p>Extend</p>
+
+<pre><code>Implement FeedAuthPort on AtProtoDidAdapter reusing verify-only DID resolution.
+</code></pre>
+
+<p>feed_auth</p>
+
+<p>crates/adapter-atproto-did/src/feed_auth.rs:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>No existing module verifies ATProto service-auth JWTs (ES256/ES256K + aud/exp/lxm).
+</code></pre>
+
+<p>ed25519-dalek</p>
+
+<p>crates/adapter-atproto-did/Cargo.toml:47</p>
+
+<p>Extend</p>
+
+<pre><code>Add base64 = 0.22, p256 = 0.13 (ecdsa), and k256 = 0.13 (ecdsa) for ATProto service-auth JWT verification.
+</code></pre>
+
+<p>proptest</p>
+
+<p>crates/openlore-indexer/Cargo.toml:61</p>
+
+<p>Extend</p>
+
+<pre><code>Add openlore-test-support dev-dependency for feed_generator_acceptance.rs.
+</code></pre>
+
+<p>fixtures</p>
+
+<p>crates/test-support/src/lib.rs:26</p>
+
+<p>Extend</p>
+
+<pre><code>Re-export fake_bsky_feed acceptance support module.
+</code></pre>
+
+<h3>Impact</h3>
+
+<p>module</p>
+
+<p>crates/appview-domain/src/lib.rs:44</p>
+
+<p>Changed</p>
+
+<pre><code>Expose pub mod feed.
+</code></pre>
+
+<p>module</p>
+
+<p>crates/lexicon/src/lib.rs:1</p>
+
+<p>Changed</p>
+
+<pre><code>Expose pub mod bsky_feed.
+</code></pre>
+
+<p>module</p>
+
+<p>crates/ports/src/lib.rs:1</p>
+
+<p>Changed</p>
+
+<pre><code>Export FeedIndexReadPort, FeedPostStorePort, BskyPostListingPort, FeedAuthPort.
+</code></pre>
+
+<p>schema</p>
+
+<p>crates/adapter-index-store/src/schema.rs:28</p>
+
+<p>Changed</p>
+
+<pre><code>Forward-only migration v3 adds indexed_bsky_posts table.
+</code></pre>
+
+<p>adapter</p>
+
+<p>crates/adapter-index-store/src/lib.rs:59</p>
+
+<p>Changed</p>
+
+<pre><code>Implement FeedIndexReadPort and FeedPostStorePort on IndexStoreAdapter.
+</code></pre>
+
+<p>adapter</p>
+
+<p>crates/adapter-index-store/src/purge.rs:1</p>
+
+<p>Changed</p>
+
+<pre><code>Delete author rows from indexed_bsky_posts in purge_author.
+</code></pre>
+
+<p>adapter</p>
+
+<p>crates/adapter-atproto-ingest/src/lib.rs:79</p>
+
+<p>Changed</p>
+
+<pre><code>Implement BskyPostListingPort over SSRF-guarded listRecords.
+</code></pre>
+
+<p>adapter</p>
+
+<p>crates/adapter-xrpc-query-server/src/lib.rs:185</p>
+
+<p>Changed</p>
+
+<pre><code>Add optional .with_feed(FeedHandler) routed via FeedRoute.
+</code></pre>
+
+<p>contract</p>
+
+<p>crates/adapter-xrpc-query-server/src/dispatch.rs:37</p>
+
+<p>UnchangedCompatible</p>
+
+<pre><code>Handlers, PublicRequest, and dispatch stay untouched; feed routes via separate dispatch_feed.
+</code></pre>
+
+<p>test</p>
+
+<p>crates/adapter-xrpc-query-server/tests/public_surface_properties.rs:28</p>
+
+<p>UnchangedCompatible</p>
+
+<pre><code>PublicRoute remains a closed 2-route enum so exhaustive match stays green.
+</code></pre>
+
+<p>consumer</p>
+
+<p>crates/openlore-indexer-lambda/src/search.rs:108</p>
+
+<p>UnchangedCompatible</p>
+
+<pre><code>Lambda search calls unchanged dispatch and IndexReadPort.
+</code></pre>
+
+<p>root</p>
+
+<p>crates/openlore-indexer/src/lib.rs:11</p>
+
+<p>Changed</p>
+
+<pre><code>Export pub mod feed_handler.
+</code></pre>
+
+<p>config</p>
+
+<p>crates/openlore-indexer/src/config.rs:158</p>
+
+<p>Changed</p>
+
+<pre><code>Parse optional feed generator settings in IndexerConfig.
+</code></pre>
+
+<p>root</p>
+
+<p>crates/openlore-indexer/src/ingest_pass.rs:40</p>
+
+<p>Changed</p>
+
+<pre><code>Pull recent Bluesky posts for active self-attested authors during ingest pass.
+</code></pre>
+
+<p>root</p>
+
+<p>crates/openlore-indexer/src/run.rs:138</p>
+
+<p>Changed</p>
+
+<pre><code>Wire FeedHandler onto XrpcQueryServer when feed config is set.
+</code></pre>
+
+<p>arch_check</p>
+
+<p>xtask/src/check_arch.rs:1</p>
+
+<p>Changed</p>
+
+<pre><code>Add feed_handler_read_only_and_self_attested_only architectural rule.
+</code></pre>
+
+<p>dto</p>
+
+<p>crates/lexicon/src/bsky_feed.rs:1</p>
+
+<p>Changed</p>
+
+<pre><code>New pure ATProto Bluesky Feed Generator DTO module.
+</code></pre>
+
+<p>port</p>
+
+<p>crates/ports/src/feed_index.rs:1</p>
+
+<p>Changed</p>
+
+<pre><code>New FeedIndexReadPort, FeedPostStorePort, BskyPostListingPort traits.
+</code></pre>
+
+<p>port</p>
+
+<p>crates/ports/src/feed_auth.rs:1</p>
+
+<p>Changed</p>
+
+<pre><code>New FeedAuthPort trait for Bluesky AppView service-auth JWTs.
+</code></pre>
+
+<p>domain</p>
+
+<p>crates/appview-domain/src/feed.rs:1</p>
+
+<p>Changed</p>
+
+<pre><code>New pure feed core module (EligibleSelfClaims, FeedCursor, build_feed_skeleton).
+</code></pre>
+
+<p>adapter</p>
+
+<p>crates/adapter-xrpc-query-server/src/feed.rs:1</p>
+
+<p>Changed</p>
+
+<pre><code>New FeedRoute and transport-free dispatch_feed module.
+</code></pre>
+
+<p>root</p>
+
+<p>crates/openlore-indexer/src/feed_handler.rs:1</p>
+
+<p>Changed</p>
+
+<pre><code>New read-only feed handler module wired into openlore-indexer.
+</code></pre>
+
+<p>adapter</p>
+
+<p>crates/adapter-atproto-did/src/lib.rs:102</p>
+
+<p>Changed</p>
+
+<pre><code>Expose pub mod feed_auth and implement FeedAuthPort on AtProtoDidAdapter.
+</code></pre>
+
+<p>adapter</p>
+
+<p>crates/adapter-atproto-did/src/feed_auth.rs:1</p>
+
+<p>Changed</p>
+
+<pre><code>New ATProto service-auth JWT verifier (ES256/ES256K, aud, exp, lxm).
+</code></pre>
+
+<p>manifest</p>
+
+<p>crates/adapter-atproto-did/Cargo.toml:31</p>
+
+<p>Changed</p>
+
+<pre><code>Add base64 = 0.22, p256 = { version = 0.13, features = [ecdsa] }, k256 = { version = 0.13, features = [ecdsa] }.
+</code></pre>
+
+<p>manifest</p>
+
+<p>crates/openlore-indexer/Cargo.toml:58</p>
+
+<p>Changed</p>
+
+<pre><code>Add [dev-dependencies] openlore-test-support = { path = &quot;../test-support&quot; } for acceptance tests.
+</code></pre>
+
+<p>test_support</p>
+
+<p>crates/test-support/src/lib.rs:26</p>
+
+<p>Changed</p>
+
+<pre><code>Export pub mod fake_bsky_feed.
+</code></pre>
+
+<p>test_support</p>
+
+<p>crates/test-support/src/fake_bsky_feed.rs:1</p>
+
+<p>Changed</p>
+
+<pre><code>Acceptance test support doubles for FeedAuthPort and BskyPostListingPort (owned by acceptance designer).
+</code></pre>
+
+<h3>Agreement</h3>
+
+<p>IndexReadPort</p>
+
+<p>crates/ports/src/index_store.rs:65</p>
+
+<p>Producer</p>
+
+<p>UnchangedCompatible</p>
+
+<pre><code>Unmodified; feed reads use separate FeedIndexReadPort.
+</code></pre>
+
+<p>IndexReadPort</p>
+
+<p>crates/adapter-index-store/src/lib.rs:618</p>
+
+<p>Consumer</p>
+
+<p>UnchangedCompatible</p>
+
+<pre><code>Existing search read impl untouched.
+</code></pre>
+
+<p>IndexReadPort</p>
+
+<p>crates/openlore-indexer/src/search_handler.rs:30</p>
+
+<p>Consumer</p>
+
+<p>UnchangedCompatible</p>
+
+<pre><code>Search handler untouched.
+</code></pre>
+
+<p>adapter_xrpc_query_server::dispatch</p>
+
+<p>crates/adapter-xrpc-query-server/src/dispatch.rs:73</p>
+
+<p>Producer</p>
+
+<p>UnchangedCompatible</p>
+
+<pre><code>Unmodified; feed uses separate dispatch_feed.
+</code></pre>
+
+<p>adapter_xrpc_query_server::dispatch</p>
+
+<p>crates/openlore-indexer-lambda/src/search.rs:114</p>
+
+<p>Consumer</p>
+
+<p>UnchangedCompatible</p>
+
+<pre><code>Lambda consumer untouched.
+</code></pre>
+
+<p>app.bsky.feed.getFeedSkeleton</p>
+
+<p>crates/lexicon/src/bsky_feed.rs:1</p>
+
+<p>Producer</p>
+
+<p>Migrated</p>
+
+<pre><code>New ATProto Bluesky Feed Generator wire DTO contract.
+</code></pre>
+
+<p>app.bsky.feed.getFeedSkeleton</p>
+
+<p>crates/adapter-xrpc-query-server/src/feed.rs:1</p>
+
+<p>Consumer</p>
+
+<p>Migrated</p>
+
+<pre><code>New HTTP handler parsing query params and serializing FeedSkeletonResponseDto / XrpcErrorDto.
+</code></pre>
+
+<h3>Not applicable</h3>
+
+<p>None.</p>
+
+<h3>Boundaries</h3>
+
+<pre><code>HTTP GET /.well-known/did.json, GET /xrpc/app.bsky.feed.describeFeedGenerator, GET /xrpc/app.bsky.feed.getFeedSkeleton via XrpcQueryServer::with_feed and transport-free adapter_xrpc_query_server::feed::dispatch_feed
+</code></pre>
+
+<h4>Driven ports</h4>
+
+<pre><code>FeedIndexReadPort::read_feed_snapshot (sync read-only atomic snapshot of self-attested claims + recent posts under one IndexStoreAdapter::lock()? on conn: Arc&lt;Mutex&lt;Connection&gt;&gt;)
+</code></pre>
+
+<pre><code>FeedPostStorePort (sync write-only ingest upsert of indexed_bsky_posts)
+</code></pre>
+
+<pre><code>BskyPostListingPort (async SSRF-guarded ATProto listRecords for app.bsky.feed.post)
+</code></pre>
+
+<pre><code>FeedAuthPort (Bluesky AppView service-auth JWT verification in adapter-atproto-did returning BareDid)
+</code></pre>
+
+<pre><code>openlore-indexer -&gt; {adapter-xrpc-query-server, adapter-index-store, adapter-atproto-ingest, adapter-atproto-did, appview-domain, ports, lexicon, claim-domain}; adapter-* -&gt; ports; appview-domain -&gt; {ports, claim-domain} (pure, zero I/O)
+</code></pre>
+
+<h4>Failures</h4>
+
+<h5>B1</h5>
+
+<pre><code>Unknown feed URI requested on getFeedSkeleton
+</code></pre>
+
+<p>Refusal</p>
+
+<pre><code>HTTP 400 JSON {&quot;error&quot;:&quot;UnknownFeed&quot;,&quot;message&quot;:&quot;...&quot;} with zero feed items and no cursor
+</code></pre>
+
+<h5>B2</h5>
+
+<pre><code>Malformed cursor or limit outside 1..=100 on getFeedSkeleton
+</code></pre>
+
+<p>Refusal</p>
+
+<pre><code>HTTP 400 JSON {&quot;error&quot;:&quot;InvalidRequest&quot;,&quot;message&quot;:&quot;...&quot;} with zero feed items and no cursor
+</code></pre>
+
+<h5>B3</h5>
+
+<pre><code>Invalid, wrong-audience, or expired Bearer JWT on getFeedSkeleton
+</code></pre>
+
+<p>Refusal</p>
+
+<pre><code>HTTP 401 JSON {&quot;error&quot;:&quot;AuthMissing&quot;|&quot;ExpiredToken&quot;,&quot;message&quot;:&quot;...&quot;} with zero feed items
+</code></pre>
+
+<h5>B4</h5>
+
+<pre><code>index.duckdb unreadable or exceeds request timeout
+</code></pre>
+
+<p>Indeterminate</p>
+
+<pre><code>HTTP 500 IndexUnavailable or HTTP 503 IndexBusy with zero feed items
+</code></pre>
+
+<h3>Observations</h3>
+
+<pre><code>Feed skeleton HTTP response: ordered list of Bluesky post AT-URIs and optional opaque cursor
+</code></pre>
+
+<p>Result&lt;FeedSkeletonResponse, FeedError&gt;</p>
+
+<pre><code>Internal DuckDB row order, ignored AppSigned/third-party/private/retracted claims, or client-side Bluesky AppView hydration text
+</code></pre>
+
+<pre><code>Feed discovery metadata: DID web document and describeFeedGenerator feed URI list
+</code></pre>
+
+<p>(DidWebDocument, DescribeFeedGeneratorResponse)</p>
+
+<pre><code>Whether any claims or posts are currently indexed
+</code></pre>
+
+<h3>Equality</h3>
+
+<p>FeedSkeletonResponse over all valid (ViewerIdentity, FeedUri, FeedLimit, Option&lt;FeedCursor&gt;) queries</p>
+
+<pre><code>Two index snapshots are equivalent iff every valid query produces the exact same ordered PostUri sequence and Option&lt;FeedCursor&gt; (or same FeedError variant), invariant to non-self-attested claims, retracted claim pairs, and storage insertion order.
+</code></pre>
+
+<h3>Constructors</h3>
+
+<p>EligibleSelfClaims::from_indexed</p>
+
+<p>fn from_indexed(claims: &amp;[IndexedClaim]) -&gt; EligibleSelfClaims</p>
+
+<p>FeedUri::parse</p>
+
+<p>fn parse(raw: &amp;str) -&gt; Result&lt;FeedUri, FeedError&gt;</p>
+
+<p>PostUri::parse</p>
+
+<p>fn parse(raw: &amp;str) -&gt; Result&lt;PostUri, FeedError&gt;</p>
+
+<p>FeedCursor::parse</p>
+
+<p>fn parse(raw: &amp;str) -&gt; Result&lt;FeedCursor, FeedError&gt;</p>
+
+<p>FeedLimit::try_new</p>
+
+<p>fn try_new(raw: u32) -&gt; Result&lt;FeedLimit, FeedError&gt;</p>
+
+<p>build_feed_skeleton</p>
+
+<p>fn build_feed_skeleton(req: &amp;FeedRequest, claims: &amp;EligibleSelfClaims, posts: &amp;[FeedPost], cfg: &amp;FeedConfig) -&gt; Result&lt;FeedSkeletonResponse, FeedError&gt;</p>
+
+<h3>Laws</h3>
+
+<h4>L1</h4>
+
+<pre><code>Self-attested-only trust invariant: for every personalized or cold-start feed response, every returned non-onboarding post belongs to an author with at least one active, non-retracted ADR-071 SelfAttested claim (author == repo DID); AppSigned, third-party, private, and soft-retracted claims never admit an author.
+</code></pre>
+
+<p>Invariant</p>
+
+<p>Domain</p>
+
+<p>appview_domain::feed::EligibleSelfClaims</p>
+
+<h5>Treatment</h5>
+
+<p>Broad</p>
+
+<h6>Generator</h6>
+
+<pre><code>Sets of 0..20 IndexedClaims across 4 DIDs, 3 philosophies, mixed SelfAttested/AppSigned/foreign-repo/retraction markers, plus 0..30 FeedPosts
+</code></pre>
+
+<p>claims &lt;= 20, posts &lt;= 30, cases = 256</p>
+
+<p>proptest default replayable seed persisted in proptest-regressions</p>
+
+<h6>Must include</h6>
+
+<pre><code>AppSigned claim only; foreign-repo SelfAttested claim; soft-retracted sole shared claim; third-party Counter/Retracts
+</code></pre>
+
+<p>depth = 1 (flat claim and post collections)</p>
+
+<pre><code>proptest integrated shrinking over claim/post vectors
+</code></pre>
+
+<pre><code>Independent spec filter recomputing active self-attested author set directly from raw claims without calling EligibleSelfClaims
+</code></pre>
+
+<pre><code>Any returned non-onboarding post whose author is absent from the independent active-self-attested author set
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/evidence.md</p>
+
+<h4>L2</h4>
+
+<pre><code>Personalized match, self-exclusion, and newest-first order: when authenticated viewer holds &gt;=1 active self-attested claim, every returned post has author != viewer, shares &gt;=1 active self-attested philosophy with viewer, and consecutive posts satisfy strict (indexed_at_ms DESC, post_uri DESC) order.
+</code></pre>
+
+<p>Invariant</p>
+
+<p>Domain</p>
+
+<p>appview_domain::feed::build_feed_skeleton</p>
+
+<h5>Treatment</h5>
+
+<p>Broad</p>
+
+<h6>Generator</h6>
+
+<pre><code>Authenticated viewer DID, 0..20 claims, 0..30 posts including viewer&#x27;s own posts and equal-millisecond posts, limit in 1..=100
+</code></pre>
+
+<p>claims &lt;= 20, posts &lt;= 30, limit in 1..=100, cases = 256</p>
+
+<p>proptest default replayable seed</p>
+
+<h6>Must include</h6>
+
+<pre><code>viewer has own posts newer than peer posts; two peer posts with identical indexed_at_ms
+</code></pre>
+
+<p>depth = 1</p>
+
+<pre><code>proptest integrated shrinking
+</code></pre>
+
+<pre><code>Independent set-intersection check and pairwise tuple order comparison (ts_i, uri_i) &gt; (ts_{i+1}, uri_{i+1})
+</code></pre>
+
+<pre><code>Any post authored by viewer, any post whose author shares 0 active self-attested philosophies, or any pair violating strict descending order
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/evidence.md</p>
+
+<h4>L3</h4>
+
+<pre><code>FeedCursor round-trip and malformed refusal: for every valid FeedCursor, FeedCursor::parse(&amp;c.encode()) == Ok(c), and arbitrary non-canonical strings without valid timestamp::at-uri or &#x27;onboarding&#x27; return Err(FeedError::InvalidCursor).
+</code></pre>
+
+<p>RoundTrip</p>
+
+<p>Domain</p>
+
+<p>appview_domain::feed::FeedCursor</p>
+
+<h5>Treatment</h5>
+
+<p>Broad</p>
+
+<h6>Generator</h6>
+
+<pre><code>FeedCursor::AfterOnboarding and FeedCursor::AtPost(i64, valid PostUri), plus arbitrary UTF-8 strings for refusal
+</code></pre>
+
+<p>uri_rkey &lt;= 32 chars, malformed_str &lt;= 128 bytes, cases = 256</p>
+
+<p>proptest default replayable seed</p>
+
+<h6>Must include</h6>
+
+<pre><code>AfterOnboarding; negative/zero/max timestamp; empty string; missing separator; invalid AT-URI
+</code></pre>
+
+<p>depth = 1</p>
+
+<pre><code>proptest integrated shrinking
+</code></pre>
+
+<pre><code>Structural equality of decoded FeedCursor and Ok/Err discrimination
+</code></pre>
+
+<pre><code>Round-trip mismatch or Ok(_) returned for a malformed cursor string
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/evidence.md</p>
+
+<h4>L4</h4>
+
+<pre><code>Pagination completeness and cross-page non-duplication: walking build_feed_skeleton from cursor=None until cursor=None with any limit in 1..=100 yields the exact full matching stream (with onboarding_post once at index 0 in cold-start) with zero duplicates and zero skipped posts.
+</code></pre>
+
+<p>Algebraic</p>
+
+<p>Domain</p>
+
+<p>appview_domain::feed::build_feed_skeleton</p>
+
+<h5>Treatment</h5>
+
+<p>Broad</p>
+
+<h6>Generator</h6>
+
+<pre><code>ViewerIdentity (Authenticated/Unauthenticated), 0..20 claims, 0..40 posts (including equal timestamps and onboarding_post collision), limit in 1..=100
+</code></pre>
+
+<p>posts &lt;= 40, limit in 1..=100, cases = 256</p>
+
+<p>proptest default replayable seed</p>
+
+<h6>Must include</h6>
+
+<pre><code>limit = 1 on cold-start with &gt;=2 posts; posts.len() exact multiple of limit; empty feed
+</code></pre>
+
+<p>depth = 1 (bounded loop &lt;= posts.len() + 2 pages)</p>
+
+<pre><code>proptest integrated shrinking
+</code></pre>
+
+<pre><code>Concatenated multi-page output compared against single-shot full reference sort/filter
+</code></pre>
+
+<pre><code>Any duplicate URI across pages, any missing matching post, onboarding_post appearing != 1 time in cold-start, or non-terminating cursor
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/evidence.md</p>
+
+<h4>L5</h4>
+
+<pre><code>Fail-closed invalid request refusal: unknown feed URI, malformed cursor, out-of-range limit (0 or &gt;100), or invalid service-auth JWT returns HTTP 400/401 JSON error with zero feed items and no cursor.
+</code></pre>
+
+<p>Invariant</p>
+
+<p>Adapter</p>
+
+<p>adapter_xrpc_query_server::feed::dispatch_feed</p>
+
+<h5>Treatment</h5>
+
+<p>Finite</p>
+
+<h6>Cases</h6>
+
+<pre><code>unknown feed URI -&gt; HTTP 400 UnknownFeed, 0 items
+</code></pre>
+
+<pre><code>malformed cursor -&gt; HTTP 400 InvalidRequest, 0 items
+</code></pre>
+
+<pre><code>limit=0 and limit=101 -&gt; HTTP 400 InvalidRequest, 0 items
+</code></pre>
+
+<pre><code>invalid/expired Bearer JWT -&gt; HTTP 401 AuthMissing/ExpiredToken, 0 items
+</code></pre>
+
+<pre><code>Closed 4-case error-mapping table at HTTP adapter boundary; pure cursor/limit parsing already covered by Broad laws.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/evidence.md</p>
+
+<h3>Refuted</h3>
+
+<pre><code>A previously fetched feed response remains valid against current index claims after a peer retracts a claim without a new feed read.
+</code></pre>
+
+<pre><code>Feed responses are point-in-time snapshots cached by the Bluesky client until refresh or next page request; retraction applies to all subsequent reads, not retroactively to already-delivered HTTP responses.
+</code></pre>
+
+<pre><code>Quint seed 0x48b State 10-&gt;11: Maya fetched [0, 4, 3] while Sam held cid 1; Sam then retracted cid 1 (cid 7) without a subsequent openFirstPage/openNextPage.
+</code></pre>
+
+<h3>Claims</h3>
+
+<h4>C1</h4>
+
+<pre><code>Unattested, AppSigned, third-party, or self-retracted claims cannot enter build_feed_skeleton
+</code></pre>
+
+<pre><code>Unconsented or retracted developers leak into personalized or cold-start feeds (Core-1 / D-5 violation)
+</code></pre>
+
+<p>appview_domain::feed::EligibleSelfClaims</p>
+
+<pre><code>Slice of IndexedClaim rows read from index.duckdb
+</code></pre>
+
+<p>EligibleSelfClaims::from_indexed(&amp;[IndexedClaim])</p>
+
+<p>appview_domain::feed::build_feed_skeleton</p>
+
+<pre><code>GET /xrpc/app.bsky.feed.getFeedSkeleton returns only posts from authors in EligibleSelfClaims (plus onboarding_post on cold-start page 1)
+</code></pre>
+
+<pre><code>Direct SQL mutation of index.duckdb forging provenance=&#x27;self-attested&#x27; and verified_against=author_did; mitigated by ingest_repo_record gate and read-only FeedIndexReadPort
+</code></pre>
+
+<h4>C2</h4>
+
+<pre><code>Malformed cursors and out-of-range limits cannot reach pagination arithmetic
+</code></pre>
+
+<pre><code>Silent truncation, infinite pagination loop, or panic on untrusted query parameters
+</code></pre>
+
+<p>appview_domain::feed::FeedCursor</p>
+
+<pre><code>Raw HTTP query parameters cursor and limit
+</code></pre>
+
+<p>FeedCursor::parse(&amp;str) and FeedLimit::try_new(u32)</p>
+
+<p>appview_domain::feed::build_feed_skeleton</p>
+
+<pre><code>HTTP 400 InvalidRequest JSON error with zero feed items on malformed cursor or limit outside 1..=100
+</code></pre>
+
+<pre><code>None on typed Rust paths; serde/HTTP boundary always routes through parse/try_new
+</code></pre>
+
+<h3>States</h3>
+
+<p>Admitted</p>
+
+<pre><code>Authenticated viewer with &gt;=1 active self-attested claim: personalized feed of peers&#x27; newest-first posts excluding own posts
+</code></pre>
+
+<p>appview_domain::feed</p>
+
+<p>Admitted</p>
+
+<pre><code>Unauthenticated or zero-claim viewer: cold-start fallback of active self-attested developers&#x27; newest-first posts plus single onboarding post on page 1
+</code></pre>
+
+<p>appview_domain::feed</p>
+
+<p>Excluded</p>
+
+<pre><code>AppSigned claims, third-party claims (author != repo DID), private/unsigned suggestions, soft-retracted claims, viewer&#x27;s own posts in personalized mode, duplicate posts across pages, or non-empty items alongside an error
+</code></pre>
+
+<p>appview_domain::feed</p>
+
+<p>Unknown</p>
+
+<pre><code>Remote Bluesky post deleted on author PDS after indexing before AppView hydration; Bluesky AppView skips deleted URIs during hydration
+</code></pre>
+
+<p>openlore_indexer</p>
+
+<h3>Models</h3>
+
+<p>Quint</p>
+
+<p>/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/feed_generator.qnt</p>
+
+<h5>Properties</h5>
+
+<p>invSelfAttestedOnly</p>
+
+<p>Invariant</p>
+
+<pre><code>Every non-onboarding item returned on a feed read belongs to a developer with &gt;=1 active non-retracted SelfAttested claim
+</code></pre>
+
+<p>eligible_self_attested_claims</p>
+
+<p>crates/appview-domain/src/feed.rs:1</p>
+
+<p>invPersonalizedMatchAndNoSelf</p>
+
+<p>Invariant</p>
+
+<pre><code>On a personalized read, no post is authored by viewer and every author shares &gt;=1 active self-attested philosophy with viewer
+</code></pre>
+
+<p>build_feed_skeleton</p>
+
+<p>crates/appview-domain/src/feed.rs:1</p>
+
+<p>invErrorHasZeroItems</p>
+
+<p>Invariant</p>
+
+<pre><code>Error responses always carry zero items and no cursor
+</code></pre>
+
+<p>dispatch_feed</p>
+
+<p>crates/adapter-xrpc-query-server/src/feed.rs:1</p>
+
+<p>invNewestFirstNoPageDuplicates</p>
+
+<p>Invariant</p>
+
+<pre><code>Returned post items are strictly newest-first (ts DESC, uri DESC) with no duplicates within a page
+</code></pre>
+
+<p>build_feed_skeleton</p>
+
+<p>crates/appview-domain/src/feed.rs:1</p>
+
+<p>invOnboardingAtMostOnce</p>
+
+<p>Invariant</p>
+
+<pre><code>Onboarding post appears at most once on page 1 and never duplicates
+</code></pre>
+
+<p>build_feed_skeleton</p>
+
+<p>crates/appview-domain/src/feed.rs:1</p>
+
+<p>invCrossPageNoDuplicates</p>
+
+<p>Invariant</p>
+
+<pre><code>Sequential pagination across pages never repeats any already-seen item including onboarding
+</code></pre>
+
+<p>build_feed_skeleton</p>
+
+<p>crates/appview-domain/src/feed.rs:1</p>
+
+<h5>Atoms</h5>
+
+<p>State</p>
+
+<p>indexedClaims</p>
+
+<p>indexed_claims</p>
+
+<p>crates/adapter-index-store/src/schema.rs:47</p>
+
+<p>None.</p>
+
+<p>State</p>
+
+<p>indexedPosts</p>
+
+<p>indexed_bsky_posts</p>
+
+<p>crates/adapter-index-store/src/schema.rs:91</p>
+
+<p>None.</p>
+
+<p>Action</p>
+
+<p>isEligibleSelfClaim</p>
+
+<p>eligible_self_attested_claims</p>
+
+<p>crates/appview-domain/src/feed.rs:1</p>
+
+<pre><code>pure single-step filter over snapshot
+</code></pre>
+
+<p>Action</p>
+
+<p>buildFeedSkeleton</p>
+
+<p>build_feed_skeleton</p>
+
+<p>crates/appview-domain/src/feed.rs:1</p>
+
+<pre><code>pure single-step snapshot query
+</code></pre>
+
+<p>State</p>
+
+<p>seenInSession</p>
+
+<p>model-only</p>
+
+<p>/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/feed_generator.qnt</p>
+
+<p>None.</p>
+
+<p>State</p>
+
+<p>lastAction</p>
+
+<p>model-only</p>
+
+<p>/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/feed_generator.qnt</p>
+
+<p>None.</p>
+
+<h5>Assumptions</h5>
+
+<pre><code>Indexed claims and posts are read from a consistent point-in-time snapshot per HTTP request
+</code></pre>
+
+<pre><code>Posts are ordered deterministically by (indexed_at_ms DESC, post_uri DESC)
+</code></pre>
+
+<pre><code>Client passes back opaque cursor verbatim when requesting next page
+</code></pre>
+
+<h5>Mutants</h5>
+
+<h6>N1</h6>
+
+<pre><code>Drop provenance == self_attested check in isEligibleSelfClaim (seed 0x42)
+</code></pre>
+
+<h6>Kills</h6>
+
+<p>invSelfAttestedOnly</p>
+
+<h6>N2</h6>
+
+<pre><code>Drop not(isSelfRetracted) check in isEligibleSelfClaim (seed 0x54d)
+</code></pre>
+
+<h6>Kills</h6>
+
+<p>invSelfAttestedOnly</p>
+
+<h6>N3</h6>
+
+<pre><code>Drop p.author != viewer self-exclusion guard (seed 0xe5e)
+</code></pre>
+
+<h6>Kills</h6>
+
+<p>invPersonalizedMatchAndNoSelf</p>
+
+<h6>N4</h6>
+
+<pre><code>Leak onboarding item in error response (seed 0x42)
+</code></pre>
+
+<h6>Kills</h6>
+
+<p>invErrorHasZeroItems</p>
+
+<h6>N5</h6>
+
+<pre><code>Append new post at tail instead of newest-first head (seed 0x18dd)
+</code></pre>
+
+<h6>Kills</h6>
+
+<p>invNewestFirstNoPageDuplicates</p>
+
+<h6>N6</h6>
+
+<pre><code>Emit onboarding post twice on cold-start page 1 (seed 0x42)
+</code></pre>
+
+<h6>Kills</h6>
+
+<p>invOnboardingAtMostOnce</p>
+
+<h6>N7</h6>
+
+<pre><code>Use inclusive &lt;= instead of strict &lt; on cursor tie-breaker (seed 0x171)
+</code></pre>
+
+<h6>Kills</h6>
+
+<p>invCrossPageNoDuplicates</p>
+
+<h3>Closure</h3>
+
+<pre><code>Bluesky custom feed generator
+</code></pre>
+
+<p>Safety</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>Quint 0.33.1 5000x12 traces passed all 6 invariants with 7/7 mutant kills; Rust EligibleSelfClaims and FeedCursor enforce local invariants on typed paths.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/evidence.md</p>
+
+<pre><code>Bluesky custom feed generator
+</code></pre>
+
+<p>Inhabitation</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>Quint traces witness personalized match, cold-start fallback, multi-page pagination, and error refusal states.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/evidence.md</p>
+
+<pre><code>Bluesky custom feed generator
+</code></pre>
+
+<p>PublicReachability</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>All promises P1..P8 are observable via HTTP GET /.well-known/did.json, describeFeedGenerator, and getFeedSkeleton on XrpcQueryServer.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/evidence.md</p>
+
+<pre><code>Bluesky custom feed generator
+</code></pre>
+
+<p>Liveness</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>No liveness claim: synchronous read-only snapshot query with no async retry loop, lock acquisition, or background progress obligation.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>/Users/jeffbailey/.cache/nwdes/bluesky-philosophy-feed/design-verify/evidence.md</p>
+
+<h3>Risks</h3>
+
+<h4>Y1</h4>
+
+<p>Stressor</p>
+
+<pre><code>Bluesky AppView sends malformed/expired/forged Bearer JWT or omits Authorization header
+</code></pre>
+
+<pre><code>Self-attested-only invariant and zero-item error refusal
+</code></pre>
+
+<pre><code>Missing Authorization header degrades cleanly to cold-start fallback with onboarding post; invalid JWT returns HTTP 401 with zero items
+</code></pre>
+
+<pre><code>Treating forged JWT as authenticated viewer or returning unattested posts
+</code></pre>
+
+<pre><code>Read-only cold-start fallback and fail-closed 401 refusal survive untrusted auth input
+</code></pre>
+
+<p>openlore_indexer::feed_handler</p>
+
+<h4>Y2</h4>
+
+<p>Stressor</p>
+
+<pre><code>index.duckdb unreadable, poisoned, or exceeds 5s request timeout during getFeedSkeleton
+</code></pre>
+
+<pre><code>No false-empty 200 response and no unattested fallback leak
+</code></pre>
+
+<pre><code>HTTP 500 IndexUnavailable or 503 IndexBusy with Retry-After and zero items
+</code></pre>
+
+<pre><code>Returning HTTP 200 with empty feed or unattested posts when store fails
+</code></pre>
+
+<pre><code>Fail-closed HTTP error boundary preserves caller trust; store watchdog exits 2 for restart (ADR-080)
+</code></pre>
+
+<p>adapter_xrpc_query_server::feed</p>
+
+<h4>Y3</h4>
+
+<p>Stressor</p>
+
+<pre><code>Peer PDS unreachable, slow, or returning malformed app.bsky.feed.post records during ingest pass
+</code></pre>
+
+<pre><code>Other authors&#x27; claims and posts continue indexing; previously indexed posts remain readable
+</code></pre>
+
+<pre><code>Per-DID skip logged under ADR-078 isolation; stale posts for unreachable DID until next pass
+</code></pre>
+
+<pre><code>Whole ingest pass aborting or indexing unverified/malformed post URIs
+</code></pre>
+
+<pre><code>Per-DID failure isolation and PostUri parser keep feed serving healthy authors
+</code></pre>
+
+<p>openlore_indexer::ingest_pass</p>
+
+<h4>Y4</h4>
+
+<p>Stressor</p>
+
+<pre><code>Second unseen stressor set: burst of equal-millisecond posts combined with mid-pagination soft-retraction of a peer&#x27;s sole shared claim
+</code></pre>
+
+<pre><code>Strict newest-first order, zero duplicate posts across pages, and immediate exclusion of retracted peer on page 2+
+</code></pre>
+
+<pre><code>Already-fetched page 1 stays client-cached until refresh; page 2+ excludes retracted peer cleanly
+</code></pre>
+
+<pre><code>Duplicate posts on equal timestamps, cursor corruption, or retracted peer appearing on subsequent pages
+</code></pre>
+
+<pre><code>Deterministic (indexed_at_ms DESC, post_uri DESC) tie-breaker and fresh snapshot EligibleSelfClaims evaluation survive both concurrent mutations
+</code></pre>
+
+<p>appview_domain::feed</p>
+
+<h4>Y5</h4>
+
+<p>SinglePointOfFailure</p>
+
+<pre><code>Single index.duckdb handle shared across serve HTTP queries and ingest passes
+</code></pre>
+
+<pre><code>Read-only feed handler cannot corrupt store; unusable store triggers exit 2 restart
+</code></pre>
+
+<pre><code>Temporary 500/503 during store restart
+</code></pre>
+
+<pre><code>Silent serving from a poisoned handle
+</code></pre>
+
+<pre><code>Read-only FeedIndexReadPort split and ADR-080 watchdog
+</code></pre>
+
+<p>openlore_indexer::run</p>
+
+<h4>Y6</h4>
+
+<p>Bypass</p>
+
+<pre><code>Direct SQL write to index.duckdb inserting AppSigned or third-party row with forged provenance
+</code></pre>
+
+<pre><code>Pure EligibleSelfClaims::from_indexed re-checks provenance == SelfAttested, bare author == verified_against, and !is_self_retracted on every read
+</code></pre>
+
+<pre><code>None on normal indexer ingest path; defense-in-depth re-check on read
+</code></pre>
+
+<pre><code>Serving an author whose indexed row fails ADR-071 shape or is self-retracted
+</code></pre>
+
+<pre><code>Pure-core witness re-verification at read time
+</code></pre>
+
+<p>appview_domain::feed::EligibleSelfClaims</p>
+
+<h3>Architectural tests</h3>
+
+<h4>T1</h4>
+
+<pre><code>feed_handler holds read-only FeedIndexReadPort only (no write/purge/signing ports), appview-domain stays pure with zero I/O deps, and axum remains banned
+</code></pre>
+
+<p>xtask/src/check_arch.rs</p>
+
+<pre><code>limactl shell local-dev -- sh -c &#x27;cd ~/openlore &amp;&amp; cargo xtask check-arch&#x27;
+</code></pre>
+
+<h3>Contract tests</h3>
+
+<h4>T2</h4>
+
+<pre><code>Real feed_handler + lexicon::bsky_feed output satisfies adapter_xrpc_query_server::feed HTTP wire contract for did.json, describeFeedGenerator, getFeedSkeleton, and XrpcErrorDto
+</code></pre>
+
+<p>ATProto app.bsky.feed.getFeedSkeleton + describeFeedGenerator + did:web document</p>
+
+<p>crates/openlore-indexer/src/feed_handler.rs:1</p>
+
+<p>crates/adapter-xrpc-query-server/src/feed.rs:1</p>
+
+<pre><code>Serialized JSON responses parse cleanly into ATProto Bluesky feed generator DTOs with valid post AT-URIs, optional cursor, and zero-item errors on 400/401/500
+</code></pre>
+
+<p>crates/openlore-indexer/tests/feed_contract.rs</p>
+
+<pre><code>limactl shell local-dev -- sh -c &#x27;cd ~/openlore &amp;&amp; cargo test -p openlore-indexer --test feed_contract&#x27;
+</code></pre>
+
+<h2>Slices</h2>
+
+<h3>S1</h3>
+
+<h4>Targets</h4>
+
+<p>crates/lexicon/src/bsky_feed.rs</p>
+
+<p>Create</p>
+
+<pre><code>ATProto Bluesky Feed Generator wire DTOs and NSID constants.
+</code></pre>
+
+<p>crates/lexicon/src/lib.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Export pub mod bsky_feed.
+</code></pre>
+
+<p>crates/ports/src/feed_index.rs</p>
+
+<p>Create</p>
+
+<pre><code>Sync read-only FeedIndexReadPort, FeedPostStorePort, BskyPostListingPort, and FeedPostRow.
+</code></pre>
+
+<p>crates/ports/src/feed_auth.rs</p>
+
+<p>Create</p>
+
+<pre><code>FeedAuthPort and FeedAuthError for Bluesky AppView service-auth JWT verification.
+</code></pre>
+
+<p>crates/ports/src/lib.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Export feed_index and feed_auth modules.
+</code></pre>
+
+<p>crates/appview-domain/src/feed.rs</p>
+
+<p>Create</p>
+
+<pre><code>Pure feed core: EligibleSelfClaims, FeedUri, PostUri, FeedCursor, FeedLimit, ViewerIdentity, build_feed_skeleton, describe_feed_generator, did_web_document.
+</code></pre>
+
+<p>crates/appview-domain/src/lib.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Export pub mod feed.
+</code></pre>
+
+<p>crates/adapter-index-store/src/schema.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Forward-only migration v3 creating indexed_bsky_posts.
+</code></pre>
+
+<p>crates/adapter-index-store/src/lib.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Implement FeedIndexReadPort and FeedPostStorePort on IndexStoreAdapter.
+</code></pre>
+
+<p>crates/adapter-index-store/src/purge.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Remove purged author&#x27;s rows from indexed_bsky_posts.
+</code></pre>
+
+<p>crates/adapter-atproto-ingest/src/lib.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Implement BskyPostListingPort reusing SSRF-guarded listRecords.
+</code></pre>
+
+<p>crates/adapter-xrpc-query-server/src/feed.rs</p>
+
+<p>Create</p>
+
+<pre><code>FeedRoute, FeedHttpRequest, FeedHandler, and transport-free dispatch_feed.
+</code></pre>
+
+<p>crates/adapter-xrpc-query-server/src/lib.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Add optional XrpcQueryServer::with_feed routing through FeedRoute.
+</code></pre>
+
+<p>crates/openlore-indexer/src/feed_handler.rs</p>
+
+<p>Create</p>
+
+<pre><code>Read-only feed HTTP handler wiring FeedIndexReadPort, FeedAuthPort, and appview_domain::feed.
+</code></pre>
+
+<p>crates/openlore-indexer/src/config.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Parse optional feed generator env vars in IndexerConfig.
+</code></pre>
+
+<p>crates/openlore-indexer/src/ingest_pass.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Fetch and store recent app.bsky.feed.post records for active self-attested authors.
+</code></pre>
+
+<p>crates/openlore-indexer/src/run.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Wire FeedHandler onto XrpcQueryServer::with_feed when configured.
+</code></pre>
+
+<p>crates/openlore-indexer/src/lib.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Export pub mod feed_handler.
+</code></pre>
+
+<p>xtask/src/check_arch.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Add feed_handler_read_only_and_self_attested_only structural check.
+</code></pre>
+
+<p>crates/adapter-atproto-did/src/feed_auth.rs</p>
+
+<p>Create</p>
+
+<pre><code>ATProto service-auth JWT verifier implementing FeedAuthPort (ES256/ES256K).
+</code></pre>
+
+<p>crates/adapter-atproto-did/src/lib.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Export feed_auth module and wire FeedAuthPort impl on AtProtoDidAdapter.
+</code></pre>
+
+<p>crates/adapter-atproto-did/Cargo.toml</p>
+
+<p>Extend</p>
+
+<pre><code>Add base64 0.22, p256 0.13 (ecdsa), and k256 0.13 (ecdsa) dependencies.
+</code></pre>
+
+<p>crates/openlore-indexer/Cargo.toml</p>
+
+<p>Extend</p>
+
+<pre><code>Add openlore-test-support under [dev-dependencies] for feed_generator_acceptance.rs.
+</code></pre>
+
+<p>crates/openlore-indexer/tests/feed_generator_acceptance.rs</p>
+
+<h4>Verification</h4>
+
+<pre><code>limactl shell local-dev -- sh -c &#x27;cd ~/openlore &amp;&amp; cargo test -p openlore-indexer --test feed_generator_acceptance s1_&#x27;
+</code></pre>
+
+<h4>Supports</h4>
+
+<p>crates/test-support/src/fake_bsky_feed.rs</p>
+
+<h4>Public oracle</h4>
+
+<pre><code>Start real XrpcQueryServer::with_feed over a real temp index.duckdb populated with Maya and Sam holding active ADR-071 SelfAttested claims for local-first and recent public Bluesky posts by Sam and Maya; issue HTTP GET /.well-known/did.json, GET /xrpc/app.bsky.feed.describeFeedGenerator, and authenticated (Maya JWT) GET /xrpc/app.bsky.feed.getFeedSkeleton?feed=&lt;uri&gt;.
+</code></pre>
+
+<pre><code>did.json advertises #bsky_fg BskyFeedGenerator service endpoint; describeFeedGenerator lists the single OpenLore feed URI; getFeedSkeleton returns HTTP 200 with Sam&#x27;s recent public Bluesky posts ordered newest-first and excludes all of Maya&#x27;s own posts.
+</code></pre>
+
+<pre><code>Missing or wrong #bsky_fg service in did.json, missing feed URI in describeFeedGenerator, any missing Sam post, wrong timestamp ordering, or any Maya post present in the returned feed skeleton.
+</code></pre>
+
+<h5>Promises</h5>
+
+<p>P1</p>
+
+<p>P4</p>
+
+<h4>Prefactoring</h4>
+
+<p>None.</p>
+
+<h4>Records</h4>
+
+<h5>Decisions</h5>
+
+<pre><code>Walking skeleton wires full read-only feed path: Wire lexicon::bsky_feed, ports (FeedIndexReadPort, FeedPostStorePort, BskyPostListingPort, FeedAuthPort), pure appview_domain::feed, index.duckdb v3 indexed_bsky_posts, SSRF-guarded post listing, adapter-xrpc-query-server::feed, openlore-indexer::feed_handler, and xtask check-arch rule.
+</code></pre>
+
+<h5>Constraints</h5>
+
+<p>None.</p>
+
+<h5>Reuse</h5>
+
+<p>None.</p>
+
+<h5>Impact</h5>
+
+<p>None.</p>
+
+<h5>Agreement</h5>
+
+<p>None.</p>
+
+<h5>Not applicable</h5>
+
+<p>prefactoring</p>
+
+<pre><code>All S1 additions are additive new modules (feed.rs, bsky_feed.rs, feed_handler.rs) and separate traits (FeedIndexReadPort, FeedRoute) that leave existing IndexReadPort, PublicRoute, and Lambda untouched.
+</code></pre>
+
+<h5>Boundaries</h5>
+
+<p>None.</p>
+
+<h5>Observations</h5>
+
+<p>None.</p>
+
+<h5>Equality</h5>
+
+<p>None.</p>
+
+<h5>Constructors</h5>
+
+<p>None.</p>
+
+<h5>Laws</h5>
+
+<p>None.</p>
+
+<h5>Refuted</h5>
+
+<p>None.</p>
+
+<h5>Claims</h5>
+
+<p>None.</p>
+
+<h5>States</h5>
+
+<p>None.</p>
+
+<h5>Models</h5>
+
+<p>None.</p>
+
+<h5>Closure</h5>
+
+<p>None.</p>
+
+<h5>Risks</h5>
+
+<p>None.</p>
+
+<h5>Architectural tests</h5>
+
+<p>None.</p>
+
+<h5>Contract tests</h5>
+
+<p>None.</p>
+
+<h3>S2</h3>
+
+<h4>Targets</h4>
+
+<p>crates/appview-domain/src/feed.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Complete EligibleSelfClaims::from_indexed provenance/retraction enforcement and proptest suite.
+</code></pre>
+
+<p>crates/adapter-index-store/src/lib.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Ensure FeedIndexReadPort::read_feed_snapshot reads indexed_claims (with references, provenance, verified_against) and indexed_bsky_posts under a single self.lock()? acquisition.
+</code></pre>
+
+<p>crates/openlore-indexer/tests/feed_generator_acceptance.rs</p>
+
+<h4>Verification</h4>
+
+<pre><code>limactl shell local-dev -- sh -c &#x27;cd ~/openlore &amp;&amp; cargo test -p openlore-indexer --test feed_generator_acceptance s2_&#x27;
+</code></pre>
+
+<h4>Supports</h4>
+
+<p>crates/test-support/src/fake_bsky_feed.rs</p>
+
+<h4>Public oracle</h4>
+
+<pre><code>Seed real temp index.duckdb with Maya holding active self-attested memory-safety and local-first claims, Alex holding a public Bluesky post plus an AppSigned claim, a foreign-repo third-party claim, and zero active self-attested claims (plus unindexed private suggestion), and Sam holding an active self-attested local-first claim; query getFeedSkeleton (personalized and cold-start), then ingest Sam&#x27;s same-author Retracts claim and query getFeedSkeleton again (refresh and next page).
+</code></pre>
+
+<pre><code>Alex never appears in either personalized or cold-start responses; Sam appears before retraction and stops appearing in all subsequent feed reads and pages after Sam&#x27;s soft-retraction is ingested.
+</code></pre>
+
+<pre><code>Any post by Alex appearing in personalized or cold-start responses, or any post by Sam appearing in a feed read or subsequent page fetched after Sam&#x27;s soft-retraction is ingested.
+</code></pre>
+
+<h5>Promises</h5>
+
+<p>P2</p>
+
+<p>P5</p>
+
+<p>P6</p>
+
+<h4>Prefactoring</h4>
+
+<p>None.</p>
+
+<h4>Records</h4>
+
+<h5>Decisions</h5>
+
+<pre><code>Enforce ADR-071 provenance and self-retraction in EligibleSelfClaims: EligibleSelfClaims::from_indexed requires provenance == PeerClaimProvenance::SelfAttested, bare author_did == verified_against, non-retraction assertion, and !claim_domain::is_self_retracted; adapter-index-store projects full references and provenance.
+</code></pre>
+
+<h5>Constraints</h5>
+
+<p>None.</p>
+
+<h5>Reuse</h5>
+
+<p>None.</p>
+
+<h5>Impact</h5>
+
+<p>None.</p>
+
+<h5>Agreement</h5>
+
+<p>None.</p>
+
+<h5>Not applicable</h5>
+
+<p>prefactoring</p>
+
+<pre><code>claim_domain::is_self_retracted is already hoisted and pure; S2 extends EligibleSelfClaims and read projection directly without restructuring existing code.
+</code></pre>
+
+<h5>Boundaries</h5>
+
+<p>None.</p>
+
+<h5>Observations</h5>
+
+<p>None.</p>
+
+<h5>Equality</h5>
+
+<p>None.</p>
+
+<h5>Constructors</h5>
+
+<p>None.</p>
+
+<h5>Laws</h5>
+
+<p>None.</p>
+
+<h5>Refuted</h5>
+
+<p>None.</p>
+
+<h5>Claims</h5>
+
+<p>None.</p>
+
+<h5>States</h5>
+
+<p>None.</p>
+
+<h5>Models</h5>
+
+<p>None.</p>
+
+<h5>Closure</h5>
+
+<p>None.</p>
+
+<h5>Risks</h5>
+
+<p>None.</p>
+
+<h5>Architectural tests</h5>
+
+<p>None.</p>
+
+<h5>Contract tests</h5>
+
+<p>None.</p>
+
+<h3>S3</h3>
+
+<h4>Targets</h4>
+
+<p>crates/appview-domain/src/feed.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Complete FeedCursor codec, cold-start onboarding pagination, FeedError refusals, and proptest suite.
+</code></pre>
+
+<p>crates/adapter-xrpc-query-server/src/feed.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Parse query params (feed, limit, cursor), validate Authorization header, and map FeedError/FeedAuthError to 400/401 JSON with 0 items.
+</code></pre>
+
+<p>crates/openlore-indexer/src/feed_handler.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Wire unauthenticated/zero-claim cold-start fallback and structured error responses.
+</code></pre>
+
+<p>crates/openlore-indexer/tests/feed_generator_acceptance.rs</p>
+
+<h4>Verification</h4>
+
+<pre><code>limactl shell local-dev -- sh -c &#x27;cd ~/openlore &amp;&amp; cargo test -p openlore-indexer --test feed_generator_acceptance s3_&#x27;
+</code></pre>
+
+<h4>Supports</h4>
+
+<p>crates/test-support/src/fake_bsky_feed.rs</p>
+
+<h4>Public oracle</h4>
+
+<pre><code>Page through &gt;1 page of matching newest-first posts (including equal-timestamp posts) via GET /xrpc/app.bsky.feed.getFeedSkeleton with limit and returned cursor until end-of-feed; issue getFeedSkeleton logged-out (no Authorization header) and as a zero-claim authenticated user; issue getFeedSkeleton with a malformed cursor and with an unknown feed URI.
+</code></pre>
+
+<pre><code>Valid paging returns every matching post newest-first with zero duplicates and terminates with cursor absent; logged-out and zero-claim viewers receive cold-start fallback containing the configured onboarding post once on page 1 plus recent posts only from active self-attested developers; malformed cursor and unknown feed URI return HTTP 400 error JSON with zero feed items.
+</code></pre>
+
+<pre><code>Any duplicate or skipped post across pages, non-terminating cursor, missing or duplicated onboarding post, unattested developer in cold-start fallback, or HTTP 200 / non-empty feed items on unknown feed URI or malformed cursor.
+</code></pre>
+
+<h5>Promises</h5>
+
+<p>P3</p>
+
+<p>P7</p>
+
+<p>P8</p>
+
+<h4>Prefactoring</h4>
+
+<p>None.</p>
+
+<h4>Records</h4>
+
+<h5>Decisions</h5>
+
+<pre><code>Canonical FeedCursor, cold-start onboarding, and fail-closed errors: FeedCursor::AfterOnboarding and FeedCursor::AtPost(ms, uri) guarantee lossless limit=1..=100 pagination without duplicates; cold-start injects onboarding_post once on page 1; unknown feed URI, malformed cursor, invalid limit, and invalid JWT return 400/401 JSON with 0 items.
+</code></pre>
+
+<h5>Constraints</h5>
+
+<p>None.</p>
+
+<h5>Reuse</h5>
+
+<p>None.</p>
+
+<h5>Impact</h5>
+
+<p>None.</p>
+
+<h5>Agreement</h5>
+
+<p>None.</p>
+
+<h5>Not applicable</h5>
+
+<p>prefactoring</p>
+
+<pre><code>FeedCursor, cold-start onboarding, and HTTP error mapping extend S1/S2 feed modules additively with no existing callers to refactor.
+</code></pre>
+
+<h5>Boundaries</h5>
+
+<p>None.</p>
+
+<h5>Observations</h5>
+
+<p>None.</p>
+
+<h5>Equality</h5>
+
+<p>None.</p>
+
+<h5>Constructors</h5>
+
+<p>None.</p>
+
+<h5>Laws</h5>
+
+<p>None.</p>
+
+<h5>Refuted</h5>
+
+<p>None.</p>
+
+<h5>Claims</h5>
+
+<p>None.</p>
+
+<h5>States</h5>
+
+<p>None.</p>
+
+<h5>Models</h5>
+
+<p>None.</p>
+
+<h5>Closure</h5>
+
+<p>None.</p>
+
+<h5>Risks</h5>
+
+<p>None.</p>
+
+<h5>Architectural tests</h5>
+
+<p>None.</p>
+
+<h5>Contract tests</h5>
+
+<p>None.</p>
+
+<h2>ADRs</h2>
+
+<p>- 001 In-place Bluesky Custom Feed Generator inside openlore-indexer — Proposed</p>
+
+</body></html>
