@@ -621,4 +621,52 @@ None.
 
 ## Examination
 
-None.
+### E1
+
+met
+
+#### Observations
+
+```text
+E1 probe (openlore-labeler on temporary DuckDB): GET /.well-known/did.json returned HTTP 200 with id=did:web:labeler.openlore.org, #atproto_label AtprotoLabeler serviceEndpoint=https://labeler.openlore.org, and #atproto_label Multikey zDnaeQa8zprPhHA7Yuxcgc2Uh6XNQgaKjmFZE4EaA9fk5svmJ (valid P-256 0x80 0x24 + 33-byte compressed point; identical under hex and base64 signing key). GET /xrpc/com.atproto.label.queryLabels?uriPatterns=did:plc:sam returned HTTP 200 with 1 label (ver=1, src=did:web:labeler.openlore.org, uri=did:plc:sam, val=local-first, cts=2026-01-01T10:00:00.000Z, neg omitted) whose 64-byte low-S P-256 DAG-CBOR signature verified against the advertised Multikey and failed verification when val was tampered.
+```
+
+### E2
+
+met
+
+#### Observations
+
+```text
+E2 probe (openlore-labeler on temporary DuckDB): Account did:plc:alex seeded with foreign-repo third-party claim (author_did!=verified_against), CLI app-signed, unsigned, private, NULL provenance, and non-philosophy object returned HTTP 200 with 0 labels on both uriPatterns=did:plc:alex and wildcard uriPatterns=*. Mixed account did:plc:mixed holding 1 eligible self-attested type-safety claim plus ineligible app-signed memory-safety and foreign-repo minimalism claims returned only 1 signed label (val=type-safety) with zero leakage.
+```
+
+### E3
+
+met
+
+#### Observations
+
+```text
+E3 probe (openlore-labeler on temporary DuckDB): Retracted self-attested claim for did:plc:retracted (same-author retracts reference) returned HTTP 200 with only 1 label (ver=1, uri=did:plc:retracted, val=local-first, neg=True, cts=2026-01-02T10:00:00.000Z, valid 64-byte low-S P-256 DAG-CBOR signature) and no simultaneous positive label. Partial retraction on did:plc:partial kept immutability positive (neg omitted) while negating local-first (neg=True). Third-party retraction by did:plc:eve against did:plc:carol left test-driven positive (neg omitted). Retract-then-reattest on did:plc:cycle emitted positive local-first at t3.
+```
+
+### E4
+
+met
+
+#### Observations
+
+```text
+E4 probe (openlore-labeler on 6 active self-attested labels across 4 DIDs): Walking uriPatterns=*&limit=2 returned 3 pages of sizes (2,2,2) with cursor on pages 1-2 and cursor omitted on page 3, yielding all 6 labels once in exact (uri ASC, val ASC) order with valid signatures. Walking uriPatterns=did:plc:*&limit=2 returned 3 pages (2,2,1) with 5 unique did:plc:* labels excluding did:web:delta.example and final page omitting cursor. Multi-pattern uriPatterns=did:plc:alpha&uriPatterns=did:plc:gamma&limit=2 returned 2 pages (2,1) with 3 unique labels. Non-matching exact pattern and non-matching sources returned HTTP 200 with 0 labels and no cursor.
+```
+
+### E5
+
+met
+
+#### Observations
+
+```text
+E5 probe (openlore-labeler): All 12 malformed queryLabels inputs (missing uriPatterns, empty uriPatterns=, mid-wildcard did:plc:*:foo, double wildcard did:*:foo*, leading wildcard *foo, malformed cursors not-a-valid-cursor and !!!, out-of-range limits 0, -1, 251, 999999, and non-integer limit=abc) returned HTTP 400 with structured JSON {error: InvalidRequest, message: ...} and zero labels.
+```
