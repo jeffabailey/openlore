@@ -179,6 +179,130 @@
 "stimulus": "F307",
 "user_result": "F309"
 }
+],
+"S3": [
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3",
+"L3/F125",
+"L3/F126",
+"L3/F127",
+"L3/F128"
+],
+"still_passes_if": "F314",
+"test": "tests/acceptance/bluesky_labeler_query_and_pagination.rs::filters_and_deduplicates_signed_labels_by_exact_prefix_wildcard_and_overlapping_uri_patterns"
+},
+"expected": "F312",
+"stimulus": "F311",
+"user_result": "F313"
+},
+{
+"covers": [
+"P3",
+"P7"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L4",
+"L4/F134",
+"L4/F135",
+"L4/F136"
+],
+"still_passes_if": "F318",
+"test": "tests/acceptance/bluesky_labeler_query_and_pagination.rs::walks_deterministic_duplicate_free_cursor_pages_within_limit_and_omits_cursor_on_final_page"
+},
+"expected": "F316",
+"stimulus": "F315",
+"user_result": "F317"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3",
+"L3/F271",
+"L5",
+"L5/F277"
+],
+"still_passes_if": "F322",
+"test": "tests/acceptance/bluesky_labeler_query_and_pagination.rs::filters_labels_by_sources_did_and_rejects_malformed_sources_with_http_400"
+},
+"expected": "F320",
+"stimulus": "F319",
+"user_result": "F321"
+},
+{
+"covers": [
+"P3",
+"P8"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L5",
+"L5/F142",
+"L5/F143",
+"L5/F144",
+"L5/F145"
+],
+"still_passes_if": "F326",
+"test": "tests/acceptance/bluesky_labeler_query_and_pagination.rs::rejects_malformed_query_labels_inputs_with_http_400_xrpc_error_and_zero_labels"
+},
+"expected": "F324",
+"stimulus": "F323",
+"user_result": "F325"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"T1"
+],
+"still_passes_if": "F330",
+"test": "xtask/src/check_arch.rs"
+},
+"expected": "F328",
+"stimulus": "F327",
+"user_result": "F329"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"T2",
+"L1",
+"L1/F107",
+"L1/F108",
+"L1/F109",
+"L1/F110",
+"L1/F111",
+"L2",
+"L2/F117",
+"L2/F118",
+"L2/F119"
+],
+"still_passes_if": "F334",
+"test": "crates/openlore-labeler/tests/labeler_contract.rs"
+},
+"expected": "F332",
+"stimulus": "F331",
+"user_result": "F333"
+}
 ]
 },
 "counters": {
@@ -186,7 +310,7 @@
 "C": 3,
 "D": 7,
 "E": 5,
-"F": 310,
+"F": 334,
 "K": 7,
 "L": 5,
 "N": 6,
@@ -1603,8 +1727,32 @@
 "F309": "The labeler stays isolated from the indexer, verifies end-to-end against its published discovery key, and rejects malformed requests without leaking labels",
 "F31": "Labeler /.well-known/did.json advertises #atproto_label service and key, and com.atproto.label.queryLabels returns signed v1 account labels for active self-attested philosophy claims",
 "F310": "An unexercised HTTP method or header framing edge case in the live TCP server differed from transport-free dispatch",
+"F311": "Seed five active self-attested philosophy claims across four developers and query com.atproto.label.queryLabels with exact DID, trailing prefix wildcards (did:plc:s* and did:plc:*), global wildcard *, overlapping repeated uriPatterns, and a non-matching DID",
+"F312": "Each pattern returns the exact matching verified signed v1 labels in canonical (uri ASC, val ASC) order with zero duplicates on overlapping patterns, and the non-matching DID returns HTTP 200 with empty labels and omitted cursor",
+"F313": "A Bluesky client sees only the signed philosophy badges matching its requested account URI patterns, with no duplicate badges when overlapping patterns match the same account and an empty result when no account matches",
+"F314": "Overlapping patterns returned labels in arbitrary order before deduplication or a prefix wildcard matched a substring in the middle of a DID that did not appear in the 5-claim corpus",
+"F315": "Walk com.atproto.label.queryLabels from page 1 following each returned cursor until omitted with limit=2 over five matching labels, limit=2 over four did:plc:* labels (exact multiple), limit=1 over five labels, limit=250 upper bound, and a cursor past the final label",
+"F316": "Every walk returns all matching verified labels exactly once in strict (uri ASC, val ASC) order with page sizes [2,2,1], [2,2], and [1,1,1,1,1], omits cursor on the final page with no trailing empty page, accepts limit=250 in one page, and returns empty labels with omitted cursor past the end",
+"F317": "A Bluesky client can page through all matching philosophy badges deterministically within its requested page limit without seeing duplicate or skipped badges and stops cleanly when the final page omits the cursor",
+"F318": "Pagination broke only at page sizes larger than 5 (between 6 and 250) or failed to advance past an intermediate label value with special slug characters not in the 5-claim fixture",
+"F319": "Query com.atproto.label.queryLabels with sources omitted, sources set to the labeler DID, repeated sources containing another DID plus the labeler DID, a valid non-matching bare DID, and malformed sources DIDs (with #fragment, missing did: prefix, empty, or whitespace)",
 "F32": "Walking skeleton for OpenLore Bluesky Labeler discovery and signed self-attested philosophy labels",
+"F320": "Omitted and matching sources return verified signed labels, valid non-matching sources returns HTTP 200 with empty labels and omitted cursor, and every malformed sources DID fails closed with HTTP 400 XrpcErrorDto containing zero labels and no cursor",
+"F321": "A Bluesky client filtering by labeler source receives OpenLore badges when OpenLore is included or sources is omitted, an empty result when filtering for a different valid labeler, and a clean HTTP 400 error when passing an invalid source DID",
+"F322": "A malformed sources DID with an unsupported DID method other than did:plc:/did:web: (e.g. did:key:) were accepted instead of rejected",
+"F323": "Send malformed com.atproto.label.queryLabels requests against a populated 5-claim index: missing uriPatterns, empty uriPatterns, whitespace in uriPatterns, invalid wildcard positions (*foo, did:*:sam, did:plc:**), malformed cursors, and out-of-range, negative, non-numeric, or duplicate limit values (0, 251, -1, abc, duplicate)",
+"F324": "Every malformed request returns HTTP 400 with a structured JSON XrpcErrorDto containing non-empty error and message fields, zero labels (no labels key), and no cursor, leaving index.duckdb unchanged",
+"F325": "A Bluesky client sending malformed query parameters receives a clean HTTP 400 XRPC error with no leaked labels",
+"F326": "Validation read the store before rejecting an invalid request (covered separately by the labeler-domain/http unit law) or failed to reject a duplicate cursor parameter",
+"F327": "Run the workspace architecture check across openlore-labeler, labeler-domain, and openlore-indexer",
+"F328": "labeler-domain remains pure with zero I/O dependencies, openlore-labeler remains strictly read-only, and openlore-indexer has zero dependency on labeler-domain or openlore-labeler",
+"F329": "The labeler signing key stays isolated outside openlore-indexer and the query/pagination core stays pure",
 "F33": "Third-party, CLI app-signed, and unsigned/private claims emit zero labels, and soft-retracted self-attested claims emit signed negation labels (neg: true)",
+"F330": "An architecture rule only checked Cargo.toml edges without checking runtime file open flags (covered by read-only DuckDB acceptance checks)",
+"F331": "Run the labeler contract and pure-core property suites verifying real /.well-known/did.json Multikey against real queryLabels DAG-CBOR P-256 signatures, read-only IndexStoreAdapter snapshots, and inherited provenance/signing laws",
+"F332": "Every served label verifies cryptographically against the advertised #atproto_label Multikey over real DuckDB snapshots and inherited provenance and signing invariants remain satisfied",
+"F333": "Published labeler discovery metadata and signed queryLabels responses stay cryptographically consistent and provenance-safe across pagination and filtering",
+"F334": "A contract-only regression occurred on a query parameter combination not exercised in labeler_contract.rs (covered by the S3 HTTP acceptance tests and labeler-domain proptests)",
 "F34": "Strict ADR-071 provenance filtering and signed negation labels on soft-retraction",
 "F35": "queryLabels supports uriPatterns filtering and duplicate-free cursor pagination with bounded limit, and returns HTTP 400 XRPC errors on invalid inputs",
 "F36": "URI pattern matching, deterministic cursor pagination, and fail-closed queryLabels validation",

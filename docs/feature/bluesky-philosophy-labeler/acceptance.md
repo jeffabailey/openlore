@@ -297,6 +297,210 @@ An unexercised HTTP method or header framing edge case in the live TCP server di
 
 
 
+### S3
+
+##### Covers
+
+P3
+
+```text
+Seed five active self-attested philosophy claims across four developers and query com.atproto.label.queryLabels with exact DID, trailing prefix wildcards (did:plc:s* and did:plc:*), global wildcard *, overlapping repeated uriPatterns, and a non-matching DID
+```
+
+```text
+Each pattern returns the exact matching verified signed v1 labels in canonical (uri ASC, val ASC) order with zero duplicates on overlapping patterns, and the non-matching DID returns HTTP 200 with empty labels and omitted cursor
+```
+
+```text
+A Bluesky client sees only the signed philosophy badges matching its requested account URI patterns, with no duplicate badges when overlapping patterns match the same account and an empty result when no account matches
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/bluesky\_labeler\_query\_and\_pagination\.rs\:\:filters\_and\_deduplicates\_signed\_labels\_by\_exact\_prefix\_wildcard\_and\_overlapping\_uri\_patterns
+
+```text
+Overlapping patterns returned labels in arbitrary order before deduplication or a prefix wildcard matched a substring in the middle of a DID that did not appear in the 5-claim corpus
+```
+
+###### Obligations
+
+
+
+
+
+
+##### Covers
+
+P3
+
+P7
+
+```text
+Walk com.atproto.label.queryLabels from page 1 following each returned cursor until omitted with limit=2 over five matching labels, limit=2 over four did:plc:* labels (exact multiple), limit=1 over five labels, limit=250 upper bound, and a cursor past the final label
+```
+
+```text
+Every walk returns all matching verified labels exactly once in strict (uri ASC, val ASC) order with page sizes [2,2,1], [2,2], and [1,1,1,1,1], omits cursor on the final page with no trailing empty page, accepts limit=250 in one page, and returns empty labels with omitted cursor past the end
+```
+
+```text
+A Bluesky client can page through all matching philosophy badges deterministically within its requested page limit without seeing duplicate or skipped badges and stops cleanly when the final page omits the cursor
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/bluesky\_labeler\_query\_and\_pagination\.rs\:\:walks\_deterministic\_duplicate\_free\_cursor\_pages\_within\_limit\_and\_omits\_cursor\_on\_final\_page
+
+```text
+Pagination broke only at page sizes larger than 5 (between 6 and 250) or failed to advance past an intermediate label value with special slug characters not in the 5-claim fixture
+```
+
+###### Obligations
+
+
+
+
+
+##### Covers
+
+P3
+
+```text
+Query com.atproto.label.queryLabels with sources omitted, sources set to the labeler DID, repeated sources containing another DID plus the labeler DID, a valid non-matching bare DID, and malformed sources DIDs (with #fragment, missing did: prefix, empty, or whitespace)
+```
+
+```text
+Omitted and matching sources return verified signed labels, valid non-matching sources returns HTTP 200 with empty labels and omitted cursor, and every malformed sources DID fails closed with HTTP 400 XrpcErrorDto containing zero labels and no cursor
+```
+
+```text
+A Bluesky client filtering by labeler source receives OpenLore badges when OpenLore is included or sources is omitted, an empty result when filtering for a different valid labeler, and a clean HTTP 400 error when passing an invalid source DID
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/bluesky\_labeler\_query\_and\_pagination\.rs\:\:filters\_labels\_by\_sources\_did\_and\_rejects\_malformed\_sources\_with\_http\_400
+
+```text
+A malformed sources DID with an unsupported DID method other than did:plc:/did:web: (e.g. did:key:) were accepted instead of rejected
+```
+
+###### Obligations
+
+
+
+
+
+##### Covers
+
+P3
+
+P8
+
+```text
+Send malformed com.atproto.label.queryLabels requests against a populated 5-claim index: missing uriPatterns, empty uriPatterns, whitespace in uriPatterns, invalid wildcard positions (*foo, did:*:sam, did:plc:**), malformed cursors, and out-of-range, negative, non-numeric, or duplicate limit values (0, 251, -1, abc, duplicate)
+```
+
+```text
+Every malformed request returns HTTP 400 with a structured JSON XrpcErrorDto containing non-empty error and message fields, zero labels (no labels key), and no cursor, leaving index.duckdb unchanged
+```
+
+```text
+A Bluesky client sending malformed query parameters receives a clean HTTP 400 XRPC error with no leaked labels
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/bluesky\_labeler\_query\_and\_pagination\.rs\:\:rejects\_malformed\_query\_labels\_inputs\_with\_http\_400\_xrpc\_error\_and\_zero\_labels
+
+```text
+Validation read the store before rejecting an invalid request (covered separately by the labeler-domain/http unit law) or failed to reject a duplicate cursor parameter
+```
+
+###### Obligations
+
+
+
+
+
+
+##### Covers
+
+P3
+
+```text
+Run the workspace architecture check across openlore-labeler, labeler-domain, and openlore-indexer
+```
+
+```text
+labeler-domain remains pure with zero I/O dependencies, openlore-labeler remains strictly read-only, and openlore-indexer has zero dependency on labeler-domain or openlore-labeler
+```
+
+```text
+The labeler signing key stays isolated outside openlore-indexer and the query/pagination core stays pure
+```
+
+##### Disposition
+
+Tested
+
+xtask\/src\/check\_arch\.rs
+
+```text
+An architecture rule only checked Cargo.toml edges without checking runtime file open flags (covered by read-only DuckDB acceptance checks)
+```
+
+###### Obligations
+
+
+##### Covers
+
+P3
+
+```text
+Run the labeler contract and pure-core property suites verifying real /.well-known/did.json Multikey against real queryLabels DAG-CBOR P-256 signatures, read-only IndexStoreAdapter snapshots, and inherited provenance/signing laws
+```
+
+```text
+Every served label verifies cryptographically against the advertised #atproto_label Multikey over real DuckDB snapshots and inherited provenance and signing invariants remain satisfied
+```
+
+```text
+Published labeler discovery metadata and signed queryLabels responses stay cryptographically consistent and provenance-safe across pagination and filtering
+```
+
+##### Disposition
+
+Tested
+
+crates\/openlore\-labeler\/tests\/labeler\_contract\.rs
+
+```text
+A contract-only regression occurred on a query parameter combination not exercised in labeler_contract.rs (covered by the S3 HTTP acceptance tests and labeler-domain proptests)
+```
+
+###### Obligations
+
+
+
+
+
+
+
+
+
+
+
+
 ## Expectations
 
 ### Rows

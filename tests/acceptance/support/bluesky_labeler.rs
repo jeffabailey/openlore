@@ -54,6 +54,15 @@ pub const FOREIGN_PDS_DID: &str = "did:plc:foreign-pds";
 /// An unclaimed developer DID with zero philosophy claims in the index.
 pub const UNCLAIMED_DID: &str = "did:plc:unclaimed";
 
+/// Developer Sara's account DID (shares `did:plc:s*` prefix with Sam).
+pub const SARA_DID: &str = "did:plc:sara";
+
+/// Developer using a `did:web:` account DID (excluded by `did:plc:*`, included by `*`).
+pub const WEB_DEV_DID: &str = "did:web:dev.example.org";
+
+/// Valid third-party labeler DID used to verify `sources` exclusion filtering.
+pub const OTHER_LABELER_DID: &str = "did:web:other-labeler.example.org";
+
 /// OpenLore philosophy URI for `local-first`.
 pub const LOCAL_FIRST_PHILOSOPHY_URI: &str = "org.openlore.philosophy.local-first";
 
@@ -62,6 +71,9 @@ pub const LOCAL_FIRST_VAL: &str = "local-first";
 
 /// OpenLore philosophy URI for `memory-safety`.
 pub const MEMORY_SAFETY_PHILOSOPHY_URI: &str = "org.openlore.philosophy.memory-safety";
+
+/// Expected ATProto label value slug for `memory-safety`.
+pub const MEMORY_SAFETY_VAL: &str = "memory-safety";
 
 /// OpenLore philosophy URI for `type-safety`.
 pub const TYPE_SAFETY_PHILOSOPHY_URI: &str = "org.openlore.philosophy.type-safety";
@@ -80,6 +92,12 @@ pub const SAM_RETRACTION_TIMESTAMP_MS: i64 = 1_730_000_060_000;
 
 /// Deterministic RFC 3339 timestamp for Carol's active self-attested claim.
 pub const CAROL_CLAIM_TIMESTAMP_MS: i64 = 1_730_000_010_000;
+
+/// Deterministic RFC 3339 timestamp for Sara's active self-attested claim.
+pub const SARA_CLAIM_TIMESTAMP_MS: i64 = 1_730_000_020_000;
+
+/// Deterministic RFC 3339 timestamp for the `did:web:` developer's active self-attested claim.
+pub const WEB_DEV_CLAIM_TIMESTAMP_MS: i64 = 1_730_000_040_000;
 
 /// Deterministic RFC 3339 timestamp for a third-party retraction attempt.
 pub const HECKLER_RETRACTION_TIMESTAMP_MS: i64 = 1_730_000_090_000;
@@ -459,6 +477,105 @@ pub async fn given_labeler_with_sams_two_claims_and_one_retracted() -> LabelerHa
     LabelerHarness::start_with_claims(&[first_claim, second_claim, retract_first]).await
 }
 
+/// Parameters for a structured `com.atproto.label.queryLabels` HTTP request.
+#[derive(Debug, Clone, Default)]
+pub struct QueryLabelsParams<'a> {
+    pub uri_patterns: &'a [&'a str],
+    pub sources: &'a [&'a str],
+    pub limit: Option<u32>,
+    pub cursor: Option<&'a str>,
+}
+
+/// Aggregated result of walking `com.atproto.label.queryLabels` pages until `cursor` is omitted.
+#[derive(Debug, Clone)]
+pub struct WalkedPages {
+    pub page_sizes: Vec<usize>,
+    pub labels: Vec<Value>,
+}
+
+/// Given: five active self-attested philosophy claims across four developers
+/// (`did:plc:carol`, `did:plc:sam` x2, `did:plc:sara`, `did:web:dev.example.org`),
+/// seeded in non-canonical insertion order so deterministic `(uri ASC, val ASC)`
+/// sorting is genuinely exercised.
+pub async fn given_labeler_with_five_active_self_attested_claims() -> LabelerHarness {
+    let claims = [
+        self_attested_claim_from(&PhilosophyClaimSeed {
+            cid: "bafyreiwebdev00000000000000000000000000000000000000000000005".to_string(),
+            developer_did: WEB_DEV_DID.to_string(),
+            subject: "github:webdev/local-web".to_string(),
+            philosophy_uri: LOCAL_FIRST_PHILOSOPHY_URI.to_string(),
+            composed_at_ms: WEB_DEV_CLAIM_TIMESTAMP_MS,
+        }),
+        self_attested_claim_from(&PhilosophyClaimSeed {
+            cid: "bafyreisamtype0000000000000000000000000000000000000000000003".to_string(),
+            developer_did: SAM_DID.to_string(),
+            subject: "github:sam/typed-sync".to_string(),
+            philosophy_uri: TYPE_SAFETY_PHILOSOPHY_URI.to_string(),
+            composed_at_ms: SAM_SECOND_CLAIM_TIMESTAMP_MS,
+        }),
+        self_attested_claim_from(&PhilosophyClaimSeed {
+            cid: "bafyreisara0000000000000000000000000000000000000000000000004".to_string(),
+            developer_did: SARA_DID.to_string(),
+            subject: "github:sara/safe-alloc".to_string(),
+            philosophy_uri: MEMORY_SAFETY_PHILOSOPHY_URI.to_string(),
+            composed_at_ms: SARA_CLAIM_TIMESTAMP_MS,
+        }),
+        self_attested_claim_from(&PhilosophyClaimSeed {
+            cid: "bafyreisamlocal000000000000000000000000000000000000000000002".to_string(),
+            developer_did: SAM_DID.to_string(),
+            subject: "github:sam/offline-notes".to_string(),
+            philosophy_uri: LOCAL_FIRST_PHILOSOPHY_URI.to_string(),
+            composed_at_ms: SAM_CLAIM_TIMESTAMP_MS,
+        }),
+        self_attested_claim_from(&PhilosophyClaimSeed {
+            cid: "bafyreicaroltype00000000000000000000000000000000000000000001".to_string(),
+            developer_did: CAROL_DID.to_string(),
+            subject: "github:carol/typed-kernel".to_string(),
+            philosophy_uri: TYPE_SAFETY_PHILOSOPHY_URI.to_string(),
+            composed_at_ms: CAROL_CLAIM_TIMESTAMP_MS,
+        }),
+    ];
+    LabelerHarness::start_with_claims(&claims).await
+}
+
+/// Canonical `(uri ASC, val ASC)` expected labels for the 5-claim corpus.
+pub fn expected_five_active_labels() -> Vec<(&'static str, &'static str, i64)> {
+    vec![
+        (CAROL_DID, TYPE_SAFETY_VAL, CAROL_CLAIM_TIMESTAMP_MS),
+        (SAM_DID, LOCAL_FIRST_VAL, SAM_CLAIM_TIMESTAMP_MS),
+        (SAM_DID, TYPE_SAFETY_VAL, SAM_SECOND_CLAIM_TIMESTAMP_MS),
+        (SARA_DID, MEMORY_SAFETY_VAL, SARA_CLAIM_TIMESTAMP_MS),
+        (WEB_DEV_DID, LOCAL_FIRST_VAL, WEB_DEV_CLAIM_TIMESTAMP_MS),
+    ]
+}
+
+/// Canonical `(uri ASC, val ASC)` expected labels matching `did:plc:*` (4 items).
+pub fn expected_plc_prefix_labels() -> Vec<(&'static str, &'static str, i64)> {
+    vec![
+        (CAROL_DID, TYPE_SAFETY_VAL, CAROL_CLAIM_TIMESTAMP_MS),
+        (SAM_DID, LOCAL_FIRST_VAL, SAM_CLAIM_TIMESTAMP_MS),
+        (SAM_DID, TYPE_SAFETY_VAL, SAM_SECOND_CLAIM_TIMESTAMP_MS),
+        (SARA_DID, MEMORY_SAFETY_VAL, SARA_CLAIM_TIMESTAMP_MS),
+    ]
+}
+
+/// Canonical `(uri ASC, val ASC)` expected labels matching `did:plc:s*` (3 items).
+pub fn expected_s_prefix_labels() -> Vec<(&'static str, &'static str, i64)> {
+    vec![
+        (SAM_DID, LOCAL_FIRST_VAL, SAM_CLAIM_TIMESTAMP_MS),
+        (SAM_DID, TYPE_SAFETY_VAL, SAM_SECOND_CLAIM_TIMESTAMP_MS),
+        (SARA_DID, MEMORY_SAFETY_VAL, SARA_CLAIM_TIMESTAMP_MS),
+    ]
+}
+
+/// Canonical `(uri ASC, val ASC)` expected labels matching `did:plc:sam` (2 items).
+pub fn expected_sam_labels() -> Vec<(&'static str, &'static str, i64)> {
+    vec![
+        (SAM_DID, LOCAL_FIRST_VAL, SAM_CLAIM_TIMESTAMP_MS),
+        (SAM_DID, TYPE_SAFETY_VAL, SAM_SECOND_CLAIM_TIMESTAMP_MS),
+    ]
+}
+
 /// When: a Bluesky client fetches `/.well-known/did.json`.
 pub async fn when_client_fetches_did_document(labeler: &LabelerHarness) -> HttpResponse {
     labeler.get("/.well-known/did.json").await
@@ -475,6 +592,136 @@ pub async fn when_client_queries_labels_for_pattern(
             "/xrpc/com.atproto.label.queryLabels?uriPatterns={encoded}"
         ))
         .await
+}
+
+/// When: a Bluesky client queries `com.atproto.label.queryLabels` with structured parameters.
+pub async fn when_client_queries_labels(
+    labeler: &LabelerHarness,
+    params: &QueryLabelsParams<'_>,
+) -> HttpResponse {
+    let mut parts: Vec<String> = Vec::new();
+    for pattern in params.uri_patterns {
+        parts.push(format!(
+            "uriPatterns={}",
+            percent_encode_query_value(pattern)
+        ));
+    }
+    for source in params.sources {
+        parts.push(format!("sources={}", percent_encode_query_value(source)));
+    }
+    if let Some(limit) = params.limit {
+        parts.push(format!("limit={limit}"));
+    }
+    if let Some(cursor) = params.cursor {
+        parts.push(format!("cursor={}", percent_encode_query_value(cursor)));
+    }
+    let path = if parts.is_empty() {
+        "/xrpc/com.atproto.label.queryLabels".to_string()
+    } else {
+        format!("/xrpc/com.atproto.label.queryLabels?{}", parts.join("&"))
+    };
+    labeler.get(&path).await
+}
+
+/// When: a Bluesky client sends a raw query string to `com.atproto.label.queryLabels`.
+pub async fn when_client_sends_raw_query_labels(
+    labeler: &LabelerHarness,
+    raw_query: Option<&str>,
+) -> HttpResponse {
+    let path = match raw_query {
+        Some(q) => format!("/xrpc/com.atproto.label.queryLabels?{q}"),
+        None => "/xrpc/com.atproto.label.queryLabels".to_string(),
+    };
+    labeler.get(&path).await
+}
+
+/// When: a Bluesky client walks `com.atproto.label.queryLabels` page by page using
+/// each returned `cursor` until the final page omits `cursor`.
+pub async fn when_client_walks_all_label_pages(
+    labeler: &LabelerHarness,
+    uri_patterns: &[&str],
+    sources: &[&str],
+    limit: u32,
+) -> WalkedPages {
+    const MAX_PAGES: usize = 32;
+    let mut page_sizes: Vec<usize> = Vec::new();
+    let mut collected: Vec<Value> = Vec::new();
+    let mut next_cursor: Option<String> = None;
+
+    for page_num in 1..=MAX_PAGES {
+        let response = when_client_queries_labels(
+            labeler,
+            &QueryLabelsParams {
+                uri_patterns,
+                sources,
+                limit: Some(limit),
+                cursor: next_cursor.as_deref(),
+            },
+        )
+        .await;
+        assert_eq!(
+            response.status, 200,
+            "WHAT: page {page_num} of queryLabels cursor walk returned HTTP {} instead of 200\n\
+             WHY: every valid page in a cursor walk must return HTTP 200\n\
+             HOW: accept every cursor returned by a previous page; cursor={next_cursor:?} body={:?}",
+            response.status, response.body
+        );
+        let payload = response.json();
+        let page_labels = payload["labels"].as_array().unwrap_or_else(|| {
+            panic!(
+                "WHAT: page {page_num} missing 'labels' array\n\
+                 WHY: queryLabels must always return a 'labels' array on HTTP 200\n\
+                 HOW: serialize QueryLabelsResponseDto.labels; payload={payload}"
+            )
+        });
+        assert!(
+            page_labels.len() <= limit as usize,
+            "WHAT: page {page_num} returned {} labels exceeding limit={limit}\n\
+             WHY: every page must be strictly bounded by the requested limit\n\
+             HOW: slice page to at most limit items; payload={payload}",
+            page_labels.len()
+        );
+        page_sizes.push(page_labels.len());
+        collected.extend(page_labels.iter().cloned());
+
+        match payload.get("cursor") {
+            None => {
+                return WalkedPages {
+                    page_sizes,
+                    labels: collected,
+                };
+            }
+            Some(cursor_val) => {
+                let cursor_str = cursor_val.as_str().unwrap_or_else(|| {
+                    panic!(
+                        "WHAT: page {page_num} returned non-string cursor {cursor_val:?}\n\
+                         WHY: ATProto cursor must be an opaque string when present and omitted when absent\n\
+                         HOW: serialize Option<String> with skip_serializing_if = Option::is_none"
+                    )
+                });
+                assert!(
+                    !page_labels.is_empty(),
+                    "WHAT: page {page_num} returned a cursor {cursor_str:?} with 0 labels\n\
+                     WHY: an empty page must never emit a continuation cursor\n\
+                     HOW: omit cursor when no further labels remain after this page"
+                );
+                if next_cursor.as_deref() == Some(cursor_str) {
+                    panic!(
+                        "WHAT: cursor walk stalled on repeated cursor {cursor_str:?} at page {page_num}\n\
+                         WHY: keyset cursor filtering must strictly advance past the previous page's last (uri, val)\n\
+                         HOW: filter with strict '>' rather than '>=' on (uri, val)"
+                    );
+                }
+                next_cursor = Some(cursor_str.to_string());
+            }
+        }
+    }
+
+    panic!(
+        "WHAT: cursor walk exceeded {MAX_PAGES} pages without omitting cursor\n\
+         WHY: bounded dataset pagination must terminate with cursor omitted on the final page\n\
+         HOW: check keyset cursor advancement and final-page cursor omission"
+    );
 }
 
 /// Then: `/.well-known/did.json` returns HTTP 200 advertising `#atproto_label`
@@ -985,6 +1232,188 @@ pub fn then_query_returns_no_labels(response: &HttpResponse, subject_desc: &str)
          WHY: empty result set has no next page\n\
          HOW: omit cursor when None; payload={payload}"
     );
+}
+
+/// Then: a single-page `queryLabels` HTTP 200 response omits `cursor` and returns
+/// the exact expected positive labels in strict `(uri ASC, val ASC)` order with
+/// zero duplicates and independently verified P-256 DAG-CBOR signatures.
+pub fn then_query_returns_exact_verified_positive_labels(
+    response: &HttpResponse,
+    advertised: &AdvertisedLabeler,
+    expected: &[(&str, &str, i64)],
+    case_desc: &str,
+) {
+    assert_eq!(
+        response.status, 200,
+        "WHAT: queryLabels ({case_desc}) returned HTTP {} instead of 200\n\
+         WHY: valid queryLabels request must succeed with HTTP 200\n\
+         HOW: return QueryLabelsResponseDto with status 200; body={:?}",
+        response.status, response.body
+    );
+    let payload = response.json();
+    let labels = payload["labels"].as_array().unwrap_or_else(|| {
+        panic!(
+            "WHAT: queryLabels ({case_desc}) missing 'labels' array\n\
+             WHY: com.atproto.label.queryLabels must return a 'labels' array\n\
+             HOW: serialize QueryLabelsResponseDto.labels; payload={payload}"
+        )
+    });
+    assert!(
+        payload.get("cursor").is_none(),
+        "WHAT: single-page queryLabels ({case_desc}) unexpectedly included a cursor\n\
+         WHY: final page must omit 'cursor'\n\
+         HOW: omit cursor when no further labels remain; payload={payload}"
+    );
+    assert_verified_positive_label_sequence(labels, advertised, expected, case_desc);
+}
+
+/// Then: a multi-page cursor walk produced the expected page sizes and exact
+/// canonical `(uri ASC, val ASC)` sequence of verified positive labels with zero
+/// duplicates and zero skips.
+pub fn then_walked_pages_match_expected_in_order(
+    walked: &WalkedPages,
+    advertised: &AdvertisedLabeler,
+    expected_page_sizes: &[usize],
+    expected_labels: &[(&str, &str, i64)],
+    case_desc: &str,
+) {
+    assert_eq!(
+        walked.page_sizes.as_slice(),
+        expected_page_sizes,
+        "WHAT: cursor walk ({case_desc}) page sizes {:?} != expected {:?}\n\
+         WHY: pages must respect limit and omit cursor immediately on the final page without trailing empty pages\n\
+         HOW: emit cursor iff strictly more matching labels remain after the current page",
+        walked.page_sizes,
+        expected_page_sizes
+    );
+    assert_verified_positive_label_sequence(&walked.labels, advertised, expected_labels, case_desc);
+}
+
+/// Then: a malformed `queryLabels` request fails closed with HTTP 400 and a
+/// structured `XrpcErrorDto` (`error` + `message`) containing zero labels and no cursor.
+pub fn then_query_returns_http_400_xrpc_error_with_zero_labels(
+    response: &HttpResponse,
+    case_desc: &str,
+) {
+    assert_eq!(
+        response.status, 400,
+        "WHAT: malformed queryLabels ({case_desc}) returned HTTP {} instead of 400\n\
+         WHY: invalid queryLabels parameters must fail closed with HTTP 400 XrpcErrorDto\n\
+         HOW: validate uriPatterns, sources, limit, and cursor before reading the store; body={:?}",
+        response.status, response.body
+    );
+    let payload = response.json();
+    let error = payload["error"].as_str().unwrap_or_default();
+    let message = payload["message"].as_str().unwrap_or_default();
+    assert!(
+        !error.is_empty(),
+        "WHAT: HTTP 400 XrpcErrorDto ({case_desc}) missing non-empty 'error' field\n\
+         WHY: ATProto XRPC errors must carry a structured 'error' identifier\n\
+         HOW: serialize XrpcErrorDto {{ error, message }}; payload={payload}"
+    );
+    assert!(
+        !message.is_empty(),
+        "WHAT: HTTP 400 XrpcErrorDto ({case_desc}) missing non-empty 'message' field\n\
+         WHY: ATProto XRPC errors must explain why the request was rejected\n\
+         HOW: serialize XrpcErrorDto {{ error, message }}; payload={payload}"
+    );
+    assert!(
+        payload.get("labels").is_none(),
+        "WHAT: HTTP 400 XrpcErrorDto ({case_desc}) leaked a 'labels' field\n\
+         WHY: fail-closed error responses must contain zero labels\n\
+         HOW: return only XrpcErrorDto without any labels; payload={payload}"
+    );
+    assert!(
+        payload.get("cursor").is_none(),
+        "WHAT: HTTP 400 XrpcErrorDto ({case_desc}) leaked a 'cursor' field\n\
+         WHY: fail-closed error responses must omit cursor\n\
+         HOW: return only XrpcErrorDto without cursor; payload={payload}"
+    );
+}
+
+fn assert_verified_positive_label_sequence(
+    labels: &[Value],
+    advertised: &AdvertisedLabeler,
+    expected: &[(&str, &str, i64)],
+    case_desc: &str,
+) {
+    let mut seen: std::collections::BTreeSet<(String, String)> = std::collections::BTreeSet::new();
+    let mut prev_key: Option<(String, String)> = None;
+
+    for label in labels {
+        let uri = label["uri"].as_str().unwrap_or_default().to_string();
+        let val = label["val"].as_str().unwrap_or_default().to_string();
+        let key = (uri, val);
+        assert!(
+            seen.insert(key.clone()),
+            "WHAT: duplicate label {key:?} returned in {case_desc}\n\
+             WHY: overlapping uriPatterns and multi-page cursor walks must never emit duplicate (uri, val) labels\n\
+             HOW: deduplicate matching labels and filter cursor with strict '>' on (uri, val)"
+        );
+        if let Some(prev) = &prev_key {
+            assert!(
+                &key > prev,
+                "WHAT: labels out of canonical (uri ASC, val ASC) order in {case_desc}: {prev:?} followed by {key:?}\n\
+                 WHY: deterministic pagination requires strict ascending (uri, val) ordering\n\
+                 HOW: sort materialized labels by (uri, val) before filtering and paginating"
+            );
+        }
+        prev_key = Some(key);
+    }
+
+    let actual_pairs: Vec<(&str, &str)> = labels
+        .iter()
+        .map(|l| {
+            (
+                l["uri"].as_str().unwrap_or_default(),
+                l["val"].as_str().unwrap_or_default(),
+            )
+        })
+        .collect();
+    let expected_pairs: Vec<(&str, &str)> = expected.iter().map(|&(u, v, _)| (u, v)).collect();
+    assert_eq!(
+        actual_pairs, expected_pairs,
+        "WHAT: returned label sequence for {case_desc} did not match expected canonical set\n\
+         WHY: queryLabels must return every matching label and zero non-matching labels in (uri ASC, val ASC) order\n\
+         HOW: verify uriPatterns/sources filtering and keyset pagination"
+    );
+
+    for (label, &(exp_uri, exp_val, exp_ts_ms)) in labels.iter().zip(expected.iter()) {
+        assert_eq!(label["ver"].as_i64(), Some(1), "ver != 1: {label}");
+        assert_eq!(
+            label["src"].as_str(),
+            Some(advertised.did.as_str()),
+            "src mismatch: {label}"
+        );
+        assert_eq!(
+            label["uri"].as_str(),
+            Some(exp_uri),
+            "uri mismatch: {label}"
+        );
+        assert_eq!(
+            label["val"].as_str(),
+            Some(exp_val),
+            "val mismatch: {label}"
+        );
+        assert!(
+            label.get("neg").is_none(),
+            "expected neg omitted on positive label: {label}"
+        );
+        let parsed_cts = DateTime::parse_from_rfc3339(label["cts"].as_str().unwrap_or_default())
+            .expect("valid RFC 3339 cts");
+        assert_eq!(
+            parsed_cts.timestamp_millis(),
+            exp_ts_ms,
+            "cts mismatch: {label}"
+        );
+        verify_wire_label_signature(label, &advertised.verifying_key).unwrap_or_else(|err| {
+            panic!(
+                "WHAT: label signature failed verification in {case_desc} ({err})\n\
+                 WHY: every served label must verify against did.json #atproto_label Multikey\n\
+                 HOW: sign every materialized label with active P-256 key; label={label}"
+            )
+        });
+    }
 }
 
 fn decode_p256_multikey(public_key_multibase: &str) -> VerifyingKey {
