@@ -204,13 +204,12 @@ impl LabelVal {
     /// Derive a [`LabelVal`] from an OpenLore philosophy object URI
     /// (`org.openlore.philosophy.<slug>`).
     pub fn from_philosophy_object(object: &str) -> Result<Self, LabelerError> {
-        let slug =
-            object
-                .strip_prefix(PHILOSOPHY_OBJECT_PREFIX)
-                .ok_or_else(|| LabelerError::InvalidLabelVal {
-                    raw: object.to_string(),
-                    reason: "object URI must start with `org.openlore.philosophy.`",
-                })?;
+        let slug = object
+            .strip_prefix(PHILOSOPHY_OBJECT_PREFIX)
+            .ok_or_else(|| LabelerError::InvalidLabelVal {
+                raw: object.to_string(),
+                reason: "object URI must start with `org.openlore.philosophy.`",
+            })?;
         Self::parse(slug)
     }
 
@@ -431,9 +430,10 @@ impl LabelSigningKey {
                 reason: format!("expected exactly 32 bytes, got {}", bytes.len()),
             });
         }
-        let inner = SigningKey::from_slice(bytes).map_err(|err| LabelerError::InvalidSigningKey {
-            reason: format!("invalid P-256 scalar: {err}"),
-        })?;
+        let inner =
+            SigningKey::from_slice(bytes).map_err(|err| LabelerError::InvalidSigningKey {
+                reason: format!("invalid P-256 scalar: {err}"),
+            })?;
         Ok(Self { inner })
     }
 
@@ -477,18 +477,25 @@ impl LabelVerifyingKey {
         }
         if raw.len() != 35 {
             return Err(LabelerError::InvalidMultikey {
-                reason: format!("expected 35 bytes (2-byte prefix + 33-byte SEC1), got {}", raw.len()),
+                reason: format!(
+                    "expected 35 bytes (2-byte prefix + 33-byte SEC1), got {}",
+                    raw.len()
+                ),
             });
         }
         if raw[..2] != P256_MULTICODEC_PREFIX {
             return Err(LabelerError::InvalidMultikey {
-                reason: format!("expected P-256 multicodec [0x80, 0x24], got {:?}", &raw[..2]),
+                reason: format!(
+                    "expected P-256 multicodec [0x80, 0x24], got {:?}",
+                    &raw[..2]
+                ),
             });
         }
-        let inner =
-            VerifyingKey::from_sec1_bytes(&raw[2..]).map_err(|err| LabelerError::InvalidMultikey {
+        let inner = VerifyingKey::from_sec1_bytes(&raw[2..]).map_err(|err| {
+            LabelerError::InvalidMultikey {
                 reason: format!("invalid compressed SEC1 point: {err}"),
-            })?;
+            }
+        })?;
         Ok(Self { inner })
     }
 }
@@ -628,11 +635,13 @@ pub fn sign_label(
 ) -> Result<SignedLabel, LabelerError> {
     let cbor = unsigned.to_dag_cbor()?;
     let digest = Sha256::digest(&cbor);
-    let raw_sig: Signature = signing_key.inner.sign_prehash(&digest).map_err(|err| {
-        LabelerError::EncodingFailed {
-            detail: format!("P-256 sign_prehash failed: {err}"),
-        }
-    })?;
+    let raw_sig: Signature =
+        signing_key
+            .inner
+            .sign_prehash(&digest)
+            .map_err(|err| LabelerError::EncodingFailed {
+                detail: format!("P-256 sign_prehash failed: {err}"),
+            })?;
     let low_s = raw_sig.normalize_s().unwrap_or(raw_sig);
     let sig_slice = low_s.to_bytes();
     let mut sig = [0u8; 64];
@@ -836,8 +845,8 @@ pub fn query_labels(labels: &[SignedLabel], request: &QueryLabelsRequest) -> Que
     let mut deduped: BTreeMap<(&str, &str), &SignedLabel> = BTreeMap::new();
 
     for label in labels {
-        let source_allowed = request.sources().is_empty()
-            || request.sources().iter().any(|src| src == label.src());
+        let source_allowed =
+            request.sources().is_empty() || request.sources().iter().any(|src| src == label.src());
         if !source_allowed {
             continue;
         }
@@ -962,7 +971,10 @@ mod tests {
         let key = test_signing_key();
         let mb = key.verifying_key().to_multibase();
         assert!(mb.starts_with("zDn"), "expected zDn prefix, got {mb}");
-        assert_eq!(LabelVerifyingKey::from_multibase(&mb).unwrap(), key.verifying_key());
+        assert_eq!(
+            LabelVerifyingKey::from_multibase(&mb).unwrap(),
+            key.verifying_key()
+        );
         assert!(LabelVerifyingKey::from_multibase("not-multibase").is_err());
     }
 
@@ -970,7 +982,12 @@ mod tests {
     // Proptest L1: ADR-071 provenance and soft-retraction law
     // -------------------------------------------------------------------------
 
-    const DIDS: [&str; 4] = ["did:plc:alice", "did:plc:bob", "did:plc:carol", "did:plc:sam"];
+    const DIDS: [&str; 4] = [
+        "did:plc:alice",
+        "did:plc:bob",
+        "did:plc:carol",
+        "did:plc:sam",
+    ];
     const SLUGS: [&str; 3] = ["local-first", "memory-safety", "type-safety"];
 
     #[derive(Debug, Clone)]
@@ -991,15 +1008,17 @@ mod tests {
                 1i64..1000i64,
                 proptest::option::of(0usize..12usize),
             )
-                .prop_map(|(author_idx, slug_idx, provenance_mode, ts_offset, retracts_target)| {
-                    ClaimSpec {
-                        author_idx,
-                        slug_idx,
-                        provenance_mode,
-                        ts_offset,
-                        retracts_target,
-                    }
-                }),
+                .prop_map(
+                    |(author_idx, slug_idx, provenance_mode, ts_offset, retracts_target)| {
+                        ClaimSpec {
+                            author_idx,
+                            slug_idx,
+                            provenance_mode,
+                            ts_offset,
+                            retracts_target,
+                        }
+                    },
+                ),
             0..16,
         )
     }

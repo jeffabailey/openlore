@@ -132,9 +132,8 @@ fn parse_query_labels_params(raw_query: Option<&str>) -> Result<QueryLabelsReque
             let (raw_key, raw_val) = pair.split_once('=').unwrap_or((pair, ""));
             let key = percent_decode(raw_key)
                 .ok_or_else(|| "malformed percent-encoding in query parameter key".to_string())?;
-            let val = percent_decode(raw_val).ok_or_else(|| {
-                format!("malformed percent-encoding in query parameter `{key}`")
-            })?;
+            let val = percent_decode(raw_val)
+                .ok_or_else(|| format!("malformed percent-encoding in query parameter `{key}`"))?;
             match key.as_str() {
                 "uriPatterns" => uri_patterns.push(val),
                 "sources" => sources.push(val),
@@ -290,20 +289,19 @@ impl LabelerServer {
 
     /// Run the `hyper` 1.x HTTP/1.1 accept loop.
     pub async fn serve(self) -> Result<(), LabelerServerError> {
-        let listener =
-            TcpListener::from_std(self.listener).map_err(|err| LabelerServerError::ServeFailed {
+        let listener = TcpListener::from_std(self.listener).map_err(|err| {
+            LabelerServerError::ServeFailed {
                 detail: format!("adopt nonblocking listener into tokio: {err}"),
-            })?;
+            }
+        })?;
         let semaphore = Arc::new(Semaphore::new(MAX_CONCURRENT_CONNECTIONS));
 
         loop {
-            let permit = semaphore
-                .clone()
-                .acquire_owned()
-                .await
-                .map_err(|err| LabelerServerError::ServeFailed {
+            let permit = semaphore.clone().acquire_owned().await.map_err(|err| {
+                LabelerServerError::ServeFailed {
                     detail: format!("connection semaphore closed: {err}"),
-                })?;
+                }
+            })?;
             let (stream, _peer) = match listener.accept().await {
                 Ok(conn) => conn,
                 Err(_err) => {

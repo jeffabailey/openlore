@@ -177,8 +177,8 @@ impl LabelerHarness {
             }
         }
 
-        let initial_bytes =
-            std::fs::read(&index_path).expect("read seeded index.duckdb bytes before labeler start");
+        let initial_bytes = std::fs::read(&index_path)
+            .expect("read seeded index.duckdb bytes before labeler start");
         let initial_hash = Sha256::digest(&initial_bytes).to_vec();
         let initial_len = initial_bytes.len() as u64;
 
@@ -192,13 +192,9 @@ impl LabelerHarness {
         );
 
         let bind_addr: SocketAddr = "127.0.0.1:0".parse().expect("loopback socket addr");
-        let server = openlore_labeler::http::LabelerServer::bind(
-            bind_addr,
-            config,
-            signing_key,
-            reads,
-        )
-        .expect("bind real LabelerServer");
+        let server =
+            openlore_labeler::http::LabelerServer::bind(bind_addr, config, signing_key, reads)
+                .expect("bind real LabelerServer");
         let addr = server.local_addr();
 
         tokio::task::spawn(async move {
@@ -222,8 +218,8 @@ impl LabelerHarness {
     }
 
     pub fn assert_index_unchanged(&self) {
-        let current_bytes = std::fs::read(&self.index_path)
-            .expect("read index.duckdb bytes after labeler queries");
+        let current_bytes =
+            std::fs::read(&self.index_path).expect("read index.duckdb bytes after labeler queries");
         let current_hash = Sha256::digest(&current_bytes).to_vec();
         let current_len = current_bytes.len() as u64;
         assert_eq!(
@@ -1560,9 +1556,7 @@ fn http_get(addr: SocketAddr, path_and_query: &str) -> HttpResponse {
         .set_write_timeout(Some(Duration::from_secs(5)))
         .expect("set write timeout");
 
-    let req = format!(
-        "GET {path_and_query} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
-    );
+    let req = format!("GET {path_and_query} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
     stream
         .write_all(req.as_bytes())
         .expect("write HTTP GET request");

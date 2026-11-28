@@ -72,7 +72,10 @@ fn contract_t2_did_json_multikey_verifies_real_duckdb_query_labels() {
                 predicate: "practices".to_string(),
                 object: "org.openlore.philosophy.local-first".to_string(),
                 confidence: 0.95,
-                composed_at: Utc.timestamp_millis_opt(1_730_000_001_000).single().unwrap(),
+                composed_at: Utc
+                    .timestamp_millis_opt(1_730_000_001_000)
+                    .single()
+                    .unwrap(),
                 verified_against: KeyId("did:plc:sam".to_string()),
                 evidence: vec!["https://github.com/sam/offline-notes".to_string()],
                 references: Vec::new(),
@@ -83,9 +86,11 @@ fn contract_t2_did_json_multikey_verifies_real_duckdb_query_labels() {
     }
 
     let reader = IndexStoreAdapter::open_read_only(&db_path).expect("open read-only");
-    let config =
-        LabelerConfig::new("did:web:labeler.openlore.org", "https://labeler.openlore.org")
-            .expect("valid config");
+    let config = LabelerConfig::new(
+        "did:web:labeler.openlore.org",
+        "https://labeler.openlore.org",
+    )
+    .expect("valid config");
     let key = LabelSigningKey::from_bytes(&TEST_KEY).expect("valid key");
 
     let did_resp = dispatch_labeler(
@@ -154,10 +159,7 @@ fn contract_t2_did_json_multikey_verifies_real_duckdb_query_labels() {
             CborValue::Text("val".into()),
             CborValue::Text(label["val"].as_str().unwrap().into()),
         ),
-        (
-            CborValue::Text("ver".into()),
-            CborValue::Integer(1.into()),
-        ),
+        (CborValue::Text("ver".into()), CborValue::Integer(1.into())),
     ];
     let mut cbor = Vec::new();
     ciborium::into_writer(&CborValue::Map(entries), &mut cbor).expect("DAG-CBOR");
@@ -167,9 +169,11 @@ fn contract_t2_did_json_multikey_verifies_real_duckdb_query_labels() {
 
 #[test]
 fn stressor_y1_store_failure_returns_500_while_did_json_stays_200() {
-    let config =
-        LabelerConfig::new("did:web:labeler.openlore.org", "https://labeler.openlore.org")
-            .expect("valid config");
+    let config = LabelerConfig::new(
+        "did:web:labeler.openlore.org",
+        "https://labeler.openlore.org",
+    )
+    .expect("valid config");
     let key = LabelSigningKey::from_bytes(&TEST_KEY).expect("valid key");
     let failing = FailingReadPort;
 
@@ -209,7 +213,9 @@ fn arb_malformed_query() -> impl Strategy<Value = Option<String>> {
         Just(Some("uriPatterns=".to_string())),
         Just(Some("uriPatterns=did:*:sam".to_string())),
         Just(Some("uriPatterns=did:plc:sam**".to_string())),
-        Just(Some("uriPatterns=did:plc:sam&sources=not-a-did".to_string())),
+        Just(Some(
+            "uriPatterns=did:plc:sam&sources=not-a-did".to_string()
+        )),
         Just(Some(
             "uriPatterns=did:plc:sam&sources=did:plc:sam%23frag".to_string()
         )),

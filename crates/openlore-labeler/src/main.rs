@@ -15,7 +15,10 @@ use ports::LabelClaimReadPort;
 
 /// OpenLore Bluesky Philosophy Labeler HTTP service.
 #[derive(Debug, Parser)]
-#[command(name = "openlore-labeler", about = "Serve OpenLore Bluesky philosophy labels")]
+#[command(
+    name = "openlore-labeler",
+    about = "Serve OpenLore Bluesky philosophy labels"
+)]
 struct Args {
     /// TCP socket address to bind (e.g. 127.0.0.1:8088).
     #[arg(long, default_value = "127.0.0.1:8088")]
@@ -51,10 +54,11 @@ fn main() -> anyhow::Result<()> {
             .with_context(|| format!("open {} strictly read-only", args.index_db.display()))?,
     );
 
+    let labeler_did = config.did().0.clone();
     let server = LabelerServer::bind(args.listen, config, signing_key, reads)
         .context("bind openlore-labeler HTTP listener")?;
     let bound = server.local_addr();
-    tracing::info!(%bound, did = %args.signing_key_env, "openlore-labeler listening");
+    tracing::info!(%bound, did = %labeler_did, "openlore-labeler listening");
 
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
