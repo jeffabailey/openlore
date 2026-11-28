@@ -20,7 +20,7 @@ use adapter_xrpc_query_server::{RateLimit, TrustedProxies};
 use appview_domain::did_list::read_did_list;
 #[cfg(test)]
 use appview_domain::did_list::MAX_DID_LENGTH;
-use appview_domain::feed::FeedConfig;
+use appview_domain::feed::{FeedConfig, FeedError};
 use appview_domain::ingest_pass::pds_endpoint_admissible;
 use appview_domain::FallbackUrl;
 use claim_domain::Did;
@@ -370,7 +370,28 @@ fn parse_feed_config(
     })?;
     FeedConfig::new(service_did, service_endpoint, feed_uri, onboarding_post_uri)
         .map(Some)
-        .map_err(|err| ConfigError::new(FEED_URI_VAR, feed_uri, err.to_string()))
+        .map_err(|err| {
+            let problem = err.to_string();
+            match err {
+                FeedError::InvalidConfig {
+                    field: "service_did",
+                    value,
+                    ..
+                } => ConfigError::new(FEED_SERVICE_DID_VAR, &value, problem),
+                FeedError::InvalidConfig {
+                    field: "service_endpoint",
+                    value,
+                    ..
+                } => ConfigError::new(FEED_SERVICE_ENDPOINT_VAR, &value, problem),
+                FeedError::InvalidFeedUri { raw, .. } => {
+                    ConfigError::new(FEED_URI_VAR, &raw, problem)
+                }
+                FeedError::InvalidPostUri { raw, .. } => {
+                    ConfigError::new(FEED_ONBOARDING_POST_URI_VAR, &raw, problem)
+                }
+                _ => ConfigError::new(FEED_URI_VAR, feed_uri, problem),
+            }
+        })
 }
 
 /// The per-client rate limit: each number within its range, unset taking
@@ -1209,6 +1230,61 @@ mod pass_core_properties {
                 }
             }
             prop_assert_eq!(sut_parse_config(&env, false).map(|c| c.repo_dids), Ok(expected));
+        }
+    }
+
+    #[test]
+    fn parse_feed_config_blames_each_offending_env_var() {
+        use super::{
+            parse_feed_config, FEED_ONBOARDING_POST_URI_VAR, FEED_SERVICE_DID_VAR,
+            FEED_SERVICE_ENDPOINT_VAR, FEED_URI_VAR,
+        };
+        let valid_did = "did:web:feed.openlore.org";
+        let valid_endpoint = "https://feed.openlore.org";
+        let valid_feed =
+            "at://did:web:feed.openlore.org/app.bsky.feed.generator/shared-philosophies";
+        let valid_onboarding = "at://did:web:feed.openlore.org/app.bsky.feed.post/onboarding001";
+
+        let cases = [
+            (
+                "not-a-did",
+                valid_endpoint,
+                valid_feed,
+                valid_onboarding,
+                FEED_SERVICE_DID_VAR,
+                "not-a-did",
+            ),
+            (
+                valid_did,
+                "ftp://bad.example.com",
+                valid_feed,
+                valid_onboarding,
+                FEED_SERVICE_ENDPOINT_VAR,
+                "ftp://bad.example.com",
+            ),
+            (
+                valid_did,
+                valid_endpoint,
+                "not-a-feed-uri",
+                valid_onboarding,
+                FEED_URI_VAR,
+                "not-a-feed-uri",
+            ),
+            (
+                valid_did,
+                valid_endpoint,
+                valid_feed,
+                "not-a-post-uri",
+                FEED_ONBOARDING_POST_URI_VAR,
+                "not-a-post-uri",
+            ),
+        ];
+
+        for (did, endpoint, feed, onboarding, expected_var, expected_val) in cases {
+            let err = parse_feed_config(Some(did), Some(endpoint), Some(feed), Some(onboarding))
+                .expect_err("invalid feed config must fail");
+            assert_eq!(err.variable, expected_var);
+            assert_eq!(err.value, expected_val);
         }
     }
 }

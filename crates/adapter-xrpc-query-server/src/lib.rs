@@ -388,10 +388,7 @@ async fn route(
     let (parts, body) = req.into_parts();
     if let Some(feed_handler) = &answering.feed {
         if feed_route(parts.method.as_str(), parts.uri.path()) != FeedRoute::NotFeed {
-            let authorization = parts
-                .headers
-                .get("authorization")
-                .and_then(|value| value.to_str().ok());
+            let authorization = authorization_header(&parts.headers);
             let feed_request = FeedHttpRequest {
                 method: parts.method.as_str(),
                 path: parts.uri.path(),
@@ -411,6 +408,16 @@ async fn route(
         time_allowed: answering.timeouts.request,
     };
     Ok(http_response(dispatch(request, &answering.handlers).await))
+}
+
+/// Extract the `Authorization` header preserving header presence: an absent
+/// header yields `None` (cold-start), while a present non-UTF-8/non-ASCII
+/// header yields `Some("")` so `dispatch_feed` fails closed with HTTP 401
+/// `AuthMissing` instead of silently downgrading to unauthenticated.
+fn authorization_header(headers: &hyper::HeaderMap) -> Option<&str> {
+    headers
+        .get("authorization")
+        .map(|value| value.to_str().unwrap_or(""))
 }
 
 /// The last `X-Forwarded-For` header, when it is text.
@@ -536,5 +543,42 @@ mod tests {
                 panic!("a response that dropped author_did must be REFUSED (I-AV-2/D-D36)")
             }
         }
+    }
+
+    #[tokio::test]
+    async fn non_utf8_authorization_header_fails_closed_with_401() {
+        let mut headers = hyper::HeaderMap::new();
+        headers.insert(
+            "authorization",
+            hyper::header::HeaderValue::from_bytes(b"Bearer \xff\xfe").expect("valid raw bytes"),
+        );
+        let extracted = authorization_header(&headers);
+        assert_eq!(extracted, Some(""));
+
+        let handler = FeedHandler {
+            did_web: Arc::new(|| unreachable!("did_web not called")),
+            describe: Arc::new(|| unreachable!("describe not called")),
+            skeleton: Arc::new(|_| {
+                Box::pin(async { unreachable!("skeleton must not run on malformed auth") })
+            }),
+        };
+        let answer = dispatch_feed(
+            FeedHttpRequest {
+                method: "GET",
+                path: "/xrpc/app.bsky.feed.getFeedSkeleton",
+                query: Some("feed=at://did:web:feed.openlore.org/app.bsky.feed.generator/main"),
+                authorization: extracted,
+                time_allowed: REQUEST_TIMEOUT,
+            },
+            &handler,
+        )
+        .await;
+        assert_eq!(answer.status, 401);
+        let body: serde_json::Value = serde_json::from_slice(&answer.body).expect("json body");
+        assert_eq!(
+            body.get("error").and_then(|v| v.as_str()),
+            Some("AuthMissing")
+        );
+        assert!(body.get("feed").is_none());
     }
 }

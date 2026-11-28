@@ -443,7 +443,7 @@ fn parse_bsky_post_view(
 /// Minimal pure RFC3339 timestamp parser returning Unix epoch milliseconds.
 fn parse_rfc3339_utc_ms(raw: &str) -> Option<i64> {
     let s = raw.trim();
-    if s.len() < 20 {
+    if !s.is_ascii() || s.len() < 20 {
         return None;
     }
     let bytes = s.as_bytes();
@@ -990,5 +990,18 @@ mod tests {
             TransportPolicy::HttpsPublicOnly,
         );
         assert!(matches!(insecure.probe(), ProbeOutcome::Refused { .. }));
+    }
+
+    #[test]
+    fn non_ascii_created_at_returns_none_without_panicking() {
+        for bad in [
+            "2025-01-01T00:00:0\u{00E9}Z",
+            "2025-01-01T00:00:00\u{00E9}",
+            "2025-\u{00E9}1-01T00:00:00Z",
+            "2025-01-01T00:00:00.\u{00E9}Z",
+        ] {
+            assert_eq!(parse_rfc3339_utc_ms(bad), None, "must reject {bad:?}");
+        }
+        assert_eq!(parse_rfc3339_utc_ms("1970-01-01T00:00:00Z"), Some(0));
     }
 }
