@@ -5,6 +5,7 @@
 //! bodies call only the domain helpers exported here.
 
 #![forbid(unsafe_code)]
+#![allow(dead_code)]
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -16,7 +17,7 @@ use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 use base64::Engine;
 use chrono::{DateTime, TimeZone, Utc};
 use ciborium::Value as CborValue;
-use claim_domain::{Cid, Did, KeyId};
+use claim_domain::{Cid, ClaimReference, Did, KeyId, ReferenceType};
 use p256::ecdsa::signature::hazmat::PrehashVerifier;
 use p256::ecdsa::{Signature, VerifyingKey};
 use ports::{
@@ -35,6 +36,21 @@ pub const LABELER_SERVICE_ENDPOINT: &str = "https://labeler.openlore.org";
 /// Developer Sam's account DID.
 pub const SAM_DID: &str = "did:plc:sam";
 
+/// Developer Alex's account DID (holds only non-self-attested claims).
+pub const ALEX_DID: &str = "did:plc:alex";
+
+/// Developer Carol's account DID (holds an active self-attested claim).
+pub const CAROL_DID: &str = "did:plc:carol";
+
+/// Third-party reviewer DID authoring a third-party claim about Alex.
+pub const REVIEWER_DID: &str = "did:plc:reviewer";
+
+/// Third-party heckler DID attempting to retract Carol's active claim.
+pub const HECKLER_DID: &str = "did:plc:heckler";
+
+/// Foreign PDS repo DID that does not match Alex's author DID.
+pub const FOREIGN_PDS_DID: &str = "did:plc:foreign-pds";
+
 /// An unclaimed developer DID with zero philosophy claims in the index.
 pub const UNCLAIMED_DID: &str = "did:plc:unclaimed";
 
@@ -44,8 +60,29 @@ pub const LOCAL_FIRST_PHILOSOPHY_URI: &str = "org.openlore.philosophy.local-firs
 /// Expected ATProto label value slug for `local-first`.
 pub const LOCAL_FIRST_VAL: &str = "local-first";
 
+/// OpenLore philosophy URI for `memory-safety`.
+pub const MEMORY_SAFETY_PHILOSOPHY_URI: &str = "org.openlore.philosophy.memory-safety";
+
+/// OpenLore philosophy URI for `type-safety`.
+pub const TYPE_SAFETY_PHILOSOPHY_URI: &str = "org.openlore.philosophy.type-safety";
+
+/// Expected ATProto label value slug for `type-safety`.
+pub const TYPE_SAFETY_VAL: &str = "type-safety";
+
 /// Deterministic RFC 3339 timestamp (`2024-10-27T01:46:41Z`) for Sam's claim.
 pub const SAM_CLAIM_TIMESTAMP_MS: i64 = 1_730_000_001_000;
+
+/// Deterministic RFC 3339 timestamp for Sam's second sibling claim.
+pub const SAM_SECOND_CLAIM_TIMESTAMP_MS: i64 = 1_730_000_030_000;
+
+/// Deterministic RFC 3339 timestamp for Sam's same-author soft-retraction.
+pub const SAM_RETRACTION_TIMESTAMP_MS: i64 = 1_730_000_060_000;
+
+/// Deterministic RFC 3339 timestamp for Carol's active self-attested claim.
+pub const CAROL_CLAIM_TIMESTAMP_MS: i64 = 1_730_000_010_000;
+
+/// Deterministic RFC 3339 timestamp for a third-party retraction attempt.
+pub const HECKLER_RETRACTION_TIMESTAMP_MS: i64 = 1_730_000_090_000;
 
 /// Deterministic 32-byte P-256 test signing scalar (non-zero, < curve order).
 const TEST_P256_SIGNING_KEY: [u8; 32] = [
@@ -203,6 +240,85 @@ pub fn self_attested_claim_from(seed: &PhilosophyClaimSeed) -> IndexedClaim {
     }
 }
 
+/// Build a CLI app-signed philosophy claim (`AppSigned`, `#org.openlore.application` key).
+pub fn app_signed_claim_from(seed: &PhilosophyClaimSeed) -> IndexedClaim {
+    let composed_at: DateTime<Utc> = Utc
+        .timestamp_millis_opt(seed.composed_at_ms)
+        .single()
+        .expect("valid claim timestamp");
+    IndexedClaim {
+        author_did: Did(seed.developer_did.clone()),
+        cid: Cid(seed.cid.clone()),
+        subject: seed.subject.clone(),
+        predicate: "practices".to_string(),
+        object: seed.philosophy_uri.clone(),
+        confidence: 0.90,
+        composed_at,
+        verified_against: KeyId(format!("{}#org.openlore.application", seed.developer_did)),
+        evidence: vec!["https://github.com/alex/memory-crate".to_string()],
+        references: Vec::new(),
+        relationship: AuthorRelationship::NetworkUnfollowed,
+        provenance: PeerClaimProvenance::AppSigned,
+    }
+}
+
+/// Build a claim marked `SelfAttested` whose `verified_against` does not match bare `author_did`
+/// (e.g. a foreign PDS repo DID or a DID key fragment).
+pub fn mismatched_repo_claim_from(
+    seed: &PhilosophyClaimSeed,
+    verified_against: &str,
+) -> IndexedClaim {
+    let composed_at: DateTime<Utc> = Utc
+        .timestamp_millis_opt(seed.composed_at_ms)
+        .single()
+        .expect("valid claim timestamp");
+    IndexedClaim {
+        author_did: Did(seed.developer_did.clone()),
+        cid: Cid(seed.cid.clone()),
+        subject: seed.subject.clone(),
+        predicate: "practices".to_string(),
+        object: seed.philosophy_uri.clone(),
+        confidence: 0.90,
+        composed_at,
+        verified_against: KeyId(verified_against.to_string()),
+        evidence: vec!["https://github.com/alex/memory-crate".to_string()],
+        references: Vec::new(),
+        relationship: AuthorRelationship::NetworkUnfollowed,
+        provenance: PeerClaimProvenance::SelfAttested,
+    }
+}
+
+/// Build a published soft-retraction claim (`Retracts` reference to `target_cid`).
+pub fn retraction_claim_from(
+    cid: &str,
+    author_did: &str,
+    target_cid: &str,
+    philosophy_uri: &str,
+    composed_at_ms: i64,
+) -> IndexedClaim {
+    let composed_at: DateTime<Utc> = Utc
+        .timestamp_millis_opt(composed_at_ms)
+        .single()
+        .expect("valid retraction timestamp");
+    IndexedClaim {
+        author_did: Did(author_did.to_string()),
+        cid: Cid(cid.to_string()),
+        subject: "github:sam/offline-notes".to_string(),
+        predicate: "retracts".to_string(),
+        object: philosophy_uri.to_string(),
+        confidence: 1.0,
+        composed_at,
+        verified_against: KeyId(author_did.to_string()),
+        evidence: Vec::new(),
+        references: vec![ClaimReference {
+            ref_type: ReferenceType::Retracts,
+            cid: Cid(target_cid.to_string()),
+        }],
+        relationship: AuthorRelationship::NetworkUnfollowed,
+        provenance: PeerClaimProvenance::SelfAttested,
+    }
+}
+
 /// Given: Sam has published an active self-attested `local-first` philosophy claim
 /// and the OpenLore labeler is running against that index.
 pub async fn given_labeler_with_sams_active_local_first_claim() -> LabelerHarness {
@@ -214,6 +330,133 @@ pub async fn given_labeler_with_sams_active_local_first_claim() -> LabelerHarnes
         composed_at_ms: SAM_CLAIM_TIMESTAMP_MS,
     });
     LabelerHarness::start_with_claims(&[sam_claim]).await
+}
+
+/// Given: Alex has only non-self-attested claims (a third-party claim about Alex,
+/// a CLI app-signed claim, a foreign-repo claim, and a key-fragment-verified claim
+/// for `memory-safety`, plus zero unpublished review-app suggestions in the index),
+/// while Carol has an active self-attested `type-safety` claim as population contrast.
+pub async fn given_labeler_with_non_self_attested_claims_for_alex_and_active_claim_for_carol(
+) -> LabelerHarness {
+    let third_party_claim = app_signed_claim_from(&PhilosophyClaimSeed {
+        cid: "bafyreialexthirdparty00000000000000000000000000000000000001".to_string(),
+        developer_did: REVIEWER_DID.to_string(),
+        subject: ALEX_DID.to_string(),
+        philosophy_uri: MEMORY_SAFETY_PHILOSOPHY_URI.to_string(),
+        composed_at_ms: SAM_CLAIM_TIMESTAMP_MS,
+    });
+    let cli_app_signed_claim = app_signed_claim_from(&PhilosophyClaimSeed {
+        cid: "bafyreialexappsigned000000000000000000000000000000000000002".to_string(),
+        developer_did: ALEX_DID.to_string(),
+        subject: "github:alex/memory-crate".to_string(),
+        philosophy_uri: MEMORY_SAFETY_PHILOSOPHY_URI.to_string(),
+        composed_at_ms: SAM_CLAIM_TIMESTAMP_MS + 1_000,
+    });
+    let foreign_repo_claim = mismatched_repo_claim_from(
+        &PhilosophyClaimSeed {
+            cid: "bafyreialexforeign0000000000000000000000000000000000000003".to_string(),
+            developer_did: ALEX_DID.to_string(),
+            subject: "github:alex/memory-crate".to_string(),
+            philosophy_uri: MEMORY_SAFETY_PHILOSOPHY_URI.to_string(),
+            composed_at_ms: SAM_CLAIM_TIMESTAMP_MS + 2_000,
+        },
+        FOREIGN_PDS_DID,
+    );
+    let fragment_verified_claim = mismatched_repo_claim_from(
+        &PhilosophyClaimSeed {
+            cid: "bafyreialexfragment000000000000000000000000000000000000004".to_string(),
+            developer_did: ALEX_DID.to_string(),
+            subject: "github:alex/memory-crate".to_string(),
+            philosophy_uri: MEMORY_SAFETY_PHILOSOPHY_URI.to_string(),
+            composed_at_ms: SAM_CLAIM_TIMESTAMP_MS + 3_000,
+        },
+        &format!("{ALEX_DID}#atproto"),
+    );
+    let carol_active_claim = self_attested_claim_from(&PhilosophyClaimSeed {
+        cid: "bafyreicarolactive00000000000000000000000000000000000000005".to_string(),
+        developer_did: CAROL_DID.to_string(),
+        subject: "github:carol/typed-kernel".to_string(),
+        philosophy_uri: TYPE_SAFETY_PHILOSOPHY_URI.to_string(),
+        composed_at_ms: CAROL_CLAIM_TIMESTAMP_MS,
+    });
+    LabelerHarness::start_with_claims(&[
+        third_party_claim,
+        cli_app_signed_claim,
+        foreign_repo_claim,
+        fragment_verified_claim,
+        carol_active_claim,
+    ])
+    .await
+}
+
+/// Given: Sam published an active self-attested `local-first` claim and later
+/// published a same-author self-attested soft-retraction for that claim.
+pub async fn given_labeler_with_sams_retracted_local_first_claim() -> LabelerHarness {
+    let sam_claim_cid = "bafyreisamlabeler000000000000000000000000000000000000000001";
+    let sam_claim = self_attested_claim_from(&PhilosophyClaimSeed {
+        cid: sam_claim_cid.to_string(),
+        developer_did: SAM_DID.to_string(),
+        subject: "github:sam/offline-notes".to_string(),
+        philosophy_uri: LOCAL_FIRST_PHILOSOPHY_URI.to_string(),
+        composed_at_ms: SAM_CLAIM_TIMESTAMP_MS,
+    });
+    let sam_retraction = retraction_claim_from(
+        "bafyreisamretract000000000000000000000000000000000000000002",
+        SAM_DID,
+        sam_claim_cid,
+        LOCAL_FIRST_PHILOSOPHY_URI,
+        SAM_RETRACTION_TIMESTAMP_MS,
+    );
+    LabelerHarness::start_with_claims(&[sam_claim, sam_retraction]).await
+}
+
+/// Given: Carol has an active self-attested `type-safety` claim and a third-party
+/// heckler publishes a `Retracts` claim targeting Carol's claim CID.
+pub async fn given_labeler_with_carols_active_claim_and_third_party_retraction() -> LabelerHarness {
+    let carol_claim_cid = "bafyreicarolactive00000000000000000000000000000000000000001";
+    let carol_claim = self_attested_claim_from(&PhilosophyClaimSeed {
+        cid: carol_claim_cid.to_string(),
+        developer_did: CAROL_DID.to_string(),
+        subject: "github:carol/typed-kernel".to_string(),
+        philosophy_uri: TYPE_SAFETY_PHILOSOPHY_URI.to_string(),
+        composed_at_ms: CAROL_CLAIM_TIMESTAMP_MS,
+    });
+    let heckler_retraction = retraction_claim_from(
+        "bafyreihecklerret000000000000000000000000000000000000000002",
+        HECKLER_DID,
+        carol_claim_cid,
+        TYPE_SAFETY_PHILOSOPHY_URI,
+        HECKLER_RETRACTION_TIMESTAMP_MS,
+    );
+    LabelerHarness::start_with_claims(&[carol_claim, heckler_retraction]).await
+}
+
+/// Given: Sam has two active self-attested `local-first` claims on separate
+/// repositories and publishes a same-author soft-retraction for only the first claim.
+pub async fn given_labeler_with_sams_two_claims_and_one_retracted() -> LabelerHarness {
+    let first_cid = "bafyreisamsibling000000000000000000000000000000000000000001";
+    let first_claim = self_attested_claim_from(&PhilosophyClaimSeed {
+        cid: first_cid.to_string(),
+        developer_did: SAM_DID.to_string(),
+        subject: "github:sam/offline-notes-a".to_string(),
+        philosophy_uri: LOCAL_FIRST_PHILOSOPHY_URI.to_string(),
+        composed_at_ms: SAM_CLAIM_TIMESTAMP_MS,
+    });
+    let second_claim = self_attested_claim_from(&PhilosophyClaimSeed {
+        cid: "bafyreisamsibling000000000000000000000000000000000000000002".to_string(),
+        developer_did: SAM_DID.to_string(),
+        subject: "github:sam/offline-notes-b".to_string(),
+        philosophy_uri: LOCAL_FIRST_PHILOSOPHY_URI.to_string(),
+        composed_at_ms: SAM_SECOND_CLAIM_TIMESTAMP_MS,
+    });
+    let retract_first = retraction_claim_from(
+        "bafyreisamsibling000000000000000000000000000000000000000003",
+        SAM_DID,
+        first_cid,
+        LOCAL_FIRST_PHILOSOPHY_URI,
+        SAM_RETRACTION_TIMESTAMP_MS,
+    );
+    LabelerHarness::start_with_claims(&[first_claim, second_claim, retract_first]).await
 }
 
 /// When: a Bluesky client fetches `/.well-known/did.json`.
@@ -482,6 +725,234 @@ pub fn then_tampered_label_fails_verification(label: &Value, advertised: &Advert
          WHY: ECDSA verification must reject any mutated signature byte\n\
          HOW: verify all 64 signature bytes over SHA-256(DAG-CBOR(unsigned))"
     );
+}
+
+/// Then: `queryLabels` returns HTTP 200 with a single signed negation v1 label
+/// (`neg: true`) for `(expected_uri, expected_val)` whose 64-byte low-S P-256
+/// DAG-CBOR signature independently verifies against the advertised Multikey.
+/// Returns the raw label JSON object and decoded 64-byte signature.
+pub fn then_query_returns_signed_negation_label(
+    response: &HttpResponse,
+    advertised: &AdvertisedLabeler,
+    expected_uri: &str,
+    expected_val: &str,
+    expected_retraction_timestamp_ms: i64,
+) -> (Value, Vec<u8>) {
+    assert_eq!(
+        response.status, 200,
+        "WHAT: queryLabels returned HTTP {} instead of 200\n\
+         WHY: valid queryLabels request for a retracted claim must succeed with HTTP 200\n\
+         HOW: return QueryLabelsResponseDto with status 200; body={:?}",
+        response.status, response.body
+    );
+    let payload = response.json();
+    let labels = payload["labels"].as_array().unwrap_or_else(|| {
+        panic!(
+            "WHAT: queryLabels response missing 'labels' array\n\
+             WHY: com.atproto.label.queryLabels must return a 'labels' array\n\
+             HOW: serialize QueryLabelsResponseDto.labels; payload={payload}"
+        )
+    });
+    assert_eq!(
+        labels.len(),
+        1,
+        "WHAT: expected exactly 1 negation label for ({expected_uri}, {expected_val}), got {}\n\
+         WHY: soft-retracting all self-attested claims must emit exactly one negation label and never a simultaneous positive label\n\
+         HOW: emit one Retracted label per (uri, val) with neg: true; payload={payload}",
+        labels.len()
+    );
+    assert!(
+        payload.get("cursor").is_none(),
+        "WHAT: unexpected cursor on single-page negation response\n\
+         WHY: final page must omit 'cursor'\n\
+         HOW: skip serializing cursor when None; payload={payload}"
+    );
+
+    let label = labels[0].clone();
+    assert_eq!(
+        label["ver"].as_i64(),
+        Some(1),
+        "WHAT: negation label 'ver' is not 1\n\
+         WHY: ATProto signed labels must set ver=1\n\
+         HOW: set UnsignedLabel.ver = 1; label={label}"
+    );
+    assert_eq!(
+        label["src"].as_str(),
+        Some(advertised.did.as_str()),
+        "WHAT: negation label 'src' does not match advertised labeler DID\n\
+         WHY: label src must identify the signing labeler DID\n\
+         HOW: set src to LabelerConfig.did; label={label}"
+    );
+    assert_eq!(
+        label["uri"].as_str(),
+        Some(expected_uri),
+        "WHAT: negation label 'uri' does not match developer DID\n\
+         WHY: account philosophy negation labels must target the developer's DID\n\
+         HOW: set uri to claim author_did; label={label}"
+    );
+    assert_eq!(
+        label["val"].as_str(),
+        Some(expected_val),
+        "WHAT: negation label 'val' does not match philosophy slug\n\
+         WHY: negation label val must carry the retracted philosophy slug\n\
+         HOW: derive LabelVal from org.openlore.philosophy.<slug>; label={label}"
+    );
+    assert_eq!(
+        label.get("neg").and_then(Value::as_bool),
+        Some(true),
+        "WHAT: retracted claim label missing 'neg: true'\n\
+         WHY: ATProto clients remove a badge only when the label carries neg: true\n\
+         HOW: set neg: Some(true) on retracted labels and include neg: true in DAG-CBOR; label={label}"
+    );
+
+    let cts = label["cts"].as_str().unwrap_or_else(|| {
+        panic!(
+            "WHAT: negation label missing RFC 3339 'cts' timestamp string\n\
+             WHY: ATProto v1 labels require 'cts'\n\
+             HOW: populate cts from latest same-author retraction composed_at; label={label}"
+        )
+    });
+    let parsed_cts = DateTime::parse_from_rfc3339(cts).unwrap_or_else(|err| {
+        panic!(
+            "WHAT: negation label 'cts' {cts:?} is not valid RFC 3339 ({err})\n\
+             WHY: ATProto timestamps must be RFC 3339 strings\n\
+             HOW: format retraction composed_at as RFC 3339 UTC; label={label}"
+        )
+    });
+    assert_eq!(
+        parsed_cts.timestamp_millis(),
+        expected_retraction_timestamp_ms,
+        "WHAT: negation label 'cts' does not match deterministic retraction composed_at\n\
+         WHY: negation timestamps must be derived deterministically from the latest same-author retraction composed_at\n\
+         HOW: use latest own retraction marker composed_at instead of original claim or wall-clock time; label={label}"
+    );
+
+    let sig_bytes = verify_wire_label_signature(&label, &advertised.verifying_key)
+        .unwrap_or_else(|err| {
+            panic!(
+                "WHAT: ATProto v1 negation label DAG-CBOR P-256 low-S signature failed verification ({err})\n\
+                 WHY: every negation label must cryptographically verify against did.json #atproto_label Multikey with neg: true in DAG-CBOR\n\
+                 HOW: include neg: true in RFC 8949 DAG-CBOR map before SHA-256 + P-256 low-S signing; label={label}"
+            )
+        });
+
+    (label, sig_bytes)
+}
+
+/// Then: tampering with a signed negation label (stripping `neg: true`, mutating `val`,
+/// or flipping a signature bit) causes independent verification to fail.
+pub fn then_tampered_negation_label_fails_verification(
+    label: &Value,
+    advertised: &AdvertisedLabeler,
+) {
+    let mut stripped_neg = label.clone();
+    if let Some(obj) = stripped_neg.as_object_mut() {
+        obj.remove("neg");
+    }
+    assert!(
+        verify_wire_label_signature(&stripped_neg, &advertised.verifying_key).is_err(),
+        "WHAT: negation label with 'neg' removed unexpectedly passed verification\n\
+         WHY: signature must bind neg: true in DAG-CBOR so a negation cannot be replayed as a positive label\n\
+         HOW: include neg: true in the signed DAG-CBOR map"
+    );
+
+    then_tampered_label_fails_verification(label, advertised);
+}
+
+/// Then: a wildcard `queryLabels` response omits `excluded_uri` completely and returns
+/// only the expected `(uri, val, neg, cts_ms)` labels, each cryptographically verified
+/// against the advertised Multikey.
+pub fn then_wildcard_response_excludes_account_and_verifies_remaining(
+    response: &HttpResponse,
+    advertised: &AdvertisedLabeler,
+    excluded_uri: &str,
+    expected_remaining: &[(&str, &str, bool, i64)],
+) {
+    assert_eq!(
+        response.status, 200,
+        "WHAT: wildcard queryLabels returned HTTP {} instead of 200\n\
+         WHY: valid wildcard query must succeed with HTTP 200\n\
+         HOW: return QueryLabelsResponseDto with status 200; body={:?}",
+        response.status, response.body
+    );
+    let payload = response.json();
+    let labels = payload["labels"].as_array().unwrap_or_else(|| {
+        panic!(
+            "WHAT: wildcard queryLabels response missing 'labels' array\n\
+             WHY: com.atproto.label.queryLabels must return a 'labels' array\n\
+             HOW: serialize QueryLabelsResponseDto.labels; payload={payload}"
+        )
+    });
+    assert!(
+        payload.get("cursor").is_none(),
+        "WHAT: unexpected cursor on small wildcard response\n\
+         WHY: final page must omit 'cursor'\n\
+         HOW: skip serializing cursor when None; payload={payload}"
+    );
+    assert!(
+        labels
+            .iter()
+            .all(|l| l["uri"].as_str() != Some(excluded_uri)),
+        "WHAT: wildcard queryLabels unexpectedly emitted a label for excluded account {excluded_uri}\n\
+         WHY: accounts without eligible self-attested claims or third-party retraction markers must never emit labels\n\
+         HOW: enforce strict self-attested provenance and exclude retraction markers from positive emission; payload={payload}"
+    );
+    assert_eq!(
+        labels.len(),
+        expected_remaining.len(),
+        "WHAT: wildcard queryLabels returned {} labels instead of expected {}\n\
+         WHY: wildcard query must return every eligible label and zero ineligible labels\n\
+         HOW: materialize only eligible self-attested claims; payload={payload}",
+        labels.len(),
+        expected_remaining.len()
+    );
+
+    for (label, &(exp_uri, exp_val, exp_neg, exp_ts_ms)) in
+        labels.iter().zip(expected_remaining.iter())
+    {
+        assert_eq!(label["ver"].as_i64(), Some(1), "ver != 1: {label}");
+        assert_eq!(
+            label["src"].as_str(),
+            Some(advertised.did.as_str()),
+            "src mismatch: {label}"
+        );
+        assert_eq!(
+            label["uri"].as_str(),
+            Some(exp_uri),
+            "uri mismatch: {label}"
+        );
+        assert_eq!(
+            label["val"].as_str(),
+            Some(exp_val),
+            "val mismatch: {label}"
+        );
+        if exp_neg {
+            assert_eq!(
+                label.get("neg").and_then(Value::as_bool),
+                Some(true),
+                "expected neg: true: {label}"
+            );
+        } else {
+            assert!(
+                label.get("neg").is_none(),
+                "expected neg omitted on positive label: {label}"
+            );
+        }
+        let parsed_cts = DateTime::parse_from_rfc3339(label["cts"].as_str().unwrap_or_default())
+            .expect("valid RFC 3339 cts");
+        assert_eq!(
+            parsed_cts.timestamp_millis(),
+            exp_ts_ms,
+            "cts mismatch: {label}"
+        );
+        verify_wire_label_signature(label, &advertised.verifying_key).unwrap_or_else(|err| {
+            panic!(
+                "WHAT: wildcard label signature failed verification ({err})\n\
+                 WHY: every served label must verify against did.json #atproto_label Multikey\n\
+                 HOW: sign every materialized label with active P-256 key; label={label}"
+            )
+        });
+    }
 }
 
 /// Then: `queryLabels` returns HTTP 200 with zero labels and omitted cursor.

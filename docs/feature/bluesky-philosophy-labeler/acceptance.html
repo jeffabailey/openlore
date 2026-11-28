@@ -214,6 +214,211 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <h6>Obligations</h6>
 
 
+<h3>S2</h3>
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<p>P5</p>
+
+<pre><code>Query labels for Alex directly and with wildcard star when Alex has only a third-party claim, a CLI app-signed claim, a foreign-repo claim, and a key-fragment-verified claim for memory-safety while Carol has an active self-attested type-safety claim
+</code></pre>
+
+<pre><code>Zero labels are returned for Alex on both direct and wildcard queries, Carol receives her verified positive type-safety label on wildcard, and the read-only index remains unchanged
+</code></pre>
+
+<pre><code>Accounts with only third-party, CLI app-signed, foreign-repo, or unpublished claims display no Bluesky philosophy badges while eligible developers still display theirs
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/bluesky_labeler_provenance_and_retraction.rs::emits_zero_labels_for_account_with_only_third_party_app_signed_and_foreign_repo_claims_when_queried_directly_or_by_wildcard</p>
+
+<pre><code>A non-philosophy object URI or an unsigned claim injected with matching bare author and repo DID bypassing indexer verification were still accepted without checking philosophy URI syntax
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<p>P6</p>
+
+<pre><code>Fetch the labeler discovery document and query labels for Sam directly, repeatedly, and with wildcard star after Sam publishes a same-author soft-retraction for their sole self-attested local-first claim
+</code></pre>
+
+<pre><code>A single deterministic signed negation label with neg true and retraction timestamp is returned with no simultaneous positive label, verifies against the advertised Multikey, and fails verification when neg, val, or signature bytes are tampered
+</code></pre>
+
+<pre><code>When a developer retracts their philosophy claim, Bluesky receives a verifiable signed negation label so the profile badge is removed
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/bluesky_labeler_provenance_and_retraction.rs::emits_signed_negation_label_when_developer_soft_retracts_only_self_attested_claim</p>
+
+<pre><code>A developer with multiple retraction markers for the same claim emitted the earliest rather than latest retraction timestamp
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<p>P5</p>
+
+<p>P6</p>
+
+<pre><code>Query labels for Carol and with wildcard star when a third-party developer publishes a retraction claim targeting Carol&#x27;s active self-attested type-safety claim
+</code></pre>
+
+<pre><code>Carol still receives her single signed positive type-safety label with neg omitted and zero negation or heckler labels are emitted
+</code></pre>
+
+<pre><code>Another user cannot suppress or negate a developer&#x27;s self-attested Bluesky philosophy badge
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/bluesky_labeler_provenance_and_retraction.rs::preserves_signed_positive_label_and_emits_no_negation_when_third_party_attempts_retraction</p>
+
+<pre><code>A third-party retraction carrying a Counters or Supersedes reference instead of Retracts were mistakenly treated differently
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<p>P6</p>
+
+<pre><code>Query labels for Sam when Sam holds two active self-attested local-first claims on separate repositories and soft-retracts only the first claim
+</code></pre>
+
+<pre><code>Sam receives a single signed positive local-first label with neg omitted and timestamp from the remaining active claim, with no simultaneous negation label
+</code></pre>
+
+<pre><code>Retracting one repository&#x27;s philosophy claim keeps the developer&#x27;s Bluesky badge active as long as another self-attested claim remains active
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/bluesky_labeler_provenance_and_retraction.rs::preserves_signed_positive_label_when_same_author_retracts_one_of_two_active_claims</p>
+
+<pre><code>Retracting the newer of two sibling claims used the retracted claim&#x27;s timestamp instead of the surviving active claim&#x27;s timestamp
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<p>P5</p>
+
+<p>P6</p>
+
+<pre><code>Generate random claim snapshots across provenance modes, same-author and third-party retractions, P-256 keys, uriPatterns, sources, and page limits in the pure labeler core
+</code></pre>
+
+<pre><code>Every generated snapshot satisfies strict self-attested eligibility, retraction negation, deterministic low-S P-256 DAG-CBOR round-trip and tamper rejection, deduplicated pattern and source filtering, and complete duplicate-free cursor pagination
+</code></pre>
+
+<pre><code>Label eligibility, cryptographic verification, filtering, and pagination hold across all combinations of claims, keys, and queries
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/labeler-domain/src/lib.rs::tests::law_l1_adr071_provenance_and_soft_retraction</p>
+
+<pre><code>HTTP query string percent-decoding or JSON wire serialization diverged from the pure core domain types
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<p>P5</p>
+
+<p>P6</p>
+
+<pre><code>Run workspace architecture verification and real HTTP dispatch contract and fail-closed validation property tests against the labeler discovery document, query endpoint, and read-only store
+</code></pre>
+
+<pre><code>Architecture check confirms pure core isolation and signing key isolation outside the indexer; real discovery Multikey verifies real query output; malformed queries return HTTP 400 error payloads with zero labels and zero store reads
+</code></pre>
+
+<pre><code>The labeler stays isolated from the indexer, verifies end-to-end against its published discovery key, and rejects malformed requests without leaking labels
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/openlore-labeler/tests/labeler_contract.rs::contract_t2_did_json_multikey_verifies_real_duckdb_query_labels</p>
+
+<pre><code>An unexercised HTTP method or header framing edge case in the live TCP server differed from transport-free dispatch
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+
+
+
+
+
+
 <h2>Expectations</h2>
 
 <h3>Rows</h3>

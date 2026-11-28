@@ -37,6 +37,148 @@
 "stimulus": "F283",
 "user_result": "F285"
 }
+],
+"S2": [
+{
+"covers": [
+"P2",
+"P5"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L1",
+"L1/F111"
+],
+"still_passes_if": "F290",
+"test": "tests/acceptance/bluesky_labeler_provenance_and_retraction.rs::emits_zero_labels_for_account_with_only_third_party_app_signed_and_foreign_repo_claims_when_queried_directly_or_by_wildcard"
+},
+"expected": "F288",
+"stimulus": "F287",
+"user_result": "F289"
+},
+{
+"covers": [
+"P2",
+"P6"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L1",
+"L1/F108",
+"L2",
+"L2/F118",
+"L2/F119"
+],
+"still_passes_if": "F294",
+"test": "tests/acceptance/bluesky_labeler_provenance_and_retraction.rs::emits_signed_negation_label_when_developer_soft_retracts_only_self_attested_claim"
+},
+"expected": "F292",
+"stimulus": "F291",
+"user_result": "F293"
+},
+{
+"covers": [
+"P2",
+"P5",
+"P6"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L1",
+"L1/F110"
+],
+"still_passes_if": "F298",
+"test": "tests/acceptance/bluesky_labeler_provenance_and_retraction.rs::preserves_signed_positive_label_and_emits_no_negation_when_third_party_attempts_retraction"
+},
+"expected": "F296",
+"stimulus": "F295",
+"user_result": "F297"
+},
+{
+"covers": [
+"P2",
+"P6"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L1",
+"L1/F107",
+"L1/F109",
+"L2/F117"
+],
+"still_passes_if": "F302",
+"test": "tests/acceptance/bluesky_labeler_provenance_and_retraction.rs::preserves_signed_positive_label_when_same_author_retracts_one_of_two_active_claims"
+},
+"expected": "F300",
+"stimulus": "F299",
+"user_result": "F301"
+},
+{
+"covers": [
+"P2",
+"P5",
+"P6"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L1",
+"L1/F107",
+"L1/F108",
+"L1/F109",
+"L1/F110",
+"L1/F111",
+"L2",
+"L2/F117",
+"L2/F118",
+"L2/F119",
+"L3",
+"L3/F125",
+"L3/F126",
+"L3/F127",
+"L3/F128",
+"L3/F271",
+"L4",
+"L4/F134",
+"L4/F135",
+"L4/F136"
+],
+"still_passes_if": "F306",
+"test": "crates/labeler-domain/src/lib.rs::tests::law_l1_adr071_provenance_and_soft_retraction"
+},
+"expected": "F304",
+"stimulus": "F303",
+"user_result": "F305"
+},
+{
+"covers": [
+"P2",
+"P5",
+"P6"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"T1",
+"T2",
+"L5",
+"L5/F142",
+"L5/F143",
+"L5/F277",
+"L5/F144",
+"L5/F145"
+],
+"still_passes_if": "F310",
+"test": "crates/openlore-labeler/tests/labeler_contract.rs::contract_t2_did_json_multikey_verifies_real_duckdb_query_labels"
+},
+"expected": "F308",
+"stimulus": "F307",
+"user_result": "F309"
+}
 ]
 },
 "counters": {
@@ -44,7 +186,7 @@
 "C": 3,
 "D": 7,
 "E": 5,
-"F": 286,
+"F": 310,
 "K": 7,
 "L": 5,
 "N": 6,
@@ -1433,10 +1575,34 @@
 "F284": "The labeler responds with HTTP 200, an empty labels list, and no pagination cursor.",
 "F285": "A Bluesky user viewing an account with no published philosophy claims sees no OpenLore philosophy badge on that profile.",
 "F286": "The labeler mishandles trailing prefix wildcards or multi-page cursors when only exact single-account queries are sent, which is explicitly covered by slice three and pure-core property tests.",
+"F287": "Query labels for Alex directly and with wildcard star when Alex has only a third-party claim, a CLI app-signed claim, a foreign-repo claim, and a key-fragment-verified claim for memory-safety while Carol has an active self-attested type-safety claim",
+"F288": "Zero labels are returned for Alex on both direct and wildcard queries, Carol receives her verified positive type-safety label on wildcard, and the read-only index remains unchanged",
+"F289": "Accounts with only third-party, CLI app-signed, foreign-repo, or unpublished claims display no Bluesky philosophy badges while eligible developers still display theirs",
 "F29": "[Core-2] Labeler v1 scope boundary: HTTP com.atproto.label.queryLabels and /.well-known/did.json only; no moderation/takedown workflows and no WebSocket subscribeLabels firehose in v1.",
+"F290": "A non-philosophy object URI or an unsigned claim injected with matching bare author and repo DID bypassing indexer verification were still accepted without checking philosophy URI syntax",
+"F291": "Fetch the labeler discovery document and query labels for Sam directly, repeatedly, and with wildcard star after Sam publishes a same-author soft-retraction for their sole self-attested local-first claim",
+"F292": "A single deterministic signed negation label with neg true and retraction timestamp is returned with no simultaneous positive label, verifies against the advertised Multikey, and fails verification when neg, val, or signature bytes are tampered",
+"F293": "When a developer retracts their philosophy claim, Bluesky receives a verifiable signed negation label so the profile badge is removed",
+"F294": "A developer with multiple retraction markers for the same claim emitted the earliest rather than latest retraction timestamp",
+"F295": "Query labels for Carol and with wildcard star when a third-party developer publishes a retraction claim targeting Carol's active self-attested type-safety claim",
+"F296": "Carol still receives her single signed positive type-safety label with neg omitted and zero negation or heckler labels are emitted",
+"F297": "Another user cannot suppress or negate a developer's self-attested Bluesky philosophy badge",
+"F298": "A third-party retraction carrying a Counters or Supersedes reference instead of Retracts were mistakenly treated differently",
+"F299": "Query labels for Sam when Sam holds two active self-attested local-first claims on separate repositories and soft-retracts only the first claim",
 "F3": "A Bluesky user who subscribes to the OpenLore labeler sees signed philosophy profile badges on accounts with active ADR-071 self-attested philosophy claims via standard ATProto labeler discovery (/.well-known/did.json with #atproto_label service and verification key) and com.atproto.label.queryLabels.",
 "F30": "[Core-3] ADR-023 signing boundary: openlore-indexer stays strictly read-only and signing-incapable; the labeler signing key lives outside openlore-indexer.",
+"F300": "Sam receives a single signed positive local-first label with neg omitted and timestamp from the remaining active claim, with no simultaneous negation label",
+"F301": "Retracting one repository's philosophy claim keeps the developer's Bluesky badge active as long as another self-attested claim remains active",
+"F302": "Retracting the newer of two sibling claims used the retracted claim's timestamp instead of the surviving active claim's timestamp",
+"F303": "Generate random claim snapshots across provenance modes, same-author and third-party retractions, P-256 keys, uriPatterns, sources, and page limits in the pure labeler core",
+"F304": "Every generated snapshot satisfies strict self-attested eligibility, retraction negation, deterministic low-S P-256 DAG-CBOR round-trip and tamper rejection, deduplicated pattern and source filtering, and complete duplicate-free cursor pagination",
+"F305": "Label eligibility, cryptographic verification, filtering, and pagination hold across all combinations of claims, keys, and queries",
+"F306": "HTTP query string percent-decoding or JSON wire serialization diverged from the pure core domain types",
+"F307": "Run workspace architecture verification and real HTTP dispatch contract and fail-closed validation property tests against the labeler discovery document, query endpoint, and read-only store",
+"F308": "Architecture check confirms pure core isolation and signing key isolation outside the indexer; real discovery Multikey verifies real query output; malformed queries return HTTP 400 error payloads with zero labels and zero store reads",
+"F309": "The labeler stays isolated from the indexer, verifies end-to-end against its published discovery key, and rejects malformed requests without leaking labels",
 "F31": "Labeler /.well-known/did.json advertises #atproto_label service and key, and com.atproto.label.queryLabels returns signed v1 account labels for active self-attested philosophy claims",
+"F310": "An unexercised HTTP method or header framing edge case in the live TCP server differed from transport-free dispatch",
 "F32": "Walking skeleton for OpenLore Bluesky Labeler discovery and signed self-attested philosophy labels",
 "F33": "Third-party, CLI app-signed, and unsigned/private claims emit zero labels, and soft-retracted self-attested claims emit signed negation labels (neg: true)",
 "F34": "Strict ADR-071 provenance filtering and signed negation labels on soft-retraction",
