@@ -239,6 +239,178 @@
 "stimulus": "F369",
 "user_result": "F371"
 }
+],
+"S3": [
+{
+"covers": [
+"P3",
+"P7"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L1",
+"L1/F139",
+"L4",
+"L4/F156"
+],
+"still_passes_if": "F376",
+"test": "crates/openlore-indexer/tests/feed_generator_acceptance.rs::s3_logged_out_and_zero_claim_viewers_page_cold_start_fallback_with_onboarding_once"
+},
+"expected": "F374",
+"stimulus": "F373",
+"user_result": "F375"
+},
+{
+"covers": [
+"P3",
+"P8"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L2",
+"L2/F145",
+"L3",
+"L3/F151",
+"L4",
+"L4/F156"
+],
+"still_passes_if": "F380",
+"test": "crates/openlore-indexer/tests/feed_generator_acceptance.rs::s3_personalized_pagination_advances_newest_first_across_ties_exact_multiples_and_new_posts"
+},
+"expected": "F378",
+"stimulus": "F377",
+"user_result": "F379"
+},
+{
+"covers": [
+"P3",
+"P8"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3",
+"L3/F151",
+"L5/F160",
+"L5/F161",
+"L5/F162",
+"L5/F163"
+],
+"still_passes_if": "F384",
+"test": "crates/openlore-indexer/tests/feed_generator_acceptance.rs::s3_invalid_feed_requests_fail_closed_with_zero_items_and_no_onboarding_leak"
+},
+"expected": "F382",
+"stimulus": "F381",
+"user_result": "F383"
+},
+{
+"covers": [
+"P3",
+"P7"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L1",
+"L1/F139"
+],
+"still_passes_if": "F387",
+"test": "crates/appview-domain/src/feed.rs::feed::tests::l1_self_attested_only_trust_invariant"
+},
+"expected": "F346",
+"stimulus": "F385",
+"user_result": "F386"
+},
+{
+"covers": [
+"P3",
+"P8"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L2",
+"L2/F145"
+],
+"still_passes_if": "F389",
+"test": "crates/appview-domain/src/feed.rs::feed::tests::l2_personalized_match_self_exclusion_and_newest_first"
+},
+"expected": "F350",
+"stimulus": "F349",
+"user_result": "F388"
+},
+{
+"covers": [
+"P3",
+"P8"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3",
+"L3/F151"
+],
+"still_passes_if": "F392",
+"test": "crates/appview-domain/src/feed.rs::feed::tests::l3_feed_cursor_round_trip"
+},
+"expected": "F390",
+"stimulus": "F353",
+"user_result": "F391"
+},
+{
+"covers": [
+"P3",
+"P7",
+"P8"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L4",
+"L4/F156"
+],
+"still_passes_if": "F394",
+"test": "crates/appview-domain/src/feed.rs::feed::tests::l4_pagination_completeness_and_non_duplication"
+},
+"expected": "F358",
+"stimulus": "F357",
+"user_result": "F393"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"T1"
+],
+"still_passes_if": "F397",
+"test": "xtask/src/check_arch.rs::check-arch"
+},
+"expected": "F396",
+"stimulus": "F395",
+"user_result": "F367"
+},
+{
+"covers": [
+"P3",
+"P8"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"T2"
+],
+"still_passes_if": "F372",
+"test": "crates/openlore-indexer/tests/feed_contract.rs::t2_feed_wire_contract_discovery_skeleton_and_errors"
+},
+"expected": "F370",
+"stimulus": "F398",
+"user_result": "F399"
+}
 ]
 },
 "counters": {
@@ -246,7 +418,7 @@
 "C": 2,
 "D": 8,
 "E": 7,
-"F": 372,
+"F": 399,
 "K": 13,
 "L": 5,
 "N": 7,
@@ -1957,8 +2129,35 @@
 "F370": "All responses deserialize cleanly into the expected Bluesky feed generator wire shapes with valid post identifiers, optional cursor, and zero-item error payloads.",
 "F371": "The Bluesky client receives well-formed discovery, skeleton, and error payloads on every feed request.",
 "F372": "Real TCP HTTP framing failed over loopback sockets (falsified by the real-server HTTP acceptance scenarios).",
+"F373": "A logged-out visitor starting with a page size of one and an authenticated zero-claim developer paging with a page size of two open the custom feed while active self-attested developers and an unattested developer with a newer post all have public Bluesky posts.",
+"F374": "Both viewers receive the onboarding post once at the start of page one and never again on later pages, followed by recent public posts strictly from active self-attested developers in newest-first order, excluding the unattested developer on every page and terminating cleanly with no cursor.",
+"F375": "Logged-out and zero-claim Bluesky users see recent posts from active self-attested developers plus a single onboarding post on page one, never see unattested developers, and page cleanly to the end without repeating the onboarding post.",
+"F376": "The configured onboarding post URI pointed to a deleted or private post on Bluesky, or a signed-in viewer with active claims and zero matching peers saw an empty feed versus fallback (checked outside the skeleton HTTP surface).",
+"F377": "An authenticated developer with active self-attested claims pages through four matching peer posts in pages of two where two equal-millisecond posts straddle the page boundary, then repeats paging while a brand-new matching peer post is ingested between page one and page two and refreshes from the top.",
+"F378": "Paging returns every matching peer post strictly newest-first without repeating or skipping any post across the equal-millisecond tie, terminates cleanly with no cursor on the exact page-size multiple, keeps page two free of duplicates or skips after the concurrent new post arrives, and shows the new post first on refresh.",
+"F379": "Scrolling through multiple pages of matching peers advances newest-first without duplicates or skipped posts even across simultaneous timestamps, exact page boundaries, and newly arriving posts, and stops cleanly at the end.",
 "F38": "[D-1] Post content in feed (human confirmed Option A): Show recent public Bluesky posts from developers who share at least one active self-attested philosophy with the viewer.",
+"F380": "A page limit above two had an off-by-one boundary error or an arbitrary post count above four dropped an item (falsified by the pure-core multi-page pagination property test across all valid limits).",
+"F381": "Clients send feed skeleton requests with an unknown feed identifier while logged out, a missing feed parameter, a malformed cursor while logged out, an empty cursor, a non-canonical cursor, out-of-range or non-numeric page limits, forged or expired bearer tokens, a non-bearer authorization scheme, or an empty bearer token.",
+"F382": "Every invalid request is refused with a client or authentication error status, a clear client-safe error payload, zero feed items, no pagination cursor, and no leaked onboarding post.",
+"F383": "Unknown feed identifiers, malformed or empty cursors, out-of-range limits, and invalid authorization headers fail cleanly with clear errors and zero feed items.",
+"F384": "An arbitrary malformed cursor string not in the finite HTTP table bypassed parsing (falsified by the pure-core malformed cursor property test) or an unreadable database returned a success response (falsified by the wire contract test).",
+"F385": "Generated sets of mixed self-attested, app-signed, foreign-repo, and retracted claims with public posts are evaluated across authenticated and unauthenticated viewers.",
+"F386": "No combination of app-signed, third-party, or retracted claims can place an unattested developer into any personalized or cold-start feed.",
+"F387": "The database snapshot adapter dropped provenance or retraction references before calling the pure core (falsified by the real-database HTTP acceptance scenarios).",
+"F388": "Personalized feeds always show only matching peers' posts newest-first and never include the viewer's own posts.",
+"F389": "HTTP routing failed to forward the authenticated viewer identity (falsified by the real-server HTTP acceptance scenarios).",
 "F39": "[D-2] Cold-start and unauthenticated viewer (human confirmed Option A): For logged-out or zero-claim viewers, show a non-personalized fallback of recent posts from developers with active self-attested claims plus an onboarding post explaining how to publish claims via OpenLore (unattested developers never appear).",
+"F390": "Every valid cursor round-trips identically and every non-canonical or malformed string is refused as an invalid cursor.",
+"F391": "Valid pagination cursors never corrupt across pages and malformed cursors are always refused cleanly.",
+"F392": "HTTP query decoding accepted an empty or malformed cursor instead of returning an error (falsified by the invalid-request HTTP acceptance scenario and l3_malformed_cursor_is_refused).",
+"F393": "Paging through either personalized or cold-start feeds from start to end never repeats or drops posts and stops cleanly at the end.",
+"F394": "A concurrent new post arriving between HTTP page requests shifted the live database cursor window (falsified by the concurrent-new-post HTTP acceptance scenario).",
+"F395": "Workspace architectural check inspects feed handler dependencies, pure domain crate dependencies, and banned web frameworks.",
+"F396": "The feed handler depends only on read-only index reads with no write or signing ports, the pure domain crate has zero input-output dependencies, and banned frameworks remain absent.",
+"F397": "An HTTP handler returned malformed JSON or leaked items on error (falsified by the wire contract and HTTP refusal scenarios).",
+"F398": "Real feed handler and wire serialization output are exercised through the HTTP feed dispatcher for discovery metadata, feed skeleton responses, and client, authentication, and server error responses.",
+"F399": "Bluesky clients receive well-formed discovery, feed skeleton, and error payloads on every request.",
 "F4": "Only active, published, ADR-071 self-attested philosophy claims (author equals repo DID, not soft-retracted) feed the custom feed; third-party claims, CLI app-signed claims, unsigned or private review-app suggestions, and soft-retracted claims never cause a developer to appear in either the personalized feed or the cold-start fallback.",
 "F40": "[D-3] Feed granularity (human confirmed Option A): Ship a single personalized feed in v1 ('Developers who share my philosophies'); no per-philosophy topic feeds in v1.",
 "F41": "[D-4] Ordering and self-exclusion (human confirmed Option A): Exclude the viewer's own posts from the personalized feed and order matching posts chronological newest-first.",

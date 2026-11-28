@@ -21,12 +21,12 @@ use openlore_test_support::fake_bsky_feed::{
     app_signed_claim, assert_describe_lists_single_feed, assert_did_web_advertises_feed_generator,
     assert_error_refusal_has_zero_items, assert_skeleton_page_and_cursor,
     assert_skeleton_posts_in_order_excluding, bsky_post_row, foreign_repo_claim, http_get,
-    percent_encode_query_value, retraction_claim, self_attested_claim, FakeFeedAuth, HttpResponse,
-    ALEX_BEARER_TOKEN, ALEX_DID, ALEX_POST_URI, EXPIRED_BEARER_TOKEN, FEED_SERVICE_DID,
-    FEED_SERVICE_ENDPOINT, FEED_URI, JORDAN_DID, JORDAN_EQUAL_TS_POST_URI, JORDAN_POST_URI,
-    LOCAL_FIRST_PHILOSOPHY, MAYA_BEARER_TOKEN, MAYA_DID, MAYA_OWN_POST_URI,
-    MEMORY_SAFETY_PHILOSOPHY, ONBOARDING_POST_URI, SAM_DID, SAM_NEWER_POST_URI, SAM_OLDER_POST_URI,
-    UNKNOWN_FEED_URI,
+    http_get_with_raw_auth, percent_encode_query_value, retraction_claim, self_attested_claim,
+    FakeFeedAuth, HttpResponse, ALEX_BEARER_TOKEN, ALEX_DID, ALEX_POST_URI, EXPIRED_BEARER_TOKEN,
+    FEED_SERVICE_DID, FEED_SERVICE_ENDPOINT, FEED_URI, JORDAN_DID, JORDAN_EQUAL_TS_POST_URI,
+    JORDAN_POST_URI, LOCAL_FIRST_PHILOSOPHY, MAYA_BEARER_TOKEN, MAYA_DID, MAYA_OWN_POST_URI,
+    MEMORY_SAFETY_PHILOSOPHY, ONBOARDING_POST_URI, SAM_CONCURRENT_NEW_POST_URI, SAM_DID,
+    SAM_EARLIEST_POST_URI, SAM_NEWER_POST_URI, SAM_OLDER_POST_URI, UNKNOWN_FEED_URI,
 };
 use ports::{FeedPostRow, FeedPostStorePort, IndexStorePort, IndexedClaim};
 use tempfile::TempDir;
@@ -141,11 +141,30 @@ impl FeedTestHarness {
             .expect("ingest claim into live index.duckdb");
     }
 
+    fn ingest_posts(&self, posts: &[FeedPostRow]) {
+        self.store
+            .upsert_bsky_posts(posts)
+            .expect("ingest posts into live index.duckdb");
+    }
+
     async fn get(&self, path_and_query: &str, bearer: Option<&str>) -> HttpResponse {
         let addr = self.addr;
         let path = path_and_query.to_string();
         let token = bearer.map(str::to_string);
         tokio::task::spawn_blocking(move || http_get(addr, &path, token.as_deref()))
+            .await
+            .expect("HTTP request task joined")
+    }
+
+    async fn get_with_raw_auth(
+        &self,
+        path_and_query: &str,
+        authorization: Option<&str>,
+    ) -> HttpResponse {
+        let addr = self.addr;
+        let path = path_and_query.to_string();
+        let auth = authorization.map(str::to_string);
+        tokio::task::spawn_blocking(move || http_get_with_raw_auth(addr, &path, auth.as_deref()))
             .await
             .expect("HTTP request task joined")
     }
@@ -508,4 +527,408 @@ async fn s2_soft_retracted_sole_shared_claim_excludes_peer_from_subsequent_reads
         ],
         &[SAM_NEWER_POST_URI, SAM_OLDER_POST_URI],
     );
+}
+
+/// Cold-start fallback and multi-page onboarding (P3, P7, L1/F139, L4/F156, mutant N6, risk Y1):
+/// logged-out viewers and authenticated zero-claim viewers receive a non-personalized
+/// newest-first fallback of recent posts from active self-attested developers only,
+/// with the configured onboarding post emitted once at index 0 on page 1 and never
+/// repeated on subsequent pages (including `limit=1` onboarding-only page 1), while
+/// unattested developers are strictly excluded across every page.
+#[tokio::test]
+async fn s3_logged_out_and_zero_claim_viewers_page_cold_start_fallback_with_onboarding_once() {
+    let claims = vec![
+        self_attested_claim(
+            "bafyreimaya-s3-cold-00000000000000000000000000000000000001",
+            MAYA_DID,
+            "github:maya/local-notes",
+            LOCAL_FIRST_PHILOSOPHY,
+            1_730_000_001_000,
+        ),
+        self_attested_claim(
+            "bafyreisam-s3-cold-000000000000000000000000000000000000001",
+            SAM_DID,
+            "github:sam/offline-sync",
+            LOCAL_FIRST_PHILOSOPHY,
+            1_730_000_002_000,
+        ),
+        self_attested_claim(
+            "bafyreijordan-s3-cold-00000000000000000000000000000000001",
+            JORDAN_DID,
+            "github:jordan/safe-parser",
+            MEMORY_SAFETY_PHILOSOPHY,
+            1_730_000_003_000,
+        ),
+        // Alex holds only non-self-attested claims (zero active self-attested claims).
+        app_signed_claim(
+            "bafyreialex-s3-app-00000000000000000000000000000000000001",
+            ALEX_DID,
+            "github:alex/cli-signed-repo",
+            LOCAL_FIRST_PHILOSOPHY,
+            1_730_000_004_000,
+        ),
+        foreign_repo_claim(
+            "bafyreialex-s3-foreign-0000000000000000000000000000000001",
+            ALEX_DID,
+            SAM_DID,
+            "github:alex/third-party-claim",
+            MEMORY_SAFETY_PHILOSOPHY,
+            1_730_000_005_000,
+        ),
+    ];
+    let posts = vec![
+        bsky_post_row(SAM_OLDER_POST_URI, SAM_DID, 1_730_000_100_000)
+            .expect("valid Sam older post"),
+        bsky_post_row(SAM_NEWER_POST_URI, SAM_DID, 1_730_000_200_000)
+            .expect("valid Sam newer post"),
+        bsky_post_row(JORDAN_POST_URI, JORDAN_DID, 1_730_000_250_000).expect("valid Jordan post"),
+        bsky_post_row(MAYA_OWN_POST_URI, MAYA_DID, 1_730_000_300_000).expect("valid Maya own post"),
+        // Alex's post is newest so any unattested leak surfaces immediately.
+        bsky_post_row(ALEX_POST_URI, ALEX_DID, 1_730_000_400_000).expect("valid Alex post"),
+    ];
+    let harness = FeedTestHarness::start_with_seed(&claims, &posts).await;
+
+    // 1. Logged-out viewer starting with limit=1 (onboarding-only page 1) then paging to end.
+    let lo_page1 = harness.get_skeleton(None, Some(1), None).await;
+    let lo_cursor1 =
+        assert_skeleton_page_and_cursor(&lo_page1, &[ONBOARDING_POST_URI], &[ALEX_POST_URI])
+            .expect("logged-out page 1 (limit=1) must return a cursor while fallback posts remain");
+
+    let lo_page2 = harness.get_skeleton(None, Some(1), Some(&lo_cursor1)).await;
+    let lo_cursor2 = assert_skeleton_page_and_cursor(
+        &lo_page2,
+        &[MAYA_OWN_POST_URI],
+        &[ONBOARDING_POST_URI, ALEX_POST_URI],
+    )
+    .expect("logged-out page 2 must return a cursor while older posts remain");
+
+    let lo_page3 = harness.get_skeleton(None, Some(2), Some(&lo_cursor2)).await;
+    let lo_cursor3 = assert_skeleton_page_and_cursor(
+        &lo_page3,
+        &[JORDAN_POST_URI, SAM_NEWER_POST_URI],
+        &[ONBOARDING_POST_URI, MAYA_OWN_POST_URI, ALEX_POST_URI],
+    )
+    .expect("logged-out page 3 must return a cursor while Sam's older post remains");
+
+    let lo_page4 = harness.get_skeleton(None, Some(2), Some(&lo_cursor3)).await;
+    let lo_cursor4 = assert_skeleton_page_and_cursor(
+        &lo_page4,
+        &[SAM_OLDER_POST_URI],
+        &[
+            ONBOARDING_POST_URI,
+            MAYA_OWN_POST_URI,
+            JORDAN_POST_URI,
+            SAM_NEWER_POST_URI,
+            ALEX_POST_URI,
+        ],
+    );
+    assert!(
+        lo_cursor4.is_none(),
+        "logged-out final page must terminate with cursor absent; got {lo_cursor4:?}"
+    );
+
+    // 2. Authenticated zero-claim viewer (Alex) paging with limit=2: onboarding once on page 1,
+    //    never repeated on page 2+, Alex's own unattested post excluded on every page.
+    let zc_page1 = harness
+        .get_skeleton(Some(ALEX_BEARER_TOKEN), Some(2), None)
+        .await;
+    let zc_cursor1 = assert_skeleton_page_and_cursor(
+        &zc_page1,
+        &[ONBOARDING_POST_URI, MAYA_OWN_POST_URI],
+        &[ALEX_POST_URI],
+    )
+    .expect("zero-claim page 1 must return a cursor while older posts remain");
+
+    let zc_page2 = harness
+        .get_skeleton(Some(ALEX_BEARER_TOKEN), Some(2), Some(&zc_cursor1))
+        .await;
+    let zc_cursor2 = assert_skeleton_page_and_cursor(
+        &zc_page2,
+        &[JORDAN_POST_URI, SAM_NEWER_POST_URI],
+        &[ONBOARDING_POST_URI, MAYA_OWN_POST_URI, ALEX_POST_URI],
+    )
+    .expect("zero-claim page 2 must return a cursor while Sam's older post remains");
+
+    let zc_page3 = harness
+        .get_skeleton(Some(ALEX_BEARER_TOKEN), Some(2), Some(&zc_cursor2))
+        .await;
+    let zc_cursor3 = assert_skeleton_page_and_cursor(
+        &zc_page3,
+        &[SAM_OLDER_POST_URI],
+        &[
+            ONBOARDING_POST_URI,
+            MAYA_OWN_POST_URI,
+            JORDAN_POST_URI,
+            SAM_NEWER_POST_URI,
+            ALEX_POST_URI,
+        ],
+    );
+    assert!(
+        zc_cursor3.is_none(),
+        "zero-claim final page must terminate with cursor absent; got {zc_cursor3:?}"
+    );
+}
+
+/// Multi-page personalized pagination (P3, P8, L2/F145, L3/F151, L4/F156, mutants N5 & N7, risk Y4):
+/// paging newest-first across equal-millisecond ties spanning a page boundary and an exact
+/// page-size multiple terminates cleanly with `cursor: None` and zero duplicates; ingesting
+/// a brand-new post between page 1 and page 2 neither duplicates nor skips older posts, and
+/// a top refresh places the newly arrived post at the newest-first head.
+#[tokio::test]
+async fn s3_personalized_pagination_advances_newest_first_across_ties_exact_multiples_and_new_posts(
+) {
+    let claims = vec![
+        self_attested_claim(
+            "bafyreimaya-s3-page-lf-0000000000000000000000000000000001",
+            MAYA_DID,
+            "github:maya/local-notes",
+            LOCAL_FIRST_PHILOSOPHY,
+            1_730_000_001_000,
+        ),
+        self_attested_claim(
+            "bafyreimaya-s3-page-ms-0000000000000000000000000000000002",
+            MAYA_DID,
+            "github:maya/safe-runtime",
+            MEMORY_SAFETY_PHILOSOPHY,
+            1_730_000_002_000,
+        ),
+        self_attested_claim(
+            "bafyreisam-s3-page-lf-00000000000000000000000000000000001",
+            SAM_DID,
+            "github:sam/offline-sync",
+            LOCAL_FIRST_PHILOSOPHY,
+            1_730_000_003_000,
+        ),
+        self_attested_claim(
+            "bafyreijordan-s3-page-ms-00000000000000000000000000000001",
+            JORDAN_DID,
+            "github:jordan/safe-parser",
+            MEMORY_SAFETY_PHILOSOPHY,
+            1_730_000_004_000,
+        ),
+    ];
+    // Exactly 4 matching peer posts (exact multiple of limit=2), with an equal-millisecond tie
+    // (1_730_000_100_000) split directly across the page 1 / page 2 boundary.
+    let posts = vec![
+        bsky_post_row(SAM_EARLIEST_POST_URI, SAM_DID, 1_730_000_050_000)
+            .expect("valid Sam earliest post"),
+        bsky_post_row(JORDAN_EQUAL_TS_POST_URI, JORDAN_DID, 1_730_000_100_000)
+            .expect("valid Jordan equal-ts post"),
+        bsky_post_row(SAM_OLDER_POST_URI, SAM_DID, 1_730_000_100_000)
+            .expect("valid Sam equal-ts post"),
+        bsky_post_row(JORDAN_POST_URI, JORDAN_DID, 1_730_000_250_000).expect("valid Jordan post"),
+        // Maya's own post is excluded in personalized mode.
+        bsky_post_row(MAYA_OWN_POST_URI, MAYA_DID, 1_730_000_300_000).expect("valid Maya own post"),
+    ];
+    let harness = FeedTestHarness::start_with_seed(&claims, &posts).await;
+
+    // Pass 1: Exact page-size multiple (4 posts, limit=2) with equal-timestamp tie across boundary.
+    let page1 = harness
+        .get_skeleton(Some(MAYA_BEARER_TOKEN), Some(2), None)
+        .await;
+    let cursor1 = assert_skeleton_page_and_cursor(
+        &page1,
+        &[JORDAN_POST_URI, SAM_OLDER_POST_URI],
+        &[MAYA_OWN_POST_URI, ONBOARDING_POST_URI],
+    )
+    .expect("page 1 must return a cursor when 2 older posts remain");
+
+    let page2 = harness
+        .get_skeleton(Some(MAYA_BEARER_TOKEN), Some(2), Some(&cursor1))
+        .await;
+    let cursor2 = assert_skeleton_page_and_cursor(
+        &page2,
+        &[JORDAN_EQUAL_TS_POST_URI, SAM_EARLIEST_POST_URI],
+        &[
+            JORDAN_POST_URI,
+            SAM_OLDER_POST_URI,
+            MAYA_OWN_POST_URI,
+            ONBOARDING_POST_URI,
+        ],
+    );
+    assert!(
+        cursor2.is_none(),
+        "exact page-size multiple must terminate cleanly on page 2 with cursor absent; got {cursor2:?}"
+    );
+
+    // Pass 2: Concurrent new post arrives after page 1 is fetched; page 2 with page 1's cursor
+    // advances cleanly with zero duplicates or skips, and a top refresh places the new post first.
+    let page1_again = harness
+        .get_skeleton(Some(MAYA_BEARER_TOKEN), Some(2), None)
+        .await;
+    let cursor_before_new = assert_skeleton_page_and_cursor(
+        &page1_again,
+        &[JORDAN_POST_URI, SAM_OLDER_POST_URI],
+        &[MAYA_OWN_POST_URI],
+    )
+    .expect("page 1 must return a cursor before concurrent ingest");
+
+    harness.ingest_posts(&[
+        bsky_post_row(SAM_CONCURRENT_NEW_POST_URI, SAM_DID, 1_730_000_350_000)
+            .expect("valid concurrent new post"),
+    ]);
+
+    let page2_after_new = harness
+        .get_skeleton(Some(MAYA_BEARER_TOKEN), Some(2), Some(&cursor_before_new))
+        .await;
+    let cursor_after_new = assert_skeleton_page_and_cursor(
+        &page2_after_new,
+        &[JORDAN_EQUAL_TS_POST_URI, SAM_EARLIEST_POST_URI],
+        &[
+            SAM_CONCURRENT_NEW_POST_URI,
+            JORDAN_POST_URI,
+            SAM_OLDER_POST_URI,
+            MAYA_OWN_POST_URI,
+        ],
+    );
+    assert!(
+        cursor_after_new.is_none(),
+        "page 2 after concurrent new post must terminate cleanly with cursor absent; got {cursor_after_new:?}"
+    );
+
+    let refreshed = harness
+        .get_skeleton(Some(MAYA_BEARER_TOKEN), Some(10), None)
+        .await;
+    let refreshed_cursor = assert_skeleton_page_and_cursor(
+        &refreshed,
+        &[
+            SAM_CONCURRENT_NEW_POST_URI,
+            JORDAN_POST_URI,
+            SAM_OLDER_POST_URI,
+            JORDAN_EQUAL_TS_POST_URI,
+            SAM_EARLIEST_POST_URI,
+        ],
+        &[MAYA_OWN_POST_URI, ONBOARDING_POST_URI],
+    );
+    assert!(
+        refreshed_cursor.is_none(),
+        "full top refresh must terminate with cursor absent; got {refreshed_cursor:?}"
+    );
+}
+
+struct RawAuthInvalidCase<'a> {
+    label: &'a str,
+    path: String,
+    authorization: Option<&'a str>,
+    expected_status: u16,
+    allowed_errors: &'a [&'a str],
+}
+
+/// Fail-closed invalid request refusals (P3, P8, L3/F151, L5/F160..F163, mutant N4, risk Y1):
+/// unknown feed URI (including logged-out), missing feed parameter, malformed/empty/non-canonical
+/// cursor, out-of-range or non-numeric limit, and invalid/expired/malformed Authorization headers
+/// all return clean HTTP 400/401 XRPC JSON errors with zero feed items, no cursor, and no
+/// onboarding post leak.
+#[tokio::test]
+async fn s3_invalid_feed_requests_fail_closed_with_zero_items_and_no_onboarding_leak() {
+    let harness = FeedTestHarness::start_with_maya_sam_and_jordan().await;
+    let valid_feed = percent_encode_query_value(FEED_URI);
+    let unknown_feed = percent_encode_query_value(UNKNOWN_FEED_URI);
+    let non_canonical_cursor =
+        percent_encode_query_value(&format!("+1730000100000::{SAM_OLDER_POST_URI}"));
+    let maya_auth = format!("Bearer {MAYA_BEARER_TOKEN}");
+    let expired_auth = format!("Bearer {EXPIRED_BEARER_TOKEN}");
+
+    let cases = [
+        RawAuthInvalidCase {
+            label: "L5/F160 + N4 unknown feed URI while logged out",
+            path: format!("/xrpc/app.bsky.feed.getFeedSkeleton?feed={unknown_feed}"),
+            authorization: None,
+            expected_status: 400,
+            allowed_errors: &["UnknownFeed"],
+        },
+        RawAuthInvalidCase {
+            label: "L5/F160 missing feed query parameter",
+            path: "/xrpc/app.bsky.feed.getFeedSkeleton?limit=5".to_string(),
+            authorization: None,
+            expected_status: 400,
+            allowed_errors: &["InvalidRequest"],
+        },
+        RawAuthInvalidCase {
+            label: "L5/F161 + N4 malformed cursor while logged out",
+            path: format!(
+                "/xrpc/app.bsky.feed.getFeedSkeleton?feed={valid_feed}&cursor=not-a-valid-cursor"
+            ),
+            authorization: None,
+            expected_status: 400,
+            allowed_errors: &["InvalidRequest"],
+        },
+        RawAuthInvalidCase {
+            label: "L5/F161 empty-string cursor",
+            path: format!("/xrpc/app.bsky.feed.getFeedSkeleton?feed={valid_feed}&cursor="),
+            authorization: Some(&maya_auth),
+            expected_status: 400,
+            allowed_errors: &["InvalidRequest"],
+        },
+        RawAuthInvalidCase {
+            label: "L3/F151 + L5/F161 non-canonical cursor timestamp",
+            path: format!(
+                "/xrpc/app.bsky.feed.getFeedSkeleton?feed={valid_feed}&cursor={non_canonical_cursor}"
+            ),
+            authorization: Some(&maya_auth),
+            expected_status: 400,
+            allowed_errors: &["InvalidRequest"],
+        },
+        RawAuthInvalidCase {
+            label: "L5/F162 limit=0 out of range",
+            path: format!("/xrpc/app.bsky.feed.getFeedSkeleton?feed={valid_feed}&limit=0"),
+            authorization: None,
+            expected_status: 400,
+            allowed_errors: &["InvalidRequest"],
+        },
+        RawAuthInvalidCase {
+            label: "L5/F162 limit=101 out of range",
+            path: format!("/xrpc/app.bsky.feed.getFeedSkeleton?feed={valid_feed}&limit=101"),
+            authorization: Some(&maya_auth),
+            expected_status: 400,
+            allowed_errors: &["InvalidRequest"],
+        },
+        RawAuthInvalidCase {
+            label: "L5/F162 non-numeric limit",
+            path: format!("/xrpc/app.bsky.feed.getFeedSkeleton?feed={valid_feed}&limit=abc"),
+            authorization: Some(&maya_auth),
+            expected_status: 400,
+            allowed_errors: &["InvalidRequest"],
+        },
+        RawAuthInvalidCase {
+            label: "L5/F163 forged Bearer JWT",
+            path: format!("/xrpc/app.bsky.feed.getFeedSkeleton?feed={valid_feed}"),
+            authorization: Some("Bearer forged.invalid.jwt"),
+            expected_status: 401,
+            allowed_errors: &["AuthMissing", "ExpiredToken"],
+        },
+        RawAuthInvalidCase {
+            label: "L5/F163 expired Bearer JWT",
+            path: format!("/xrpc/app.bsky.feed.getFeedSkeleton?feed={valid_feed}"),
+            authorization: Some(&expired_auth),
+            expected_status: 401,
+            allowed_errors: &["ExpiredToken", "AuthMissing"],
+        },
+        RawAuthInvalidCase {
+            label: "L5/F163 non-Bearer Authorization scheme",
+            path: format!("/xrpc/app.bsky.feed.getFeedSkeleton?feed={valid_feed}"),
+            authorization: Some("Basic dXNlcjpwYXNz"),
+            expected_status: 401,
+            allowed_errors: &["AuthMissing"],
+        },
+        RawAuthInvalidCase {
+            label: "L5/F163 empty Bearer token",
+            path: format!("/xrpc/app.bsky.feed.getFeedSkeleton?feed={valid_feed}"),
+            authorization: Some("Bearer "),
+            expected_status: 401,
+            allowed_errors: &["AuthMissing"],
+        },
+    ];
+
+    for case in &cases {
+        let response = harness
+            .get_with_raw_auth(&case.path, case.authorization)
+            .await;
+        assert_error_refusal_has_zero_items(
+            &response,
+            case.expected_status,
+            case.allowed_errors,
+            case.label,
+        );
+    }
 }

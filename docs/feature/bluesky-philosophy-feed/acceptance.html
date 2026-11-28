@@ -529,6 +529,268 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <h6>Obligations</h6>
 
 
+<h3>S3</h3>
+
+<h5>Covers</h5>
+
+<p>P3</p>
+
+<p>P7</p>
+
+<pre><code>A logged-out visitor starting with a page size of one and an authenticated zero-claim developer paging with a page size of two open the custom feed while active self-attested developers and an unattested developer with a newer post all have public Bluesky posts.
+</code></pre>
+
+<pre><code>Both viewers receive the onboarding post once at the start of page one and never again on later pages, followed by recent public posts strictly from active self-attested developers in newest-first order, excluding the unattested developer on every page and terminating cleanly with no cursor.
+</code></pre>
+
+<pre><code>Logged-out and zero-claim Bluesky users see recent posts from active self-attested developers plus a single onboarding post on page one, never see unattested developers, and page cleanly to the end without repeating the onboarding post.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/openlore-indexer/tests/feed_generator_acceptance.rs::s3_logged_out_and_zero_claim_viewers_page_cold_start_fallback_with_onboarding_once</p>
+
+<pre><code>The configured onboarding post URI pointed to a deleted or private post on Bluesky, or a signed-in viewer with active claims and zero matching peers saw an empty feed versus fallback (checked outside the skeleton HTTP surface).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+
+
+<h5>Covers</h5>
+
+<p>P3</p>
+
+<p>P8</p>
+
+<pre><code>An authenticated developer with active self-attested claims pages through four matching peer posts in pages of two where two equal-millisecond posts straddle the page boundary, then repeats paging while a brand-new matching peer post is ingested between page one and page two and refreshes from the top.
+</code></pre>
+
+<pre><code>Paging returns every matching peer post strictly newest-first without repeating or skipping any post across the equal-millisecond tie, terminates cleanly with no cursor on the exact page-size multiple, keeps page two free of duplicates or skips after the concurrent new post arrives, and shows the new post first on refresh.
+</code></pre>
+
+<pre><code>Scrolling through multiple pages of matching peers advances newest-first without duplicates or skipped posts even across simultaneous timestamps, exact page boundaries, and newly arriving posts, and stops cleanly at the end.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/openlore-indexer/tests/feed_generator_acceptance.rs::s3_personalized_pagination_advances_newest_first_across_ties_exact_multiples_and_new_posts</p>
+
+<pre><code>A page limit above two had an off-by-one boundary error or an arbitrary post count above four dropped an item (falsified by the pure-core multi-page pagination property test across all valid limits).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+
+
+
+
+<h5>Covers</h5>
+
+<p>P3</p>
+
+<p>P8</p>
+
+<pre><code>Clients send feed skeleton requests with an unknown feed identifier while logged out, a missing feed parameter, a malformed cursor while logged out, an empty cursor, a non-canonical cursor, out-of-range or non-numeric page limits, forged or expired bearer tokens, a non-bearer authorization scheme, or an empty bearer token.
+</code></pre>
+
+<pre><code>Every invalid request is refused with a client or authentication error status, a clear client-safe error payload, zero feed items, no pagination cursor, and no leaked onboarding post.
+</code></pre>
+
+<pre><code>Unknown feed identifiers, malformed or empty cursors, out-of-range limits, and invalid authorization headers fail cleanly with clear errors and zero feed items.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/openlore-indexer/tests/feed_generator_acceptance.rs::s3_invalid_feed_requests_fail_closed_with_zero_items_and_no_onboarding_leak</p>
+
+<pre><code>An arbitrary malformed cursor string not in the finite HTTP table bypassed parsing (falsified by the pure-core malformed cursor property test) or an unreadable database returned a success response (falsified by the wire contract test).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+
+
+
+
+<h5>Covers</h5>
+
+<p>P3</p>
+
+<p>P7</p>
+
+<pre><code>Generated sets of mixed self-attested, app-signed, foreign-repo, and retracted claims with public posts are evaluated across authenticated and unauthenticated viewers.
+</code></pre>
+
+<pre><code>Every non-onboarding post returned belongs to an author in the independently computed active self-attested author set.
+</code></pre>
+
+<pre><code>No combination of app-signed, third-party, or retracted claims can place an unattested developer into any personalized or cold-start feed.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/appview-domain/src/feed.rs::feed::tests::l1_self_attested_only_trust_invariant</p>
+
+<pre><code>The database snapshot adapter dropped provenance or retraction references before calling the pure core (falsified by the real-database HTTP acceptance scenarios).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+<h5>Covers</h5>
+
+<p>P3</p>
+
+<p>P8</p>
+
+<pre><code>Generated claim sets, public posts including viewer own posts and equal-millisecond ties, and authenticated viewers are queried for personalized feeds.
+</code></pre>
+
+<pre><code>Every returned post excludes the viewer&#x27;s own posts, matches at least one shared active self-attested philosophy, and follows strict newest-first order.
+</code></pre>
+
+<pre><code>Personalized feeds always show only matching peers&#x27; posts newest-first and never include the viewer&#x27;s own posts.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/appview-domain/src/feed.rs::feed::tests::l2_personalized_match_self_exclusion_and_newest_first</p>
+
+<pre><code>HTTP routing failed to forward the authenticated viewer identity (falsified by the real-server HTTP acceptance scenarios).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+<h5>Covers</h5>
+
+<p>P3</p>
+
+<p>P8</p>
+
+<pre><code>Generated valid pagination cursors are encoded and parsed back, and arbitrary strings are passed to cursor parsing.
+</code></pre>
+
+<pre><code>Every valid cursor round-trips identically and every non-canonical or malformed string is refused as an invalid cursor.
+</code></pre>
+
+<pre><code>Valid pagination cursors never corrupt across pages and malformed cursors are always refused cleanly.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/appview-domain/src/feed.rs::feed::tests::l3_feed_cursor_round_trip</p>
+
+<pre><code>HTTP query decoding accepted an empty or malformed cursor instead of returning an error (falsified by the invalid-request HTTP acceptance scenario and l3_malformed_cursor_is_refused).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+<h5>Covers</h5>
+
+<p>P3</p>
+
+<p>P7</p>
+
+<p>P8</p>
+
+<pre><code>Generated claim and post snapshots are walked page by page from the start until no cursor remains across all valid page limits for personalized and cold-start viewers.
+</code></pre>
+
+<pre><code>Concatenated pages match the full single-shot stream with zero duplicates, zero skipped posts, clean termination, and the onboarding post once at index zero in cold-start.
+</code></pre>
+
+<pre><code>Paging through either personalized or cold-start feeds from start to end never repeats or drops posts and stops cleanly at the end.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/appview-domain/src/feed.rs::feed::tests::l4_pagination_completeness_and_non_duplication</p>
+
+<pre><code>A concurrent new post arriving between HTTP page requests shifted the live database cursor window (falsified by the concurrent-new-post HTTP acceptance scenario).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+<h5>Covers</h5>
+
+<p>P3</p>
+
+<pre><code>Workspace architectural check inspects feed handler dependencies, pure domain crate dependencies, and banned web frameworks.
+</code></pre>
+
+<pre><code>The feed handler depends only on read-only index reads with no write or signing ports, the pure domain crate has zero input-output dependencies, and banned frameworks remain absent.
+</code></pre>
+
+<pre><code>The feed generator remains strictly read-only and structurally isolated from write or signing capabilities.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>xtask/src/check_arch.rs::check-arch</p>
+
+<pre><code>An HTTP handler returned malformed JSON or leaked items on error (falsified by the wire contract and HTTP refusal scenarios).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P3</p>
+
+<p>P8</p>
+
+<pre><code>Real feed handler and wire serialization output are exercised through the HTTP feed dispatcher for discovery metadata, feed skeleton responses, and client, authentication, and server error responses.
+</code></pre>
+
+<pre><code>All responses deserialize cleanly into the expected Bluesky feed generator wire shapes with valid post identifiers, optional cursor, and zero-item error payloads.
+</code></pre>
+
+<pre><code>Bluesky clients receive well-formed discovery, feed skeleton, and error payloads on every request.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>crates/openlore-indexer/tests/feed_contract.rs::t2_feed_wire_contract_discovery_skeleton_and_errors</p>
+
+<pre><code>Real TCP HTTP framing failed over loopback sockets (falsified by the real-server HTTP acceptance scenarios).
+</code></pre>
+
+<h6>Obligations</h6>
+
+
 <h2>Expectations</h2>
 
 <h3>Rows</h3>

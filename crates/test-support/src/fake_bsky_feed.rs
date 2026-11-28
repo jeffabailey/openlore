@@ -70,6 +70,14 @@ pub const SAM_NEWER_POST_URI: &str = "at://did:plc:sam-feed-test/app.bsky.feed.p
 /// Sam's older public Bluesky post AT-URI.
 pub const SAM_OLDER_POST_URI: &str = "at://did:plc:sam-feed-test/app.bsky.feed.post/3k7older0001";
 
+/// Sam's earliest public Bluesky post AT-URI (used for multi-page exact-multiple boundary tests).
+pub const SAM_EARLIEST_POST_URI: &str =
+    "at://did:plc:sam-feed-test/app.bsky.feed.post/3k7earliest1";
+
+/// Sam's newly ingested public Bluesky post AT-URI arriving concurrently between page requests.
+pub const SAM_CONCURRENT_NEW_POST_URI: &str =
+    "at://did:plc:sam-feed-test/app.bsky.feed.post/3k7newest999";
+
 /// Maya's own public Bluesky post AT-URI (newer than Sam's posts; must be excluded).
 pub const MAYA_OWN_POST_URI: &str = "at://did:plc:maya-feed-test/app.bsky.feed.post/3k7maya00001";
 
@@ -330,8 +338,18 @@ impl HttpResponse {
     }
 }
 
-/// Issue a real HTTP/1.1 GET request to `addr` over loopback TCP.
+/// Issue a real HTTP/1.1 GET request to `addr` over loopback TCP with an optional Bearer token.
 pub fn http_get(addr: SocketAddr, path_and_query: &str, bearer: Option<&str>) -> HttpResponse {
+    let auth_header = bearer.map(|token| format!("Bearer {token}"));
+    http_get_with_raw_auth(addr, path_and_query, auth_header.as_deref())
+}
+
+/// Issue a real HTTP/1.1 GET request to `addr` over loopback TCP with a raw `Authorization` header value.
+pub fn http_get_with_raw_auth(
+    addr: SocketAddr,
+    path_and_query: &str,
+    authorization: Option<&str>,
+) -> HttpResponse {
     let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(5))
         .unwrap_or_else(|err| panic!("connect to query server at {addr}: {err}"));
     stream
@@ -344,8 +362,8 @@ pub fn http_get(addr: SocketAddr, path_and_query: &str, bearer: Option<&str>) ->
     let mut request = format!(
         "GET {path_and_query} HTTP/1.1\r\nHost: {addr}\r\nAccept: application/json\r\nConnection: close\r\n"
     );
-    if let Some(token) = bearer {
-        request.push_str(&format!("Authorization: Bearer {token}\r\n"));
+    if let Some(auth) = authorization {
+        request.push_str(&format!("Authorization: {auth}\r\n"));
     }
     request.push_str("\r\n");
 
@@ -551,6 +569,10 @@ pub fn assert_error_refusal_has_zero_items(
     assert_eq!(
         feed_items, 0,
         "{context}: error response must contain zero feed items; got {doc}"
+    );
+    assert!(
+        !response.body.contains(ONBOARDING_POST_URI),
+        "{context}: error response must never leak onboarding post; got {doc}"
     );
     assert!(
         doc.get("cursor").is_none() || doc.get("cursor").is_some_and(Value::is_null),
