@@ -49,6 +49,11 @@ path = "../../tests/acceptance/bluesky_labeler_walking_skeleton.rs"
 harness = true
 
 [[test]]
+name = "bluesky_labeler_provenance_and_retraction"
+path = "../../tests/acceptance/bluesky_labeler_provenance_and_retraction.rs"
+harness = true
+
+[[test]]
 name = "labeler_contract"
 path = "tests/labeler_contract.rs"
 harness = true
