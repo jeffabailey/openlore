@@ -1,0 +1,57 @@
+[package]
+name = "openlore-labeler"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "OpenLore Bluesky Philosophy Labeler — the FIFTH composition root (ADR-001): serves /.well-known/did.json and com.atproto.label.queryLabels with P-256 DAG-CBOR signed v1 labels over a strictly read-only index.duckdb."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "openlore-labeler"
+path = "src/main.rs"
+
+[dependencies]
+labeler-domain = { path = "../labeler-domain" }
+lexicon = { path = "../lexicon" }
+ports = { path = "../ports" }
+claim-domain = { path = "../claim-domain" }
+adapter-index-store = { path = "../adapter-index-store" }
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+bytes = "1"
+tokio = { workspace = true, features = ["macros", "rt", "net", "time", "sync"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+clap = { version = "4", features = ["derive"] }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+base64 = { version = "0.22", default-features = false, features = ["alloc"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+proptest = { workspace = true }
+chrono = { workspace = true }
+ciborium = "0.2"
+p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
+sha2 = "0.10"
+multibase = "0.9"
+
+[[test]]
+name = "bluesky_labeler_walking_skeleton"
+path = "../../tests/acceptance/bluesky_labeler_walking_skeleton.rs"
+harness = true
+
+[[test]]
+name = "labeler_contract"
+path = "tests/labeler_contract.rs"
+harness = true
+
+[lints]
+workspace = true

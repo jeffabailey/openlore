@@ -55,6 +55,11 @@ members = [
     # DISTILL 2026-10-27 RED scaffolds.
     "crates/adapter-s3-index-object",
     "crates/openlore-indexer-lambda",
+    # bluesky-philosophy-labeler (ADR-001) — the PURE labeler core and the
+    # FIFTH composition root isolating the #atproto_label signing key outside
+    # openlore-indexer (Core-3 / ADR-023).
+    "crates/labeler-domain",
+    "crates/openlore-labeler",
     "crates/cli",
     "crates/test-support",
     "xtask",

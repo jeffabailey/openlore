@@ -1,0 +1,31 @@
+[package]
+name = "labeler-domain"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Pure functional core for the OpenLore Bluesky Philosophy Labeler (ADR-001): ADR-071 eligibility, soft-retraction negation, DAG-CBOR P-256 low-S signing/verification, uriPatterns, and keyset cursor pagination. Zero I/O."
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+claim-domain = { path = "../claim-domain" }
+lexicon = { path = "../lexicon" }
+ports = { path = "../ports" }
+chrono = { workspace = true }
+thiserror = { workspace = true }
+p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
+ciborium = "0.2"
+sha2 = "0.10"
+multibase = "0.9"
+base64 = { version = "0.22", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+proptest = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

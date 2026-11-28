@@ -123,11 +123,14 @@ const ADAPTER_DEPENDENT_EXEMPT_MEMBERS: &[&str] = &["xtask", "openlore-test-supp
 /// scale-to-zero-hosting (ADR-090) adds the FOURTH root, the Lambda
 /// `openlore-indexer-lambda`; its forbidden set is kept by
 /// [`check_indexer_capability_boundary`] too.
+/// bluesky-philosophy-labeler (ADR-001) adds the FIFTH root, `openlore-labeler`,
+/// isolating the `#atproto_label` signing key outside `openlore-indexer` (Core-3 / ADR-023).
 const COMPOSITION_ROOTS: &[&str] = &[
     "cli",
     "openlore-indexer",
     "openlore-review-app",
     "openlore-indexer-lambda",
+    "openlore-labeler",
 ];
 
 /// The user's CLI composition root, per ADR-009. Named separately because the
@@ -651,6 +654,8 @@ const INDEXER_FORBIDDEN_DEPS: &[&str] = &[
     "adapter-atproto-pds",
     "adapter-atproto-oauth",
     "adapter-github",
+    "labeler-domain",
+    "openlore-labeler",
 ];
 
 /// Indexer-side adapters the `cli` composition root MUST NOT link (I-3 second
@@ -995,6 +1000,11 @@ pub fn check_workspace(workspace: &Workspace) -> Vec<Violation> {
         "review-domain",
         "review-domain MUST NOT transitively depend on tokio/reqwest/duckdb/keyring/atrium-* (ADR-072; the pure review/consent core)",
     ));
+    violations.extend(check_pure_core_no_io(
+        workspace,
+        "labeler-domain",
+        "labeler-domain MUST NOT transitively depend on tokio/reqwest/duckdb/keyring/atrium-* (ADR-001; the pure Bluesky philosophy labeler core)",
+    ));
     violations.extend(check_ports_async_trait_only(workspace));
     violations.extend(check_no_adapter_depends_on_adapter(workspace));
     violations.extend(check_only_cli_depends_on_adapters(workspace));
@@ -1009,6 +1019,9 @@ pub fn check_workspace(workspace: &Workspace) -> Vec<Violation> {
     violations.extend(check_viewer_capability_boundary(workspace));
     // bluesky-claim-review-app (ADR-072): the third root's disjoint adapters.
     violations.extend(check_review_app_capability_boundary(workspace));
+    // bluesky-philosophy-labeler (ADR-001 / Core-3 / ADR-023): the fifth root's
+    // strict read-only boundary and signing-key isolation from openlore-indexer.
+    violations.extend(check_labeler_capability_boundary(workspace));
     violations
 }
 
@@ -3570,6 +3583,73 @@ pub fn check_review_app_capability_boundary(workspace: &Workspace) -> Vec<Violat
                            adapter-review-store (ADR-072)",
                 }),
         );
+    }
+    violations
+}
+
+/// Fifth composition root (`openlore-labeler`, ADR-001 / Core-3 / ADR-023).
+const LABELER_ROOT: &str = "openlore-labeler";
+
+/// Pure core for the Bluesky philosophy labeler.
+const LABELER_DOMAIN: &str = "labeler-domain";
+
+/// Capabilities `openlore-labeler` must never reach: local store, PDS write,
+/// OAuth, review store, publish, viewer, indexer HTTP server, ingest, GitHub,
+/// Lambda S3 adapter, or any other composition root.
+const LABELER_FORBIDDEN_DEPS: &[&str] = &[
+    "adapter-duckdb",
+    "adapter-atproto-pds",
+    "adapter-atproto-oauth",
+    "adapter-review-store",
+    "adapter-publish-http",
+    "adapter-http-viewer",
+    "adapter-xrpc-query-server",
+    "adapter-atproto-ingest",
+    "adapter-github",
+    "adapter-s3-index-object",
+    "openlore-indexer",
+    "openlore-indexer-lambda",
+    "openlore-review-app",
+    "cli",
+];
+
+/// Pure dep-graph check for the fifth root (`openlore-labeler`) and Core-3 /
+/// ADR-023 isolation from `openlore-indexer`, `openlore-indexer-lambda`,
+/// `openlore-review-app`, and `cli`.
+pub fn check_labeler_capability_boundary(workspace: &Workspace) -> Vec<Violation> {
+    let mut violations = Vec::new();
+    if workspace.members.contains(LABELER_ROOT) {
+        let transitive = workspace.transitive_deps(LABELER_ROOT);
+        violations.extend(
+            LABELER_FORBIDDEN_DEPS
+                .iter()
+                .filter(|dep| transitive.contains(**dep))
+                .map(|dep| Violation {
+                    package: LABELER_ROOT.to_string(),
+                    forbidden: (*dep).to_string(),
+                    rule: "openlore-labeler MUST NOT reach write/PDS/local-store/OAuth/ingest/indexer crates (ADR-001 / Core-3)",
+                }),
+        );
+    }
+    for root in [
+        COMPOSITION_ROOT,
+        INDEXER_ROOT,
+        INDEXER_LAMBDA_ROOT,
+        REVIEW_APP_ROOT,
+    ] {
+        if !workspace.members.contains(root) {
+            continue;
+        }
+        let transitive = workspace.transitive_deps(root);
+        for forbidden in [LABELER_ROOT, LABELER_DOMAIN] {
+            if transitive.contains(forbidden) {
+                violations.push(Violation {
+                    package: root.to_string(),
+                    forbidden: forbidden.to_string(),
+                    rule: "cli / openlore-indexer / openlore-indexer-lambda / openlore-review-app MUST NOT link openlore-labeler or labeler-domain (Core-3 / ADR-023)",
+                });
+            }
+        }
     }
     violations
 }

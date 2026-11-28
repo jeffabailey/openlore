@@ -233,12 +233,14 @@ pub use identity_resolve::{
 
 mod feed_auth;
 mod feed_index;
+pub mod labeler;
 mod store_read;
 
 pub use feed_auth::{FeedAuthError, FeedAuthPort};
 pub use feed_index::{
     BskyPostListingPort, FeedIndexReadPort, FeedPostRow, FeedPostStorePort, FeedSnapshot,
 };
+pub use labeler::LabelClaimReadPort;
 
 pub use index_query::{
     HealthBody, IndexQueryError, IndexQueryPort, NetworkResultRowRaw, NetworkSearchResultRaw,

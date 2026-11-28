@@ -77,6 +77,7 @@ pub use appview_query::{
 };
 
 pub mod bsky_feed;
+pub mod bsky_labeler;
 
 // =============================================================================
 // org.openlore.philosophy — real implementation in `philosophy.rs` (slice-01)

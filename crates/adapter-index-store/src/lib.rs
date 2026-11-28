@@ -40,8 +40,8 @@ use claim_domain::{distinct_references, Cid, ClaimReference, Did, KeyId, Referen
 use duckdb::Connection;
 use ports::{
     AuthorRelationship, FeedIndexReadPort, FeedPostRow, FeedPostStorePort, FeedSnapshot,
-    IndexReadPort, IndexStoreError, IndexStorePort, IndexedClaim, PeerClaimProvenance,
-    ProbeOutcome, ProbeRefusalReason, NEAR_OBJECTS_CAP,
+    IndexReadPort, IndexStoreError, IndexStorePort, IndexedClaim, LabelClaimReadPort,
+    PeerClaimProvenance, ProbeOutcome, ProbeRefusalReason, NEAR_OBJECTS_CAP,
 };
 
 mod purge;
@@ -170,6 +170,38 @@ impl IndexStoreAdapter {
     /// Open the index store at `db_path` under DuckDB's default caps.
     pub fn open(db_path: &Path) -> Result<Self, IndexStoreError> {
         Self::open_capped(db_path, DuckDbCaps::default())
+    }
+
+    /// Open an existing `index.duckdb` strictly read-only (D4 / `openlore-labeler`).
+    ///
+    /// Runs NO migrations, creates NO directories, and opens DuckDB with
+    /// `AccessMode::ReadOnly` so the handle is incapable of mutating `db_path`.
+    pub fn open_read_only(db_path: &Path) -> Result<Self, IndexStoreError> {
+        let config = duckdb::Config::default()
+            .access_mode(duckdb::AccessMode::ReadOnly)
+            .map_err(|err| IndexStoreError::QueryFailed {
+                message: format!(
+                    "configure read-only DuckDB for {}: {err}",
+                    db_path.display()
+                ),
+            })?;
+        let conn = Connection::open_with_flags(db_path, config).map_err(|err| {
+            IndexStoreError::QueryFailed {
+                message: format!(
+                    "open index.duckdb read-only at {}: {err}",
+                    db_path.display()
+                ),
+            }
+        })?;
+        let artifacts_root = db_path
+            .parent()
+            .map(|p| p.join("indexed_claims"))
+            .unwrap_or_else(|| PathBuf::from("indexed_claims"));
+        Ok(Self {
+            conn: Arc::new(Mutex::new(conn)),
+            artifacts_root,
+            caps: DuckDbCaps::default(),
+        })
     }
 
     /// Why the store can no longer be used, if it cannot (ADR-080 §7): a
@@ -669,6 +701,73 @@ impl IndexReadPort for IndexStoreAdapter {
     }
 }
 
+/// Read all `indexed_claims` joined with `indexed_claim_references` on an
+/// already-locked DuckDB connection (atomic snapshot shared by feed and labeler
+/// read ports).
+fn read_claims_with_references(conn: &Connection) -> Result<Vec<IndexedClaim>, IndexStoreError> {
+    let failed = |what: &'static str| {
+        move |err: duckdb::Error| IndexStoreError::QueryFailed {
+            message: format!("{what}: {err}"),
+        }
+    };
+
+    let mut claim_stmt = conn
+        .prepare(
+            "SELECT author_did, cid, subject, predicate, object, confidence, \
+                    composed_at, verified_against, COALESCE(provenance, 'app-signed') \
+             FROM indexed_claims \
+             ORDER BY cid",
+        )
+        .map_err(failed("prepare claims snapshot"))?;
+    let claims: Vec<IndexedClaim> = claim_stmt
+        .query_map([], row_to_indexed_claim)
+        .map_err(failed("run claims snapshot"))?
+        .collect::<duckdb::Result<Vec<_>>>()
+        .map_err(failed("decode claims snapshot"))?;
+
+    let mut ref_stmt = conn
+        .prepare(
+            "SELECT referencing_cid, referenced_cid, ref_type \
+             FROM indexed_claim_references",
+        )
+        .map_err(failed("prepare references snapshot"))?;
+    let raw_refs: Vec<(String, String, String)> = ref_stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })
+        .map_err(failed("run references snapshot"))?
+        .collect::<duckdb::Result<Vec<_>>>()
+        .map_err(failed("decode references snapshot"))?;
+    let decoded_refs = raw_refs
+        .into_iter()
+        .filter_map(|(referencing, referenced, token)| {
+            reference_type_from_wire(&token).map(|ref_type| {
+                (
+                    Cid(referencing),
+                    ClaimReference {
+                        ref_type,
+                        cid: Cid(referenced),
+                    },
+                )
+            })
+        });
+    Ok(attach_references(claims, decoded_refs))
+}
+
+/// Strictly read-only atomic claims snapshot port for `openlore-labeler` (D4):
+/// reads `indexed_claims` and `indexed_claim_references` under a SINGLE
+/// `self.lock()?` acquisition without mutating the store.
+impl LabelClaimReadPort for IndexStoreAdapter {
+    fn read_claims_snapshot(&self) -> Result<Vec<IndexedClaim>, IndexStoreError> {
+        let conn = self.lock()?;
+        read_claims_with_references(&conn)
+    }
+}
+
 /// Strictly read-only atomic feed snapshot port (D8): reads both claims (with
 /// full provenance, `verified_against`, and `references`) and recent public
 /// Bluesky posts under a SINGLE `self.lock()?` acquisition so an ingest pass
@@ -682,51 +781,7 @@ impl FeedIndexReadPort for IndexStoreAdapter {
             }
         };
 
-        let mut claim_stmt = conn
-            .prepare(
-                "SELECT author_did, cid, subject, predicate, object, confidence, \
-                        composed_at, verified_against, COALESCE(provenance, 'app-signed') \
-                 FROM indexed_claims \
-                 ORDER BY cid",
-            )
-            .map_err(failed("prepare feed claims snapshot"))?;
-        let claims: Vec<IndexedClaim> = claim_stmt
-            .query_map([], row_to_indexed_claim)
-            .map_err(failed("run feed claims snapshot"))?
-            .collect::<duckdb::Result<Vec<_>>>()
-            .map_err(failed("decode feed claims snapshot"))?;
-
-        let mut ref_stmt = conn
-            .prepare(
-                "SELECT referencing_cid, referenced_cid, ref_type \
-                 FROM indexed_claim_references",
-            )
-            .map_err(failed("prepare feed references snapshot"))?;
-        let raw_refs: Vec<(String, String, String)> = ref_stmt
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                ))
-            })
-            .map_err(failed("run feed references snapshot"))?
-            .collect::<duckdb::Result<Vec<_>>>()
-            .map_err(failed("decode feed references snapshot"))?;
-        let decoded_refs = raw_refs
-            .into_iter()
-            .filter_map(|(referencing, referenced, token)| {
-                reference_type_from_wire(&token).map(|ref_type| {
-                    (
-                        Cid(referencing),
-                        ClaimReference {
-                            ref_type,
-                            cid: Cid(referenced),
-                        },
-                    )
-                })
-            });
-        let claims = attach_references(claims, decoded_refs);
+        let claims = read_claims_with_references(&conn)?;
 
         let limit = i64::try_from(max_posts).unwrap_or(i64::MAX);
         let mut post_stmt = conn
