@@ -418,7 +418,7 @@
 "C": 2,
 "D": 8,
 "E": 7,
-"F": 399,
+"F": 406,
 "K": 13,
 "L": 5,
 "N": 7,
@@ -1767,6 +1767,36 @@
 }
 }
 },
+"examination": {
+"E1": {
+"reason": "F400",
+"verdict": "not_examined"
+},
+"E2": {
+"reason": "F401",
+"verdict": "not_examined"
+},
+"E3": {
+"reason": "F402",
+"verdict": "not_examined"
+},
+"E4": {
+"reason": "F403",
+"verdict": "not_examined"
+},
+"E5": {
+"reason": "F404",
+"verdict": "not_examined"
+},
+"E6": {
+"reason": "F405",
+"verdict": "not_examined"
+},
+"E7": {
+"reason": "F406",
+"verdict": "not_examined"
+}
+},
 "expectations": {
 "rows": [
 {
@@ -2160,6 +2190,13 @@
 "F399": "Bluesky clients receive well-formed discovery, feed skeleton, and error payloads on every request.",
 "F4": "Only active, published, ADR-071 self-attested philosophy claims (author equals repo DID, not soft-retracted) feed the custom feed; third-party claims, CLI app-signed claims, unsigned or private review-app suggestions, and soft-retracted claims never cause a developer to appear in either the personalized feed or the cold-start fallback.",
 "F40": "[D-3] Feed granularity (human confirmed Option A): Ship a single personalized feed in v1 ('Developers who share my philosophies'); no per-philosophy topic feeds in v1.",
+"F400": "No admitted console script in nwdes examine probe exposes the Bluesky custom feed XRPC endpoints (/.well-known/did.json, describeFeedGenerator, getFeedSkeleton) against a scratch index.duckdb (O1-O4); cannot observe personalized peer post ordering, self-exclusion, or real Bluesky post URI resolution.",
+"F401": "No admitted console script in nwdes examine probe exposes getFeedSkeleton (O2-O4); cannot probe a signed-in viewer with active self-attested claims against a non-overlapping attested peer to confirm exclusion.",
+"F402": "No admitted console script in nwdes examine probe exposes getFeedSkeleton (O2-O4); cannot observe exclusion of third-party, CLI app-signed, or unsigned/private review-app claims in personalized or cold-start feeds.",
+"F403": "No admitted console script in nwdes examine probe exposes feed ingestion/retraction and getFeedSkeleton (O2-O4); cannot observe post-retraction disappearance across refreshes or subsequent pages.",
+"F404": "No admitted console script in nwdes examine probe exposes getFeedSkeleton (O2-O4); cannot observe logged-out or zero-claim cold-start fallback ordering, onboarding post presence/readability, or unattested developer exclusion.",
+"F405": "No admitted console script in nwdes examine probe exposes getFeedSkeleton (O2-O4); cannot observe multi-page cursor progression, tie-breaking, duplicate absence, or clean end-of-feed termination.",
+"F406": "No admitted console script in nwdes examine probe exposes getFeedSkeleton (O2-O4); cannot observe HTTP 400/XRPC error responses and zero-item payloads for unknown feed URIs or malformed cursors.",
 "F41": "[D-4] Ordering and self-exclusion (human confirmed Option A): Exclude the viewer's own posts from the personalized feed and order matching posts chronological newest-first.",
 "F42": "[D-5] Self-attested provenance boundary (human confirmed Option A): Accept strictly ADR-071 SelfAttested published claims (author equals repo DID, active/non-retracted); exclude CLI AppSigned claims.",
 "F43": "[Q-1] Bounded Quint scenario exploration completed (quint 0.33.1; model feed.qnt sha256 3e4858104c6419e1ef3f4f750b4d88fd9ce194a7febf36a2b9926ac77219b441; renderer render.py sha256 a30cddfa77541602b4c2e2915cde432838c69d85e11ab7989f7ea59fb70de859; command: quint run feed.qnt --seed 0x42 --max-steps 8 --max-samples 500 --n-traces 2 --invariants invAll --witnesses witnessPersonalizedMatch witnessColdStart witnessErrorRefused witnessPaginated; exit 0). 500 bounded traces (min=9, max=9) passed invNoUnattestedLeak, invNoSelfInPersonalized, invErrorHasNoItems with 0 violations; all 4 witnesses reached (14, 383, 487, 21 of 500). Trace-derived behavior integrated: unattested developers never leak in personalized or cold-start responses; invalid_cursor/unknown_feed always return 0 items; soft-retraction removes the peer from all subsequent feed reads/pages while an already-fetched page remains client-cached until refresh. Per-value relevance: S1, S2, S3 all Quint-relevant due to self-exclusion, provenance/retraction, and cold-start/cursor sad paths.",

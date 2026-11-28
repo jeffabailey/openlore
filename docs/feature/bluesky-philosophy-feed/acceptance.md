@@ -893,4 +893,58 @@ None.
 
 ## Examination
 
-None.
+### E1
+
+not_examined
+
+```text
+No admitted console script in nwdes examine probe exposes the Bluesky custom feed XRPC endpoints (/.well-known/did.json, describeFeedGenerator, getFeedSkeleton) against a scratch index.duckdb (O1-O4); cannot observe personalized peer post ordering, self-exclusion, or real Bluesky post URI resolution.
+```
+
+### E2
+
+not_examined
+
+```text
+No admitted console script in nwdes examine probe exposes getFeedSkeleton (O2-O4); cannot probe a signed-in viewer with active self-attested claims against a non-overlapping attested peer to confirm exclusion.
+```
+
+### E3
+
+not_examined
+
+```text
+No admitted console script in nwdes examine probe exposes getFeedSkeleton (O2-O4); cannot observe exclusion of third-party, CLI app-signed, or unsigned/private review-app claims in personalized or cold-start feeds.
+```
+
+### E4
+
+not_examined
+
+```text
+No admitted console script in nwdes examine probe exposes feed ingestion/retraction and getFeedSkeleton (O2-O4); cannot observe post-retraction disappearance across refreshes or subsequent pages.
+```
+
+### E5
+
+not_examined
+
+```text
+No admitted console script in nwdes examine probe exposes getFeedSkeleton (O2-O4); cannot observe logged-out or zero-claim cold-start fallback ordering, onboarding post presence/readability, or unattested developer exclusion.
+```
+
+### E6
+
+not_examined
+
+```text
+No admitted console script in nwdes examine probe exposes getFeedSkeleton (O2-O4); cannot observe multi-page cursor progression, tie-breaking, duplicate absence, or clean end-of-feed termination.
+```
+
+### E7
+
+not_examined
+
+```text
+No admitted console script in nwdes examine probe exposes getFeedSkeleton (O2-O4); cannot observe HTTP 400/XRPC error responses and zero-item payloads for unknown feed URIs or malformed cursors.
+```
