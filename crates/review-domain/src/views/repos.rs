@@ -4,7 +4,8 @@
 use maud::{html, Markup};
 
 use super::*;
-use ports::{ImportedRepo, ListingExtent, LISTING_PAGE_LIMIT, LISTING_PAGE_SIZE};
+use ports::{ListingExtent, LISTING_PAGE_LIMIT, LISTING_PAGE_SIZE};
+use review_ports::ImportedRepo;
 
 use crate::repo_scope::{ChooseList, ImportRefusal, LimitRefusal, TicksRoom, SCAN_REPO_CAP};
 

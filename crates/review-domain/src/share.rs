@@ -11,7 +11,7 @@
 //!   char or grapheme counts.
 
 use ports::claim_domain::authority::SigningPermit;
-use ports::{PlanKind, StoredPublishPlan, SuggestionKey};
+use review_ports::{PlanKind, StoredPublishPlan, SuggestionKey};
 use serde_json::{json, Value};
 use unicode_segmentation::UnicodeSegmentation;
 

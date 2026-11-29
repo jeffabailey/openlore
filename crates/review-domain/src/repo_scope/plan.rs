@@ -2,9 +2,9 @@
 //! the scope admitted before any read, each account's listing as the
 //! scan's own check found it, and the rows the scan reads. PURE.
 
-use ports::{
-    AccountRepoListing, ImportedRepo, ListedRepo, ListingExtent, OutsideDefault, OwnedRepo,
-    PlannedScanRepo, RepoFacts, SavedRepoChoice, SkippedScanRepo,
+use ports::{AccountRepoListing, ListedRepo, ListingExtent, OwnedRepo, RepoFacts};
+use review_ports::{
+    ImportedRepo, OutsideDefault, PlannedScanRepo, SavedRepoChoice, SkippedScanRepo,
 };
 
 use super::choose::{outside_default_at, ranked, PlannedRepo};
@@ -63,7 +63,7 @@ pub enum AccountCheck {
 }
 
 /// Why a chosen repo is not read.
-pub use ports::RepoSkipReason as SkipReason;
+pub use review_ports::RepoSkipReason as SkipReason;
 
 /// One chosen repo the scan does not read, and why.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

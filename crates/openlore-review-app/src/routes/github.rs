@@ -12,11 +12,7 @@ use std::time::{Duration, Instant};
 use hyper::StatusCode;
 use ports::claim_domain::identity_link::LinkRecord;
 use ports::claim_domain::RecordOrigin;
-use ports::{
-    AccountAdmission, AccountAdmitted, AccountRefusal, AccountRemoval, GithubAccountProfile,
-    GithubError, GithubLink, ImportedRepo, KpiTally, ListedRepo, RepoSource, ReviewStoreError,
-    WebSession,
-};
+use ports::{GithubAccountProfile, GithubError, ListedRepo};
 use review_domain::budget::{budget_allows, HOUR_SECS, VERIFY_ATTEMPTS_PER_HOUR};
 use review_domain::kpi::{utc_day, AccountAddRefused, KpiEvent};
 use review_domain::ownership::{
@@ -28,6 +24,10 @@ use review_domain::repo_scope::{
     Standing, MAX_GITHUB_ACCOUNTS, SCAN_REPO_CAP,
 };
 use review_domain::views::{self, GithubStep, OwnershipOutcome};
+use review_ports::{
+    AccountAdmission, AccountAdmitted, AccountRefusal, AccountRemoval, GithubLink, ImportedRepo,
+    KpiTally, RepoSource, ReviewStoreError, WebSession,
+};
 
 use crate::http::{App, PageRequest, Reply};
 use crate::routes::repos::{

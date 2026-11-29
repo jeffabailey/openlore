@@ -2,7 +2,7 @@
 
 use duckdb::types::{TimeUnit, Value};
 use duckdb::{params, OptionalExt};
-use ports::{
+use review_ports::{
     AccountCheckOutcome, AccountCheckRecord, KpiTally, OutsideDefault, PlanRowStatus,
     PlannedScanRepo, RepoSkipReason, RepoSource, ReviewStoreError, ScanCounts, ScanPlanRead,
     ScanPlanRow, ScanRun, ScanRunPort, ScanStatus, SkippedScanRepo,
@@ -678,7 +678,7 @@ mod tests {
     /// records its plan as before.
     #[test]
     fn a_purge_between_scan_start_and_plan_write_leaves_no_rows() {
-        use ports::ForgetPort;
+        use review_ports::ForgetPort;
         let store = ReviewStore::open_in_memory(DataKey::generate()).unwrap();
         let (priya, sam) = ("did:plc:aaaaaaaaaaaa", "did:plc:bbbbbbbbbbbb");
         let plan = vec![PlannedScanRepo {

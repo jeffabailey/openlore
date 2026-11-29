@@ -1,7 +1,7 @@
 //! The exact-record preview and the publish outcome pages (US-BRA-004).
 
 use maud::{html, Markup};
-use ports::SuggestionKey;
+use review_ports::SuggestionKey;
 
 use super::*;
 use crate::failed_write::FailedWrite;

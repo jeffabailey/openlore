@@ -12,7 +12,43 @@
 //! signed it, its CID, what it references); author DIDs are compared exactly, so
 //! callers pass them in one normal form. NO I/O.
 
+use std::collections::HashSet;
+
 use crate::{ClaimReference, ReferenceType};
+
+/// Pre-indexed set of `(author_did, referenced_cid)` pairs from `Retracts`
+/// references so callers scanning an entire claim snapshot can test
+/// author-self-retraction in O(1) per claim instead of O(N^2) overall.
+#[derive(Debug, Default)]
+pub struct RetractionIndex<'a> {
+    retracted_by_author: HashSet<(&'a str, &'a str)>,
+}
+
+impl<'a> RetractionIndex<'a> {
+    /// Build an O(1)-lookup self-retraction index in a single O(N) pass.
+    #[must_use]
+    pub fn build(claims: &[ClaimLineage<'a>]) -> Self {
+        let mut retracted_by_author = HashSet::new();
+        for marker in claims {
+            for reference in marker.references {
+                if reference.ref_type == ReferenceType::Retracts {
+                    retracted_by_author.insert((marker.author_did, reference.cid.0.as_str()));
+                }
+            }
+        }
+        Self {
+            retracted_by_author,
+        }
+    }
+
+    /// True when `target` is author-self-retracted (same semantics as
+    /// [`is_self_retracted`], in O(1) time).
+    #[must_use]
+    pub fn is_self_retracted(&self, target: &ClaimLineage<'_>) -> bool {
+        self.retracted_by_author
+            .contains(&(target.author_did, target.cid))
+    }
+}
 
 /// The reference-graph facts of one claim that the withdrawal rules read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

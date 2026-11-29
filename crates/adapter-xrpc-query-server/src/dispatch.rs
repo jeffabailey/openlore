@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use appview_domain::health::HealthResponse;
 use bytes::Bytes;
+use lexicon::bsky_feed::XrpcErrorDto;
 use lexicon::{SearchQueryRequest, SearchQueryResponse};
 use tokio::time::{timeout_at, Instant};
 
@@ -24,11 +25,12 @@ use crate::{
     MAX_REQUEST_BODY_BYTES, MAX_SEARCH_VALUE_BYTES,
 };
 
-/// The 500 body of a search the index could not answer (a short reason only).
-const INDEX_UNAVAILABLE_BODY: &str = r#"{"error":"index_unavailable"}"#;
+/// The 500 body of a search the index could not answer (PascalCase XRPC error).
+const INDEX_UNAVAILABLE_BODY: &str =
+    r#"{"error":"IndexUnavailable","message":"index unavailable"}"#;
 
-/// The 503 body of a search the index did not answer in time.
-const INDEX_BUSY_BODY: &str = r#"{"error":"index_busy"}"#;
+/// The 503 body of a search the index did not answer in time (PascalCase XRPC error).
+const INDEX_BUSY_BODY: &str = r#"{"error":"IndexBusy","message":"index busy, retry shortly"}"#;
 
 const JSON_CONTENT: (&str, &str) = ("content-type", "application/json");
 
@@ -95,7 +97,7 @@ where
     let body = match timeout_at(deadline, body).await {
         Ok(BodyRead::Complete(body)) => body,
         Ok(BodyRead::TooLarge) => return too_large(),
-        Ok(BodyRead::Unreadable(reason)) => return bad_request(format!("read body: {reason}")),
+        Ok(BodyRead::Unreadable(_reason)) => return bad_request("unreadable request body"),
         Err(_too_slow) => return request_timeout(),
     };
     let request = match admitted_search(&body) {
@@ -107,7 +109,7 @@ where
     match timeout_at(deadline, answer).await {
         Ok(Ok(Ok(results))) => results_answer(&results),
         Ok(Ok(Err(IndexUnavailable))) => index_unavailable(),
-        Ok(Err(join)) => internal_error(format!("search task: {join}")),
+        Ok(Err(_join)) => internal_error(),
         Err(_too_slow) => index_busy(),
     }
 }
@@ -119,7 +121,7 @@ fn admitted_search(body: &[u8]) -> Result<SearchQueryRequest, PublicAnswer> {
         return Err(too_large());
     }
     let request: SearchQueryRequest =
-        serde_json::from_slice(body).map_err(|err| bad_request(format!("parse request: {err}")))?;
+        serde_json::from_slice(body).map_err(|_err| bad_request("invalid search request"))?;
     match admit(body.len(), request.value.len()) {
         Admission::Admitted => Ok(request),
         Admission::TooLarge => Err(too_large()),
@@ -132,7 +134,7 @@ fn admitted_search(body: &[u8]) -> Result<SearchQueryRequest, PublicAnswer> {
 fn results_answer(results: &SearchQueryResponse) -> PublicAnswer {
     match serde_json::to_vec(results) {
         Ok(json) => json_answer(200, json.into()),
-        Err(err) => internal_error(format!("serialize response: {err}")),
+        Err(_err) => internal_error(),
     }
 }
 
@@ -149,27 +151,35 @@ fn json_answer(status: u16, body: Bytes) -> PublicAnswer {
     }
 }
 
-fn text_answer(status: u16, body: impl Into<Bytes>) -> PublicAnswer {
-    PublicAnswer {
-        status,
-        headers: Vec::new(),
-        body: body.into(),
-    }
+fn xrpc_error(status: u16, error: &str, message: impl Into<String>) -> PublicAnswer {
+    let dto = XrpcErrorDto {
+        error: error.to_string(),
+        message: message.into(),
+    };
+    let body = serde_json::to_vec(&dto)
+        .map(Bytes::from)
+        .unwrap_or_else(|_| {
+            Bytes::from_static(
+                br#"{"error":"InternalServerError","message":"internal server error"}"#,
+            )
+        });
+    json_answer(status, body)
 }
 
 fn not_found() -> PublicAnswer {
-    text_answer(404, "not found")
+    xrpc_error(404, "NotFound", "not found")
 }
 
 fn too_large() -> PublicAnswer {
-    text_answer(
+    xrpc_error(
         413,
+        "PayloadTooLarge",
         format!("request body exceeds {MAX_REQUEST_BODY_BYTES} bytes"),
     )
 }
 
-fn bad_request(message: String) -> PublicAnswer {
-    text_answer(400, message)
+fn bad_request(message: impl Into<String>) -> PublicAnswer {
+    xrpc_error(400, "InvalidRequest", message)
 }
 
 /// A search the index could not answer: 500 with a short reason, no query value.
@@ -179,10 +189,9 @@ fn index_unavailable() -> PublicAnswer {
 
 /// A body that did not arrive in time: 408, and the connection is closed.
 fn request_timeout() -> PublicAnswer {
-    PublicAnswer {
-        headers: vec![("connection", "close")],
-        ..text_answer(408, "request body too slow")
-    }
+    let mut answer = xrpc_error(408, "RequestTimeout", "request body too slow");
+    answer.headers.push(("connection", "close"));
+    answer
 }
 
 /// A search the index did not answer in time: 503, retry shortly.
@@ -194,8 +203,8 @@ fn index_busy() -> PublicAnswer {
     }
 }
 
-fn internal_error(message: String) -> PublicAnswer {
-    text_answer(500, message)
+fn internal_error() -> PublicAnswer {
+    xrpc_error(500, "InternalServerError", "internal server error")
 }
 
 #[cfg(test)]
@@ -316,7 +325,11 @@ mod tests {
     }
 
     fn body_too_large() -> PublicAnswer {
-        answer(413, &[], "request body exceeds 8192 bytes")
+        answer(
+            413,
+            &[JSON],
+            r#"{"error":"PayloadTooLarge","message":"request body exceeds 8192 bytes"}"#,
+        )
     }
 
     fn refused(answer: PublicAnswer, body_reads: usize) -> Observed {
@@ -399,7 +412,13 @@ mod tests {
         fn anything_else_is_404_and_reads_no_body((method, path) in unrouted()) {
             let wired = serving();
             let observed = observe(&wired, &method, &path, BodyRead::Complete(Bytes::new()));
-            prop_assert_eq!(observed, refused(answer(404, &[], "not found"), 0));
+            prop_assert_eq!(
+                observed,
+                refused(
+                    answer(404, &[JSON], r#"{"error":"NotFound","message":"not found"}"#),
+                    0
+                )
+            );
         }
 
         /// 8 KiB is admitted; one byte more is 413 and no search runs.
@@ -452,19 +471,30 @@ mod tests {
                     body_reads: 1,
                 }
             } else {
-                refused(answer(400, &[], "value exceeds 512 bytes"), 1)
+                refused(
+                    answer(
+                        400,
+                        &[JSON],
+                        r#"{"error":"InvalidRequest","message":"value exceeds 512 bytes"}"#,
+                    ),
+                    1,
+                )
             };
             prop_assert_eq!(observed, expected);
         }
 
-        /// A store that cannot be read is a 500 naming `index_unavailable`,
+        /// A store that cannot be read is a 500 naming `IndexUnavailable`,
         /// never a 200 that would read as "no results".
         #[test]
         fn an_unreadable_index_is_500_never_200(search in any_search()) {
             let wired = wired(Err(IndexUnavailable), None);
             let body = serde_json::to_vec(&search).expect("request serializes");
             prop_assert_eq!(post_search(&wired, body), Observed {
-                answer: answer(500, &[JSON], r#"{"error":"index_unavailable"}"#),
+                answer: answer(
+                    500,
+                    &[JSON],
+                    r#"{"error":"IndexUnavailable","message":"index unavailable"}"#,
+                ),
                 searches: vec![search],
                 health_reads: 0,
                 body_reads: 1,
@@ -504,7 +534,17 @@ mod tests {
             HEALTH_PATH,
             BodyRead::Complete(Bytes::new()),
         );
-        assert_eq!(observed, refused(answer(404, &[], "not found"), 0));
+        assert_eq!(
+            observed,
+            refused(
+                answer(
+                    404,
+                    &[JSON],
+                    r#"{"error":"NotFound","message":"not found"}"#
+                ),
+                0
+            )
+        );
     }
 
     #[test]
@@ -519,7 +559,14 @@ mod tests {
         let observed = observe(&serving(), "POST", SEARCH_PATH, lost);
         assert_eq!(
             observed,
-            refused(answer(400, &[], "read body: connection reset"), 1)
+            refused(
+                answer(
+                    400,
+                    &[JSON],
+                    r#"{"error":"InvalidRequest","message":"unreadable request body"}"#,
+                ),
+                1
+            )
         );
     }
 
@@ -538,7 +585,12 @@ mod tests {
         };
         let answered = block_on(dispatch(request, &handlers));
         assert_eq!(answered.status, 500);
-        assert!(answered.body.starts_with(b"search task:"));
+        assert_eq!(
+            answered.body,
+            Bytes::from_static(
+                br#"{"error":"InternalServerError","message":"internal server error"}"#
+            )
+        );
     }
 
     fn timed_search(
@@ -579,7 +631,7 @@ mod tests {
             answer(
                 503,
                 &[JSON, ("retry-after", "1")],
-                r#"{"error":"index_busy"}"#
+                r#"{"error":"IndexBusy","message":"index busy, retry shortly"}"#
             )
         );
     }
@@ -598,7 +650,7 @@ mod tests {
             answer(
                 503,
                 &[JSON, ("retry-after", "1")],
-                r#"{"error":"index_busy"}"#
+                r#"{"error":"IndexBusy","message":"index busy, retry shortly"}"#
             )
         );
     }
@@ -612,7 +664,11 @@ mod tests {
         );
         assert_eq!(
             answered,
-            answer(408, &[("connection", "close")], "request body too slow")
+            answer(
+                408,
+                &[JSON, ("connection", "close")],
+                r#"{"error":"RequestTimeout","message":"request body too slow"}"#
+            )
         );
     }
 

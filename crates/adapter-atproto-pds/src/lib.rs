@@ -361,6 +361,7 @@ impl PdsPort for AtProtoPdsAdapter {
         // budgets.
         let client = reqwest::Client::builder()
             .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(30))
             .build()
             .map_err(|err| PdsError::Unreachable {
                 message: format!("build reqwest client: {err}"),

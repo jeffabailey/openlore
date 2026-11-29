@@ -7,14 +7,13 @@
 
 use hyper::StatusCode;
 use ports::claim_domain::authority::RepoRead;
-use ports::{
-    GithubError, ImportRemoval, ImportedRepo, KpiTally, RepoFacts, RepoSource, WebSession,
-};
+use ports::{GithubError, RepoFacts};
 use review_domain::kpi::{import_refusal_event, import_removed_age_event, utc_day, KpiEvent};
 use review_domain::repo_scope::{
     classify_import, import_shape, shown_import_name, ImportRefusal, ImportVerdict, SCAN_REPO_CAP,
 };
 use review_domain::views::{self, ReposNotice, IMPORT_REPO_FIELD};
+use review_ports::{ImportRemoval, ImportedRepo, KpiTally, RepoSource, WebSession};
 
 use crate::http::{App, PageRequest, Reply};
 use crate::routes::repos::{

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use ports::claim_domain::RecordOrigin;
-use ports::{KpiCounterRow, RepoRecord, ScanCounts, Suggestion, SuggestionKey};
+use ports::RepoRecord;
 use proptest::prelude::*;
 use review_domain::budget::{
     admit_scan, budget_allows, release_scan, ScanAdmission, ScanBudget, DAY_SECS,
@@ -28,6 +28,7 @@ use review_domain::selection::{
 };
 use review_domain::share::{compose_post, share_post_plan, ShareRefusal, MAX_POST_GRAPHEMES};
 use review_domain::signin::SignInFailure;
+use review_ports::{KpiCounterRow, ScanCounts, Suggestion, SuggestionKey};
 
 const OWNER: &str = "did:plc:owner";
 const COMPOSED_AT: &str = "2026-10-04T15:02:11Z";

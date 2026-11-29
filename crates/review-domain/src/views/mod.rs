@@ -7,7 +7,7 @@
 //! confidence text) live in this module.
 
 use maud::{html, Markup, DOCTYPE};
-use ports::SuggestionKey;
+use review_ports::SuggestionKey;
 
 use crate::lifecycle::BASIS_POINTS;
 

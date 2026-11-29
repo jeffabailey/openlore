@@ -113,20 +113,20 @@ struct Reconciled {
     declined_hidden: usize,
 }
 
-fn port_key((subject, predicate, object): &Key) -> ports::SuggestionKey {
-    ports::SuggestionKey {
+fn port_key((subject, predicate, object): &Key) -> review_ports::SuggestionKey {
+    review_ports::SuggestionKey {
         subject: subject.clone(),
         predicate: predicate.clone(),
         object: object.clone(),
     }
 }
 
-fn port_state(state: State) -> ports::SuggestionState {
+fn port_state(state: State) -> review_ports::SuggestionState {
     match state {
-        State::Pending => ports::SuggestionState::Pending,
-        State::Declined => ports::SuggestionState::Declined,
-        State::Published => ports::SuggestionState::Published,
-        State::Retracted => ports::SuggestionState::Retracted,
+        State::Pending => review_ports::SuggestionState::Pending,
+        State::Declined => review_ports::SuggestionState::Declined,
+        State::Published => review_ports::SuggestionState::Published,
+        State::Retracted => review_ports::SuggestionState::Retracted,
     }
 }
 
@@ -137,7 +137,7 @@ fn sut_reconcile(existing: &[(Key, State)], derived: &[Key]) -> Reconciled {
         .collect();
     let derived = derived
         .iter()
-        .map(|key| ports::Suggestion {
+        .map(|key| review_ports::Suggestion {
             key: port_key(key),
             source_repo: key.0.trim_start_matches("github:").to_string(),
             confidence_bp: 2500,
@@ -207,7 +207,7 @@ fn sut_publish_plan(
 ) -> PlanView {
     use review_domain::plans::{publish_plan, ClaimDraft};
     let draft = ClaimDraft {
-        key: ports::SuggestionKey {
+        key: review_ports::SuggestionKey {
             subject: subject.to_string(),
             predicate: "embodiesPhilosophy".to_string(),
             object: object.to_string(),
@@ -251,7 +251,7 @@ fn sut_share_post(profile_url: &str, published: &[(String, bool)]) -> ShareView 
         .enumerate()
         .flat_map(|(i, (object, retracted))| {
             let draft = ClaimDraft {
-                key: ports::SuggestionKey {
+                key: review_ports::SuggestionKey {
                     subject: format!("github:priyaraman/repo{i}"),
                     predicate: "embodiesPhilosophy".to_string(),
                     object: object.clone(),
@@ -311,10 +311,10 @@ fn sut_transition(state: State, event: Event) -> Option<State> {
         Event::Retract => LifecycleEvent::Retract,
     };
     transition(port_state(state), event).map(|next| match next {
-        ports::SuggestionState::Pending => State::Pending,
-        ports::SuggestionState::Declined => State::Declined,
-        ports::SuggestionState::Published => State::Published,
-        ports::SuggestionState::Retracted => State::Retracted,
+        review_ports::SuggestionState::Pending => State::Pending,
+        review_ports::SuggestionState::Declined => State::Declined,
+        review_ports::SuggestionState::Published => State::Published,
+        review_ports::SuggestionState::Retracted => State::Retracted,
     })
 }
 

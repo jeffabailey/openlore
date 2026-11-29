@@ -38,7 +38,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use chacha20poly1305::aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use duckdb::Connection;
-use ports::{ProbeOutcome, ReviewStorePort};
+use ports::ProbeOutcome;
+use review_ports::ReviewStorePort;
 
 use schema::{schema_verdict, SchemaVerdict, SCHEMA_VERSION, V1};
 
@@ -484,7 +485,7 @@ impl ReviewStore {
     /// counters land together or not at all).
     pub(crate) fn with_tally<T>(
         &self,
-        tally: ports::KpiTally<'_>,
+        tally: review_ports::KpiTally<'_>,
         counts: impl FnOnce(&T) -> bool,
         work: impl FnOnce(&Connection) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {

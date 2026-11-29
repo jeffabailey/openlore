@@ -3,7 +3,6 @@
 //! token and plan id on each state-changing form, the reason of each
 //! failure, the address of each written record, the way back.
 
-use ports::{ScanCounts, ScanRun, ScanStatus, Suggestion, SuggestionKey};
 use review_domain::failed_write::FailedWrite;
 use review_domain::lifecycle::Tally;
 use review_domain::ownership::OwnershipRefusal;
@@ -12,6 +11,7 @@ use review_domain::repo_scope::LimitRefusal;
 use review_domain::selection::BatchFailure;
 use review_domain::signin::{PermissionMode, SignInFailure};
 use review_domain::views::*;
+use review_ports::{ScanCounts, ScanRun, ScanStatus, Suggestion, SuggestionKey};
 
 const OWNER: &str = "did:plc:owner";
 const CSRF: &str = "csrf-token-7";

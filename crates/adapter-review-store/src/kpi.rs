@@ -3,7 +3,7 @@
 //! rule 6). Event names are `&'static str` from the closed catalogue.
 
 use duckdb::{params, Connection};
-use ports::{KpiCounterPort, KpiCounterRow, KpiTally, ReviewStoreError};
+use review_ports::{KpiCounterPort, KpiCounterRow, KpiTally, ReviewStoreError};
 
 use crate::secrets::port_error;
 use crate::{db_error, ReviewStore, StoreError};
@@ -66,12 +66,12 @@ impl KpiCounterPort for ReviewStore {
 mod tests {
     use super::*;
     use crate::DataKey;
-    use ports::{
+    use proptest::prelude::*;
+    use review_ports::{
         AccountAdmission, AccountAdmitted, AccountRefusal, ForgetPort, GithubAccountsWrite,
         GithubLinkPort, NewWebSession, ReviewStateRead, ReviewStateWrite, ScanCounts, ScanRunPort,
         ScanStatus, SessionPort, Suggestion, SuggestionKey, SuggestionSource, SuggestionState,
     };
-    use proptest::prelude::*;
 
     const EVENTS: [&str; 3] = ["signin.completed", "scan.completed", "share.posted"];
 

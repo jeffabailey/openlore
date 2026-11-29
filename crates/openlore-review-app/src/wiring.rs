@@ -22,10 +22,7 @@ use adapter_review_store::{DataKey, DuckDbCaps, ReviewStore, StoreFaults};
 #[cfg(debug_assertions)]
 use adapter_review_store::{MigrationFault, ScanWriteFault};
 use ports::claim_domain::authority::SigningRefusal;
-use ports::{
-    AccountCheckOutcome, KpiTally, OAuthPort, OutsideDefault, ProbeOutcome, ReviewStorePort,
-    RevokeOutcome, ScanRunPort, ScanStatus, SecretStorePort,
-};
+use ports::ProbeOutcome;
 use review_domain::budget::{admit_page_requests, PageReadAdmission};
 use review_domain::kpi::{
     account_check_event, approval_events, decline_events, outside_default_events,
@@ -34,6 +31,10 @@ use review_domain::kpi::{
 };
 use review_domain::signin::{permission_mode, SignInFailure};
 use review_domain::views::ScanRefused;
+use review_ports::{
+    AccountCheckOutcome, KpiTally, OAuthPort, OutsideDefault, ReviewStorePort, RevokeOutcome,
+    ScanRunPort, ScanStatus, SecretStorePort,
+};
 use scraper_domain::{load_mapping, SignalPredicateMapping, EMBEDDED_MAPPING_YAML};
 use serde_json::{json, Map, Value};
 
@@ -487,6 +488,7 @@ pub(crate) fn self_test() -> u8 {
     let offline = Upstreams {
         plc_url: "https://self-test.invalid",
         handle_resolver_url: "https://self-test.invalid",
+        policy: ports::net_policy::TransportPolicy::HttpsPublicOnly,
     };
     let checked = ReviewStore::open_in_memory(DataKey::generate())
         .map_err(|e| refusal(Probe::ReviewStore)(e.to_string()))
@@ -561,6 +563,7 @@ fn wire(env: &BTreeMap<String, String>) -> Result<Wired, Refusal> {
     let upstreams = Upstreams {
         plc_url: &config.plc_url,
         handle_resolver_url: &config.handle_resolver_url,
+        policy: config.atproto_address_policy,
     };
     let secret_store: Arc<dyn SecretStorePort> = store.clone();
     let oauth = OAuthClientAdapter::new(

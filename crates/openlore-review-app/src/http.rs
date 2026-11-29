@@ -5,6 +5,7 @@
 
 use std::convert::Infallible;
 use std::sync::Arc;
+use std::time::Duration;
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, Limited};
@@ -13,17 +14,18 @@ use hyper::header::{HeaderName, HeaderValue, CACHE_CONTROL, CONTENT_TYPE, LOCATI
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
-use ports::{
-    AccountListingNote, AccountStatusWrite, ForgetPort, GithubAccountsWrite, GithubLinkPort,
-    GithubPort, IdentityLookupPort, ImportedReposRead, ImportedReposWrite, KpiCounterPort,
-    OAuthPort, PublishPlanPort, RepoChoiceRead, RepoChoiceWrite, RepoListingPort, ReviewStateRead,
-    ReviewStateWrite, ScanPlanRead, ScanRunPort, ScopeMovePort, ScopeRemovalPort, SessionPort,
-    UserRepoReadPort, UserRepoWritePort,
-};
+use hyper_util::rt::{TokioIo, TokioTimer};
+use ports::{GithubPort, IdentityLookupPort, RepoListingPort};
 use review_domain::signin::PermissionMode;
+use review_ports::{
+    AccountListingNote, AccountStatusWrite, ForgetPort, GithubAccountsWrite, GithubLinkPort,
+    ImportedReposRead, ImportedReposWrite, KpiCounterPort, OAuthPort, PublishPlanPort,
+    RepoChoiceRead, RepoChoiceWrite, ReviewStateRead, ReviewStateWrite, ScanPlanRead, ScanRunPort,
+    ScopeMovePort, ScopeRemovalPort, SessionPort, UserRepoReadPort, UserRepoWritePort,
+};
 use scraper_domain::SignalPredicateMapping;
 use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
 
 use crate::admin;
 use crate::limiter::{ScanLimiter, ShareAllowance};
@@ -302,15 +304,58 @@ pub(crate) fn render(reply: Reply) -> Response<Full<Bytes>> {
     secured(response)
 }
 
-/// Serve the public and the operator listener until either fails.
+/// Maximum concurrent HTTP connections across public and admin listeners so a
+/// burst of slowloris/idle sockets cannot exhaust the 192 MB / 128-PID container.
+const MAX_CONCURRENT_CONNECTIONS: usize = 64;
+
+/// Maximum time a client has to send HTTP/1 request headers before the
+/// connection is closed.
+const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Grace period for in-flight HTTP connections to drain on SIGTERM / SIGINT.
+const SHUTDOWN_DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Serve the public and the operator listener until either fails or a shutdown
+/// signal (`SIGTERM` / `SIGINT`) arrives, draining in-flight connections cleanly.
 pub(crate) async fn serve(
     public: TcpListener,
     admin: TcpListener,
     app: Arc<App>,
 ) -> std::io::Result<()> {
+    let permits = Arc::new(Semaphore::new(MAX_CONCURRENT_CONNECTIONS));
+    let outcome = tokio::select! {
+        result = accept_loop(public, app.clone(), Listener::Public, permits.clone()) => result,
+        result = accept_loop(admin, app, Listener::Admin, permits.clone()) => result,
+        () = shutdown_signal() => Ok(()),
+    };
+    let _ = tokio::time::timeout(
+        SHUTDOWN_DRAIN_TIMEOUT,
+        permits.acquire_many(MAX_CONCURRENT_CONNECTIONS as u32),
+    )
+    .await;
+    outcome
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        if let Ok(mut sig) =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
+            sig.recv().await;
+        } else {
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
     tokio::select! {
-        result = accept_loop(public, app.clone(), Listener::Public) => result,
-        result = accept_loop(admin, app, Listener::Admin) => result,
+        () = ctrl_c => {}
+        () = terminate => {}
     }
 }
 
@@ -320,17 +365,28 @@ enum Listener {
     Admin,
 }
 
-async fn accept_loop(listener: TcpListener, app: Arc<App>, kind: Listener) -> std::io::Result<()> {
+async fn accept_loop(
+    listener: TcpListener,
+    app: Arc<App>,
+    kind: Listener,
+    permits: Arc<Semaphore>,
+) -> std::io::Result<()> {
     loop {
+        let Ok(permit) = permits.clone().acquire_owned().await else {
+            return Ok(());
+        };
         let (stream, _) = listener.accept().await?;
         let app = app.clone();
         tokio::spawn(async move {
+            let _permit = permit;
             let service = service_fn(move |request: Request<Incoming>| {
                 let app = app.clone();
                 async move { Ok::<_, Infallible>(answer(&app, kind, request).await) }
             });
             // A broken client connection ends only that connection.
             let _ = http1::Builder::new()
+                .timer(TokioTimer::new())
+                .header_read_timeout(HEADER_READ_TIMEOUT)
                 .serve_connection(TokioIo::new(stream), service)
                 .await;
         });

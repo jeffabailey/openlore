@@ -13,7 +13,7 @@ use ports::claim_domain::{
     decode_claim_record, Cid, ClaimError, ClaimRecord, ClaimReference, Confidence, Did,
     ReferenceType, SelfAttestedClaim, UnsignedClaim,
 };
-use ports::{PlanKind, StoredPublishPlan, SuggestionKey};
+use review_ports::{PlanKind, StoredPublishPlan, SuggestionKey};
 use serde_json::Value;
 
 use crate::edits::ClaimEdit;

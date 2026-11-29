@@ -6,7 +6,7 @@
 //! by `scraper_domain::select_person_repos`, the ranking today's scan uses.
 //! Without a saved choice its top [`DEFAULT_TICKS`] are ticked; with one,
 //! exactly the saved ticks are. A scan reads exactly the ticked repos, and a
-//! repo outside today's top 5 is tagged [`ports::OutsideDefault::OwnedChoice`].
+//! repo outside today's top 5 is tagged [`review_ports::OutsideDefault::OwnedChoice`].
 //!
 //! By concern: `limits` (the account and repo limits, the one
 //! total `S + I + D`), `choose` (the choose page and what a Save stores),
@@ -25,10 +25,9 @@ mod visibility;
 use std::collections::BTreeMap;
 
 #[cfg(test)]
-use ports::{
-    AccountRepoListing, ListedRepo, ListingExtent, OutsideDefault, OwnedRepo, PlanRowStatus,
-    RepoFacts, SavedRepoChoice, SkippedScanRepo,
-};
+use ports::{AccountRepoListing, ListedRepo, ListingExtent, OwnedRepo, RepoFacts};
+#[cfg(test)]
+use review_ports::{OutsideDefault, PlanRowStatus, SavedRepoChoice, SkippedScanRepo};
 use scraper_domain::DEFAULT_PERSON_REPO_COUNT;
 
 pub use choose::{
@@ -69,7 +68,7 @@ pub const MAX_GITHUB_ACCOUNTS: usize = 3;
 
 /// Where a row of a frozen plan (and each suggestion it yields) comes
 /// from: a listed account, or an imported repo.
-pub use ports::RepoSource as PlanSource;
+pub use review_ports::RepoSource as PlanSource;
 
 #[cfg(test)]
 mod tests {

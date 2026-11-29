@@ -101,11 +101,13 @@ pub async fn dispatch_feed(request: FeedHttpRequest<'_>, handler: &FeedHandler) 
         FeedRoute::DidWeb => serialize_json(200, &(handler.did_web)()),
         FeedRoute::DescribeFeedGenerator => serialize_json(200, &(handler.describe)()),
         FeedRoute::GetFeedSkeleton => dispatch_skeleton(request, handler).await,
-        FeedRoute::NotFeed => PublicAnswer {
-            status: 404,
-            headers: Vec::new(),
-            body: Bytes::from_static(b"not found"),
-        },
+        FeedRoute::NotFeed => serialize_json(
+            404,
+            &XrpcErrorDto {
+                error: "NotFound".to_string(),
+                message: "not found".to_string(),
+            },
+        ),
     }
 }
 

@@ -15,6 +15,8 @@ description = "OpenLore review app atproto OAuth confidential client (ADR-073): 
 # The client key is a P-256 JWK in the same `jose-jwk` shape atrium loads.
 [dependencies]
 ports = { path = "../ports" }
+review-ports = { path = "../review-ports" }
+net-guard = { path = "../net-guard" }
 atrium-oauth = { version = "=0.1.7", default-features = false }
 atrium-xrpc = "0.12"
 atrium-api = { version = "0.25.8", default-features = false, features = ["agent"] }

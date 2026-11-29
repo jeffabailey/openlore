@@ -4,7 +4,7 @@
 //! Both limits are checked again inside the add's own transaction.
 
 use duckdb::{params, Connection};
-use ports::{
+use review_ports::{
     AccountAdmission, AccountAdmitted, AccountListingNote, AccountRefusal, AccountStatusWrite,
     GithubAccountsRead, GithubAccountsWrite, GithubLink, KpiTally, ReviewStoreError,
 };
@@ -212,8 +212,8 @@ impl AccountListingNote for ReviewStore {
 mod tests {
     use super::*;
     use crate::DataKey;
-    use ports::GithubLinkPort;
     use proptest::prelude::*;
+    use review_ports::GithubLinkPort;
 
     const MAX: usize = 3;
     const ADDED: AccountAdmission = AccountAdmission::Admitted(AccountAdmitted::Added);

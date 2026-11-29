@@ -4,7 +4,7 @@
 //! Every statement is scoped by `owner_did`.
 
 use duckdb::{params, Connection};
-use ports::{
+use review_ports::{
     ImportedRepo, ImportedReposRead, ImportedReposWrite, KpiTally, ReviewStoreError,
     SavedRepoChoice, ScopeMovePort,
 };
@@ -165,7 +165,7 @@ mod tests {
     /// choice yet, then ticks the moved repo; a saved choice is kept as is.
     #[test]
     fn a_move_writes_the_shown_choice_only_where_none_was_saved() {
-        use ports::{GithubAccountsWrite, RepoChoiceRead, RepoChoiceWrite};
+        use review_ports::{GithubAccountsWrite, RepoChoiceRead, RepoChoiceWrite};
         let priya = "did:plc:priya";
         let store = ReviewStore::open_in_memory(DataKey::generate()).unwrap();
         for account in [7, 8] {

@@ -1747,7 +1747,7 @@ impl CannedEdge {
                     let answer = if search_status == 200 {
                         r#"{"results":[],"distinct_author_count":0,"total_claims":0,"suggestion":null,"withheld_unknown_provenance":0}"#
                     } else {
-                        r#"{"error":"index_unavailable"}"#
+                        r#"{"error":"IndexUnavailable","message":"index unavailable"}"#
                     };
                     (search_status, answer.to_string())
                 };

@@ -110,8 +110,8 @@ fn sut_picked_up(
     checks: &BTreeMap<Source, Check>,
     no_longer_listed: &BTreeSet<Source>,
 ) -> PickedUp {
-    use ports::PlanRowStatus;
     use review_domain::repo_scope::{resume_plan, BioCheck, FrozenRow, PlanSource};
+    use review_ports::PlanRowStatus;
 
     fn plan_source(source: Source) -> PlanSource {
         match source {

@@ -5,7 +5,7 @@
 //! own tally is added in the same transaction.
 
 use duckdb::Connection;
-use ports::{ForgetPort, KpiTally, ReviewStoreError};
+use review_ports::{ForgetPort, KpiTally, ReviewStoreError};
 
 use crate::secrets::port_error;
 use crate::{db_error, in_transaction, kpi, ReviewStore, StoreError};
@@ -51,13 +51,13 @@ impl ForgetPort for ReviewStore {
 mod tests {
     use super::*;
     use crate::DataKey;
-    use ports::{
+    use proptest::prelude::*;
+    use review_ports::{
         GithubAccountsWrite, GithubLinkPort, ImportedRepo, ImportedReposWrite, KpiCounterPort,
         NewWebSession, PlanRowStatus, PlannedScanRepo, RepoChoiceWrite, RepoSource,
         ReviewStateRead, ReviewStateWrite, SavedRepoChoice, ScanPlanRow, ScanRunPort,
         SecretStorePort, SessionPort, Suggestion, SuggestionKey, SuggestionSource,
     };
-    use proptest::prelude::*;
 
     /// Every owner table, dumped whole (byte-for-byte rows, sorted).
     const UNIVERSE: [&str; 13] = [

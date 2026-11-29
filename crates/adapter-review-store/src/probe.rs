@@ -15,7 +15,8 @@
 //! The arm verdicts are pure; the glue below only gathers their inputs.
 
 use duckdb::Connection;
-use ports::{ProbeOutcome, ProbeRefusalReason, Suggestion, SuggestionKey, SuggestionSource};
+use ports::{ProbeOutcome, ProbeRefusalReason};
+use review_ports::{Suggestion, SuggestionKey, SuggestionSource};
 use serde_json::json;
 
 use crate::removal::remove_account_rows;

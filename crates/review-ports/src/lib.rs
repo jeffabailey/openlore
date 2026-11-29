@@ -6,9 +6,11 @@
 //! `SecretStorePort`). Each adapter exposes an Earned-Trust `probe()` that the
 //! root runs before serving (wire, probe, use).
 
+#![forbid(unsafe_code)]
+
 use async_trait::async_trait;
 
-use crate::{ProbeOutcome, ResolvedIdentity};
+use ports::{ProbeOutcome, ResolvedIdentity};
 
 /// What the user's PDS sent to the sign-in return address after approval.
 /// Codes are secrets: this type has no `Debug`, so it cannot be logged.

@@ -6,13 +6,14 @@
 use std::sync::Arc;
 
 use hyper::{Method, StatusCode};
-use ports::{CompleteAuthorizationError, IdentityLookupError, NewWebSession, PdsCallback};
+use ports::IdentityLookupError;
 use rand::rngs::OsRng;
 use rand::RngCore;
 use review_domain::signin::{
     parse_handle, read_pds_return, sign_in_pin, PdsReturn, SignInFailure, SignInPin,
 };
 use review_domain::views;
+use review_ports::{CompleteAuthorizationError, NewWebSession, PdsCallback};
 use sha2::{Digest, Sha256};
 
 use crate::http::{App, PageRequest, Reply};
@@ -299,7 +300,7 @@ pub(crate) fn signed_out() -> Reply {
 }
 
 /// The submitted CSRF token is the session's.
-pub(crate) fn csrf_matches(request: &PageRequest, session: &ports::WebSession) -> bool {
+pub(crate) fn csrf_matches(request: &PageRequest, session: &review_ports::WebSession) -> bool {
     let submitted = field(&request.form, "csrf").unwrap_or_default();
     sha256_hex(&submitted) == session.csrf_hash
 }
@@ -308,7 +309,7 @@ pub(crate) fn csrf_matches(request: &PageRequest, session: &ports::WebSession) -
 pub(crate) fn current_session(
     app: &App,
     request: &PageRequest,
-) -> Option<(String, ports::WebSession)> {
+) -> Option<(String, review_ports::WebSession)> {
     let cookie_value = field(&request.cookies, SESSION_COOKIE)?;
     let session = app
         .sessions
@@ -400,7 +401,7 @@ pub(crate) fn csrf_token_of(request: &PageRequest) -> String {
 pub(crate) fn signed_in_post(
     app: &App,
     request: &PageRequest,
-) -> Result<(String, ports::WebSession), Reply> {
+) -> Result<(String, review_ports::WebSession), Reply> {
     let (cookie_value, session) = current_session(app, request).ok_or_else(to_landing)?;
     if csrf_matches(request, &session) {
         Ok((cookie_value, session))

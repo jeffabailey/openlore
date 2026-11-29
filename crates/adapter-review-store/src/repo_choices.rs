@@ -3,7 +3,7 @@
 //! statement is scoped by `owner_did` and the account.
 
 use duckdb::params;
-use ports::{KpiTally, RepoChoiceRead, RepoChoiceWrite, ReviewStoreError, SavedRepoChoice};
+use review_ports::{KpiTally, RepoChoiceRead, RepoChoiceWrite, ReviewStoreError, SavedRepoChoice};
 
 use crate::secrets::port_error;
 use crate::{db_error, db_id, ReviewStore};
@@ -98,8 +98,8 @@ impl RepoChoiceWrite for ReviewStore {
 mod tests {
     use super::*;
     use crate::DataKey;
-    use ports::{GithubAccountsWrite, KpiCounterPort, ScopeRemovalPort};
     use proptest::prelude::*;
+    use review_ports::{GithubAccountsWrite, KpiCounterPort, ScopeRemovalPort};
 
     const DAY: &str = "2026-10-19";
 

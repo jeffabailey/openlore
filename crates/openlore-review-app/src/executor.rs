@@ -4,11 +4,11 @@
 //! it landed as planned. The PDS-returned CID is never trusted: the record
 //! read back is recomputed with claim-domain's canonicalizer (DWD-5).
 
-use ports::{CreatedRecord, RepoWriteError, UserRepoReadPort, UserRepoWritePort};
 use review_domain::failed_write::{may_have_stored, FailedWrite};
 use review_domain::link_plan::LinkPlan;
 use review_domain::plans::{read_back_matches, PublishPlan, RetractPlan};
 use review_domain::share::SharePost;
+use review_ports::{CreatedRecord, RepoWriteError, UserRepoReadPort, UserRepoWritePort};
 
 /// Why a publish did not complete.
 #[derive(Debug, Clone, PartialEq, Eq)]

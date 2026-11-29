@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use hyper::StatusCode;
-use ports::ScanStatus;
 use review_domain::views::{self, QueueNotice, ScanRefused};
+use review_ports::ScanStatus;
 
 use crate::http::{App, PageRequest, Reply};
 use crate::routes::review::queue_page;

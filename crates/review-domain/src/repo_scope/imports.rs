@@ -2,7 +2,8 @@
 //! own, admitted or refused for one named cause (DWD-RRA-4). PURE.
 
 use ports::claim_domain::authority::RepoRead;
-use ports::{ImportedRepo, RepoFacts};
+use ports::RepoFacts;
+use review_ports::ImportedRepo;
 
 use super::limits::{admit_import, LimitRefusal, ScopeAccount};
 

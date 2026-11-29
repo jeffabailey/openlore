@@ -3,7 +3,7 @@
 //! another row does not open.
 
 use duckdb::{params, OptionalExt};
-use ports::{ReviewStoreError, SecretStorePort};
+use review_ports::{ReviewStoreError, SecretStorePort};
 
 use crate::{
     db_error, expiry, seal_with, split_kid, unseal_with, DataKey, ReviewStore, StoreError,

@@ -9,7 +9,7 @@
 
 use duckdb::OptionalExt;
 use duckdb::{params, Connection};
-use ports::{AccountRemoval, ImportRemoval, KpiTally, ReviewStoreError, ScopeRemovalPort};
+use review_ports::{AccountRemoval, ImportRemoval, KpiTally, ReviewStoreError, ScopeRemovalPort};
 
 use crate::secrets::port_error;
 use crate::{db_error, db_id, ReviewStore, StoreError};
@@ -123,7 +123,7 @@ impl ScopeRemovalPort for ReviewStore {
 mod tests {
     use super::*;
     use crate::DataKey;
-    use ports::{
+    use review_ports::{
         GithubAccountsRead, GithubAccountsWrite, ImportedRepo, ImportedReposRead,
         ImportedReposWrite, KpiCounterPort, ReviewStateRead, ReviewStateWrite, Suggestion,
         SuggestionKey, SuggestionSource, SuggestionState,

@@ -36,6 +36,7 @@ jobs:
   fmt:
     name: fmt
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -47,6 +48,7 @@ jobs:
   clippy:
     name: clippy
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -59,6 +61,7 @@ jobs:
   deny:
     name: cargo-deny
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -71,6 +74,7 @@ jobs:
   check-arch:
     name: check-arch
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -87,6 +91,7 @@ jobs:
   check-probes:
     name: check-probes
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -104,6 +109,7 @@ jobs:
   msrv:
     name: msrv (${{ matrix.toolchain }})
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -129,6 +135,7 @@ jobs:
   test:
     name: test (acceptance stage)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: [fmt, clippy, deny, check-arch, check-probes, msrv]
     steps:
       # The workspace's test binaries (each linking DuckDB) outgrew the ~14 GB free on
@@ -185,6 +192,7 @@ jobs:
   rio-object-store:
     name: rio-object-store
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [fmt, clippy, deny, check-arch, check-probes, msrv]
     services:
       moto:
@@ -259,6 +267,7 @@ jobs:
   release-guard:
     name: release-guard (indexer)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [test]
     steps:
       - uses: actions/checkout@v4
@@ -283,6 +292,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [test]
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
     # Built in a bookworm container so the binary's glibc symbols match distroless
     # cc-debian12 (2.36); an ubuntu-24.04 build links 2.39 and fails to load there.
     container:
@@ -322,6 +332,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [review-app-build, test, release-guard]
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write       # push to GHCR
@@ -436,6 +447,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [test, rio-object-store]
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
     # Built in a bookworm container so the binary's glibc symbols match distroless
     # cc-debian12 (2.36); same pin as review-app-build.
     container:
@@ -503,6 +515,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [indexer-build, test, release-guard]
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write       # push to GHCR

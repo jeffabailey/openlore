@@ -9,10 +9,7 @@ use ports::claim_domain::authority::{
     may_sign, owner_to_read, refusal_to_explain, OwnerBioRead, PermitBasis, RepoRead,
     SigningPermit, SigningRefusal,
 };
-use ports::{
-    GithubLink, GithubLinkPort, ImportedReposRead, KpiTally, RepoFacts, RepoSource,
-    ReviewStateRead, Suggestion, SuggestionKey, SuggestionState, WebSession,
-};
+use ports::RepoFacts;
 use review_domain::edits::{edit_claim, philosophy_choices};
 use review_domain::kpi::ActedOrigin;
 use review_domain::lifecycle::{owner_step, tally, LifecycleEvent, OwnerStep, Tally};
@@ -23,6 +20,10 @@ use review_domain::plans::{
 use review_domain::repo_scope::{visible, Standing};
 use review_domain::selection::{chosen_suggestions, SELECTION_FIELD};
 use review_domain::views::{self, AccountChecked, EditView, QueueNotice, QueueView, ScanDetails};
+use review_ports::{
+    GithubLink, GithubLinkPort, ImportedReposRead, KpiTally, RepoSource, ReviewStateRead,
+    Suggestion, SuggestionKey, SuggestionState, WebSession,
+};
 
 use crate::http::{App, PageRequest, Reply};
 use crate::limiter::unix_now_secs;
@@ -881,14 +882,14 @@ mod tests {
     use crate::routes::github::github_step_of;
     use adapter_review_store::{DataKey, ReviewStore};
     use ports::claim_domain::identity_link::{link_predicate, GithubObservation};
-    use ports::{
-        AccountAdmission, AccountAdmitted, GithubAccountsWrite, ImportedRepo, ImportedReposWrite,
-        KpiTally, OutsideDefault, PublishPlanPort, ReviewStateWrite, Suggestion, SuggestionKey,
-    };
     use review_domain::kpi::ActedOrigin;
     use review_domain::lifecycle::tally;
     use review_domain::link_plan::link_preview;
     use review_domain::views::{self, QueueView};
+    use review_ports::{
+        AccountAdmission, AccountAdmitted, GithubAccountsWrite, ImportedRepo, ImportedReposWrite,
+        KpiTally, OutsideDefault, PublishPlanPort, ReviewStateWrite, Suggestion, SuggestionKey,
+    };
 
     const OWNER: &str = "did:plc:priyaraman7777777777777777";
     const LINKED_LOGIN: &str = "priyaraman";
@@ -920,7 +921,7 @@ mod tests {
         store
             .add_pending_from_listed_source(
                 OWNER,
-                &ports::SuggestionSource {
+                &review_ports::SuggestionSource {
                     account_id: LINKED_ID,
                     repo_id: 1,
                     outside_default: None,
@@ -945,7 +946,7 @@ mod tests {
             tally: queue_tally,
         } = owner_queue(&store, &store, &store, OWNER);
         assert_eq!(pending, vec![pending_suggestion()]);
-        assert_eq!(queue_tally, tally([ports::SuggestionState::Pending]));
+        assert_eq!(queue_tally, tally([review_ports::SuggestionState::Pending]));
         let html = views::review_page(&QueueView {
             handle: "priya.example",
             csrf_token: "csrf",
@@ -993,7 +994,7 @@ mod tests {
             store
                 .add_pending_from_listed_source(
                     OWNER,
-                    &ports::SuggestionSource {
+                    &review_ports::SuggestionSource {
                         account_id: LINKED_ID,
                         repo_id,
                         outside_default,

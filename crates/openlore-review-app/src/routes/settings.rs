@@ -7,8 +7,8 @@
 //! her PDS: the claims she published stay hers.
 
 use hyper::StatusCode;
-use ports::RevokeOutcome;
 use review_domain::views;
+use review_ports::RevokeOutcome;
 
 use crate::http::{App, PageRequest, Reply};
 use crate::routes::signin::{

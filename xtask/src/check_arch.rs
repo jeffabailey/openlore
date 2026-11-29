@@ -244,22 +244,27 @@ fn check_pure_core_no_io(
         .collect()
 }
 
-/// Pure check: invariant 3 — `ports` MAY depend on async-trait but NOT
-/// on tokio runtime or any other I/O crate.
+/// Pure check: invariant 3 — `ports` and `review-ports` MAY depend on
+/// async-trait but NOT on tokio runtime or any other I/O crate.
 fn check_ports_async_trait_only(workspace: &Workspace) -> Vec<Violation> {
-    if !workspace.members.contains("ports") {
-        return Vec::new();
+    let mut violations = Vec::new();
+    for pkg in ["ports", "review-ports"] {
+        if !workspace.members.contains(pkg) {
+            continue;
+        }
+        let transitive = workspace.transitive_deps(pkg);
+        violations.extend(
+            transitive
+                .iter()
+                .filter_map(|d| is_banned(d, PORTS_BANNED_IO_CRATES, PORTS_BANNED_IO_PREFIXES))
+                .map(|forbidden| Violation {
+                    package: pkg.to_string(),
+                    forbidden,
+                    rule: "ports MAY depend on async-trait but NOT on a tokio runtime or any other I/O crate",
+                }),
+        );
     }
-    let transitive = workspace.transitive_deps("ports");
-    transitive
-        .iter()
-        .filter_map(|d| is_banned(d, PORTS_BANNED_IO_CRATES, PORTS_BANNED_IO_PREFIXES))
-        .map(|forbidden| Violation {
-            package: "ports".to_string(),
-            forbidden,
-            rule: "ports MAY depend on async-trait but NOT on a tokio runtime or any I/O crate",
-        })
-        .collect()
+    violations
 }
 
 /// Pure check: invariant 4 — no `adapter-*` depends on another `adapter-*`.

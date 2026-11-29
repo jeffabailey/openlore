@@ -4,7 +4,7 @@
 //! executed at most once (a replayed confirm finds nothing).
 
 use duckdb::params;
-use ports::{
+use review_ports::{
     PlanKind, PublishPlanPort, ReviewStoreError, StoredPublishPlan, SuggestionKey, TakenPublishPlan,
 };
 

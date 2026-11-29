@@ -119,7 +119,10 @@ fn a_search_the_index_cannot_read_is_500_index_unavailable() {
         false,
     );
     assert_eq!(status, 500, "{text}");
-    assert!(text.ends_with(r#"{"error":"index_unavailable"}"#), "{text}");
+    assert!(
+        text.ends_with(r#"{"error":"IndexUnavailable","message":"index unavailable"}"#),
+        "{text}"
+    );
 }
 
 #[test]

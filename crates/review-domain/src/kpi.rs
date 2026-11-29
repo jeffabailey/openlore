@@ -9,7 +9,9 @@ use std::collections::BTreeMap;
 
 use ports::claim_domain::authority::SigningRefusal;
 use ports::claim_domain::UnsignedClaim;
-use ports::{AccountCheckOutcome, AccountRefusal, KpiCounterRow, OutsideDefault, Suggestion};
+use review_ports::{
+    AccountCheckOutcome, AccountRefusal, KpiCounterRow, OutsideDefault, Suggestion,
+};
 
 use crate::ownership::OwnershipRefusal;
 use crate::repo_scope::ImportRefusal;
@@ -651,7 +653,7 @@ mod tests {
             offered_bp in 0u16..=10_000, published_bp in 0u16..=10_000, same_object in any::<bool>()
         ) {
             use ports::claim_domain::{Confidence, Did};
-            use ports::SuggestionKey;
+            use review_ports::SuggestionKey;
             let offered = Suggestion {
                 key: SuggestionKey { subject: "s".into(), predicate: "embodies".into(), object: "test-driven".into() },
                 confidence_bp: offered_bp,

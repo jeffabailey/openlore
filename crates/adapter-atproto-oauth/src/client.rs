@@ -21,9 +21,10 @@ use atrium_oauth::{
     AtprotoClientMetadata, AuthMethod, AuthorizeOptions, CallbackParams, GrantType, KnownScope,
     OAuthClient, OAuthClientConfig, OAuthResolverConfig, Scope,
 };
-use ports::{
+use ports::ResolvedIdentity;
+use review_ports::{
     AuthenticatedIdentity, BeginAuthorizationError, CompleteAuthorizationError, PdsCallback,
-    ResolvedIdentity, RevokeOutcome, SecretStorePort,
+    RevokeOutcome, SecretStorePort,
 };
 use serde_json::{json, Value};
 
@@ -45,6 +46,7 @@ const UPSTREAM_TIMEOUT: Duration = Duration::from_secs(15);
 pub struct Upstreams<'a> {
     pub plc_url: &'a str,
     pub handle_resolver_url: &'a str,
+    pub policy: ports::net_policy::TransportPolicy,
 }
 
 /// The client could not be configured (an operator error at startup).
@@ -196,7 +198,8 @@ impl Handshake {
         upstreams: Upstreams<'_>,
         secrets: Arc<dyn SecretStorePort>,
     ) -> Result<Self, OAuthSetupError> {
-        let http = || RustlsHttpClient::with_timeout(UPSTREAM_TIMEOUT);
+        let policy = upstreams.policy;
+        let http = || RustlsHttpClient::with_policy(UPSTREAM_TIMEOUT, policy);
         let config = OAuthClientConfig {
             client_metadata: AtprotoClientMetadata {
                 client_id: format!("{origin}{CLIENT_METADATA_PATH}"),

@@ -18,7 +18,7 @@ use base64::engine::general_purpose::STANDARD_NO_PAD;
 use base64::Engine;
 use chrono::{DateTime, SecondsFormat, Utc};
 use ciborium::Value as CborValue;
-use claim_domain::{is_own_retraction_marker, is_self_retracted, ClaimLineage, Did};
+use claim_domain::{ClaimLineage, Did, ReferenceType};
 use lexicon::bsky_labeler::{
     AtprotoBytesDto, DidWebServiceDto, LabelDto, LabelerDidDocumentDto,
     LabelerVerificationMethodDto, QueryLabelsResponseDto, ATPROTO_LABEL_KEY_FRAGMENT,
@@ -696,6 +696,26 @@ impl EligibleLabelState {
             })
             .collect();
 
+        // Pre-index latest same-author retraction timestamp per (author_did, target_cid)
+        // in a single O(N) pass so both retraction check and D7 timestamp lookup are O(1).
+        let mut latest_retraction_cts: std::collections::HashMap<(&str, &str), DateTime<Utc>> =
+            std::collections::HashMap::new();
+        for claim in claims {
+            for reference in &claim.references {
+                if reference.ref_type == ReferenceType::Retracts {
+                    let key = (claim.author_did.0.as_str(), reference.cid.0.as_str());
+                    latest_retraction_cts
+                        .entry(key)
+                        .and_modify(|ts| {
+                            if claim.composed_at > *ts {
+                                *ts = claim.composed_at;
+                            }
+                        })
+                        .or_insert(claim.composed_at);
+                }
+            }
+        }
+
         let mut states: BTreeMap<(String, LabelVal), Self> = BTreeMap::new();
 
         for (claim, lineage) in claims.iter().zip(&lineages) {
@@ -720,9 +740,30 @@ impl EligibleLabelState {
             };
 
             let key = (claim.author_did.0.clone(), val);
-            let retracted = is_self_retracted(lineage, &lineages);
+            let retraction_cts = latest_retraction_cts
+                .get(&(claim.author_did.0.as_str(), claim.cid.0.as_str()))
+                .copied();
 
-            if !retracted {
+            if let Some(retraction_cts) = retraction_cts {
+                match states.get_mut(&key) {
+                    Some(Self::Active { .. }) => {
+                        // Active sibling claim dominates retracted claim.
+                    }
+                    Some(Self::Retracted { cts }) => {
+                        if retraction_cts > *cts {
+                            *cts = retraction_cts;
+                        }
+                    }
+                    None => {
+                        states.insert(
+                            key,
+                            Self::Retracted {
+                                cts: retraction_cts,
+                            },
+                        );
+                    }
+                }
+            } else {
                 match states.get_mut(&key) {
                     Some(Self::Active { cts }) => {
                         if claim.composed_at > *cts {
@@ -739,34 +780,6 @@ impl EligibleLabelState {
                             key,
                             Self::Active {
                                 cts: claim.composed_at,
-                            },
-                        );
-                    }
-                }
-            } else {
-                // D7: deterministic negation timestamp from latest same-author retraction marker
-                let retraction_cts = claims
-                    .iter()
-                    .zip(&lineages)
-                    .filter(|(_, marker)| is_own_retraction_marker(marker, lineage))
-                    .map(|(marker_claim, _)| marker_claim.composed_at)
-                    .max()
-                    .unwrap_or(claim.composed_at);
-
-                match states.get_mut(&key) {
-                    Some(Self::Active { .. }) => {
-                        // Active sibling claim dominates retracted claim.
-                    }
-                    Some(Self::Retracted { cts }) => {
-                        if retraction_cts > *cts {
-                            *cts = retraction_cts;
-                        }
-                    }
-                    None => {
-                        states.insert(
-                            key,
-                            Self::Retracted {
-                                cts: retraction_cts,
                             },
                         );
                     }

@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ports::{ScanCounts, Suggestion, SuggestionKey, SuggestionState};
+use review_ports::{ScanCounts, Suggestion, SuggestionKey, SuggestionState};
 
 /// What a scan adds, and what it found already settled.
 #[derive(Debug, Clone, PartialEq, Eq)]

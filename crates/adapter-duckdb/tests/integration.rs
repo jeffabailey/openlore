@@ -626,3 +626,95 @@ fn traverse_graph_is_depth_bounded_and_reports_omitted_edges() {
         "reached_bound must be true when edges existed beyond the bound"
     );
 }
+
+#[test]
+fn traverse_graph_max_depth_zero_returns_no_edges_and_reports_omitted() {
+    let (adapter, _tmp) = fresh_adapter();
+    let phil = "org.openlore.philosophy.zero-depth";
+    adapter
+        .write_signed_claim(&traversal_claim(
+            "bafyzero1",
+            "github:test/zero",
+            phil,
+            "did:plc:zero1",
+        ))
+        .expect("seed claim");
+
+    let start = GraphNode::Philosophy {
+        object: phil.to_string(),
+    };
+    let result = adapter
+        .traverse_graph(&start, &TraversalBound { max_depth: 0 })
+        .expect("max_depth=0 traversal");
+
+    assert!(result.edges.is_empty(), "max_depth=0 must return no edges");
+    assert_eq!(result.omitted_edge_count, 1);
+    assert!(result.reached_bound);
+}
+
+#[test]
+fn traverse_graph_deduplicates_edges_without_factorial_explosion() {
+    let (adapter, _tmp) = fresh_adapter();
+    let phil = "org.openlore.philosophy.clique-test";
+    let shared = "github:test/clique";
+    for i in 0..10 {
+        adapter
+            .write_signed_claim(&traversal_claim(
+                &format!("bafyclique{i}"),
+                shared,
+                phil,
+                &format!("did:plc:clique{i}"),
+            ))
+            .expect("seed clique claim");
+    }
+
+    let start = GraphNode::Philosophy {
+        object: phil.to_string(),
+    };
+    let result = adapter
+        .traverse_graph(&start, &TraversalBound { max_depth: 4 })
+        .expect("clique traversal");
+
+    assert_eq!(
+        result.edges.len(),
+        10,
+        "each backing claim must appear once, not once per path permutation"
+    );
+    assert!(
+        result.omitted_edge_count <= 10,
+        "omitted_edge_count must count distinct edges, got {}",
+        result.omitted_edge_count
+    );
+}
+
+#[test]
+fn contributor_filter_does_not_overmatch_prefix_sharing_dids() {
+    let (adapter, _tmp) = fresh_adapter();
+    let phil = "org.openlore.philosophy.prefix-test";
+    adapter
+        .write_signed_claim(&traversal_claim(
+            "bafyco",
+            "github:test/co",
+            phil,
+            "did:web:foo.co#org.openlore.application",
+        ))
+        .expect("seed foo.co claim");
+    adapter
+        .write_signed_claim(&traversal_claim(
+            "bafycom",
+            "github:test/com",
+            phil,
+            "did:web:foo.com#org.openlore.application",
+        ))
+        .expect("seed foo.com claim");
+
+    let start = GraphNode::Contributor {
+        author_did: claim_domain::Did("did:web:foo.co".to_string()),
+    };
+    let result = adapter
+        .traverse_graph(&start, &TraversalBound { max_depth: 1 })
+        .expect("contributor traversal");
+
+    assert_eq!(result.edges.len(), 1);
+    assert_eq!(result.edges[0].claim_cid.0, "bafyco");
+}

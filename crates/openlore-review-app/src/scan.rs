@@ -17,11 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use ports::{
-    AccountCheckOutcome, AccountCheckRecord, AccountRepoListing, GithubError, GithubLink,
-    ImportedRepo, PlanRowStatus, PlannedScanRepo, RepoFacts, RepoSkipReason, ReviewStoreError,
-    SavedRepoChoice, ScanCounts, ScanPlanRow, ScanStatus, SkippedScanRepo, SuggestionSource,
-};
+use ports::{AccountRepoListing, GithubError, RepoFacts};
 use review_domain::budget::{auto_resume_wait, github_budget_allows, ScanAdmission};
 use review_domain::kpi::{utc_day, KpiEvent};
 use review_domain::lifecycle::suggestion_from_candidate;
@@ -35,6 +31,11 @@ use review_domain::repo_scope::{
     SCAN_REPO_CAP,
 };
 use review_domain::views::ScanRefused;
+use review_ports::{
+    AccountCheckOutcome, AccountCheckRecord, GithubLink, ImportedRepo, PlanRowStatus,
+    PlannedScanRepo, RepoSkipReason, ReviewStoreError, SavedRepoChoice, ScanCounts, ScanPlanRow,
+    ScanStatus, SkippedScanRepo, SuggestionSource,
+};
 use scraper_domain::derive_candidates;
 
 use crate::http::App;

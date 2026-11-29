@@ -3,7 +3,7 @@
 //! route builds and keeps one publish plan per chosen suggestion, so the
 //! batch preview and confirm keep the Plan-value guarantee (ADR-074).
 
-use ports::{Suggestion, SuggestionKey};
+use review_ports::{Suggestion, SuggestionKey};
 
 use crate::failed_write::FailedWrite;
 

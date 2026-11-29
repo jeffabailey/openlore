@@ -701,9 +701,14 @@ impl IndexReadPort for IndexStoreAdapter {
     }
 }
 
-/// Read all `indexed_claims` joined with `indexed_claim_references` on an
-/// already-locked DuckDB connection (atomic snapshot shared by feed and labeler
-/// read ports).
+/// Read feed/labeler-relevant `indexed_claims` joined with `retracts` rows from
+/// `indexed_claim_references` on an already-locked DuckDB connection (atomic
+/// snapshot shared by feed and labeler read ports).
+///
+/// Pushes the eligibility filter into SQL: only `self-attested` claims and
+/// retraction-marker claims (which may carry any provenance) can affect feed
+/// eligibility or label state, and only `ref_type = 'retracts'` references
+/// participate in author-self-retraction.
 fn read_claims_with_references(conn: &Connection) -> Result<Vec<IndexedClaim>, IndexStoreError> {
     let failed = |what: &'static str| {
         move |err: duckdb::Error| IndexStoreError::QueryFailed {
@@ -716,6 +721,12 @@ fn read_claims_with_references(conn: &Connection) -> Result<Vec<IndexedClaim>, I
             "SELECT author_did, cid, subject, predicate, object, confidence, \
                     composed_at, verified_against, COALESCE(provenance, 'app-signed') \
              FROM indexed_claims \
+             WHERE COALESCE(provenance, 'app-signed') = 'self-attested' \
+                OR cid IN ( \
+                    SELECT referencing_cid \
+                    FROM indexed_claim_references \
+                    WHERE ref_type = 'retracts' \
+                ) \
              ORDER BY cid",
         )
         .map_err(failed("prepare claims snapshot"))?;
@@ -728,7 +739,8 @@ fn read_claims_with_references(conn: &Connection) -> Result<Vec<IndexedClaim>, I
     let mut ref_stmt = conn
         .prepare(
             "SELECT referencing_cid, referenced_cid, ref_type \
-             FROM indexed_claim_references",
+             FROM indexed_claim_references \
+             WHERE ref_type = 'retracts'",
         )
         .map_err(failed("prepare references snapshot"))?;
     let raw_refs: Vec<(String, String, String)> = ref_stmt

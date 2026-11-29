@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ports::ScanStatus;
+use review_ports::ScanStatus;
 
 /// Verify attempts allowed per DID per hour.
 pub const VERIFY_ATTEMPTS_PER_HOUR: usize = 20;

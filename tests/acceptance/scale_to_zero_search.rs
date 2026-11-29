@@ -561,7 +561,7 @@ fn a_search_the_index_cannot_answer_within_5_seconds_is_told_to_retry_shortly() 
     let reply = search.maria_searches("reproducible-builds");
 
     assert_eq!(reply.status, 503, "{}", reply.text());
-    assert_eq!(reply.json()["error"], "index_busy", "{}", reply.text());
+    assert_eq!(reply.json()["error"], "IndexBusy", "{}", reply.text());
     assert_eq!(
         reply.headers.get("retry-after").map(String::as_str),
         Some("1")
@@ -597,7 +597,7 @@ fn a_search_the_index_cannot_read_fails_loudly_never_as_an_empty_result() {
     assert_eq!(reply.status, 500, "{}", reply.text());
     assert_eq!(
         reply.json()["error"],
-        "index_unavailable",
+        "IndexUnavailable",
         "{}",
         reply.text()
     );
@@ -888,7 +888,7 @@ fn after_a_slow_freshness_check_a_search_has_only_what_is_left_of_its_5_seconds(
     let reply = search.maria_searches("reproducible-builds");
 
     assert_eq!(reply.status, 503, "{}", reply.text());
-    assert_eq!(reply.json()["error"], "index_busy", "{}", reply.text());
+    assert_eq!(reply.json()["error"], "IndexBusy", "{}", reply.text());
     assert!(
         started.elapsed() < 6500 * Duration::from_millis(1),
         "{:?}",

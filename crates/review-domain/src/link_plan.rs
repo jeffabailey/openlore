@@ -15,7 +15,8 @@ use ports::claim_domain::identity_link::{
 use ports::claim_domain::{
     bare_did, claim_record_json, Did, Provenance, RecordOrigin, SelfAttestedClaim, UnsignedClaim,
 };
-use ports::{GithubError, PlanKind, RepoRecord, StoredPublishPlan, SuggestionKey};
+use ports::{GithubError, RepoRecord};
+use review_ports::{PlanKind, StoredPublishPlan, SuggestionKey};
 use serde_json::Value;
 
 use crate::ownership::{prove_ownership, GithubAccount, OwnershipRefusal};
@@ -299,7 +300,7 @@ mod tests {
         ProofCheck,
     };
     use ports::claim_domain::{claim_record_json, decode_claim_record, Did};
-    use ports::PlanKind;
+    use review_ports::PlanKind;
 
     /// The `github.link.refused` log labels are an operator contract: each
     /// refusal keeps its own literal name (mutation testing, slice 3).

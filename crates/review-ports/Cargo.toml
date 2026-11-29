@@ -1,0 +1,25 @@
+[package]
+name = "review-ports"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "OpenLore hosted review app port traits (ADR-072/073/074): OAuthPort, ReviewStorePort, SessionPort, SecretStorePort, PublishPlanPort, ScanRunPort. Pure-shaped trait definitions only."
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+ports = { path = "../ports" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+async-trait = "0.1.92"
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true

@@ -36,12 +36,50 @@
 //! `OPENLORE_PDS_ENDPOINT`). The env-var NAME encoding MUST match the test
 //! harness: uppercase the DID, replace every non-`[A-Z0-9]` char with `_`.
 
+use std::sync::OnceLock;
+use std::time::Duration;
+
 use claim_domain::{Did, VerificationKey};
 use ports::{IdentityError, PeerInfo, ResolveError, VerificationMethod};
 use url::Url;
 
 /// Production resolver base URL when no per-peer env override is present.
 const DEFAULT_RESOLVER_BASE_URL: &str = "https://plc.directory";
+
+/// TCP connect timeout for outbound DID-document resolution.
+const DID_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Whole-request timeout for outbound DID-document resolution so slow or
+/// stalled resolvers cannot hang CLI verbs or exhaust Tokio's blocking pool.
+const DID_REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
+
+fn shared_async_client() -> Result<&'static reqwest::Client, String> {
+    static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .connect_timeout(DID_CONNECT_TIMEOUT)
+                .timeout(DID_REQUEST_TIMEOUT)
+                .build()
+                .map_err(|err| err.to_string())
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+fn shared_blocking_client() -> Result<&'static reqwest::blocking::Client, String> {
+    static CLIENT: OnceLock<Result<reqwest::blocking::Client, String>> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            reqwest::blocking::Client::builder()
+                .connect_timeout(DID_CONNECT_TIMEOUT)
+                .timeout(DID_REQUEST_TIMEOUT)
+                .build()
+                .map_err(|err| err.to_string())
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
 
 /// Resolve a peer's DID document into a `PeerInfo` (handle, current PDS
 /// endpoint, verification methods).
@@ -266,8 +304,7 @@ async fn fetch_plc_did_document(
     // ASYNC client: this path runs inside the indexer's tokio runtime (the
     // resolve trait method is async). A blocking reqwest client here would panic
     // ("cannot block within an async context"); the async client composes cleanly.
-    let client = reqwest::Client::builder()
-        .build()
+    let client = shared_async_client()
         .map_err(|err| resolve_fail(did, format!("build HTTP client: {err}")))?;
 
     let response = client
@@ -443,8 +480,7 @@ fn did_document_url(did: &str) -> Result<String, IdentityError> {
 
 /// GET a DID document from `url` and parse it as JSON.
 fn fetch_did_document_url(peer_did: &Did, url: &str) -> Result<serde_json::Value, IdentityError> {
-    let response = reqwest::blocking::Client::builder()
-        .build()
+    let response = shared_blocking_client()
         .map_err(|err| fail(peer_did, format!("build HTTP client: {err}")))?
         .get(url)
         .send()
@@ -479,8 +515,7 @@ fn fetch_did_document(
         urlencode(&peer_did.0),
     );
 
-    let client = reqwest::blocking::Client::builder()
-        .build()
+    let client = shared_blocking_client()
         .map_err(|err| fail(peer_did, format!("build HTTP client: {err}")))?;
 
     let response = client

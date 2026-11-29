@@ -1,19 +1,15 @@
-//! `ports` — port traits the cli wires adapters into.
+//! `ports` — core port traits the composition roots wire adapters into.
 //!
 //! Ports are function-shaped contracts (nw-fp-hexagonal-architecture):
 //! each trait method is a port operation; each adapter is an
 //! implementation. The pure core (claim-domain, lexicon) does NOT
-//! import this crate — adapters and cli do.
+//! import this crate — adapters and composition roots do.
 //!
-//! Async exception: `PdsPort` carries `async fn` methods via
+//! Async exception: network-bound ports carry `async fn` methods via
 //! `async-trait` because network I/O is inherently async per ADR-004.
-//! All other port traits are sync.
-//!
-//! RED-baseline scaffold (step 01-01).
-//
-// SCAFFOLD: true
+//! Hosted review-app ports live in their own bounded-context crate
+//! (`review-ports`).
 
-#![allow(dead_code)]
 #![forbid(unsafe_code)]
 
 use async_trait::async_trait;
@@ -34,23 +30,6 @@ mod probe;
 pub use probe::{
     location_names_write_probe_key, write_probe_outcome, ProbeOutcome, ProbeRefusalReason,
     ProbeRefused, RepeatAnswer, WriteProbeSeen, WRITE_PROBE_KEY,
-};
-
-// bluesky-claim-review-app ports (ADR-072/073/074).
-pub mod review;
-pub use review::{
-    AccountAdmission, AccountAdmitted, AccountCheckOutcome, AccountCheckRecord, AccountListingNote,
-    AccountRefusal, AccountRemoval, AccountStatusWrite, AuthenticatedIdentity,
-    BeginAuthorizationError, CompleteAuthorizationError, CreatedRecord, ForgetPort,
-    GithubAccountsRead, GithubAccountsWrite, GithubLink, GithubLinkPort, ImportRemoval,
-    ImportedRepo, ImportedReposRead, ImportedReposWrite, KpiCounterPort, KpiCounterRow, KpiTally,
-    NewWebSession, OAuthPort, OutsideDefault, PdsCallback, PlanKind, PlanRowStatus,
-    PlannedScanRepo, PublishPlanPort, RepoChoiceRead, RepoChoiceWrite, RepoSkipReason, RepoSource,
-    RepoWriteError, ReviewStateRead, ReviewStateWrite, ReviewStoreError, ReviewStorePort,
-    RevokeOutcome, SavedRepoChoice, ScanCounts, ScanPlanRead, ScanPlanRow, ScanRun, ScanRunPort,
-    ScanStatus, ScopeMovePort, ScopeRemovalPort, SecretStorePort, SessionPort, SkippedScanRepo,
-    StoredPublishPlan, Suggestion, SuggestionKey, SuggestionSource, SuggestionState,
-    TakenPublishPlan, UserRepoReadPort, UserRepoWritePort, WebSession,
 };
 
 // -----------------------------------------------------------------------------

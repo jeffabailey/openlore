@@ -15,7 +15,7 @@
 use hyper::StatusCode;
 use ports::claim_domain::identity_link::{check_link, GithubObservation};
 use ports::claim_domain::Did;
-use ports::{GithubAccountProfile, PlanKind, PublishPlanPort, WebSession};
+use ports::GithubAccountProfile;
 use review_domain::failed_write::may_have_stored;
 use review_domain::link_plan::{
     confirm_link, keeps_plan_for_retry, link_preview, link_refusal_of, restore_link_plan, LinkPlan,
@@ -26,6 +26,7 @@ use review_domain::plans::{plan_expires_at, rfc3339_utc};
 use review_domain::views::{
     self, LinkNotPublished, OwnershipOutcome, PublishRetry, GITHUB_LOGIN_FIELD,
 };
+use review_ports::{PlanKind, PublishPlanPort, WebSession};
 
 use crate::executor::{execute_link, PublishFailure};
 use crate::http::{App, PageRequest, Reply};
@@ -235,9 +236,11 @@ mod tests {
     use adapter_review_store::{DataKey, ReviewStore};
     use hyper::StatusCode;
     use ports::claim_domain::identity_link::GithubObservation;
-    use ports::{PlanKind, PublishPlanPort, ReviewStoreError, StoredPublishPlan, TakenPublishPlan};
     use review_domain::link_plan::{link_preview, LinkPlan, LinkPreviewRefusal};
     use review_domain::views::NOTHING_PUBLISHED;
+    use review_ports::{
+        PlanKind, PublishPlanPort, ReviewStoreError, StoredPublishPlan, TakenPublishPlan,
+    };
 
     const OWNER: &str = "did:plc:priyaraman7777777777777777";
     const LOGIN: &str = "priyaraman";

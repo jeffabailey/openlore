@@ -3,7 +3,8 @@
 
 use std::collections::BTreeSet;
 
-use ports::{ListedRepo, OutsideDefault, OwnedRepo, SavedRepoChoice};
+use ports::{ListedRepo, OwnedRepo};
+use review_ports::{OutsideDefault, SavedRepoChoice};
 use scraper_domain::select_person_repos;
 
 use super::DEFAULT_TICKS;

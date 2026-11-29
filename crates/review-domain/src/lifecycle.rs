@@ -2,7 +2,8 @@
 //! from a derived candidate, at the candidate's confidence (SPIKE finding 5:
 //! 0.25), and moves only by the owner's own actions.
 
-use ports::{CandidateClaim, Suggestion, SuggestionKey, SuggestionState};
+use ports::CandidateClaim;
+use review_ports::{Suggestion, SuggestionKey, SuggestionState};
 
 /// Basis points in 1.0 (BR-4: confidence is stored as basis points).
 pub const BASIS_POINTS: u16 = 10_000;

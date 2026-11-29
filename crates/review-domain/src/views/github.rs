@@ -7,7 +7,7 @@ use crate::link_plan::{LinkPlan, LinkRefusal};
 use crate::ownership::OwnershipRefusal;
 use crate::repo_scope::MAX_GITHUB_ACCOUNTS;
 use ports::claim_domain::identity_link::LinkRecord;
-use ports::{AccountRefusal, GithubLink};
+use review_ports::{AccountRefusal, GithubLink};
 
 /// The label of the button that checks the bio.
 pub const VERIFY_LABEL: &str = "Verify";

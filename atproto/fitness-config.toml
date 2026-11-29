@@ -1,0 +1,25 @@
+version = 1
+
+[weights]
+architecture = 12
+security = 20
+reliability = 16
+testing = 12
+performance = 12
+algorithms = 2
+data = 10
+accessibility = 2
+process = 8
+maintainability = 6
+
+[statusThresholds]
+healthy = [8, 10]
+needsAttention = [5, 7]
+critical = [1, 4]
+
+[security]
+confidenceThreshold = 7
+
+[scoring]
+goodRange = [8, 10]
+badRange = [1, 3]

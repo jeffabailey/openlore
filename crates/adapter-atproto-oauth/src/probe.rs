@@ -104,7 +104,7 @@ mod tests {
     // JSON secret form and passes both hard arms.
     #[test]
     fn a_generated_key_survives_its_secret_form_and_passes_the_probe() {
-        use ports::OAuthPort;
+        use review_ports::OAuthPort;
         let key = ClientKey::parse(&ClientKey::generate("k1").to_private_json()).unwrap();
         let adapter = crate::OAuthClientAdapter::new(
             key,
@@ -113,6 +113,7 @@ mod tests {
             crate::Upstreams {
                 plc_url: "https://plc.invalid",
                 handle_resolver_url: "https://resolver.invalid",
+                policy: ports::net_policy::TransportPolicy::HttpsPublicOnly,
             },
             std::sync::Arc::new(NoSecrets),
         )
@@ -124,20 +125,20 @@ mod tests {
     /// The probe never touches OAuth state: an inert store suffices.
     struct NoSecrets;
 
-    impl ports::SecretStorePort for NoSecrets {
+    impl review_ports::SecretStorePort for NoSecrets {
         fn put_auth_request(
             &self,
             _: &str,
             _: &str,
             _: Option<&str>,
             _: &[u8],
-        ) -> Result<(), ports::ReviewStoreError> {
+        ) -> Result<(), review_ports::ReviewStoreError> {
             Ok(())
         }
-        fn auth_request(&self, _: &str) -> Result<Option<Vec<u8>>, ports::ReviewStoreError> {
+        fn auth_request(&self, _: &str) -> Result<Option<Vec<u8>>, review_ports::ReviewStoreError> {
             Ok(None)
         }
-        fn remove_auth_request(&self, _: &str) -> Result<(), ports::ReviewStoreError> {
+        fn remove_auth_request(&self, _: &str) -> Result<(), review_ports::ReviewStoreError> {
             Ok(())
         }
         fn put_oauth_session(
@@ -146,13 +147,16 @@ mod tests {
             _: &str,
             _: &str,
             _: &[u8],
-        ) -> Result<(), ports::ReviewStoreError> {
+        ) -> Result<(), review_ports::ReviewStoreError> {
             Ok(())
         }
-        fn oauth_session(&self, _: &str) -> Result<Option<Vec<u8>>, ports::ReviewStoreError> {
+        fn oauth_session(
+            &self,
+            _: &str,
+        ) -> Result<Option<Vec<u8>>, review_ports::ReviewStoreError> {
             Ok(None)
         }
-        fn remove_oauth_session(&self, _: &str) -> Result<(), ports::ReviewStoreError> {
+        fn remove_oauth_session(&self, _: &str) -> Result<(), review_ports::ReviewStoreError> {
             Ok(())
         }
     }

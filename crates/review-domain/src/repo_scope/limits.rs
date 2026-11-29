@@ -4,7 +4,8 @@
 //! within the room they leave — through [`saved_total`] and
 //! [`default_ticks`]. PURE.
 
-use ports::{AccountAdmission, AccountAdmitted, AccountRefusal, ListedRepo, SavedRepoChoice};
+use ports::ListedRepo;
+use review_ports::{AccountAdmission, AccountAdmitted, AccountRefusal, SavedRepoChoice};
 
 use super::choose::{ranked, ticked_ids};
 use super::DEFAULT_TICKS;

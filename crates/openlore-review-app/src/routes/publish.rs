@@ -10,7 +10,6 @@
 
 use hyper::StatusCode;
 use ports::claim_domain::authority::SigningPermit;
-use ports::{PlanKind, SuggestionState};
 use review_domain::kpi::approval_was_edited;
 use review_domain::plans::{restore_plan, PublishPlan};
 use review_domain::selection::{
@@ -19,6 +18,7 @@ use review_domain::selection::{
 use review_domain::views::{
     self, BatchOutcome, PublishNextStep, PublishRetry, CONFIRMED_SUGGESTION_FIELD,
 };
+use review_ports::{PlanKind, SuggestionState};
 
 use crate::executor::{execute_publish, PublishFailure};
 use crate::http::{App, PageRequest, Reply};
@@ -199,7 +199,7 @@ fn put_back(app: &App, confirmed: &ConfirmedPlan) -> bool {
 }
 
 /// Does a confirm naming `named` suggestions confirm the plan for `key`?
-fn confirms_suggestion(named: &[String], key: &ports::SuggestionKey) -> bool {
+fn confirms_suggestion(named: &[String], key: &review_ports::SuggestionKey) -> bool {
     named.is_empty() || named.contains(&selection_value(key))
 }
 

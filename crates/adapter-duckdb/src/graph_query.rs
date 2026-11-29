@@ -113,8 +113,8 @@ impl DimensionFilter {
                 ("c.subject = ?".to_string(), "pc.subject = ?".to_string())
             }
             DimensionFilter::Contributor(_) => (
-                "c.author_did LIKE ?".to_string(),
-                "pc.author_did LIKE ?".to_string(),
+                "split_part(c.author_did, '#', 1) = ?".to_string(),
+                "split_part(pc.author_did, '#', 1) = ?".to_string(),
             ),
         }
     }
@@ -128,7 +128,7 @@ impl DimensionFilter {
         match self {
             DimensionFilter::Object(class) => class.clone(),
             DimensionFilter::Subject(subject) => vec![subject.clone()],
-            DimensionFilter::Contributor(did) => vec![format!("{}%", bare_did(&did.0))],
+            DimensionFilter::Contributor(did) => vec![bare_did(&did.0)],
         }
     }
 }
@@ -439,17 +439,49 @@ pub(crate) fn traverse_graph(
     // base CTE is parameterized exactly like the dimension reads.
     let (seed_where_own, seed_where_peer, seed_param) = seed_predicate(start);
     let max_depth = bound.max_depth as i64;
+    let _ = seed_where_peer; // both stores share the base CTE; seed filters the unioned rows.
 
-    // Pull every edge the bounded, cycle-safe walk reaches AND, separately, the
-    // count of edges that exist beyond the bound (so the renderer can report
-    // "N edges omitted" — WD-76). Both selects read FROM the SAME `edges_base`
-    // CTE so the omitted count is over the same edge universe as the walk.
-    //
-    // The recursive `walk`:
-    //   base: every seed edge at depth 1, visited = '|' || claim_cid || '|'.
-    //   step: extend from a frontier project to a NEXT edge that shares the
-    //         project (the next claim about that project), guarded by depth <=
-    //         max_depth AND the next claim_cid NOT already in `visited`.
+    let conn = conn.lock().map_err(|lock_err| StorageError::QueryFailed {
+        message: lock_err.to_string(),
+    })?;
+
+    if max_depth == 0 {
+        let seed_count_sql = format!(
+            "WITH edges_base AS ( \
+               SELECT c.object AS object, c.subject AS subject, c.author_did AS author_did, \
+                      c.cid AS claim_cid \
+               FROM claims c \
+               UNION ALL \
+               SELECT pc.object AS object, pc.subject AS subject, pc.author_did AS author_did, \
+                      pc.cid AS claim_cid \
+               FROM peer_claims pc \
+             ) \
+             SELECT count(DISTINCT claim_cid) FROM edges_base WHERE {seed_where_own}"
+        );
+        let mut stmt = conn
+            .prepare(&seed_count_sql)
+            .map_err(|err| StorageError::QueryFailed {
+                message: format!("prepare traverse_graph max_depth=0 count: {err}"),
+            })?;
+        let count: i64 = stmt
+            .query_row(duckdb::params![seed_param], |row| row.get(0))
+            .map_err(|err| StorageError::QueryFailed {
+                message: format!("query traverse_graph max_depth=0 count: {err}"),
+            })?;
+        let omitted_edge_count = count.max(0) as u32;
+        return Ok(TraversalResult {
+            edges: Vec::new(),
+            omitted_edge_count,
+            reached_bound: omitted_edge_count > 0,
+        });
+    }
+
+    // Pull every distinct edge the bounded, cycle-safe walk reaches AND,
+    // separately, the count of distinct edges that exist beyond the bound (so
+    // the renderer can report "N edges omitted" — WD-76). Using `UNION` (set
+    // deduplication per depth) keeps the walk O(N * max_depth) instead of
+    // factorial in path permutations, and grouping by `claim_cid` returns each
+    // edge once at its minimum depth.
     let sql = format!(
         "WITH RECURSIVE edges_base AS ( \
            SELECT c.object AS object, c.subject AS subject, c.author_did AS author_did, \
@@ -460,28 +492,26 @@ pub(crate) fn traverse_graph(
                   pc.cid AS claim_cid, pc.confidence AS confidence \
            FROM peer_claims pc \
          ), \
-         walk(object, subject, author_did, claim_cid, confidence, depth, visited) AS ( \
-           SELECT object, subject, author_did, claim_cid, confidence, 1 AS depth, \
-                  '|' || claim_cid || '|' AS visited \
+         walk(object, subject, author_did, claim_cid, confidence, depth) AS ( \
+           SELECT object, subject, author_did, claim_cid, confidence, 1 AS depth \
            FROM edges_base \
            WHERE {seed_where_own} \
-           UNION ALL \
+           UNION \
            SELECT eb.object, eb.subject, eb.author_did, eb.claim_cid, eb.confidence, \
-                  w.depth + 1 AS depth, w.visited || eb.claim_cid || '|' AS visited \
+                  w.depth + 1 AS depth \
            FROM edges_base eb \
            JOIN walk w ON eb.subject = w.subject \
            WHERE w.depth + 1 <= ? \
-             AND w.visited NOT LIKE '%|' || eb.claim_cid || '|%' \
+             AND eb.claim_cid != w.claim_cid \
          ) \
-         SELECT object, subject, author_did, claim_cid, depth \
-         FROM walk ORDER BY depth, confidence DESC, subject, claim_cid"
+         SELECT object, subject, author_did, claim_cid, MIN(depth) AS depth \
+         FROM walk \
+         GROUP BY object, subject, author_did, claim_cid, confidence \
+         ORDER BY depth, confidence DESC, subject, claim_cid"
     );
 
-    // The omitted-edge count: edges reachable at depth max_depth+1 that the
-    // bound excludes. Computed against the same base by re-running the walk one
-    // level deeper and counting only the deeper rows. Kept as a separate query
-    // (not folded into the walk) so the walk's result set carries ONLY in-bound
-    // edges — the renderer never has to filter.
+    // The omitted-edge count: distinct edges reachable at depth max_depth+1
+    // that the bound excludes.
     let omitted_sql = format!(
         "WITH RECURSIVE edges_base AS ( \
            SELECT c.object AS object, c.subject AS subject, c.author_did AS author_did, \
@@ -492,25 +522,19 @@ pub(crate) fn traverse_graph(
                   pc.cid AS claim_cid \
            FROM peer_claims pc \
          ), \
-         walk(subject, claim_cid, depth, visited) AS ( \
-           SELECT subject, claim_cid, 1 AS depth, '|' || claim_cid || '|' AS visited \
+         walk(subject, claim_cid, depth) AS ( \
+           SELECT subject, claim_cid, 1 AS depth \
            FROM edges_base \
            WHERE {seed_where_own} \
-           UNION ALL \
-           SELECT eb.subject, eb.claim_cid, w.depth + 1 AS depth, \
-                  w.visited || eb.claim_cid || '|' AS visited \
+           UNION \
+           SELECT eb.subject, eb.claim_cid, w.depth + 1 AS depth \
            FROM edges_base eb \
            JOIN walk w ON eb.subject = w.subject \
            WHERE w.depth + 1 <= ? \
-             AND w.visited NOT LIKE '%|' || eb.claim_cid || '|%' \
+             AND eb.claim_cid != w.claim_cid \
          ) \
-         SELECT count(*) FROM walk WHERE depth = ?"
+         SELECT count(DISTINCT claim_cid) FROM walk WHERE depth = ?"
     );
-    let _ = seed_where_peer; // both stores share the base CTE; seed filters the unioned rows.
-
-    let conn = conn.lock().map_err(|lock_err| StorageError::QueryFailed {
-        message: lock_err.to_string(),
-    })?;
 
     let edges: Vec<GraphEdge> = {
         let mut stmt = conn
@@ -607,9 +631,9 @@ fn seed_predicate(start: &GraphNode) -> (&'static str, &'static str, String) {
         GraphNode::Philosophy { object } => ("object = ?", "object = ?", object.clone()),
         GraphNode::Project { subject } => ("subject = ?", "subject = ?", subject.clone()),
         GraphNode::Contributor { author_did } => (
-            "author_did LIKE ?",
-            "author_did LIKE ?",
-            format!("{}%", bare_did(&author_did.0)),
+            "split_part(author_did, '#', 1) = ?",
+            "split_part(author_did, '#', 1) = ?",
+            bare_did(&author_did.0),
         ),
     }
 }

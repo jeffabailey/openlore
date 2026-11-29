@@ -4,7 +4,7 @@
 
 use duckdb::OptionalExt;
 use duckdb::{params, Connection};
-use ports::{
+use review_ports::{
     KpiTally, OutsideDefault, RepoSource, ReviewStateRead, ReviewStateWrite, ReviewStoreError,
     Suggestion, SuggestionKey, SuggestionSource, SuggestionState,
 };
@@ -297,8 +297,8 @@ impl ReviewStateWrite for ReviewStore {
 mod tests {
     use super::*;
     use crate::DataKey;
-    use ports::{GithubAccountsWrite, ScopeRemovalPort};
     use proptest::prelude::*;
+    use review_ports::{GithubAccountsWrite, ScopeRemovalPort};
     use std::collections::{BTreeMap, BTreeSet};
 
     const OWNERS: [&str; 2] = ["did:plc:priya", "did:plc:dmitri"];
@@ -330,7 +330,7 @@ mod tests {
     /// the import is listed (U-RRA-D9): never for another owner's import.
     #[test]
     fn an_imported_suggestion_is_stored_as_imported_only_while_listed() {
-        use ports::{ImportedRepo, ImportedReposWrite};
+        use review_ports::{ImportedRepo, ImportedReposWrite};
         let store = ReviewStore::open_in_memory(DataKey::generate()).unwrap();
         let cargo = ImportedRepo {
             repo_id: 2_001,

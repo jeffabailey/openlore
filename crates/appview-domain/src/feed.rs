@@ -20,7 +20,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use claim_domain::{is_self_retracted, ClaimLineage};
+use claim_domain::{ClaimLineage, RetractionIndex};
 use ports::{FeedPostRow, IndexedClaim, PeerClaimProvenance};
 
 use crate::BareDid;
@@ -411,9 +411,10 @@ impl EligibleSelfClaims {
             })
             .collect();
 
+        let retractions = RetractionIndex::build(&lineages);
         let mut philosophies_by_author: BTreeMap<BareDid, BTreeSet<String>> = BTreeMap::new();
         for ((claim, author), lineage) in claims.iter().zip(&normalized_authors).zip(&lineages) {
-            if !is_active_self_attested_claim(claim, lineage, &lineages) {
+            if !is_active_self_attested_claim(claim, lineage, &retractions) {
                 continue;
             }
             philosophies_by_author
@@ -461,14 +462,14 @@ impl EligibleSelfClaims {
 fn is_active_self_attested_claim(
     claim: &IndexedClaim,
     lineage: &ClaimLineage<'_>,
-    all_lineages: &[ClaimLineage<'_>],
+    retractions: &RetractionIndex<'_>,
 ) -> bool {
     claim.provenance == PeerClaimProvenance::SelfAttested
         && is_valid_bare_did(&claim.author_did.0)
         && claim.verified_against.0 == claim.author_did.0
         && !claim.object.trim().is_empty()
         && !lineage.is_retraction()
-        && !is_self_retracted(lineage, all_lineages)
+        && !retractions.is_self_retracted(lineage)
 }
 
 /// Validated query input to [`build_feed_skeleton`].

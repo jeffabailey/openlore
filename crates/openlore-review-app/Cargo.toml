@@ -18,6 +18,7 @@ path = "src/main.rs"
 # indexer's server/store/query adapters.
 [dependencies]
 ports = { path = "../ports" }
+review-ports = { path = "../review-ports" }
 review-domain = { path = "../review-domain" }
 adapter-atproto-oauth = { path = "../adapter-atproto-oauth" }
 adapter-review-store = { path = "../adapter-review-store" }
@@ -30,7 +31,7 @@ scraper-domain = { path = "../scraper-domain" }
 rand = "0.8"
 sha2 = "0.10"
 clap = { version = "4", features = ["derive"] }
-tokio = { workspace = true, features = ["macros", "rt", "net", "time", "sync"] }
+tokio = { workspace = true, features = ["macros", "rt", "net", "time", "sync", "signal"] }
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"

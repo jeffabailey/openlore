@@ -64,6 +64,7 @@ pub use references::reference_rules_validate;
 // person inference share ONE rule (contributor-philosophy-inference DDD-7).
 pub use retraction::{
     is_own_retraction_marker, is_self_retracted, is_superseded_by_author, ClaimLineage,
+    RetractionIndex,
 };
 pub use sign::sign;
 pub use validate_counter_claim::validate_counter_claim;

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use adapter_review_store::{DataKey, ReviewStore};
 use duckdb::Connection;
-use ports::{GithubLink, GithubLinkPort};
+use review_ports::{GithubLink, GithubLinkPort};
 
 const PRIYA: &str = "did:plc:priyaraman7777777777777777";
 const SAM: &str = "did:plc:samnolink88888888888888888";

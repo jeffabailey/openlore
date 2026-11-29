@@ -699,17 +699,17 @@ impl StoreReadPort for DuckDbStoreReadAdapter {
                             c.confidence AS confidence, c.composed_at AS composed_at, \
                             'Own' AS source_table \
                      FROM claims c \
-                     WHERE c.author_did LIKE ? \
+                     WHERE split_part(c.author_did, '#', 1) = ? \
                      UNION ALL \
                      SELECT pc.author_did AS author_did, pc.cid AS cid, pc.subject AS subject, \
                             pc.predicate AS predicate, pc.object AS object, \
                             pc.confidence AS confidence, pc.composed_at AS composed_at, \
                             'Peer' AS source_table \
                      FROM peer_claims pc \
-                     WHERE pc.author_did LIKE ? \
+                     WHERE split_part(pc.author_did, '#', 1) = ? \
                    ) ORDER BY subject, source_table, cid";
 
-        let param = format!("{}%", bare_did(&contributor.0));
+        let param = bare_did(&contributor.0);
 
         let mut stmt = conn
             .prepare(sql)

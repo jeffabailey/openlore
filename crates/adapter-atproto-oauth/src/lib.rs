@@ -22,9 +22,10 @@ use async_trait::async_trait;
 use jose_jwa::{Algorithm, Signing};
 use jose_jwk::{Class, Ec, EcCurves, Jwk, JwkSet, Key, Parameters};
 use p256::SecretKey;
-use ports::{
+use ports::{ProbeOutcome, ResolvedIdentity};
+use review_ports::{
     AuthenticatedIdentity, BeginAuthorizationError, CompleteAuthorizationError, OAuthPort,
-    PdsCallback, ProbeOutcome, ResolvedIdentity, RevokeOutcome, SecretStorePort,
+    PdsCallback, RevokeOutcome, SecretStorePort,
 };
 
 pub use client::{OAuthSetupError, Upstreams};
@@ -222,23 +223,50 @@ impl OAuthPort for OAuthClientAdapter {
 
 /// `atrium_xrpc::HttpClient` over the workspace rustls `reqwest` (ADR-073):
 /// atrium-oauth's own default client pulls native-tls, which is banned.
-#[derive(Default, Clone)]
+///
+/// Enforces the SSRF transport policy (ADR-077): refuses redirects, guards DNS
+/// via [`net_guard::GuardedResolver`], enforces HTTPS-only in public mode, and
+/// checks [`ports::net_policy::url_admissible`] before sending (closing raw IP
+/// literal bypasses where reqwest skips custom DNS resolvers).
+#[derive(Clone)]
 pub struct RustlsHttpClient {
     client: reqwest::Client,
+    policy: ports::net_policy::TransportPolicy,
+}
+
+impl Default for RustlsHttpClient {
+    fn default() -> Self {
+        Self::with_policy(
+            Duration::from_secs(15),
+            ports::net_policy::TransportPolicy::HttpsPublicOnly,
+        )
+    }
 }
 
 impl RustlsHttpClient {
-    /// A client whose every request gives up after `timeout`.
+    /// A client whose every request gives up after `timeout` under the strict
+    /// public-HTTPS transport policy.
     pub fn with_timeout(timeout: Duration) -> Self {
+        Self::with_policy(timeout, ports::net_policy::TransportPolicy::HttpsPublicOnly)
+    }
+
+    /// A client whose every request gives up after `timeout` and enforces
+    /// `policy` via guarded DNS, no redirects, and HTTPS-only when required.
+    pub fn with_policy(timeout: Duration, policy: ports::net_policy::TransportPolicy) -> Self {
+        let mut builder = reqwest::Client::builder()
+            .timeout(timeout)
+            .pool_max_idle_per_host(0)
+            .redirect(reqwest::redirect::Policy::none())
+            .dns_resolver(Arc::new(net_guard::GuardedResolver::new(policy)));
+        if matches!(policy, ports::net_policy::TransportPolicy::HttpsPublicOnly) {
+            builder = builder.https_only(true);
+        }
         Self {
             // No idle keep-alive pool: each call to a (possibly self-hosted)
             // PDS opens a fresh connection, so a host that went away is seen
             // as unreachable rather than masked by a stale pooled socket.
-            client: reqwest::Client::builder()
-                .timeout(timeout)
-                .pool_max_idle_per_host(0)
-                .build()
-                .unwrap_or_default(),
+            client: builder.build().unwrap_or_default(),
+            policy,
         }
     }
 }
@@ -249,7 +277,11 @@ impl atrium_xrpc::HttpClient for RustlsHttpClient {
         request: atrium_xrpc::http::Request<Vec<u8>>,
     ) -> Result<atrium_xrpc::http::Response<Vec<u8>>, Box<dyn std::error::Error + Send + Sync>>
     {
-        let response = self.client.execute(request.try_into()?).await?;
+        let req: reqwest::Request = request.try_into()?;
+        if !ports::net_policy::url_admissible(req.url(), self.policy) {
+            return Err("URL refused by transport policy".into());
+        }
+        let response = self.client.execute(req).await?;
         let mut builder = atrium_xrpc::http::Response::builder().status(response.status());
         for (name, value) in response.headers() {
             builder = builder.header(name, value);

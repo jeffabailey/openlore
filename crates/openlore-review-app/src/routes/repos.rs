@@ -7,10 +7,7 @@
 use std::collections::BTreeSet;
 
 use hyper::StatusCode;
-use ports::{
-    AccountRepoListing, GithubError, GithubLink, ImportedRepo, KpiTally, RepoSource,
-    SavedRepoChoice, WebSession, LISTING_PAGE_LIMIT,
-};
+use ports::{AccountRepoListing, GithubError, LISTING_PAGE_LIMIT};
 use review_domain::budget::PageReadAdmission;
 use review_domain::kpi::{choice_saved_events, utc_day, KpiEvent};
 use review_domain::repo_scope::{
@@ -21,6 +18,7 @@ use review_domain::views::{
     self, AccountListing, AccountRepos, ListingFailure, ReposNotice, ReposView, ACCOUNT_ID_FIELD,
     REPO_FIELD,
 };
+use review_ports::{GithubLink, ImportedRepo, KpiTally, RepoSource, SavedRepoChoice, WebSession};
 
 use crate::http::{App, PageRequest, Reply};
 use crate::routes::review::not_found;

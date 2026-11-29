@@ -10,12 +10,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::collections::BTreeSet;
 
 use hyper::StatusCode;
-use ports::{PlanKind, ResolvedIdentity};
+use ports::ResolvedIdentity;
 use review_domain::plans::{plan_expires_at, rfc3339_utc};
 use review_domain::share::{
     compose_post, quote_permitted, restore_share_plan, SharePostPlan, ShareQuote,
 };
 use review_domain::views::{self, ProfileContent, PublishedClaim, SharePreview};
+use review_ports::PlanKind;
 
 use crate::executor::execute_share;
 use crate::http::{App, PageRequest, Reply};

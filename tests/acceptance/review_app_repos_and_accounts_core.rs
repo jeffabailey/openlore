@@ -373,8 +373,8 @@ fn sut_resume(
     checks: &BTreeMap<u64, CheckView>,
     removed: &BTreeSet<u64>,
 ) -> (Vec<usize>, BTreeSet<(usize, SkipView)>) {
-    use ports::PlanRowStatus;
     use review_domain::repo_scope::{resume_plan, BioCheck, CarriedSkip, FrozenRow, PlanSource};
+    use review_ports::PlanRowStatus;
     let rows: Vec<FrozenRow> = plan
         .iter()
         .enumerate()
@@ -497,8 +497,8 @@ fn sut_add_account(
     verified_for_other_did: bool,
     listed_unverified: bool,
 ) -> AddAccountView {
-    use ports::{AccountAdmission, AccountAdmitted, AccountRefusal};
     use review_domain::repo_scope::{admit_account, OtherOwner, Standing};
+    use review_ports::{AccountAdmission, AccountAdmitted, AccountRefusal};
     let listed: Vec<(u64, Standing)> = listed
         .iter()
         .map(|&listed_id| {
