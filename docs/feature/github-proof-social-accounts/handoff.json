@@ -320,7 +320,8 @@
 {
 "covers": [
 "P1",
-"P2"
+"P2",
+"P3"
 ],
 "disposition": {
 "kind": "Tested",
@@ -329,12 +330,12 @@
 "L10/F231",
 "L10/F232"
 ],
-"still_passes_if": "F614",
-"test": "tests/acceptance/owner_only_signing_core.rs::the_gate_permits_only_exempt_or_freshly_attested_claims"
+"still_passes_if": "F633",
+"test": "tests/acceptance/review_app_repos_and_accounts_core.rs::core_rra6_only_a_listed_user_owner_whose_bio_holds_the_did_may_publish"
 },
-"expected": "F612",
+"expected": "F631",
 "stimulus": "F611",
-"user_result": "F613"
+"user_result": "F632"
 },
 {
 "covers": [
@@ -410,6 +411,69 @@
 "expected": "F628",
 "stimulus": "F627",
 "user_result": "F629"
+},
+{
+"covers": [
+"P1",
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L1"
+],
+"still_passes_if": "F637",
+"test": "crates/claim-domain/src/identity_link.rs (cargo test -p claim-domain identity_link)"
+},
+"expected": "F635",
+"stimulus": "F634",
+"user_result": "F636"
+},
+{
+"covers": [
+"P1",
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L6"
+],
+"still_passes_if": "F641",
+"test": "crates/claim-domain/src/identity_link.rs (cargo test -p claim-domain identity_link)"
+},
+"expected": "F639",
+"stimulus": "F638",
+"user_result": "F640"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L7"
+],
+"still_passes_if": "F645",
+"test": "crates/claim-domain/src/identity_link.rs (cargo test -p claim-domain identity_link)"
+},
+"expected": "F643",
+"stimulus": "F642",
+"user_result": "F644"
+},
+{
+"covers": [
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F649",
+"test": "crates/review-domain/src/ownership.rs::only_a_delimited_byte_equal_did_token_verifies (cargo test -p review-domain)"
+},
+"expected": "F647",
+"stimulus": "F646",
+"user_result": "F648"
 }
 ]
 },
@@ -417,7 +481,7 @@
 "B": 9,
 "C": 3,
 "E": 15,
-"F": 630,
+"F": 649,
 "L": 12,
 "N": 5,
 "P": 4,
@@ -2876,9 +2940,6 @@
 "F61": "Federation bound (ADR-087 context): every input of the proof is public and anonymous-readable - GET /users/{login}, GET /users/{login}/social_accounts, com.atproto.identity.resolveHandle and the DID document - so any reader re-checks it with no signer token. A check is never published and a peer check never counts for you (ADR-085 section 8, unchanged).",
 "F610": "A build that round-trips every token but renders two of them with the same words would pass; the refusal rows of the public oracle pin the distinct wording of each new outcome",
 "F611": "A publish request of the hosted review app whose fresh owner reads are generated over found, unlisted, organisation-owned, renamed, gone and unfinished repositories crossed with owner bio and social accounts naming the signer, another DID, nothing, or unfinished",
-"F612": "A permit is minted exactly when the fresh owner is a listed user account and either the bio or the social accounts, read in the same request, name the signer DID; unfinished reads change nothing",
-"F613": "In the review app my suggestions publish exactly when I still own the account and one of the two public places still proves my DID",
-"F614": "This is the existing generative property over the one signing gate, and it passes today over bio-only reads; it must be extended with the owner social-accounts read and with the case where the bio names another DID while the social accounts name the signer. The request-path side, that both sources are read in the same request, is pinned by the existing review-app publish observation the design preserves",
 "F615": "The real local store is driven on the four shapes a stored check can have: a row written before the source column existed, a row carrying the social-accounts source, a row holding an unrecognised token at the same version, and a store written by a newer binary",
 "F616": "The pre-change row reads back with its verdict and no source, the new row reads back with its source, an unrecognised token makes the read refuse loudly and name the token, and a newer store is refused at open naming both versions before any identity read",
 "F617": "My history of proofs survives the upgrade, and a store a newer version wrote is refused clearly instead of being half-read",
@@ -2897,7 +2958,26 @@
 "F629": "What the signing gate decides from is always something that was really read from GitHub, not something the deciding code made up",
 "F63": "The fallback source itself does not change: the exact-token bio matcher stays the single owner of what a bio says about a DID, and review-domain keeps delegating to it (ADR-085 section 1 regression guardrail).",
 "F630": "The rule is a construction-site allowlist, so a caller that obtained a real value and then altered it would pass; the behavioural fail-closed observations of the public oracle cover that side",
+"F631": "A permit is minted exactly when the fresh owner is a listed user account and either the bio or the social accounts, read in the same request, name the signer DID; when neither names it the account is marked unverified with the proof-failed label and nothing is published or deleted; and reads that cannot finish change nothing at all",
+"F632": "In the review app my suggestions publish exactly when I still own the account and one of the two public places still proves my DID, and a half-finished read never changes my card",
+"F633": "This is the existing exhaustive property over the real owner gate, and it passes today over bio-only owner reads. Completion obligation on that same file: the owner-profile generator gains the social-accounts axis beside the bio, the two declared must-include cases are added (a bio naming another DID while the social accounts name the signer, and both sources unfinished), and its closed refusal set carries the renamed refusal with the proof-failed label. Until then a build that read the owner social accounts but kept the bio-only gate would still pass, and the request-path side, that both sources are read in the same request, stays pinned by the review-app publish observation the design preserves",
+"F634": "Generated profiles over the bio naming the signer, another DID, no DID or nothing, crossed with nought to five social-accounts entries and the resolver answering the signer, another DID or no account, each decided once",
+"F635": "A verdict reads verified exactly when the bio or one of the links read on that very check named the signer DID, with the verdict predicted by a reference rule written independently of the deciding code; no source naming it is never verified",
+"F636": "Nobody is ever shown as verified for a DID that nothing on their profile actually named on that check",
+"F637": "The generated verdict observation is not in this public oracle: its thirty-two worlds predict the GitHub and resolver cost per profile, not the verdict, so a build that decided the wrong verdict at the right cost would pass there. The fixed examples of the refusal and proof tables refuse the obvious wrong verdicts; the generated law itself is authored at this pure-core locator, by craft, exactly as the three admission laws are",
+"F638": "Generated profiles carrying nought to eight handle-form Bluesky links, optionally preceded by a DID-form link naming the signer, with the test resolver counting its own calls",
+"F639": "No check ever resolves more than four handles, and none at all once the bio or a DID-form link already named the signer",
 "F64": "The DID form of a profile-link segment is DID-shaped by exactly the same rule as a bio token; a second shape rule would be a semantic duplicate of this one.",
+"F640": "However many Bluesky links my profile carries, one check of mine never floods the public Bluesky service",
+"F641": "The public oracle pins the consequences by example - eight distinct handles cost exactly four, the same handle eight times costs one, a DID-form link first costs none - so a build that broke the cap only for a mix those examples do not show would pass there; the generated law is authored at this pure-core locator, by craft",
+"F642": "A failure injected at each read in turn - the profile read, the social-accounts read and each resolution - as a rate limit, a server error, a transport error, a shape error and a resolver outage, plus the resolver answering that no account holds the handle",
+"F643": "Every unreadable source leaves the proof history untouched and mints no permit, while the no-account answer is a decision that records its verdict",
+"F644": "An outage never costs me my verified identity, and a handle that really has no account is still answered rather than hidden behind an outage",
+"F645": "The public oracle pins the resolver-unreachable, DID-document-failure and six GitHub-trouble cases by example, so a build that failed open only at an injection point those examples do not reach would pass there; the generated injection law is authored at this pure-core locator, by craft",
+"F646": "A GitHub bio in which the signer DID appears only inside a longer string - extended by a character, prefixed, truncated or in capitals - rather than as a standalone delimited token",
+"F647": "None of them verifies: only a delimited byte-equal DID token proves the account",
+"F648": "A DID buried inside other text on my profile never verifies me, and nobody is verified by a DID that merely contains theirs",
+"F649": "This is the unchanged guardrail over the one bio matcher, already satisfied, so it proves nothing about the new social-accounts source; the DID-resemblance rows of the public oracle carry the same rule for the link form",
 "F65": "This is the one owner of what a fresh read decides about a link. It gains the second source and the proof source rather than a parallel social-accounts decider, so there stays exactly one place that turns reads into a ProvenLink.",
 "F66": "The closed recorded-verdict set is the shared contract with the store and every reader; the three new outcomes are additive tokens on it, and Verified is left as one token so no authority site changes meaning.",
 "F67": "It already carries what one check decided; the proof source belongs on it, not in a second value the callers would have to keep aligned.",

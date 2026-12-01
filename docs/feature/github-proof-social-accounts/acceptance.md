@@ -578,26 +578,28 @@ P1
 
 P2
 
+P3
+
 ```text
 A publish request of the hosted review app whose fresh owner reads are generated over found, unlisted, organisation-owned, renamed, gone and unfinished repositories crossed with owner bio and social accounts naming the signer, another DID, nothing, or unfinished
 ```
 
 ```text
-A permit is minted exactly when the fresh owner is a listed user account and either the bio or the social accounts, read in the same request, name the signer DID; unfinished reads change nothing
+A permit is minted exactly when the fresh owner is a listed user account and either the bio or the social accounts, read in the same request, name the signer DID; when neither names it the account is marked unverified with the proof-failed label and nothing is published or deleted; and reads that cannot finish change nothing at all
 ```
 
 ```text
-In the review app my suggestions publish exactly when I still own the account and one of the two public places still proves my DID
+In the review app my suggestions publish exactly when I still own the account and one of the two public places still proves my DID, and a half-finished read never changes my card
 ```
 
 ##### Disposition
 
 Tested
 
-tests\/acceptance\/owner\_only\_signing\_core\.rs\:\:the\_gate\_permits\_only\_exempt\_or\_freshly\_attested\_claims
+tests\/acceptance\/review\_app\_repos\_and\_accounts\_core\.rs\:\:core\_rra6\_only\_a\_listed\_user\_owner\_whose\_bio\_holds\_the\_did\_may\_publish
 
 ```text
-This is the existing generative property over the one signing gate, and it passes today over bio-only reads; it must be extended with the owner social-accounts read and with the case where the bio names another DID while the social accounts name the signer. The request-path side, that both sources are read in the same request, is pinned by the existing review-app publish observation the design preserves
+This is the existing exhaustive property over the real owner gate, and it passes today over bio-only owner reads. Completion obligation on that same file: the owner-profile generator gains the social-accounts axis beside the bio, the two declared must-include cases are added (a bio naming another DID while the social accounts name the signer, and both sources unfinished), and its closed refusal set carries the renamed refusal with the proof-failed label. Until then a build that read the owner social accounts but kept the bio-only gate would still pass, and the request-path side, that both sources are read in the same request, stays pinned by the review-app publish observation the design preserves
 ```
 
 ###### Obligations
@@ -734,6 +736,127 @@ The rule is a construction-site allowlist, so a caller that obtained a real valu
 
 ###### Obligations
 
+
+##### Covers
+
+P1
+
+P3
+
+```text
+Generated profiles over the bio naming the signer, another DID, no DID or nothing, crossed with nought to five social-accounts entries and the resolver answering the signer, another DID or no account, each decided once
+```
+
+```text
+A verdict reads verified exactly when the bio or one of the links read on that very check named the signer DID, with the verdict predicted by a reference rule written independently of the deciding code; no source naming it is never verified
+```
+
+```text
+Nobody is ever shown as verified for a DID that nothing on their profile actually named on that check
+```
+
+##### Disposition
+
+Tested
+
+crates\/claim\-domain\/src\/identity\_link\.rs \(cargo test \-p claim\-domain identity\_link\)
+
+```text
+The generated verdict observation is not in this public oracle: its thirty-two worlds predict the GitHub and resolver cost per profile, not the verdict, so a build that decided the wrong verdict at the right cost would pass there. The fixed examples of the refusal and proof tables refuse the obvious wrong verdicts; the generated law itself is authored at this pure-core locator, by craft, exactly as the three admission laws are
+```
+
+###### Obligations
+
+
+##### Covers
+
+P1
+
+P3
+
+```text
+Generated profiles carrying nought to eight handle-form Bluesky links, optionally preceded by a DID-form link naming the signer, with the test resolver counting its own calls
+```
+
+```text
+No check ever resolves more than four handles, and none at all once the bio or a DID-form link already named the signer
+```
+
+```text
+However many Bluesky links my profile carries, one check of mine never floods the public Bluesky service
+```
+
+##### Disposition
+
+Tested
+
+crates\/claim\-domain\/src\/identity\_link\.rs \(cargo test \-p claim\-domain identity\_link\)
+
+```text
+The public oracle pins the consequences by example - eight distinct handles cost exactly four, the same handle eight times costs one, a DID-form link first costs none - so a build that broke the cap only for a mix those examples do not show would pass there; the generated law is authored at this pure-core locator, by craft
+```
+
+###### Obligations
+
+
+##### Covers
+
+P3
+
+```text
+A failure injected at each read in turn - the profile read, the social-accounts read and each resolution - as a rate limit, a server error, a transport error, a shape error and a resolver outage, plus the resolver answering that no account holds the handle
+```
+
+```text
+Every unreadable source leaves the proof history untouched and mints no permit, while the no-account answer is a decision that records its verdict
+```
+
+```text
+An outage never costs me my verified identity, and a handle that really has no account is still answered rather than hidden behind an outage
+```
+
+##### Disposition
+
+Tested
+
+crates\/claim\-domain\/src\/identity\_link\.rs \(cargo test \-p claim\-domain identity\_link\)
+
+```text
+The public oracle pins the resolver-unreachable, DID-document-failure and six GitHub-trouble cases by example, so a build that failed open only at an injection point those examples do not reach would pass there; the generated injection law is authored at this pure-core locator, by craft
+```
+
+###### Obligations
+
+
+##### Covers
+
+P2
+
+```text
+A GitHub bio in which the signer DID appears only inside a longer string - extended by a character, prefixed, truncated or in capitals - rather than as a standalone delimited token
+```
+
+```text
+None of them verifies: only a delimited byte-equal DID token proves the account
+```
+
+```text
+A DID buried inside other text on my profile never verifies me, and nobody is verified by a DID that merely contains theirs
+```
+
+##### Disposition
+
+Tested
+
+crates\/review\-domain\/src\/ownership\.rs\:\:only\_a\_delimited\_byte\_equal\_did\_token\_verifies \(cargo test \-p review\-domain\)
+
+```text
+This is the unchanged guardrail over the one bio matcher, already satisfied, so it proves nothing about the new social-accounts source; the DID-resemblance rows of the public oracle carry the same rule for the link form
+```
+
+###### Obligations
+
+None.
 
 ## Expectations
 

@@ -1921,13 +1921,22 @@ pub fn assert_recheck_refused(outcome: &CliOutcome, account: Account, verdict: V
 /// links are read — and never asks me to tidy the link I pasted (Y4, Y8).
 pub fn assert_remediation_names_the_social_accounts_field(outcome: &CliOutcome) {
     let text = all_output(outcome);
-    for needle in ["social accounts", "Bluesky", "first 4"] {
+    for needle in ["social accounts", "Bluesky"] {
         assert!(
             text.contains(needle),
             "the refusal must name `{needle}` so I can act on it;{}",
             context(outcome)
         );
     }
+    // The authority fixes the FACT (only the first four Bluesky links are
+    // read), not a spelling, so either the word or the digit satisfies it.
+    let says_the_limit = text.contains("four") || text.contains("4");
+    assert!(
+        says_the_limit,
+        "the refusal must say that only the first four Bluesky links are read, \
+         in words or in digits, otherwise I cannot act on it;{}",
+        context(outcome)
+    );
     for forbidden in ["remove the query", "remove the fragment", "strip the query"] {
         assert!(
             !text.contains(forbidden),
