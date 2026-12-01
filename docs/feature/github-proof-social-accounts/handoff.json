@@ -2,7 +2,8 @@
 "counters": {
 "B": 9,
 "C": 3,
-"F": 440,
+"E": 15,
+"F": 510,
 "L": 11,
 "N": 5,
 "P": 4,
@@ -248,9 +249,9 @@
 "outcome": "Refusal"
 },
 {
-"condition": "F154",
+"condition": "F475",
 "id": "B6",
-"observation": "F155",
+"observation": "F476",
 "outcome": "Refusal"
 },
 {
@@ -345,14 +346,14 @@
 },
 {
 "axis": "Safety",
-"basis": "F313",
+"basis": "F510",
 "design": "Blocked",
 "runtime": "DesignedNotBuilt",
-"subject": "F312"
+"subject": "F509"
 }
 ],
 "constraints": [
-"F55",
+"F495",
 "F56",
 "F57",
 "F58",
@@ -430,9 +431,9 @@
 "F49",
 "F50",
 "F51",
-"F52",
+"F493",
 "F53",
-"F54"
+"F494"
 ],
 "equality": [
 {
@@ -440,7 +441,7 @@
 "under": "the proof observations (verdict, proof source)"
 },
 {
-"definition": "F173",
+"definition": "F477",
 "under": "bluesky_profile_ref"
 }
 ],
@@ -678,20 +679,24 @@
 "kind": "RoundTrip",
 "layer": "Domain",
 "owner": "claim-domain::identity_link::bluesky_profile_ref",
-"statement": "F180",
+"statement": "F496",
 "treatment": {
-"falsifier": "F185",
+"falsifier": "F500",
 "generator": {
 "depth_bound": "one URL",
-"domain": "F181",
+"domain": "F497",
 "must_include": [
-"F182"
+"F182",
+"F480",
+"F498",
+"F499",
+"F481"
 ],
 "seed_policy": "proptest default seed, regressions persisted",
-"shrinking": "F183",
-"size_bound": "48 handle labels, 256 cases"
+"shrinking": "F482",
+"size_bound": "48 handle labels, 864 cases"
 },
-"independent_observation": "F184",
+"independent_observation": "F483",
 "kind": "Broad"
 }
 },
@@ -700,20 +705,23 @@
 "kind": "Invariant",
 "layer": "Domain",
 "owner": "claim-domain::identity_link::bluesky_profile_ref",
-"statement": "F186",
+"statement": "F501",
 "treatment": {
-"falsifier": "F191",
+"falsifier": "F508",
 "generator": {
 "depth_bound": "one URL",
-"domain": "F187",
+"domain": "F502",
 "must_include": [
-"F188"
+"F487",
+"F503",
+"F504",
+"F505"
 ],
 "seed_policy": "proptest default seed, regressions persisted",
-"shrinking": "F189",
-"size_bound": "600 cases"
+"shrinking": "F506",
+"size_bound": "2100-byte queries, 2400 cases"
 },
-"independent_observation": "F190",
+"independent_observation": "F507",
 "kind": "Broad"
 }
 },
@@ -1729,6 +1737,154 @@
 }
 }
 },
+"expectations": {
+"rows": [
+{
+"blocking": "yes",
+"id": "E1",
+"lacuna": "F442",
+"promises": [
+"P1"
+],
+"text": "F441"
+},
+{
+"blocking": "yes",
+"id": "E2",
+"lacuna": "F444",
+"promises": [
+"P1",
+"P3"
+],
+"text": "F443"
+},
+{
+"blocking": "yes",
+"id": "E3",
+"lacuna": "F446",
+"promises": [
+"P1"
+],
+"text": "F445"
+},
+{
+"blocking": "yes",
+"id": "E4",
+"lacuna": "F448",
+"promises": [
+"P1"
+],
+"text": "F447"
+},
+{
+"blocking": "yes",
+"id": "E5",
+"lacuna": "F450",
+"promises": [
+"P2"
+],
+"text": "F449"
+},
+{
+"blocking": "yes",
+"id": "E6",
+"lacuna": "F452",
+"promises": [
+"P2",
+"P1"
+],
+"text": "F451"
+},
+{
+"blocking": "yes",
+"id": "E7",
+"lacuna": "F454",
+"promises": [
+"P2",
+"P3"
+],
+"text": "F453"
+},
+{
+"blocking": "yes",
+"id": "E8",
+"lacuna": "F456",
+"promises": [
+"P1",
+"P2"
+],
+"text": "F455"
+},
+{
+"blocking": "no",
+"id": "E9",
+"lacuna": "F458",
+"promises": [
+"P1",
+"P2",
+"P3"
+],
+"text": "F457"
+},
+{
+"blocking": "yes",
+"id": "E10",
+"lacuna": "F460",
+"promises": [
+"P3"
+],
+"text": "F459"
+},
+{
+"blocking": "yes",
+"id": "E11",
+"lacuna": "F462",
+"promises": [
+"P3"
+],
+"text": "F461"
+},
+{
+"blocking": "no",
+"id": "E12",
+"lacuna": "F464",
+"promises": [
+"P3",
+"P4"
+],
+"text": "F463"
+},
+{
+"blocking": "yes",
+"id": "E13",
+"isolated": "yes",
+"lacuna": "F466",
+"needs": "F467",
+"promises": [
+"P4"
+],
+"text": "F465"
+},
+{
+"blocking": "yes",
+"id": "E14",
+"lacuna": "F469",
+"promises": [
+"P4"
+],
+"text": "F468"
+},
+{
+"blocking": "no",
+"id": "E15",
+"lacuna": "F471",
+"promises": [
+"P4"
+],
+"text": "F470"
+}
+]
+},
 "facts": {
 "F1": "Change how a GitHub profile proves a DID for identity verification: replace the DID-in-bio proof with the GitHub profile social accounts Bluesky link, resolved from handle to DID through public atproto resolution; keep the bio DID token as an accepted zero-cost fallback source during migration. The proof must stay re-checkable by any federated reader from public data.",
 "F10": "Per-user GitHub OAuth and any indexer GitHub capability remain out.",
@@ -1783,8 +1939,6 @@
 "F15": "GithubPort::read_social_accounts.",
 "F152": "a bsky.app link resolves or names a DID other than the signer, and no source names the signer",
 "F153": "one recorded check with verdict link_different_did",
-"F154": "the profile carries no bsky.app profile link among the entries read, and the bio does not name the signer",
-"F155": "one recorded check with verdict link_absent and a message naming the social-accounts field and the four-link limit",
 "F156": "the account is gone under its login and under its number",
 "F157": "one recorded check with verdict account_not_found (unchanged)",
 "F158": "the review-app owner proof reads succeed but neither source names the signer DID",
@@ -1803,7 +1957,6 @@
 "F170": "The GitHub and atproto request count of one check, as the fake HTTP boundary records the request paths",
 "F171": "a profile GitHub served up to 60 seconds stale from a current one (ADR-076 section 6, unchanged)",
 "F172": "Two GitHub profiles are proof-equal for one DID exactly when they yield the same verdict and the same proof source. Different bios, different link order and extra non-matching links are not distinctions as long as the same source names the DID.",
-"F173": "Two URL strings are equal exactly when they parse to the same BlueskyProfileRef. Scheme, a www. prefix, host letter case and one trailing slash are not distinctions. The segment letter case IS a distinction for the DID form (byte equality, ADR-076 section 4) and is NOT one for the handle form (ASCII-lowercased).",
 "F174": "A verified verdict always names a source that named the signer DID on this very check: no source naming it, never Verified.",
 "F175": "bio in {names the signer, names another DID, holds no DID, absent} x social accounts: 0 to 5 entries over {bsky DID form naming the signer, bsky DID form naming another, bsky handle form, a non-bsky URL} x resolver answers in {the signer DID, another DID, no account}",
 "F176": "a bio naming no DID with a handle link resolving to the signer; a bio naming the signer with every link naming another DID; a DID-form link whose segment is the signer DID extended by one character",
@@ -1811,18 +1964,7 @@
 "F178": "the expected verdict is computed from the generated world by a reference predicate (did the bio hold the DID as an exact token, or did any of the first four bsky links name it) written independently of the decision function",
 "F179": "a profile whose bio names no DID and whose only bsky link resolves to another DID returns Verified",
 "F18": "The guarded_for_cli constructor.",
-"F180": "bluesky_profile_ref is canonical and idempotent: rendering an admitted reference back as https://bsky.app/profile/<subject> and parsing it again yields the same reference.",
-"F181": "scheme in {http, https, HTTPS} x host in {bsky.app, www.bsky.app, BSKY.APP} x segment in {a DID, a handle in mixed case} x trailing slash in {absent, present}",
 "F182": "every admitted scheme and host spelling with and without the trailing slash",
-"F183": "proptest shrinking on the segment bytes",
-"F184": "the parsed reference is compared with the one built from the lowercased host-free segment by a reference constructor, not by re-running the parser on itself",
-"F185": "https://bsky.app/profile/Jeff.Example and https://www.BSKY.app/profile/jeff.example/ parse to different references",
-"F186": "Admission is exact: a URL whose host is not bsky.app or www.bsky.app, whose path is not exactly /profile/<one non-empty segment>, or that carries userinfo, a port, a query, a fragment or any percent-encoding, is no profile reference at all.",
-"F187": "host in {bsky.app, www.bsky.app, bsky.app.evil.example, evil.example/bsky.app, bsky-app.com} x path in {/profile/x, /profile/x/y, /profile/, /profile, /PROFILE/x, /profile/..%2fx} x suffix in {empty, ?a=1, #f} x userinfo in {absent, user@}",
-"F188": "bsky.app.evil.example; a two-segment path; an empty segment; a percent-encoded traversal segment; a query; a fragment",
-"F189": "proptest shrinking on the host and path strings",
-"F190": "admission is predicted by a reference predicate over the generated parts, independent of the parser",
-"F191": "https://bsky.app.evil.example/profile/did:plc:abc or https://bsky.app/profile/a/b yields a reference",
 "F192": "The DID form never matches by prefix, extension or letter case: a DID-form link verifies only a byte-equal signer DID.",
 "F193": "signer DID matching did:[a-z]{1,8}:[A-Za-z0-9]{2,24} x link segment in {the DID, the DID plus 1 to 8 characters, the DID minus its last character, the DID uppercased}",
 "F194": "did:plc:abc against did:plc:abcd; did:plc:abc against did:plc:ABC",
@@ -1950,8 +2092,6 @@
 "F31": "Through the real openlore binary against the loopback GitHub and atproto fakes: the profile of jeffbailey has NO DID anywhere in its bio and one social account https://bsky.app/profile/jeff.openlore.dev whose handle the resolver maps to did:plc:test-jeff with a DID document that names the handle back. Run: openlore identity link github jeffbailey --yes, then openlore identity list, then openlore identity verify --github jeffbailey.",
 "F310": "progress of one proof check",
 "F311": "No liveness claim: the whole check is one bounded synchronous request-response sequence inside one CLI invocation or one HTTP request, with at most one extra GitHub read and at most four resolutions, each under the existing 10-second lookup timeout and the adapter request timeout; there is no queue, no retry loop, no background step and no second actor to schedule, so no step waits on another process scheduling.",
-"F312": "the bsky.app profile URL admission rules",
-"F313": "The model abstracts the parser into its world description, so no checker has yet decided which strings are admitted. The claim rests on the three Broad property laws (canonical round trip, exact admission, no prefix or case match) and is BLOCKED until those execute; a reviewer must not read it as checked.",
 "F314": "Negates \"GitHub serves GET /users/{login}/social_accounts\": the endpoint 404s, is renamed, or stops serving anonymously.",
 "F315": "Every bio-proved link keeps verifying with no extra request; published links are never retracted.",
 "F316": "Every social-accounts proof degrades to unreadable, so no check is recorded and no permit is minted for those accounts.",
@@ -2083,18 +2223,72 @@
 "F438": "No downgrade path exists and none is designed; the store is local and single-binary. The two mechanisms are distinct and the contract test exercises both.",
 "F439": "The stored check row outlives the binary version that wrote it, so the real store is driven on both failure mechanisms: the schema refusal at open for a newer store, and the loud unknown-token refusal within one version.",
 "F440": "inserting each of the eight tokens and reading the latest back yields the same verdict and source; a row written without proof_source reads None; a row holding an unrecognised token makes the read fail with the token named; and a store whose recorded version is raised above supported_version is refused at open with StorageSchemaMismatch naming both versions, before any identity read",
+"F441": "A user who has added their Bluesky profile link to the GitHub profile 'social accounts' section, with no DID text anywhere in their bio, sees their DID verified.",
+"F442": "The oracle of P1 does not see real GitHub's actual social-accounts response for a real account: the field shape, which link forms GitHub stores and how it rewrites them, or whether that section is readable at all without authentication. It also does not see real public atproto resolution of the linked handle.",
+"F443": "When the Bluesky link in the social accounts section resolves to a DID other than the signed-in one, the signed-in DID is not verified.",
+"F444": "The oracle does not see real atproto handle resolution over real time: a handle that resolved to one DID when the link was added and later points at a different DID, nor real resolution failures, timeouts or stale directory answers. It cannot show what a user is told in those cases.",
+"F445": "A Bluesky profile link in the forms a user actually copies from the app - by handle, by custom-domain handle, or by DID, with or without a trailing slash, trailing text or query - counts as the same proof.",
+"F446": "The oracle does not see the full set of URL forms real GitHub accepts and stores in social accounts, nor the forms real users paste. A fixture list of link shapes cannot show that the shape a given user has is accepted.",
+"F447": "A profile that lists several social accounts, one of which is the Bluesky profile link, verifies: the user need not remove their other links or list the Bluesky one first.",
+"F448": "The oracle does not see how many links real GitHub returns, in what order, or how a real profile mixes platforms. One crafted multi-link fixture cannot show that order and position never matter.",
+"F449": "A user who proved the old way, with the DID pasted in their GitHub bio and no Bluesky social-accounts link, is still verified and need do nothing after this change.",
 "F45": "Resolution budget: DID-form links are compared byte-wise first at zero cost; only then are handle-form links resolved, in profile order, at most BLUESKY_LINK_LIMIT = 4 of them, duplicates by normalized reference counted once, stopping at the first match. The cap stops a crafted profile carrying many bsky.app links from amplifying one check into many resolver requests for every federated reader that re-checks it.",
+"F450": "The oracle does not see real bio text as users wrote it - markdown, links, emoji, line breaks, zero-width or non-breaking characters around the DID - and does not see whether users already verified under the old rule were actually re-checked rather than trusted from stored state.",
+"F451": "When the social accounts section holds no Bluesky link, or one that does not prove the DID, but the bio holds the DID token, the user is still verified: the bio is tried when the social accounts do not prove it.",
+"F452": "The oracle does not see a real profile that has social links for other platforms only, nor a real link whose resolution fails at the moment of the check; it cannot show that a failed social-accounts lookup falls back rather than refuses outright.",
+"F453": "A DID that appears in the bio only inside a longer string, and not as a standalone token, does not verify.",
+"F454": "P2 says 'exact token' but never defines, in terms a user can read, which surrounding characters break a token. The oracle does not see the separators real GitHub bios and their rendering produce, nor case differences or did:plc versus did:web forms; it only sees the separators the test author chose.",
+"F455": "When both the social-accounts link and the bio DID are present and agree, the user is verified and sees no conflict, duplicate-proof or double-source error.",
+"F456": "The oracle does not see the mixed profile state that real users pass through during migration, and cannot show which source a real profile hits first or that the second source is harmless when the first already proved the DID.",
+"F457": "When the bio names one DID and the social-accounts link resolves to a different DID, the user is never silently verified for a DID they did not prove: they are told which DID was proved, or refused.",
+"F458": "No supplied promise decides the conflicting-sources case, so no oracle of P1, P2 or P3 is obliged to see it; the oracle sees neither the resulting verdict nor the text a user reads when the two sources disagree.",
+"F459": "When neither the social accounts section nor the bio proves the DID, the user is not verified: the attempt is refused rather than passing or hanging.",
 "F46": "Fail closed: a GitHub failure or shape error on either read, and IdentityLookupError::Unavailable from the resolver, record no check and mint no permit; stored state is unchanged. IdentityLookupError::NotFound is a DECISION, not an outage: it records handle_unresolved. Carrier: RecheckUnreadable<E> gains ResolutionUnavailable(String).",
+"F460": "The oracle does not see whether the refusal reaches the user in the surface they actually use, and does not see a real unreachable GitHub or atproto endpoint, so it cannot show that an outage is reported as such instead of as a failed proof.",
+"F461": "The refusal a user reads names what was found in each place that was checked - which social links were seen or that there were none, and that the bio held no DID token - and says what to add to pass.",
+"F462": "The oracle does not see the exact wording a user reads, nor whether that wording is understandable and actionable; a check can pass on a substring or code while the message a user receives is empty, truncated, jargon, or names a place the user cannot find in GitHub's settings.",
+"F463": "The refusal shows only facts the user had already made public: it does not print the signer's token, session, or any private account data.",
+"F464": "P3 promises only that the verdict names what was found, so its oracle is not obliged to see what else the refusal prints. The oracle does not see the full real refusal output for a real account, where extra fields, request echoes or logs can appear.",
+"F465": "An outside party with no account here and no access to the signer's token, fetching the public GitHub profile and resolving the DID from the public atproto source itself, reaches the same verdict.",
+"F466": "The oracle does not see an independent reader on live public endpoints; a re-check run inside the product, over its own stored copy or recorded fixtures, cannot show that the public data alone is sufficient, nor that real public endpoints answer an unauthenticated stranger.",
+"F467": "An unauthenticated run against live public GitHub and atproto endpoints, from a session holding no signer token, against a public fixture account.",
+"F468": "The published proof a reader can read states the public facts needed to repeat it: which GitHub account, which source proved it (the social-accounts link or the bio token), and which DID.",
+"F469": "The oracle does not see whether the published record is actually reachable by an outside reader, nor whether real public endpoints impose authentication or rate limits that stop a reader from repeating the check at all.",
 "F47": "The review-app owner-tier gate (ADR-089 section 2) reads both sources in the same request: OwnerBioRead becomes OwnerProofRead { bio, social_accounts } and SigningRefusal::BioNoLongerHolds becomes ProofNoLongerHolds(u64); the KPI label bio_failed becomes proof_failed. The social-accounts read uses the login from the same read_person_by_id body and happens only when that bio does not hold the signer DID; the per-request memo of ADR-089 section 4 shares it across a batch.",
+"F470": "A reader who re-checks later is told that the proof is as of the time it was made, so a profile or handle changed afterwards does not read as a silent contradiction.",
+"F471": "P4 promises only that a reader can re-check, not that the result is time-qualified, so its oracle need not see this at all. The oracle also does not see a handle or profile re-pointed over real elapsed time; a re-check against one fixed snapshot cannot show it.",
+"F475": "the profile carries no bsky.app profile link among the entries read, and the bio does not name the signer - a link refused only for its query string or fragment is not this case, because both are stripped before admission",
+"F476": "one recorded check with verdict link_absent and a message naming the social-accounts field and the four-link limit; the message never asks the user to remove a share query or a fragment from the link they pasted",
+"F477": "Two URL strings are equal exactly when they parse to the same BlueskyProfileRef. Scheme, a www. prefix, host letter case, one trailing slash, and the whole query string and fragment are not distinctions (the last two are stripped before admission). The segment letter case IS a distinction for the DID form (byte equality, ADR-076 section 4) and is NOT one for the handle form (ASCII-lowercased).",
 "F48": "Request budget arithmetic, amending ADR-076 section 2, ADR-087 section 6 and the ADR-089 consequences: one person proof check costs 1 GitHub request when the bio proves it and 2 when it does not (3 with the ADR-085 id fallback). Handle resolution is an atproto request, not GitHub budget. Anonymous 60 per hour: authority verify per person subject 1-3 (was 1-2); a review-app preview or confirm up to 3 (was 2); a scrape with authority is unchanged.",
+"F480": "a share query, a multi-pair query, a fragment, and a query followed by a fragment, each over both the handle and the DID form",
+"F481": "a custom-domain handle such as alice.example.com",
+"F482": "proptest shrinking on the segment bytes and the suffix",
+"F483": "the parsed reference is compared with the one built from the lowercased host-free segment taken before any suffix was appended, by a reference constructor, not by re-running the parser on itself",
+"F487": "bsky.app.evil.example; a two-segment path; an empty segment; a percent-encoded traversal segment; userinfo; an explicit port",
 "F49": "Cross-layer algebra. Domain (claim-domain::identity_link): states are the admitted link references and the closed verdict set; operations are parse, compare, decide and name-the-refusal; observations are the verdict and the proof source. Application (CLI verb, review-app route): states are the phases account-read, social-read, resolving and decided; the only outcomes are a recorded verdict, a refusal, and unreadable-records-nothing. Adapter (adapter-github, adapter-atproto-did): protocol, decoding, redirect and rate-limit failures all map to the unreadable outcome. Infrastructure (adapter-duckdb): the insert-only check row with its nullable proof source; a replayed check appends and never updates.",
+"F493": "Claim-to-checker mapping. Quint 0.33.1 with the Apalache backend covers the protocol claims, because they are about state, ordering, a failure window at every read and a bounded request budget: the five invariants of docs/architecture/models/github_social_accounts_proof.qnt, each verified at a 12-step bound and each refuted by its own mutant, plus three traces witnessing the product promises. Quint cannot cover the remaining claim, that a URL which is not exactly a bsky.app profile URL can never become a BlueskyProfileRef and that the normalization is canonical and total in its stated order (measure the candidate as given for the cap and ASCII, strip at the first # then the first ?, admit the rest), because a Quint str is an atom with no character indexing or concatenation, so a character-level parser is not expressible. That claim needs Agda over the parser type, or a bounded character-sequence model in TLA+ with TLC; neither tool is installed on this host, so the claim is INDETERMINATE and its DESIGN safety axis is BLOCKED, resting meanwhile on the three executable property laws. It was an install-or-waive decision for the human, never a silent downgrade. The model is protocol-level and has no admission atoms, so neither the E3 stripping amendment nor this ordering repair changes anything in it and it was not re-run.",
+"F494": "Recorded human waiver, Jeff Bailey, 2026-11-30. Affected claim, as amended the same day by the E3 product-owner decision and ordered by the R14 repair: a URL that is not exactly a bsky.app profile URL can never become a BlueskyProfileRef, and the normalization is canonical and total in its stated order - measure the candidate as given for the 2048-byte cap and ASCII, then strip at the first # and then at the first ? of what remains, then admit the rest rigidly. The human waived installing Agda or the TLA+ tools for this Request, so no formal proof of that claim will be produced here. Reason given: the admission rules are rigid, and the claim is covered by the three executable property laws at DELIVER (the ordered canonical round trip including a fragment that contains a question mark, exact admission including the pre-strip size and ASCII refusals, bsky.app.evil.example and a percent-encoded traversal segment, and no prefix or letter-case match of a DID). Consequence, which neither the waiver, the E3 amendment nor this ordering repair changes: the proof stays INDETERMINATE and the claim DESIGN safety axis stays Blocked in its closure row. The property laws do not replace the proof and must never be read as one. The five protocol invariants verified with Quint and Apalache are unaffected. Re-open the proof if a URL-admission defect reaches a user or if the admission rules stop being rigid.",
+"F495": "Admitted bsky.app profile URL, in three ORDERED steps; the order is part of the rule. Step 1, measure the candidate exactly as given, before any stripping: at most 2048 bytes AND ASCII only, both over the WHOLE candidate, query and fragment included. Anything longer, or carrying any non-ASCII byte anywhere, is not a Bluesky profile link even if its retained part would have been fine. That is a deliberate choice over checking the retained parts only: the check inspects exactly the bytes received, so no later stripping or decoding step can change what was measured, and it fails closed; its explicit cost is that a link whose query alone exceeds 2048 bytes, or whose query or fragment carries a non-ASCII byte, is refused although the link itself is valid, with \"paste the plain profile link\" as the remediation. Step 2, strip in this order: cut at the FIRST # and discard it and everything after, then cut what remains at its FIRST ? and discard it and everything after. Fragment first is what makes a fragment containing a ? strip cleanly instead of reading as a query. Step 3, admit what remains rigidly and only this: scheme http or https matched case-insensitively; host exactly bsky.app or www.bsky.app matched case-insensitively; no userinfo and no port; path exactly /profile/<one non-empty segment> with at most one trailing slash; no percent-encoding in the retained parts. Anything else proves nothing. Amended 2026-11-30 by product-owner decision, examiner expectation E3.",
+"F496": "bluesky_profile_ref is canonical, total and idempotent, and the strip is ordered: for every candidate that passes the size and ASCII measurement, cutting at the first # and then at the first ? of what remains yields the same reference as the bare URL, and rendering an admitted reference back as https://bsky.app/profile/<subject> and parsing it again yields that same reference.",
+"F497": "scheme in {http, https, HTTPS} x host in {bsky.app, www.bsky.app, BSKY.APP} x segment in {a DID, a handle in mixed case, a custom-domain handle} x trailing slash in {absent, present} x suffix in {empty, ?ref=share, ?a=1&b=2, #bio, ?ref=share#bio, #why?me, #a#b, ?} - every suffix ASCII and the whole candidate under 2048 bytes, so every case here is admitted",
+"F498": "a fragment that itself contains a question mark, which must strip cleanly because the fragment is cut first",
+"F499": "a bare trailing question mark and a doubled hash",
 "F5": "When neither the social accounts nor the bio proves the DID, verification refuses and the verdict names what was found.",
 "F50": "Functional paradigm (ADR-007, ADR-009 hexagonal): the URL admission rules, the DID comparison, the two-source decision and the refusal precedence are pure total functions in claim-domain::identity_link, which holds their data; the two GitHub reads and the resolution are the effect shell in the CLI verb and the review-app route, which pass answers in as data through a resolver closure, exactly as recheck_link already threads its second read. No new crate, no class, and no proof rule in effectful code.",
+"F500": "https://bsky.app/profile/alice.bsky.social?ref=share parses to a different reference from the bare URL, or .../profile/alice.bsky.social#why?me does, which is what cutting the query before the fragment would cause",
+"F501": "Admission is exact, and in order: a candidate over 2048 bytes or holding any non-ASCII byte anywhere - query and fragment included - is refused before stripping; of what the strip leaves, a URL whose host is not bsky.app or www.bsky.app, whose path is not exactly /profile/<one non-empty segment>, or that carries userinfo, a port or any percent-encoding, is no profile reference at all. An ASCII query or fragment within the size cap never refuses: it is stripped.",
+"F502": "host in {bsky.app, www.bsky.app, bsky.app.evil.example, evil.example/bsky.app, bsky-app.com} x path in {/profile/x, /profile/x/y, /profile/, /profile, /PROFILE/x, /profile/..%2fx} x userinfo in {absent, user@} x port in {absent, :8443} x suffix in {empty, ?a=1, #f, ?a=1#f, #why?me, a query of 1 to 2100 ASCII bytes, a query holding a non-ASCII byte, a fragment holding a non-ASCII byte}",
+"F503": "an otherwise valid URL whose length exceeds 2048 bytes SOLELY because of its query, which must be REFUSED because the cap is measured before stripping",
+"F504": "an otherwise valid URL whose query holds a non-ASCII byte, and one whose fragment does, both REFUSED because the ASCII check is measured before stripping",
+"F505": "an admitted URL carrying an ASCII query, an ASCII fragment, and both, which must be ADMITTED rather than refused",
+"F506": "proptest shrinking on the host, path and suffix strings",
+"F507": "admission is predicted by a reference predicate that measures the generated candidate whole, then drops the suffix, then checks the retained parts - independent of the parser",
+"F508": "a 2100-byte-query URL or a non-ASCII-query URL yields a reference, or https://bsky.app/profile/alice.bsky.social?ref=share yields none, or https://bsky.app.evil.example/profile/did:plc:abc yields one",
+"F509": "the bsky.app profile URL admission rules, including the pre-strip size and ASCII measurement and the ordered strip",
 "F51": "check_on_profile (the scrape github user path, ADR-085 UC-8) narrows rather than grows: a profile already in hand can still PROVE a link through its bio but can no longer DISPROVE one, because the second source was not read. It returns a check only for Verified; otherwise nothing is recorded and the standing is unchanged, so scrape gains no request.",
-"F52": "Claim-to-checker mapping. Quint 0.33.1 with the Apalache backend covers the protocol claims, because they are about state, ordering, a failure window at every read and a bounded request budget: the five invariants of docs/architecture/models/github_social_accounts_proof.qnt, each verified at a 12-step bound and each refuted by its own mutant, plus three traces witnessing the product promises. Quint cannot cover the remaining claim, that a URL which is not exactly a bsky.app profile URL can never become a BlueskyProfileRef and that normalization is canonical, because a Quint str is an atom with no character indexing or concatenation, so a character-level parser is not expressible. That claim needs Agda over the parser type, or a bounded character-sequence model in TLA+ with TLC; neither tool is installed on this host, so the claim is INDETERMINATE and its DESIGN safety axis is BLOCKED, resting meanwhile on three executable property laws (canonical round trip, exact admission, no prefix or case match). It is an install-or-waive decision for the human, never a silent downgrade.",
+"F510": "The model abstracts the parser into its world description, so no checker has decided which strings are admitted, nor that measuring the candidate as given and then stripping at the first # and the first ? is canonical and total. The claim rests on the three Broad property laws (the ordered canonical round trip, exact admission including the pre-strip refusals, and no prefix or letter-case match of a DID) and stays BLOCKED under the recorded human waiver of 2026-11-30; a reviewer must not read it as checked.",
 "F53": "Oracle scope of this slice: the recorded public-oracle chain drives the CLI path end to end through the real openlore binary, because that is the slice thin vertical path. The review-app gate consumes the SAME shared contract at a second composition root; its observation is pinned by the ADR-089 property over every request path (the Refinement law here), by the existing tests/acceptance/review_app_publish_permit_alone.rs the prefactoring move preserves, and by the architectural and contract checks. This is one capability observed at two driving ports, not two values: the product slice is not re-sliced and no second oracle is invented.",
-"F54": "Recorded human waiver, Jeff Bailey, 2026-11-30. Affected claim: a URL that is not exactly a bsky.app profile URL can never become a BlueskyProfileRef, and the normalization is canonical and total. The human waived installing Agda or the TLA+ tools for this Request, so no formal proof of that claim will be produced here. Reason given: the admission rules are rigid, and the claim is covered by the three executable property laws at DELIVER (the canonical round trip, exact admission including bsky.app.evil.example and a percent-encoded traversal segment, and no prefix or letter-case match of a DID). Consequence, which the waiver does NOT change: the proof stays INDETERMINATE and the claim DESIGN safety axis stays Blocked in its closure row. The property laws do not replace the proof and must never be read as one. The five protocol invariants verified with Quint and Apalache are unaffected by this waiver. Re-open the proof if a URL-admission defect reaches a user or if the admission rules stop being rigid.",
-"F55": "Admitted bsky.app profile URL, exact and fail-closed: ASCII only; at most 2048 bytes; scheme http or https matched case-insensitively; host exactly bsky.app or www.bsky.app matched case-insensitively; no userinfo and no port; path exactly /profile/<one non-empty segment> with at most one trailing slash; no query and no fragment; no percent-encoding anywhere in the segment. Anything else is not a Bluesky profile link and proves nothing.",
 "F56": "Admitted handle form of the segment: at most 253 bytes, at least two labels separated by dots, each label 1 to 63 bytes of ASCII letters, digits or hyphen, neither starting nor ending with a hyphen, and the final label starting with an ASCII letter. The handle is ASCII-lowercased before resolution because DNS names are case-insensitive; no other normalization is applied.",
 "F57": "Admitted DID form of the segment: did:<lowercase method>:<non-empty rest>, the existing is_did_shaped rule. It is compared byte-equal to the signer DID with no case folding and no substring match, carrying ADR-076 section 4 exact-token matching to the link form: did:plc:abc never verifies against did:plc:abcd or did:plc:ABC.",
 "F58": "The authority states NO bound on how many social accounts a GitHub profile may carry, and the endpoint serves an unbounded array. DEVIATION (narrower by design): at most 64 entries are decoded, more is ApiShape (GitHub unavailable, nothing recorded); of the decoded entries at most the first 4 bsky.app profile links in server order are looked at, duplicates by normalized reference counted once. GitHub own UI cap is 4, so no real user is excluded.",

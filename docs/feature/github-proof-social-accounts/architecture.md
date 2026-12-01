@@ -356,7 +356,7 @@ check_on_profile (the scrape github user path, ADR-085 UC-8) narrows rather than
 ```
 
 ```text
-Claim-to-checker mapping. Quint 0.33.1 with the Apalache backend covers the protocol claims, because they are about state, ordering, a failure window at every read and a bounded request budget: the five invariants of docs/architecture/models/github_social_accounts_proof.qnt, each verified at a 12-step bound and each refuted by its own mutant, plus three traces witnessing the product promises. Quint cannot cover the remaining claim, that a URL which is not exactly a bsky.app profile URL can never become a BlueskyProfileRef and that normalization is canonical, because a Quint str is an atom with no character indexing or concatenation, so a character-level parser is not expressible. That claim needs Agda over the parser type, or a bounded character-sequence model in TLA+ with TLC; neither tool is installed on this host, so the claim is INDETERMINATE and its DESIGN safety axis is BLOCKED, resting meanwhile on three executable property laws (canonical round trip, exact admission, no prefix or case match). It is an install-or-waive decision for the human, never a silent downgrade.
+Claim-to-checker mapping. Quint 0.33.1 with the Apalache backend covers the protocol claims, because they are about state, ordering, a failure window at every read and a bounded request budget: the five invariants of docs/architecture/models/github_social_accounts_proof.qnt, each verified at a 12-step bound and each refuted by its own mutant, plus three traces witnessing the product promises. Quint cannot cover the remaining claim, that a URL which is not exactly a bsky.app profile URL can never become a BlueskyProfileRef and that the normalization is canonical and total in its stated order (measure the candidate as given for the cap and ASCII, strip at the first # then the first ?, admit the rest), because a Quint str is an atom with no character indexing or concatenation, so a character-level parser is not expressible. That claim needs Agda over the parser type, or a bounded character-sequence model in TLA+ with TLC; neither tool is installed on this host, so the claim is INDETERMINATE and its DESIGN safety axis is BLOCKED, resting meanwhile on the three executable property laws. It was an install-or-waive decision for the human, never a silent downgrade. The model is protocol-level and has no admission atoms, so neither the E3 stripping amendment nor this ordering repair changes anything in it and it was not re-run.
 ```
 
 ```text
@@ -364,13 +364,13 @@ Oracle scope of this slice: the recorded public-oracle chain drives the CLI path
 ```
 
 ```text
-Recorded human waiver, Jeff Bailey, 2026-11-30. Affected claim: a URL that is not exactly a bsky.app profile URL can never become a BlueskyProfileRef, and the normalization is canonical and total. The human waived installing Agda or the TLA+ tools for this Request, so no formal proof of that claim will be produced here. Reason given: the admission rules are rigid, and the claim is covered by the three executable property laws at DELIVER (the canonical round trip, exact admission including bsky.app.evil.example and a percent-encoded traversal segment, and no prefix or letter-case match of a DID). Consequence, which the waiver does NOT change: the proof stays INDETERMINATE and the claim DESIGN safety axis stays Blocked in its closure row. The property laws do not replace the proof and must never be read as one. The five protocol invariants verified with Quint and Apalache are unaffected by this waiver. Re-open the proof if a URL-admission defect reaches a user or if the admission rules stop being rigid.
+Recorded human waiver, Jeff Bailey, 2026-11-30. Affected claim, as amended the same day by the E3 product-owner decision and ordered by the R14 repair: a URL that is not exactly a bsky.app profile URL can never become a BlueskyProfileRef, and the normalization is canonical and total in its stated order - measure the candidate as given for the 2048-byte cap and ASCII, then strip at the first # and then at the first ? of what remains, then admit the rest rigidly. The human waived installing Agda or the TLA+ tools for this Request, so no formal proof of that claim will be produced here. Reason given: the admission rules are rigid, and the claim is covered by the three executable property laws at DELIVER (the ordered canonical round trip including a fragment that contains a question mark, exact admission including the pre-strip size and ASCII refusals, bsky.app.evil.example and a percent-encoded traversal segment, and no prefix or letter-case match of a DID). Consequence, which neither the waiver, the E3 amendment nor this ordering repair changes: the proof stays INDETERMINATE and the claim DESIGN safety axis stays Blocked in its closure row. The property laws do not replace the proof and must never be read as one. The five protocol invariants verified with Quint and Apalache are unaffected. Re-open the proof if a URL-admission defect reaches a user or if the admission rules stop being rigid.
 ```
 
 ##### Constraints
 
 ```text
-Admitted bsky.app profile URL, exact and fail-closed: ASCII only; at most 2048 bytes; scheme http or https matched case-insensitively; host exactly bsky.app or www.bsky.app matched case-insensitively; no userinfo and no port; path exactly /profile/<one non-empty segment> with at most one trailing slash; no query and no fragment; no percent-encoding anywhere in the segment. Anything else is not a Bluesky profile link and proves nothing.
+Admitted bsky.app profile URL, in three ORDERED steps; the order is part of the rule. Step 1, measure the candidate exactly as given, before any stripping: at most 2048 bytes AND ASCII only, both over the WHOLE candidate, query and fragment included. Anything longer, or carrying any non-ASCII byte anywhere, is not a Bluesky profile link even if its retained part would have been fine. That is a deliberate choice over checking the retained parts only: the check inspects exactly the bytes received, so no later stripping or decoding step can change what was measured, and it fails closed; its explicit cost is that a link whose query alone exceeds 2048 bytes, or whose query or fragment carries a non-ASCII byte, is refused although the link itself is valid, with "paste the plain profile link" as the remediation. Step 2, strip in this order: cut at the FIRST # and discard it and everything after, then cut what remains at its FIRST ? and discard it and everything after. Fragment first is what makes a fragment containing a ? strip cleanly instead of reading as a query. Step 3, admit what remains rigidly and only this: scheme http or https matched case-insensitively; host exactly bsky.app or www.bsky.app matched case-insensitively; no userinfo and no port; path exactly /profile/<one non-empty segment> with at most one trailing slash; no percent-encoding in the retained parts. Anything else proves nothing. Amended 2026-11-30 by product-owner decision, examiner expectation E3.
 ```
 
 ```text
@@ -1474,13 +1474,13 @@ one recorded check with verdict link_different_did
 ####### B6
 
 ```text
-the profile carries no bsky.app profile link among the entries read, and the bio does not name the signer
+the profile carries no bsky.app profile link among the entries read, and the bio does not name the signer - a link refused only for its query string or fragment is not this case, because both are stripped before admission
 ```
 
 Refusal
 
 ```text
-one recorded check with verdict link_absent and a message naming the social-accounts field and the four-link limit
+one recorded check with verdict link_absent and a message naming the social-accounts field and the four-link limit; the message never asks the user to remove a share query or a fragment from the link they pasted
 ```
 
 ####### B7
@@ -1582,7 +1582,7 @@ Two GitHub profiles are proof-equal for one DID exactly when they yield the same
 bluesky\_profile\_ref
 
 ```text
-Two URL strings are equal exactly when they parse to the same BlueskyProfileRef. Scheme, a www. prefix, host letter case and one trailing slash are not distinctions. The segment letter case IS a distinction for the DID form (byte equality, ADR-076 section 4) and is NOT one for the handle form (ASCII-lowercased).
+Two URL strings are equal exactly when they parse to the same BlueskyProfileRef. Scheme, a www. prefix, host letter case, one trailing slash, and the whole query string and fragment are not distinctions (the last two are stripped before admission). The segment letter case IS a distinction for the DID form (byte equality, ADR-076 section 4) and is NOT one for the handle form (ASCII-lowercased).
 ```
 
 ##### Constructors
@@ -1670,7 +1670,7 @@ None.
 ###### L2
 
 ```text
-bluesky_profile_ref is canonical and idempotent: rendering an admitted reference back as https://bsky.app/profile/<subject> and parsing it again yields the same reference.
+bluesky_profile_ref is canonical, total and idempotent, and the strip is ordered: for every candidate that passes the size and ASCII measurement, cutting at the first # and then at the first ? of what remains yields the same reference as the bare URL, and rendering an admitted reference back as https://bsky.app/profile/<subject> and parsing it again yields that same reference.
 ```
 
 RoundTrip
@@ -1686,10 +1686,10 @@ Broad
 ###### Generator
 
 ```text
-scheme in {http, https, HTTPS} x host in {bsky.app, www.bsky.app, BSKY.APP} x segment in {a DID, a handle in mixed case} x trailing slash in {absent, present}
+scheme in {http, https, HTTPS} x host in {bsky.app, www.bsky.app, BSKY.APP} x segment in {a DID, a handle in mixed case, a custom-domain handle} x trailing slash in {absent, present} x suffix in {empty, ?ref=share, ?a=1&b=2, #bio, ?ref=share#bio, #why?me, #a#b, ?} - every suffix ASCII and the whole candidate under 2048 bytes, so every case here is admitted
 ```
 
-48 handle labels\, 256 cases
+48 handle labels\, 864 cases
 
 proptest default seed\, regressions persisted
 
@@ -1699,18 +1699,34 @@ proptest default seed\, regressions persisted
 every admitted scheme and host spelling with and without the trailing slash
 ```
 
+```text
+a share query, a multi-pair query, a fragment, and a query followed by a fragment, each over both the handle and the DID form
+```
+
+```text
+a fragment that itself contains a question mark, which must strip cleanly because the fragment is cut first
+```
+
+```text
+a bare trailing question mark and a doubled hash
+```
+
+```text
+a custom-domain handle such as alice.example.com
+```
+
 one URL
 
 ```text
-proptest shrinking on the segment bytes
+proptest shrinking on the segment bytes and the suffix
 ```
 
 ```text
-the parsed reference is compared with the one built from the lowercased host-free segment by a reference constructor, not by re-running the parser on itself
+the parsed reference is compared with the one built from the lowercased host-free segment taken before any suffix was appended, by a reference constructor, not by re-running the parser on itself
 ```
 
 ```text
-https://bsky.app/profile/Jeff.Example and https://www.BSKY.app/profile/jeff.example/ parse to different references
+https://bsky.app/profile/alice.bsky.social?ref=share parses to a different reference from the bare URL, or .../profile/alice.bsky.social#why?me does, which is what cutting the query before the fragment would cause
 ```
 
 ###### Evidence
@@ -1720,7 +1736,7 @@ None.
 ###### L3
 
 ```text
-Admission is exact: a URL whose host is not bsky.app or www.bsky.app, whose path is not exactly /profile/<one non-empty segment>, or that carries userinfo, a port, a query, a fragment or any percent-encoding, is no profile reference at all.
+Admission is exact, and in order: a candidate over 2048 bytes or holding any non-ASCII byte anywhere - query and fragment included - is refused before stripping; of what the strip leaves, a URL whose host is not bsky.app or www.bsky.app, whose path is not exactly /profile/<one non-empty segment>, or that carries userinfo, a port or any percent-encoding, is no profile reference at all. An ASCII query or fragment within the size cap never refuses: it is stripped.
 ```
 
 Invariant
@@ -1736,31 +1752,43 @@ Broad
 ###### Generator
 
 ```text
-host in {bsky.app, www.bsky.app, bsky.app.evil.example, evil.example/bsky.app, bsky-app.com} x path in {/profile/x, /profile/x/y, /profile/, /profile, /PROFILE/x, /profile/..%2fx} x suffix in {empty, ?a=1, #f} x userinfo in {absent, user@}
+host in {bsky.app, www.bsky.app, bsky.app.evil.example, evil.example/bsky.app, bsky-app.com} x path in {/profile/x, /profile/x/y, /profile/, /profile, /PROFILE/x, /profile/..%2fx} x userinfo in {absent, user@} x port in {absent, :8443} x suffix in {empty, ?a=1, #f, ?a=1#f, #why?me, a query of 1 to 2100 ASCII bytes, a query holding a non-ASCII byte, a fragment holding a non-ASCII byte}
 ```
 
-600 cases
+2100\-byte queries\, 2400 cases
 
 proptest default seed\, regressions persisted
 
 ###### Must include
 
 ```text
-bsky.app.evil.example; a two-segment path; an empty segment; a percent-encoded traversal segment; a query; a fragment
+bsky.app.evil.example; a two-segment path; an empty segment; a percent-encoded traversal segment; userinfo; an explicit port
+```
+
+```text
+an otherwise valid URL whose length exceeds 2048 bytes SOLELY because of its query, which must be REFUSED because the cap is measured before stripping
+```
+
+```text
+an otherwise valid URL whose query holds a non-ASCII byte, and one whose fragment does, both REFUSED because the ASCII check is measured before stripping
+```
+
+```text
+an admitted URL carrying an ASCII query, an ASCII fragment, and both, which must be ADMITTED rather than refused
 ```
 
 one URL
 
 ```text
-proptest shrinking on the host and path strings
+proptest shrinking on the host, path and suffix strings
 ```
 
 ```text
-admission is predicted by a reference predicate over the generated parts, independent of the parser
+admission is predicted by a reference predicate that measures the generated candidate whole, then drops the suffix, then checks the retained parts - independent of the parser
 ```
 
 ```text
-https://bsky.app.evil.example/profile/did:plc:abc or https://bsky.app/profile/a/b yields a reference
+a 2100-byte-query URL or a non-ASCII-query URL yields a reference, or https://bsky.app/profile/alice.bsky.social?ref=share yields none, or https://bsky.app.evil.example/profile/did:plc:abc yields one
 ```
 
 ###### Evidence
@@ -2812,7 +2840,7 @@ No liveness claim: the whole check is one bounded synchronous request-response s
 None.
 
 ```text
-the bsky.app profile URL admission rules
+the bsky.app profile URL admission rules, including the pre-strip size and ASCII measurement and the ordered strip
 ```
 
 Safety
@@ -2822,7 +2850,7 @@ Blocked
 DesignedNotBuilt
 
 ```text
-The model abstracts the parser into its world description, so no checker has yet decided which strings are admitted. The claim rests on the three Broad property laws (canonical round trip, exact admission, no prefix or case match) and is BLOCKED until those execute; a reviewer must not read it as checked.
+The model abstracts the parser into its world description, so no checker has decided which strings are admitted, nor that measuring the candidate as given and then stripping at the first # and the first ? is canonical and total. The claim rests on the three Broad property laws (the ordered canonical round trip, exact admission including the pre-strip refusals, and no prefix or letter-case match of a DID) and stays BLOCKED under the recorded human waiver of 2026-11-30; a reviewer must not read it as checked.
 ```
 
 ###### Evidence
