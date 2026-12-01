@@ -1610,11 +1610,12 @@ impl ProofSource {
         }
     }
 
-    /// How a reader names the source that proved the link.
+    /// How a reader names the source that proved the link, on every public
+    /// verification surface (the E14 wording, resolved 2026-12-01).
     pub fn plainly(self) -> &'static str {
         match self {
             ProofSource::Bio => "the bio names the DID",
-            ProofSource::SocialAccounts => "the social accounts name the DID",
+            ProofSource::SocialAccounts => "the Bluesky link in the social accounts proved it",
         }
     }
 }
@@ -1833,6 +1834,42 @@ pub fn when_i_read_the_profile(world: &LinkWorld, account: Account) -> CliOutcom
     )
 }
 
+/// THEN: the verified line carries every fact a reader needs to repeat the
+/// proof: the DID, the account by login AND by its numeric GitHub id, and the
+/// source phrase. This is the public verification surface the source is named
+/// on, since it is never published on the wire.
+pub fn assert_names_the_proof_facts(
+    outcome: &CliOutcome,
+    did: &str,
+    account: Account,
+    source: ProofSource,
+    row: &str,
+) {
+    let line = outcome
+        .stdout
+        .lines()
+        .find(|l| l.contains(did) && l.contains(&account.subject()) && says_verified(l))
+        .unwrap_or_else(|| {
+            panic!(
+                "[{row}] expected a verified line for {did} and {};{}",
+                account.subject(),
+                context(outcome)
+            )
+        })
+        .to_string();
+    assert!(
+        line.contains(&account.id.to_string()),
+        "[{row}] the line must name the account by its number ({}) as well as \
+         its login, so a reader can repeat the proof after a rename: {line:?}",
+        account.id
+    );
+    assert!(
+        line.contains(source.plainly()),
+        "[{row}] the line must name what proved it (`{}`): {line:?}",
+        source.plainly()
+    );
+}
+
 /// THEN: the reader shows the pair as verified AND names `source` as what
 /// proved it (ADR-ADR-002: the source is shown locally, never published).
 pub fn assert_proved_by(
@@ -1843,22 +1880,11 @@ pub fn assert_proved_by(
     row: &str,
 ) {
     assert_shown_in(row, outcome, did, account, Shown::Associated);
-    let line = link_line(&outcome.stdout, did, account).unwrap_or_else(|| {
-        panic!(
-            "[{row}] expected a line for {did} and {};{}",
-            account.subject(),
-            context(outcome)
-        )
-    });
-    assert!(
-        line.contains(source.plainly()),
-        "[{row}] the verified line must name what proved it (`{}`): {line:?};{}",
-        source.plainly(),
-        context(outcome)
-    );
+    assert_names_the_proof_facts(outcome, did, account, source, row);
 }
 
-/// THEN: `identity verify` reported this account as verified, naming `source`.
+/// THEN: `identity verify` reported this account as verified, naming `source`
+/// and the facts a reader needs to repeat the proof.
 pub fn assert_recheck_verified_by(outcome: &CliOutcome, account: Account, source: ProofSource) {
     let object = account.subject();
     assert!(
@@ -1870,6 +1896,7 @@ pub fn assert_recheck_verified_by(outcome: &CliOutcome, account: Account, source
         source.plainly(),
         context(outcome)
     );
+    assert_names_the_proof_facts(outcome, MY_DID, account, source, "re-check");
 }
 
 /// THEN: `identity verify` recorded `verdict` for `account` and said plainly

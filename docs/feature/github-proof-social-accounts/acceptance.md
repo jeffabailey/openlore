@@ -2,7 +2,738 @@
 
 ## Slices
 
+### S1
+
+##### Covers
+
+P1
+
+P4
+
+```text
+A GitHub profile whose bio names no DID lists one Bluesky profile link, and the person links their GitHub account and then re-checks it
+```
+
+```text
+The link is published from their DID to their GitHub account with the public profile page and account number as evidence; the list of linked identities and the re-check each show a verified line naming the DID, the account by login and by numeric GitHub id, and the Bluesky link in the social accounts as what proved it; and the re-check reads only the public profile and the public social accounts and resolves the handle once
+```
+
+```text
+I prove my GitHub account with the Bluesky link already on my profile, with no DID text in my bio, and I can see it verified and read which place proved it
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:my\_bluesky\_link\_in\_my\_social\_accounts\_proves\_my\_did\_with\_nothing\_in\_my\_bio
+
+```text
+A build that proved the DID from any Bluesky link found anywhere on the profile, rather than from the social accounts entry, would still pass the verdict assertions; the request-path assertion in the same test refuses it, because it pins the two endpoints read and the single handle resolution
+```
+
+###### Obligations
+
+
+
+
+
+##### Covers
+
+P2
+
+```text
+A GitHub profile whose bio names the DID is linked, both with nothing else listed and with other platforms plus a stranger's Bluesky link listed
+```
+
+```text
+The link is published and shown as verified with the bio named as what proved it, and the social-accounts endpoint is never read and no Bluesky handle is resolved
+```
+
+```text
+I proved my account the old way, with the DID in my bio, and nothing changes for me
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:the\_did\_in\_my\_bio\_still\_proves\_my\_account\_and\_my\_social\_accounts\_are\_not\_read\_at\_all
+
+```text
+A build that read the social accounts anyway and then preferred the bio would still show verified from the bio; the request assertions in the same test refuse it, because they pin the profile read as the only GitHub request and zero handle resolutions
+```
+
+###### Obligations
+
+
+
+
+##### Covers
+
+P1
+
+P2
+
+```text
+A GitHub profile whose bio names a stranger's DID lists the person's own Bluesky profile link
+```
+
+```text
+The link is published and shown as verified with the social accounts named as what proved it; nothing is refused and no conflict is reported
+```
+
+```text
+While I am moving my proof from my bio to my Bluesky link, a stale DID in my bio never blocks me
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:my\_bluesky\_link\_proves\_my\_did\_even\_when\_my\_bio\_names\_another\_did
+
+```text
+A build that treated two sources naming different DIDs as a conflict could still publish if it resolved the conflict in favour of the link; the test refuses that by requiring the published record and the verified line for the signed-in DID with no refusal text
+```
+
+###### Obligations
+
+
+##### Covers
+
+P1
+
+```text
+The sixteen shapes of a Bluesky profile link a person copies from the app or a browser, each in turn as the only entry of the social accounts: by handle, by custom-domain handle, by DID, in capitals, over plain http, on the www host, with a trailing slash, with a share query, with two query pairs, with a fragment, with a query and then a fragment, with a fragment holding a question mark, with two hashes, and with a bare question mark
+```
+
+```text
+Each shape proves the same DID: the re-check reports it verified with the social accounts named as what proved it
+```
+
+```text
+Whatever shape of my Bluesky profile link I paste into GitHub, it counts as the same proof and I need not tidy it
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:every\_bluesky\_profile\_link\_i\_can\_paste\_proves\_the\_same\_did
+
+```text
+A build that admitted far too much, for example any URL whose host merely contains the Bluesky host, would still pass every row here; the companion refusal test pins the look-alike host, the traversal segment, the oversize query and the non-ASCII byte, and the three parser laws at their own locator pin the whole admitted set
+```
+
+###### Obligations
+
+
+
+
+
+
+
+
+
+##### Covers
+
+P3
+
+```text
+A GitHub profile whose bio names no DID, in turn with: other platforms only, a Bluesky link naming another DID, a handle resolving to another DID, a handle nobody holds, a stranger's DID beside an unheld handle, two unheld handles, a handle whose Bluesky account disowns it, a handle whose account declares no Bluesky server, and an account that no longer exists
+```
+
+```text
+Each attempt is refused and names what was found - no Bluesky profile link, the link names someone else's DID, the handle resolves to no usable Bluesky account, or the account no longer exists - with nothing published and the proof history unchanged
+```
+
+```text
+When nothing on my profile proves my DID I am told which of the places that were checked held what, instead of a bare failure
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:nothing\_is\_linked\_unless\_a\_source\_names\_my\_did\_and\_the\_refusal\_names\_what\_was\_found
+
+```text
+A build that collapsed the three link outcomes into one token would fail these rows, but a build that accepted a one-way handle resolution could still pass the first six; the disowning-document and no-server rows refuse it, because both must read as the handle not resolving to a usable account
+```
+
+###### Obligations
+
+
+
+
+
+
+
+
+
+
+
+##### Covers
+
+P3
+
+```text
+A published link whose bio no longer names the DID, and whose Bluesky link the person has since removed from their social accounts, is re-checked
+```
+
+```text
+The re-check says there is no Bluesky profile link, names the social accounts section and that only the first four Bluesky links are read, never asks the person to remove a query or a fragment from the link they pasted, leaves the published link published, and the reader shows the claim with its proof gone
+```
+
+```text
+If my Bluesky link disappears I keep my published claim, I am told it now proves nothing, and I am told exactly where to put the link back
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:when\_my\_bluesky\_link\_is\_gone\_my\_published\_link\_stays\_published\_and\_i\_am\_told\_where\_to\_put\_it\_back
+
+```text
+A build whose message named the social accounts but not the four-link limit would fail; a build that also silently retracted the published record would still pass the wording, so the same test counts the published records before and after
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P3
+
+```text
+A published link whose only possible proof is its social accounts, carrying in turn a look-alike host, the real host inside another host's path, a hyphenated look-alike, a second path segment, an empty segment, a non-profile path, a percent-encoded traversal segment, user information, an explicit port, a path in capitals, a query that takes the whole link over 2048 bytes, a non-ASCII character in the query, and a non-ASCII character in the fragment
+```
+
+```text
+Every one of them proves nothing: the re-check says there is no Bluesky profile link, and no Bluesky handle is resolved at all
+```
+
+```text
+A link that only looks like a Bluesky profile link can never prove my identity, and an attacker's page is never contacted on my behalf
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:a\_url\_that\_is\_not\_exactly\_a\_bluesky\_profile\_link\_proves\_nothing\_and\_asks\_no\_resolver
+
+```text
+A build that refused everything, including the valid shapes, would pass this test; the admitted-shapes test refuses that. A build that measured the size and the ASCII rule after stripping the query would still pass twelve rows, so the oversize-query and non-ASCII rows are here as separate rows
+```
+
+###### Obligations
+
+
+
+
+
+
+##### Covers
+
+P3
+
+```text
+A Bluesky profile link naming a DID that resembles the signed-in one: one character longer, one character shorter, in capitals, and a longer DID the signed-in one is a prefix of
+```
+
+```text
+Each is refused as a link naming someone else's DID, and no handle is resolved
+```
+
+```text
+Nobody can borrow my verified identity with a DID that merely looks like mine
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:a\_bluesky\_link\_naming\_a\_did\_that\_merely\_resembles\_mine\_proves\_nothing
+
+```text
+A build comparing DIDs case-insensitively would still pass the longer, shorter and prefix rows; the capitals row refuses it
+```
+
+###### Obligations
+
+
+
+
+##### Covers
+
+P3
+
+```text
+A published link proved by a Bluesky handle, re-checked while the public handle resolver and DID directory cannot be reached, and again while the directory fails on the DID document
+```
+
+```text
+Nothing is recorded: the message says Bluesky resolution could not be reached and nothing was recorded, offers the DID form of the link which needs no resolver, the re-check still ends successfully, and the reader shows the earlier verified standing unchanged
+```
+
+```text
+A Bluesky outage never takes my verified identity away, and I am told the one thing I can do about it
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:while\_bluesky\_resolution\_cannot\_be\_reached\_nothing\_is\_recorded\_and\_i\_am\_offered\_the\_did\_form
+
+```text
+A build that recorded nothing but also said nothing would pass the store assertion; the message assertions refuse it. A build that treated an unheld handle as an outage would pass here, so the refusal table records the unheld handle as a decision
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P3
+
+```text
+A GitHub profile whose bio names no DID and whose social accounts endpoint in turn runs out of anonymous budget, is unavailable, answers nothing for the account, answers an object instead of a list, answers an entry with no URL, and answers more entries than are read
+```
+
+```text
+Every one of them is reported as GitHub could not be read with nothing recorded, nothing is published, and the proof history is unchanged - the bio verdict already computed is discarded rather than recorded
+```
+
+```text
+A GitHub problem is reported as a GitHub problem and never as a failed proof, so my standing is never taken away by an outage
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:while\_github\_cannot\_serve\_my\_social\_accounts\_nothing\_is\_recorded
+
+```text
+A build that recorded no Bluesky link found for an unreadable second read would fail the store assertion, but a build that skipped a malformed entry and decided on the remaining ones would still pass the no-URL row; the row carries exactly one malformed entry so skipping it would have to record a verdict
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P1
+
+P3
+
+```text
+A crowded profile: eight Bluesky handles nobody holds, then the same unheld handle listed eight times, then the person's own DID link followed by eight unheld handles
+```
+
+```text
+At most four handles are ever resolved, the same reference listed eight times is resolved once, a DID link that names the person is compared with no resolution at all, and the verdicts are no usable Bluesky account, no usable Bluesky account and verified from the social accounts
+```
+
+```text
+A profile crowded with links never turns one check of mine into a flood of requests on the public Bluesky service
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:a\_crowded\_profile\_costs\_at\_most\_four\_handle\_resolutions
+
+```text
+A build that resolved handles one at a time but stopped at the fourth without deduplicating would pass the first and third parts; the eight-times-the-same-handle part refuses it, because that must cost exactly one resolution
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P1
+
+P2
+
+```text
+Thirty-five GitHub profiles generated over the bio naming the signed-in DID, another DID, no DID, or nothing, with nought to five social-accounts entries drawn from a Bluesky DID link for the signed-in DID, a Bluesky DID link for another, the signed-in handle, a stranger handle, a handle nobody holds and a non-Bluesky URL - the three must-include profiles among them as explicit cases - each re-checked through the real binary
+```
+
+```text
+Every check reads the public profile once and the public social accounts at most once, and not at all when the bio named the signed-in DID; it resolves at most four handles, and none once the bio or a Bluesky DID link already named the signed-in DID
+```
+
+```text
+Proving my identity costs the public services at most one extra read and a handful of lookups, so re-checking stays cheap for everyone who reads my claim
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:one\_proof\_check\_asks\_github\_at\_most\_once\_more\_and\_not\_at\_all\_when\_my\_bio\_proves\_it
+
+```text
+A build that read the social accounts first and the bio afterwards would still satisfy an at-most-two-reads bound; the prediction here is per profile, so a profile whose bio names the signed-in DID must show exactly one request
+```
+
+###### Obligations
+
+
+
+
+##### Covers
+
+P4
+
+```text
+A link published from a Bluesky social-accounts proof is re-checked with no GitHub credential configured
+```
+
+```text
+It is verified from the social accounts, the only things asked for are the public profile, the public social accounts, the handle resolution and the DID document, no credential was ever sent, and the published record names the DID, the GitHub account and the two public evidence URLs
+```
+
+```text
+Anyone can repeat my proof from public data alone, without any token of mine, so my claim is checkable by strangers
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:anyone\_can\_recheck\_my\_proof\_from\_public\_data\_with\_no\_token\_of\_mine
+
+```text
+A build that needed a credential only for a private fallback path would still pass, since this run configures none; the recorded request list in the same test pins the four public endpoints and nothing else
+```
+
+###### Obligations
+
 None.
+
+##### Covers
+
+P2
+
+```text
+Someone reads the GitHub person page of an account whose link is published and whose bio has since stopped naming the DID, while the social accounts still hold the Bluesky link
+```
+
+```text
+The public profile is read, the social accounts are not, no new proof check is recorded, and the reader still shows the link as verified
+```
+
+```text
+Someone browsing my GitHub profile can never cost me my verified standing, and never costs the public service an extra request
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:reading\_my\_github\_profile\_alone\_never\_takes\_my\_verified\_standing\_away
+
+```text
+A build that recorded a proof from the profile alone when the bio does prove it would still pass, which is intended; what the test refuses is a build that records a refusal from the profile alone, because the recorded history must be unchanged
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P4
+
+```text
+An unauthenticated outside reader fetches the live public GitHub profile and social-accounts endpoints and resolves the handle against the live public atproto services, holding no credential of the signer
+```
+
+```text
+The outside reader reaches the same verdict as the product did
+```
+
+```text
+A stranger with no account here can repeat my proof against the real public services and get the same answer
+```
+
+##### Disposition
+
+NotTested
+
+```text
+The oracle drives loopback doubles of both public services, so it cannot show that the live endpoints answer an unauthenticated stranger at all, nor that their live shapes decode. The recorded-fixture contract test pins the shape and the optional scheduled live smoke is the only observation of the live answer; both sit outside this oracle.
+```
+
+platform\/DEVOPS\: the required fixture contract test plus the scheduled unauthenticated live smoke named in the design
+
+##### Covers
+
+P4
+
+P1
+
+P2
+
+```text
+A link proved by the Bluesky entry of the social accounts, and one proved by the DID in the bio, are shown by the two command-line verification surfaces: the list of linked identities and a re-check
+```
+
+```text
+Each shown verified line names the DID, the account by its login and by its numeric GitHub id, and which source proved it - either the bio names the DID, or the Bluesky link in the social accounts proved it - while the published record stays unchanged and carries no source
+```
+
+```text
+I can read which GitHub account, which DID and which of the two places proved my identity, and a reader has the facts to repeat the check even after I rename my account
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:my\_bluesky\_link\_in\_my\_social\_accounts\_proves\_my\_did\_with\_nothing\_in\_my\_bio
+
+```text
+A build that printed the account number but named the source only in a log would still pass a check that merely looked for the number somewhere in the output; the assertion requires the number and the source phrase on the one verified line, for both sources. The second surface, the viewer rendering of the same facts, is observed at its own declared locator
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P1
+
+```text
+The recorded response of the live social-accounts endpoint is decoded by the real GitHub adapter, including an entry GitHub labelled Bluesky and one it labelled generic, a body that is not a list, an entry with no URL, and a list longer than is decoded
+```
+
+```text
+The recorded response decodes into the port values, a Bluesky profile link counts whatever label GitHub put on it, and every malformed or over-long answer is reported as GitHub being unreadable
+```
+
+```text
+My proof works whatever label GitHub put on my Bluesky link, and a change in GitHub's answer never silently unverifies me
+```
+
+##### Disposition
+
+Tested
+
+crates\/adapter\-github\/tests\/social\_accounts\_shape\.rs
+
+```text
+The fixture this test decodes is hand-authored in the documented shape, because no live recording of that endpoint exists yet, so the test would still pass if the live answer differed from the documented shape; only a live recording, or the scheduled live smoke, closes that
+```
+
+###### Obligations
+
+
+##### Covers
+
+P3
+
+```text
+Each recorded verdict token, including the three new link outcomes and the retired bio tokens, is written and read back
+```
+
+```text
+Every token decodes to the verdict it names, and the one retired token that is no longer a verdict decodes to nothing
+```
+
+```text
+A verdict I was shown yesterday still reads as the same verdict after an upgrade, and is never silently read as something else
+```
+
+##### Disposition
+
+Tested
+
+crates\/claim\-domain\/src\/identity\_link\.rs \(cargo test \-p claim\-domain identity\_link\)
+
+```text
+A build that round-trips every token but renders two of them with the same words would pass; the refusal rows of the public oracle pin the distinct wording of each new outcome
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P1
+
+P2
+
+```text
+A publish request of the hosted review app whose fresh owner reads are generated over found, unlisted, organisation-owned, renamed, gone and unfinished repositories crossed with owner bio and social accounts naming the signer, another DID, nothing, or unfinished
+```
+
+```text
+A permit is minted exactly when the fresh owner is a listed user account and either the bio or the social accounts, read in the same request, name the signer DID; unfinished reads change nothing
+```
+
+```text
+In the review app my suggestions publish exactly when I still own the account and one of the two public places still proves my DID
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/owner\_only\_signing\_core\.rs\:\:the\_gate\_permits\_only\_exempt\_or\_freshly\_attested\_claims
+
+```text
+This is the existing generative property over the one signing gate, and it passes today over bio-only reads; it must be extended with the owner social-accounts read and with the case where the bio names another DID while the social accounts name the signer. The request-path side, that both sources are read in the same request, is pinned by the existing review-app publish observation the design preserves
+```
+
+###### Obligations
+
+
+
+
+##### Covers
+
+P1
+
+P3
+
+```text
+The real local store is driven on the four shapes a stored check can have: a row written before the source column existed, a row carrying the social-accounts source, a row holding an unrecognised token at the same version, and a store written by a newer binary
+```
+
+```text
+The pre-change row reads back with its verdict and no source, the new row reads back with its source, an unrecognised token makes the read refuse loudly and name the token, and a newer store is refused at open naming both versions before any identity read
+```
+
+```text
+My history of proofs survives the upgrade, and a store a newer version wrote is refused clearly instead of being half-read
+```
+
+##### Disposition
+
+Tested
+
+crates\/adapter\-duckdb\/tests\/identity\_link\_checks\_probe\.rs
+
+```text
+A build that defaulted a missing source to the bio would still read the old row as verified; the test requires that row to read back with no source at all
+```
+
+###### Obligations
+
+
+
+
+
+
+##### Covers
+
+P1
+
+P2
+
+```text
+Generated worlds of link records and recorded checks over two DIDs and two accounts, each verified check carrying the bio source, the social-accounts source or no source at all, run once as generated and once with every source erased
+```
+
+```text
+Which DID is associated, when an account reads as contested, and what may be signed are identical in both runs; a verified row written before the source existed reads as associated with no source rather than defaulting to the bio
+```
+
+```text
+Which place proved my DID is something I can read, and never something that changes who I am or what I may publish
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/identity\_link\_core\.rs\:\:core5\_only\_this\_readers\_sole\_verified\_check\_associates\_an\_account
+
+```text
+This is the existing generative property over the same standing projection, and it passes today because it carries no source at all; it must be extended with the source-erased second run and the pre-change row. A build that let the source influence nothing but printed it from the wrong check would still pass, which the verified-line facts of the public oracle refuse
+```
+
+###### Obligations
+
+
+
+
+
+##### Covers
+
+P1
+
+P4
+
+```text
+Every production source file of the workspace is scanned for the Bluesky host and profile-path literals, and the offline readers and the indexer are scanned for the lookup and GitHub capabilities
+```
+
+```text
+The admission literals appear only in the pure core and the test support, never in an adapter, a route or a verb, and the offline readers and the indexer reach neither the lookup capability nor any proof rule
+```
+
+```text
+The rule that decides which link can prove my identity lives in one place, so a future change to a route or an adapter cannot widen it, and listing my identities never reaches out to anyone
+```
+
+##### Disposition
+
+Tested
+
+xtask\/tests\/github\_social\_accounts\_architecture\.rs
+
+```text
+A build that moved a literal into a helper crate the rule does not scan would pass; the rule scans every production source of every member, which is what the design declares
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P1
+
+```text
+The construction sites of the social-accounts port value are scanned across the workspace
+```
+
+```text
+It is built only in the GitHub adapter, the store adapter and the test support, never in the code that consumes it to decide signing
+```
+
+```text
+What the signing gate decides from is always something that was really read from GitHub, not something the deciding code made up
+```
+
+##### Disposition
+
+Tested
+
+xtask\/tests\/review\_app\_architecture\.rs
+
+```text
+The rule is a construction-site allowlist, so a caller that obtained a real value and then altered it would pass; the behavioural fail-closed observations of the public oracle cover that side
+```
+
+###### Obligations
+
 
 ## Expectations
 
