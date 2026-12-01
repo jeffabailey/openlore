@@ -582,16 +582,6 @@ impl LinksSeen {
     }
 }
 
-/// Does any Bluesky profile link of these social accounts NAME `signer` in
-/// DID form, byte-equal (L4)? The one proof the second source makes at zero
-/// cost, and the only one a caller with no handle resolver — the review-app
-/// owner-tier gate — can make from the entries alone.
-pub fn social_accounts_name(accounts: &[SocialAccount], signer: &str) -> bool {
-    bluesky_links_of(accounts)
-        .iter()
-        .any(|link| link.named_did() == Some(signer))
-}
-
 /// Does the bio alone prove `signer`'s link? The one question an effect
 /// shell asks before it spends the second GitHub request (L5), so that the
 /// bio rule stays owned here and is never restated outside.
@@ -2557,21 +2547,226 @@ mod bluesky_proof_laws {
     // L3 — admission is exact, and in order.
     // ---------------------------------------------------------------------
 
-    /// What a URL can be wrong about, one way at a time. A DID segment in
-    /// CAPITALS is deliberately NOT here: it IS a DID-form link (the shape
-    /// is read case-insensitively, so a DID pasted in capitals is refused
-    /// for naming another DID, which is what it does — see L4 — and not
-    /// silently read as "no Bluesky link at all").
-    fn arb_refused_link() -> impl Strategy<Value = (&'static str, String)> {
+    // -----------------------------------------------------------------------
+    // L3's generator: the declared CROSS PRODUCT of the ways a candidate can
+    // be right or wrong, one axis per clause of the rule, so that admission
+    // is PREDICTED (both ways) by a reference written from the rule itself
+    // and never read back from the parser. Two axes wrong at once is an
+    // ordinary case here, not a special one.
+    // -----------------------------------------------------------------------
+
+    /// One candidate, by the clause-sized pieces the rule speaks of.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct Candidate {
+        scheme: &'static str,
+        userinfo: &'static str,
+        host: &'static str,
+        port: &'static str,
+        path: &'static str,
+        segment: Segment,
+        suffix: &'static str,
+        tail: Tail,
+    }
+
+    /// The segment forms, by what the rule says each one IS — never by what
+    /// the parser answers for it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Segment {
+        /// An admitted handle; the reference knows its lowercased form.
+        Handle(&'static str),
+        /// An admitted DID form (the shape read case-insensitively); the
+        /// reference knows it is carried byte for byte, as pasted.
+        Did(&'static str),
+        /// Admitted by neither rule, with the reason in the name.
+        Refused(&'static str),
+    }
+
+    /// What follows the path: stripped before admission, or refused by the
+    /// measurement of step 1, which happens BEFORE any stripping.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Tail {
+        /// Stripped: nothing, a query, a fragment holding a `?`.
+        Stripped(&'static str),
+        /// Over the byte cap because of its query alone.
+        Oversize,
+        /// Carries a non-ASCII byte outside the retained part.
+        NonAscii(&'static str),
+    }
+
+    impl Segment {
+        fn text(self) -> String {
+            match self {
+                Segment::Handle(text) | Segment::Did(text) | Segment::Refused(text) => {
+                    text.to_string()
+                }
+            }
+        }
+
+        /// What an admitted segment NAMES: a DID as pasted, a handle
+        /// ASCII-lowercased, nothing when neither rule admits it.
+        fn subject(self) -> Option<String> {
+            match self {
+                Segment::Did(did) => Some(did.to_string()),
+                Segment::Handle(handle) => Some(handle.to_ascii_lowercase()),
+                Segment::Refused(_) => None,
+            }
+        }
+    }
+
+    impl Tail {
+        fn text(self) -> String {
+            match self {
+                Tail::Stripped(text) | Tail::NonAscii(text) => text.to_string(),
+                // A query that alone carries the candidate past the cap.
+                Tail::Oversize => format!("?x={}", "a".repeat(2_100)),
+            }
+        }
+    }
+
+    impl Candidate {
+        /// The candidate exactly as a user would paste it.
+        fn url(&self) -> String {
+            format!(
+                "{}{}{}{}{}{}{}{}",
+                self.scheme,
+                self.userinfo,
+                self.host,
+                self.port,
+                self.path,
+                self.segment.text(),
+                self.suffix,
+                self.tail.text()
+            )
+        }
+
+        /// The REFERENCE: what the three ordered steps admit for these
+        /// pieces, stated from the rule and from the pieces' own meaning —
+        /// no parsing, and no call into the code under test.
+        ///
+        /// Step 1 measures the WHOLE candidate as given: over 2048 bytes or
+        /// any non-ASCII byte, query and fragment included, refuses before
+        /// anything is stripped. Step 2 strips the tail. Step 3 admits only
+        /// http/https in any letter case, exactly `bsky.app` or
+        /// `www.bsky.app` in any letter case (so userinfo and a port are
+        /// excluded by that exactness), exactly `/profile/` WITH its letter
+        /// case, one non-empty segment with at most one trailing slash, and
+        /// no percent-encoding.
+        fn reference_subject(&self) -> Option<String> {
+            let measured = !matches!(self.tail, Tail::Oversize | Tail::NonAscii(_));
+            let scheme_ok = matches!(
+                self.scheme.to_ascii_lowercase().as_str(),
+                "https://" | "http://"
+            );
+            let host_ok = matches!(
+                self.host.to_ascii_lowercase().as_str(),
+                "bsky.app" | "www.bsky.app"
+            );
+            let retained_ok = self.userinfo.is_empty()
+                && self.port.is_empty()
+                && self.path == "/profile/"
+                && matches!(self.suffix, "" | "/")
+                && !self.segment.text().contains('%');
+            (measured && scheme_ok && host_ok && retained_ok)
+                .then(|| self.segment.subject())
+                .flatten()
+        }
+    }
+
+    /// The cross product: 3 schemes x 2 userinfo x 4 hosts x 2 ports x
+    /// 3 paths x 5 segments x 3 suffixes x 5 tails = 10800 candidates, of
+    /// which 2400 are sampled per run (the declared treatment). Every axis
+    /// carries at least one right and one wrong value, so cases with two
+    /// defects at once arise on their own.
+    fn arb_candidate() -> impl Strategy<Value = Candidate> {
+        (
+            prop::sample::select(vec!["https://", "HTTPS://", "ftp://"]),
+            prop::sample::select(vec!["", "someone@"]),
+            prop::sample::select(vec![
+                "bsky.app",
+                "WwW.BsKy.ApP",
+                "bsky.app.evil.example",
+                "cdn.bsky.app",
+            ]),
+            prop::sample::select(vec!["", ":8443"]),
+            prop::sample::select(vec!["/profile/", "/PROFILE/", "/"]),
+            prop::sample::select(vec![
+                Segment::Handle("jeff.openlore.dev"),
+                Segment::Handle("Jeff.OpenLore.dev"),
+                Segment::Did("did:plc:test-jeff"),
+                Segment::Did("DID:PLC:TEST-JEFF"),
+                Segment::Refused("jeff%2eopenlore%2edev"),
+            ]),
+            prop::sample::select(vec!["", "/", "/posts"]),
+            prop::sample::select(vec![
+                Tail::Stripped(""),
+                Tail::Stripped("?ref=share"),
+                Tail::Stripped("#why?me"),
+                Tail::Oversize,
+                Tail::NonAscii("?ref=caf\u{e9}"),
+            ]),
+        )
+            .prop_map(
+                |(scheme, userinfo, host, port, path, segment, suffix, tail)| Candidate {
+                    scheme,
+                    userinfo,
+                    host,
+                    port,
+                    path,
+                    segment,
+                    suffix,
+                    tail,
+                },
+            )
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(2_400))]
+
+        /// L3. Universe: the cross product above (10800 candidates, 2400
+        /// sampled), every axis carrying right and wrong values, so admission
+        /// is PREDICTED both ways by `Candidate::reference_subject`, written
+        /// from the rule and not from the parser.
+        ///
+        /// Falsifiers it catches: a parser checking only the retained parts
+        /// (the oversize-query and non-ASCII-query cases would be admitted);
+        /// a case-folded path; a suffix-matched host (`bsky.app.evil.example`
+        /// and `cdn.bsky.app` would be admitted); a host matched before
+        /// userinfo or a port is excluded; a subject that forgets to
+        /// lowercase a handle, or that lowercases a DID.
+        #[test]
+        fn l3_admission_is_exact_and_measured_before_stripping(candidate in arb_candidate()) {
+            let url = candidate.url();
+            let expected = candidate.reference_subject();
+
+            let admitted = bluesky_profile_ref(&url);
+
+            prop_assert_eq!(
+                admitted.as_ref().map(|link| link.subject().to_string()),
+                expected.clone(),
+                "{:?} -> {}", candidate, url
+            );
+            // What the profile offers follows the same rule, entry by entry.
+            prop_assert_eq!(
+                bluesky_links_of(&[entry(&url)]).len(),
+                usize::from(expected.is_some()),
+                "a refused URL is no link of the profile: {}", url
+            );
+        }
+    }
+
+    /// L3's must-include cases, by name. The first group is one defect at a
+    /// time, including every form the cross product cannot spell (a missing
+    /// scheme, a second host inside a path, a hyphenated look-alike, an
+    /// empty segment, the handle-label rules, the byte bounds). The second
+    /// group is TWO defects at once: neither cancels the other, and the
+    /// refusal is not an accident of which clause was checked first.
+    #[test]
+    fn l3_every_named_defect_and_every_pair_of_defects_proves_nothing() {
         let oversize_query = format!(
             "https://bsky.app/profile/{MY_HANDLE}?x={}",
             "a".repeat(2_100)
         );
-        prop::sample::select(vec![
-            (
-                "a look-alike host",
-                format!("https://bsky.app.evil.example/profile/{MY_HANDLE}"),
-            ),
+        let one_defect: Vec<(&str, String)> = vec![
             (
                 "the host inside another host's path",
                 format!("https://evil.example/bsky.app/profile/{MY_HANDLE}"),
@@ -2580,66 +2775,21 @@ mod bluesky_proof_laws {
                 "a hyphenated look-alike host",
                 format!("https://bsky-app.com/profile/{MY_HANDLE}"),
             ),
+            ("no scheme at all", format!("bsky.app/profile/{MY_HANDLE}")),
             (
-                "another subdomain",
-                format!("https://cdn.bsky.app/profile/{MY_HANDLE}"),
-            ),
-            (
-                "a second path segment",
-                format!("https://bsky.app/profile/{MY_HANDLE}/posts"),
+                "a scheme-relative URL",
+                format!("//bsky.app/profile/{MY_HANDLE}"),
             ),
             ("an empty segment", "https://bsky.app/profile/".to_string()),
-            ("no profile path", format!("https://bsky.app/{MY_HANDLE}")),
             (
-                "the path in capitals",
-                format!("https://bsky.app/PROFILE/{MY_HANDLE}"),
+                "two trailing slashes",
+                format!("https://bsky.app/profile/{MY_HANDLE}//"),
             ),
             (
                 "a percent-encoded traversal segment",
                 format!("https://bsky.app/profile/..%2f{MY_HANDLE}"),
             ),
-            (
-                "percent-encoding in the segment",
-                "https://bsky.app/profile/jeff%2eopenlore%2edev".to_string(),
-            ),
-            (
-                "userinfo",
-                format!("https://someone@bsky.app/profile/{MY_HANDLE}"),
-            ),
-            (
-                "an explicit port",
-                format!("https://bsky.app:8443/profile/{MY_HANDLE}"),
-            ),
-            (
-                "another scheme",
-                format!("ftp://bsky.app/profile/{MY_HANDLE}"),
-            ),
-            (
-                "a scheme-relative URL",
-                format!("//bsky.app/profile/{MY_HANDLE}"),
-            ),
-            ("no scheme at all", format!("bsky.app/profile/{MY_HANDLE}")),
-            (
-                "two trailing slashes",
-                format!("https://bsky.app/profile/{MY_HANDLE}//"),
-            ),
-            ("over 2048 bytes only because of its query", oversize_query),
-            (
-                "a non-ASCII byte in the query",
-                format!("https://bsky.app/profile/{MY_HANDLE}?ref=caf\u{e9}"),
-            ),
-            (
-                "a non-ASCII byte in the fragment",
-                format!("https://bsky.app/profile/{MY_HANDLE}#caf\u{e9}"),
-            ),
-            (
-                "a non-ASCII byte in the segment",
-                "https://bsky.app/profile/caf\u{e9}.example.com".to_string(),
-            ),
-            (
-                "a one-label handle",
-                "https://bsky.app/profile/jeff".to_string(),
-            ),
+            ("a one-label handle", "https://bsky.app/profile/jeff".to_string()),
             (
                 "a label starting with a hyphen",
                 "https://bsky.app/profile/-jeff.example.com".to_string(),
@@ -2657,6 +2807,10 @@ mod bluesky_proof_laws {
                 "https://bsky.app/profile/jeff..example.com".to_string(),
             ),
             (
+                "an underscore in a label",
+                "https://bsky.app/profile/jeff_b.example.com".to_string(),
+            ),
+            (
                 "a handle over 253 bytes",
                 format!("https://bsky.app/profile/{}.example.com", "a".repeat(250)),
             ),
@@ -2665,34 +2819,66 @@ mod bluesky_proof_laws {
                 format!("https://bsky.app/profile/{}.example.com", "a".repeat(64)),
             ),
             (
-                "an underscore in a label",
-                "https://bsky.app/profile/jeff_b.example.com".to_string(),
+                "a non-ASCII byte in the segment",
+                "https://bsky.app/profile/caf\u{e9}.example.com".to_string(),
             ),
+            (
+                "a non-ASCII byte in the fragment",
+                format!("https://bsky.app/profile/{MY_HANDLE}#caf\u{e9}"),
+            ),
+            ("over 2048 bytes only because of its query", oversize_query),
             (
                 "a DID with nothing after its method",
                 "https://bsky.app/profile/did:plc:".to_string(),
             ),
-        ])
+        ];
+        let two_defects: Vec<(&str, String)> = vec![
+            (
+                "a look-alike host AND a second path segment",
+                format!("https://bsky.app.evil.example/profile/{MY_HANDLE}/posts"),
+            ),
+            (
+                "userinfo AND a port",
+                format!("https://someone@bsky.app:8443/profile/{MY_HANDLE}"),
+            ),
+            (
+                "a capitalised path AND percent-encoding",
+                "https://bsky.app/PROFILE/jeff%2eopenlore%2edev".to_string(),
+            ),
+            (
+                "another subdomain AND a one-label handle",
+                "https://cdn.bsky.app/profile/jeff".to_string(),
+            ),
+            (
+                "another scheme AND an empty segment",
+                "ftp://bsky.app/profile/".to_string(),
+            ),
+            (
+                "an oversize query AND a look-alike host",
+                format!(
+                    "https://bsky-app.com/profile/{MY_HANDLE}?x={}",
+                    "a".repeat(2_100)
+                ),
+            ),
+            (
+                "a non-ASCII query AND a second segment",
+                format!("https://bsky.app/profile/{MY_HANDLE}/posts?ref=caf\u{e9}"),
+            ),
+            (
+                "a port AND a non-admitted segment",
+                "https://bsky.app:443/profile/jeff_b.example.com".to_string(),
+            ),
+        ];
+        for (case, url) in one_defect.into_iter().chain(two_defects) {
+            assert_eq!(bluesky_profile_ref(&url), None, "[{case}] {url}");
+            assert!(
+                bluesky_links_of(&[entry(&url)]).is_empty(),
+                "[{case}] a refused URL is no link of the profile"
+            );
+        }
     }
 
     proptest! {
-        /// L3. Universe: 30 one-way-wrong URLs × the sampled cases (the
-        /// declared 2400 budget covers each many times over). None of them
-        /// is a profile reference at all: a wrong host, a wrong path, a
-        /// second segment, userinfo, a port, percent-encoding, a
-        /// non-admitted subject form — and, measured BEFORE any stripping,
-        /// an oversize or non-ASCII candidate, query and fragment included.
-        /// Falsifier: a parser checking only the retained parts would admit
-        /// the oversize-query and non-ASCII-query cases.
-        #[test]
-        fn l3_admission_is_exact_and_measured_before_stripping(
-            (case, url) in arb_refused_link(),
-        ) {
-            prop_assert_eq!(bluesky_profile_ref(&url), None, "[{}] {}", case, url);
-            prop_assert!(bluesky_links_of(&[entry(&url)]).is_empty(),
-                "[{}] a refused URL is no link of the profile", case);
-        }
-
         /// L3, the size and ASCII measurement, on both sides of the bound:
         /// a candidate of exactly 2048 bytes is admitted, one byte more is
         /// refused, and a single non-ASCII byte anywhere refuses — even

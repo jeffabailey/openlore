@@ -368,10 +368,13 @@ mod tests {
                 |r| r.get(0),
             )
             .unwrap();
-        // v5 applied exactly once; later additive migrations (v6-v9) follow it.
+        // v5 applied exactly once, and the store opened at the chain's own
+        // head — read from the ONE place that decides which versions this
+        // binary may open, so a later migration moves this assertion with
+        // it instead of breaking it.
         assert_eq!(
             (schema_version(&db), v5_rows),
-            (crate::schema_v9::IMPORTED_CANDIDATES_VERSION, 1)
+            (crate::probe::supported_version(), 1)
         );
     }
 

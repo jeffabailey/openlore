@@ -9,7 +9,10 @@ use ports::claim_domain::authority::{
     may_sign, owner_to_read, refusal_to_explain, OwnerProofRead, PermitBasis, RepoRead,
     SigningPermit, SigningRefusal,
 };
-use ports::claim_domain::identity_link::{bio_verdict, BioVerdict, SocialAccount};
+use ports::claim_domain::identity_link::{
+    bio_proves, handles_to_resolve, GithubObservation, HandleResolution, SocialAccount,
+};
+use ports::IdentityLookupError;
 use ports::{GithubAccountProfile, RepoFacts};
 use review_domain::edits::{edit_claim, philosophy_choices};
 use review_domain::kpi::ActedOrigin;
@@ -414,8 +417,10 @@ fn keep_and_preview(
     }
 }
 
-/// The last verdict stored when a publish found the DID gone from the bio.
-const BIO_NO_LONGER_HOLDS_VERDICT: &str = "did_missing";
+/// The last verdict stored when a publish found the DID in NEITHER public
+/// source of the owner's account (ADR-ADR-002: the two-source proof records
+/// `link_absent` where the bio alone used to record `did_missing`).
+const PROOF_NO_LONGER_HOLDS_VERDICT: &str = "link_absent";
 
 /// The fresh reads one request makes to mint signing permits (ADR-089 §4):
 /// the repo as GitHub serves it now and its owner's bio now. Shared between
@@ -455,6 +460,11 @@ enum ProofAnswer {
     Proof {
         bio: Option<String>,
         social_accounts: Vec<SocialAccount>,
+        /// The answer the public resolver gave for each handle the pure
+        /// plan named — read once per account in this request and shared
+        /// across the whole batch (ADR-089 §4), so a 25-suggestion page
+        /// resolves each handle once.
+        resolutions: Vec<(String, HandleResolution)>,
     },
     Unfinished,
 }
@@ -465,9 +475,11 @@ impl ProofAnswer {
             Self::Proof {
                 bio,
                 social_accounts,
+                resolutions,
             } => OwnerProofRead::Proof {
                 bio: bio.as_deref(),
                 social_accounts,
+                resolutions,
             },
             Self::Unfinished => OwnerProofRead::Unfinished,
         }
@@ -579,7 +591,7 @@ impl<'a> PublishChecks<'a> {
                 let _ = self.app.account_status.mark_account_unverified(
                     self.owner_did,
                     github_user_id,
-                    BIO_NO_LONGER_HOLDS_VERDICT,
+                    PROOF_NO_LONGER_HOLDS_VERDICT,
                 );
             })
             .await;
@@ -617,7 +629,10 @@ impl<'a> PublishChecks<'a> {
             SigningRefusal::ProofNoLongerHolds(github_user_id) => {
                 match self.login_of(github_user_id) {
                     Some(login) => {
-                        Reply::page(StatusCode::CONFLICT, views::bio_no_longer_holds_page(login))
+                        Reply::page(
+                            StatusCode::CONFLICT,
+                            views::proof_no_longer_holds_page(login),
+                        )
                     }
                     None => not_found(),
                 }
@@ -696,18 +711,40 @@ impl<'a> PublishChecks<'a> {
     /// either way (`Unfinished`, fail closed).
     async fn proof_sources_of(&self, profile: &GithubAccountProfile) -> ProofAnswer {
         let bio = profile.bio.clone();
-        if bio_verdict(bio.as_deref(), self.owner_did) == BioVerdict::Verified {
+        let observed = GithubObservation {
+            login: profile.login.clone(),
+            user_id: profile.id,
+            bio: bio.clone(),
+        };
+        if bio_proves(&observed, self.owner_did) {
             return ProofAnswer::Proof {
                 bio,
                 social_accounts: Vec::new(),
+                resolutions: Vec::new(),
             };
         }
-        match self.app.github.read_social_accounts(&profile.login).await {
-            Ok(social_accounts) => ProofAnswer::Proof {
-                bio,
-                social_accounts,
-            },
-            Err(_) => ProofAnswer::Unfinished,
+        let Ok(social_accounts) = self.app.github.read_social_accounts(&profile.login).await else {
+            return ProofAnswer::Unfinished;
+        };
+        // Exactly the handles the pure plan names — at most four, deduped,
+        // and none at all when a DID-form link already proves it. Every
+        // answer, outage included, is carried to the gate as data: the gate
+        // decides, this only reads.
+        let mut resolutions = Vec::new();
+        for handle in handles_to_resolve(&observed, &social_accounts, self.owner_did) {
+            let answer = match self.app.identity.resolve_identity(&handle).await {
+                Ok(identity) => HandleResolution::Did(identity.did),
+                Err(IdentityLookupError::NotFound) => HandleResolution::NoAccount,
+                Err(IdentityLookupError::Unavailable { detail }) => {
+                    HandleResolution::Unavailable(detail)
+                }
+            };
+            resolutions.push((handle, answer));
+        }
+        ProofAnswer::Proof {
+            bio,
+            social_accounts,
+            resolutions,
         }
     }
 }

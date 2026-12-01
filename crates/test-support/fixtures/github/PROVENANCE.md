@@ -117,3 +117,58 @@ submodule, directory, over-4-KiB or non-UTF-8 file (variations of
 (`rate_limited_403`) is an error, never an observation. It runs in the
 workspace `cargo nextest run` of CI (`.github/workflows/ci.yml`), the GitHub
 contract gate the other `*_contract` tests share.
+
+## Profile social accounts (github-proof-social-accounts, T4)
+
+`GET /users/{login}/social_accounts` serves the public "Social accounts"
+section of a profile: a JSON array of `{provider, url}` in the order GitHub
+returns, where `provider` is the slug GitHub assigned the link and is NEVER a
+decision input — what an entry proves is decided from its URL alone.
+
+Recorded live the same way as the profiles above (public, unauthenticated
+read-only `GET`, no token), from the public GitHub REST API:
+
+| Fixture | Live URL | Recorded (UTC) |
+|---|---|---|
+| `users_social_accounts.json` | https://api.github.com/users/mackuba/social_accounts | 2026-12-01T15:48:24Z |
+| `users_social_accounts_single.json` | https://api.github.com/users/bnewbold/social_accounts | 2026-12-01T15:48:24Z |
+
+Both answered HTTP 200 (`date: Tue, 01 Dec 2026 15:48:07 GMT`,
+`content-type: application/json; charset=utf-8`,
+`x-github-api-version-selected: 2022-11-28`, `x-ratelimit-limit: 60` — the
+anonymous budget, so no credential was involved). The bodies are verbatim.
+These are two real accounts' PUBLIC profile links, nothing more: the endpoint
+serves no private field, and the proof this feature makes reads exactly what
+any anonymous reader sees (promise P4).
+
+What each one buys:
+
+- `users_social_accounts.json` (two entries, `bluesky` + `mastodon`) is the
+  filtering material: a live profile that lists BOTH a Bluesky profile link
+  and another platform, so the admission rule is observed selecting the one
+  and refusing the other on a real body, in real server order.
+- `users_social_accounts_single.json` (one `bluesky` entry) is the common
+  shape: a single-entry array.
+
+Neither live body carries a DID-form profile link or a Bluesky link filed
+under another slug, because a real person pastes the handle form the Bluesky
+app offers and GitHub recognises it. Those two cases are therefore
+**SYNTHETIC, hand-authored — not a capture**:
+
+| Fixture | Origin |
+|---|---|
+| `users_social_accounts_synthetic.json` | **hand-authored**, in the recorded shape above: a DID-form Bluesky profile link filed under `generic`, a handle-form one under `bluesky`, and two non-Bluesky entries |
+
+It exists because the live endpoint cannot be made to serve a DID-form link on
+demand, and the proof must admit one (it needs no resolver). Its shape — the
+field set, their order and their types — is copied from the live bodies; only
+the URLs are made up, and the DID in it (`did:plc:test-jeff`) is the test
+identity, no real person's.
+
+Decoded by `crates/adapter-github/tests/social_accounts_shape.rs` through the
+strict production reshape `adapter_github::client::parse_social_accounts`, and
+the admitted links through the pure
+`claim_domain::identity_link::bluesky_links_of`. The bodies a proof must NOT
+run on (a non-array, a null or missing `url`, a missing `provider`, a list
+over the decoded bound) are deliberate malformations built in that test, not
+captures: GitHub does not serve them.

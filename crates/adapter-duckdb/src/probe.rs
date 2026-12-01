@@ -47,7 +47,7 @@ use crate::schema_v9;
 /// would make the probe refuse its own freshly-applied schema. Computed as
 /// the max of the migration heads so adding future slices only requires
 /// bumping their own version constant.
-const fn supported_version() -> i32 {
+pub(crate) const fn supported_version() -> i32 {
     let v1 = schema::LATEST_VERSION;
     let v3 = schema_v3::PEER_STORAGE_VERSION;
     let v4 = schema_v4::PHILOSOPHY_STORAGE_VERSION;

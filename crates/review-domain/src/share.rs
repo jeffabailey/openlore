@@ -432,6 +432,7 @@ mod tests {
                 OwnerProofRead::Proof {
                     bio: Some(JEFF),
                     social_accounts: &[],
+                    resolutions: &[],
                 },
             )
             .expect("Jeff owns his repo")

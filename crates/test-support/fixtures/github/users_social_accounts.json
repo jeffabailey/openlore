@@ -1,18 +1,10 @@
 [
   {
     "provider": "bluesky",
-    "url": "https://bsky.app/profile/jeff.openlore.dev"
-  },
-  {
-    "provider": "generic",
-    "url": "https://bsky.app/profile/did:plc:test-jeff"
+    "url": "https://bsky.app/profile/mackuba.eu"
   },
   {
     "provider": "mastodon",
-    "url": "https://mastodon.social/@jeffbailey"
-  },
-  {
-    "provider": "generic",
-    "url": "https://jeffbailey.example/about"
+    "url": "https://martianbase.net/@mackuba"
   }
 ]

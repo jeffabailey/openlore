@@ -388,18 +388,26 @@ pub fn github_unreachable_page(subject: &str) -> String {
     )
 }
 
-/// A preview or confirm refused because the owning account's bio, read now,
-/// no longer holds the owner's DID (AC-010.2): nothing was published.
-pub fn bio_no_longer_holds_page(github_login: &str) -> String {
+/// A preview or confirm refused because NEITHER public source of the owning
+/// account, read now, holds the owner's DID (AC-010.2, ADR-ADR-002): nothing
+/// was published. The remediation names the social-accounts link first,
+/// because that is the proof going forward and the bio is the fallback that
+/// is on its way out; it never asks the owner to tidy a link they pasted (a
+/// share query or a fragment is stripped before admission), and it never
+/// says a Bluesky handle does not exist, since an unconfirmable document is
+/// what a check can see, not a missing account.
+pub fn proof_no_longer_holds_page(github_login: &str) -> String {
     page(
         "Nothing was published",
         html! {
             section class="outcome" {
             h1 { "Nothing was published" }
             p role="alert" {
-                "Your DID is no longer in the bio of github.com/" (github_login)
-                ", so nothing was published. Put your DID back, verify the account, then \
-                 publish again."
+                "Nothing was published: github.com/" (github_login)
+                " neither names your DID in its bio nor lists a Bluesky link that \
+                 resolves to it. Add your Bluesky profile link to the GitHub social \
+                 accounts, or put the DID back in the bio while that fallback stands, \
+                 verify the account, then publish again."
             }
             (back_to_queue())
             }

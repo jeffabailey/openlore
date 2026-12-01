@@ -1,21 +1,48 @@
 //! T4 recorded-fixture contract (ADR-ADR-002): GitHub and this adapter can
-//! change apart, so the real `GET /users/{login}/social_accounts` body (see
-//! `crates/test-support/fixtures/github/PROVENANCE.md`) is pinned here. The
-//! adapter's PRODUCTION reshape decodes it into the port values, a `bsky.app`
-//! entry becomes a Bluesky profile reference WHATEVER its provider slug, and
-//! every body the proof must not run on is an API-shape error, which fails
-//! closed as GitHub being unreadable.
+//! change apart, so LIVE `GET /users/{login}/social_accounts` bodies are
+//! pinned here — recorded unauthenticated on 2026-12-01, verbatim, with
+//! their URLs and headers in `crates/test-support/fixtures/github/PROVENANCE.md`.
+//! The adapter's PRODUCTION reshape decodes them into the port values, a
+//! `bsky.app` entry becomes a Bluesky profile reference WHATEVER its provider
+//! slug, and every body the proof must not run on is an API-shape error,
+//! which fails closed as GitHub being unreadable.
+//!
+//! Two of those facts cannot be captured, because no real profile can be made
+//! to serve them on demand: a DID-form profile link, and a Bluesky link filed
+//! under another slug. They are read from a fixture PROVENANCE.md labels
+//! hand-authored, in the live shape; the malformed bodies are built here,
+//! since GitHub serves none of them.
 
 use adapter_github::client::{parse_social_accounts, SOCIAL_ACCOUNTS_DECODED_LIMIT};
 use ports::claim_domain::identity_link::{bluesky_links_of, bluesky_profile_ref};
 
-fn recorded() -> serde_json::Value {
+/// One recorded body, by fixture name.
+fn fixture(name: &str) -> serde_json::Value {
     let path = format!(
-        "{}/../test-support/fixtures/github/users_social_accounts.json",
+        "{}/../test-support/fixtures/github/{name}",
         env!("CARGO_MANIFEST_DIR")
     );
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+/// The LIVE body of a profile listing a Bluesky link beside another
+/// platform (`users_social_accounts.json`, recorded from
+/// api.github.com/users/mackuba/social_accounts).
+fn recorded() -> serde_json::Value {
+    fixture("users_social_accounts.json")
+}
+
+/// The LIVE body of a profile listing one Bluesky link
+/// (`users_social_accounts_single.json`, from .../users/bnewbold/...).
+fn recorded_single() -> serde_json::Value {
+    fixture("users_social_accounts_single.json")
+}
+
+/// The HAND-AUTHORED body in the live shape, for the two cases no live
+/// profile serves: a DID-form link, and a Bluesky link under `generic`.
+fn synthetic() -> serde_json::Value {
+    fixture("users_social_accounts_synthetic.json")
 }
 
 /// An array of `entries` as the endpoint serves one.
@@ -28,8 +55,8 @@ fn entry(provider: &str, url: &str) -> serde_json::Value {
 }
 
 #[test]
-fn the_recorded_body_decodes_into_the_port_values_in_server_order() {
-    let decoded = parse_social_accounts(&recorded()).expect("the recorded body decodes");
+fn the_live_bodies_decode_into_the_port_values_in_server_order() {
+    let decoded = parse_social_accounts(&recorded()).expect("the live body decodes");
 
     let served: Vec<(&str, &str)> = decoded
         .iter()
@@ -38,29 +65,52 @@ fn the_recorded_body_decodes_into_the_port_values_in_server_order() {
     assert_eq!(
         served,
         vec![
-            ("bluesky", "https://bsky.app/profile/jeff.openlore.dev"),
-            ("generic", "https://bsky.app/profile/did:plc:test-jeff"),
-            ("mastodon", "https://mastodon.social/@jeffbailey"),
-            ("generic", "https://jeffbailey.example/about"),
+            ("bluesky", "https://bsky.app/profile/mackuba.eu"),
+            ("mastodon", "https://martianbase.net/@mackuba"),
         ],
         "the entries decode verbatim, in the order GitHub served them"
     );
+
+    let single = parse_social_accounts(&recorded_single()).expect("the live body decodes");
+
+    assert_eq!(
+        single
+            .iter()
+            .map(|account| (account.provider.as_str(), account.url.as_str()))
+            .collect::<Vec<_>>(),
+        vec![("bluesky", "https://bsky.app/profile/bnewbold.net")],
+        "a one-entry array is the common live shape"
+    );
 }
 
-/// The provider slug is a designation, never a decision input: an entry
-/// GitHub recognised as Bluesky and one it filed under `generic` both become
-/// profile references, and a non-Bluesky URL never does.
+/// The provider slug is a designation, never a decision input: on the LIVE
+/// body the Bluesky entry counts and the Mastodon one does not, and on the
+/// hand-authored body an entry GitHub filed under `generic` counts exactly
+/// as the one it recognised.
 #[test]
 fn a_bluesky_url_proves_a_reference_whatever_its_provider_slug() {
-    let decoded = parse_social_accounts(&recorded()).expect("the recorded body decodes");
+    let live = parse_social_accounts(&recorded()).expect("the live body decodes");
+
+    let subjects: Vec<String> = bluesky_links_of(&live)
+        .iter()
+        .map(|link| link.subject().to_string())
+        .collect();
+    assert_eq!(
+        subjects,
+        vec!["mackuba.eu".to_string()],
+        "of a live profile listing two platforms, only the bsky.app entry is \
+         a profile reference — the Mastodon one is not"
+    );
+
+    let decoded = parse_social_accounts(&synthetic()).expect("the hand-authored body decodes");
 
     let links = bluesky_links_of(&decoded);
 
     let subjects: Vec<&str> = links.iter().map(|link| link.subject()).collect();
     assert_eq!(
         subjects,
-        vec!["jeff.openlore.dev", "did:plc:test-jeff"],
-        "both bsky.app entries count — `bluesky` and `generic` alike — and \
+        vec!["did:plc:test-jeff", "jeff.openlore.dev"],
+        "both bsky.app entries count — `generic` and `bluesky` alike — and \
          neither the Mastodon nor the personal-site entry does"
     );
     for slug in ["bluesky", "generic", "anything-github-invents"] {
@@ -148,23 +198,33 @@ fn exactly_the_decoded_bound_is_served() {
     );
 }
 
-/// The fixture's own URLs are exactly what the pure admission rule admits:
-/// the handle entry a handle reference, the DID entry a DID reference, and
-/// the two non-Bluesky entries nothing at all.
+/// Every recorded URL is exactly what the pure admission rule admits, live
+/// and hand-authored alike: a handle entry a handle reference, a DID entry a
+/// DID reference, and every non-Bluesky entry nothing at all.
 #[test]
-fn the_fixture_urls_are_what_the_pure_admission_rule_admits() {
-    let decoded = parse_social_accounts(&recorded()).expect("the recorded body decodes");
-
-    let admitted: Vec<Option<String>> = decoded
-        .iter()
-        .map(|account| bluesky_profile_ref(&account.url).map(|link| link.subject().to_string()))
-        .collect();
+fn the_recorded_urls_are_what_the_pure_admission_rule_admits() {
+    let admitted = |body: serde_json::Value| -> Vec<Option<String>> {
+        parse_social_accounts(&body)
+            .expect("the body decodes")
+            .iter()
+            .map(|account| bluesky_profile_ref(&account.url).map(|link| link.subject().to_string()))
+            .collect()
+    };
 
     assert_eq!(
-        admitted,
+        admitted(recorded()),
+        vec![Some("mackuba.eu".to_string()), None],
+        "live: the Bluesky link is admitted, martianbase.net is not"
+    );
+    assert_eq!(
+        admitted(recorded_single()),
+        vec![Some("bnewbold.net".to_string())]
+    );
+    assert_eq!(
+        admitted(synthetic()),
         vec![
-            Some("jeff.openlore.dev".to_string()),
             Some("did:plc:test-jeff".to_string()),
+            Some("jeff.openlore.dev".to_string()),
             None,
             None,
         ]

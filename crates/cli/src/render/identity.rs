@@ -97,20 +97,25 @@ pub fn render_linked_identities(listed: &[ListedLink], now: DateTime<Utc>) -> St
         .collect()
 }
 
-/// What a verdict means, said plainly. The three retired bio verdicts keep
-/// their wording, because the insert-only history still holds rows that say
-/// them and a reader must be able to read its own past.
-fn verdict_plainly(verdict: CheckVerdict) -> &'static str {
+/// The ONE phrase a line says about what a recorded check means, or none.
+/// Exactly one, never two: a PASSING check means the source that named the
+/// DID, which the verdict token alone cannot say, so it is read from the
+/// recorded source — and a pre-v10 row recorded none, so such a line says
+/// no phrase at all rather than guessing one. Every refusal names what was
+/// found. The three retired bio verdicts keep their wording, because the
+/// insert-only history still holds rows that say them and a reader must be
+/// able to read its own past.
+fn check_plainly(verdict: CheckVerdict, proof_source: Option<ProofSource>) -> Option<&'static str> {
     match verdict {
-        CheckVerdict::Verified => ProofSource::Bio.plainly(),
-        CheckVerdict::DidMissing => "the bio names no DID",
-        CheckVerdict::DifferentDid => "the bio names someone else's DID",
-        CheckVerdict::NoBio => "the account has no bio",
-        CheckVerdict::AccountNotFound => "the account no longer exists",
-        CheckVerdict::LinkAbsent => "no Bluesky profile link in the social accounts",
-        CheckVerdict::LinkDifferentDid => "the Bluesky link names someone else's DID",
+        CheckVerdict::Verified => proof_source.map(ProofSource::plainly),
+        CheckVerdict::DidMissing => Some("the bio names no DID"),
+        CheckVerdict::DifferentDid => Some("the bio names someone else's DID"),
+        CheckVerdict::NoBio => Some("the account has no bio"),
+        CheckVerdict::AccountNotFound => Some("the account no longer exists"),
+        CheckVerdict::LinkAbsent => Some("no Bluesky profile link in the social accounts"),
+        CheckVerdict::LinkDifferentDid => Some("the Bluesky link names someone else's DID"),
         CheckVerdict::HandleUnresolved => {
-            "the Bluesky handle does not resolve to a usable Bluesky account"
+            Some("the Bluesky handle does not resolve to a usable Bluesky account")
         }
     }
 }
@@ -135,10 +140,14 @@ fn remediation_for(verdict: CheckVerdict, did: &str) -> String {
 
 /// `identity link` refused: the fresh reads did not prove the link.
 pub fn render_link_refused(did: &str, login: &str, verdict: CheckVerdict) -> String {
+    // A refusal recorded no source, and every refusal verdict says what was
+    // found, so this is always one phrase.
+    let found = check_plainly(verdict, None)
+        .map(|phrase| format!(": {phrase}"))
+        .unwrap_or_default();
     format!(
-        "github:{login} is not linked ({}): {}{}; nothing published, nothing recorded",
+        "github:{login} is not linked ({}){found}{}; nothing published, nothing recorded",
         verdict.token(),
-        verdict_plainly(verdict),
         remediation_for(verdict, did)
     )
 }
@@ -234,16 +243,20 @@ pub fn render_recheck(
     proof_source: Option<ProofSource>,
 ) -> String {
     let consequence = match verdict {
-        CheckVerdict::Verified => source_phrase(proof_source),
+        CheckVerdict::Verified => String::new(),
         _ => format!(
             "; proof gone, the link stays published{}",
             remediation_for(verdict, did)
         ),
     };
+    // ONE phrase: the source that proved it, or what was found, or — on a
+    // pre-v10 row that recorded no source — the verdict token alone.
+    let meaning = check_plainly(verdict, proof_source)
+        .map(|phrase| format!(" — {phrase}"))
+        .unwrap_or_default();
     format!(
-        "github:{login_seen} ({did}, account {user_id}): {} — {}{consequence}\n",
-        verdict.token(),
-        verdict_plainly(verdict)
+        "github:{login_seen} ({did}, account {user_id}): {}{meaning}{consequence}\n",
+        verdict.token()
     )
 }
 

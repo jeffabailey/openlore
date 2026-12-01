@@ -492,11 +492,11 @@ A link proved by the Bluesky entry of the social accounts, and one proved by the
 ```
 
 ```text
-Each shown verified line names the DID, the account by its login and by its numeric GitHub id, and which source proved it - either the bio names the DID, or the Bluesky link in the social accounts proved it - while the published record stays unchanged and carries no source
+Each shown verified line names the DID, the account by its login and by its numeric GitHub id, and exactly one source - the one that proved it, either the bio names the DID or the Bluesky link in the social accounts proved it, never both - while the published record stays unchanged and carries no source
 ```
 
 ```text
-I can read which GitHub account, which DID and which of the two places proved my identity, and a reader has the facts to repeat the check even after I rename my account
+I can read which GitHub account, which DID and which one of the two places proved my identity, and a reader has the facts to repeat the check even after I rename my account
 ```
 
 ##### Disposition
@@ -506,7 +506,7 @@ Tested
 tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:my\_bluesky\_link\_in\_my\_social\_accounts\_proves\_my\_did\_with\_nothing\_in\_my\_bio
 
 ```text
-A build that printed the account number but named the source only in a log would still pass a check that merely looked for the number somewhere in the output; the assertion requires the number and the source phrase on the one verified line, for both sources. The second surface, the viewer rendering of the same facts, now has its own row and its own executable locator
+The source is asserted exclusively: the verified line must name the source that proved the check and must NOT name the other one beside it, which is what a containment check alone would let through. The account number and the source must sit on that one line, so a number or a phrase printed elsewhere in the output does not satisfy it. The viewer rendering of the same facts has its own row and its own locator, and it is the one that also observes a row with no recorded source naming none
 ```
 
 ###### Obligations
@@ -581,15 +581,15 @@ P2
 P3
 
 ```text
-A publish request of the hosted review app whose fresh owner reads are generated over found, unlisted, organisation-owned, renamed, gone and unfinished repositories crossed with the owner bio naming the signer, another DID or nothing, beside nought to three social-accounts entries of which a Bluesky link may name the signer or another DID
+A publish request of the hosted review app whose fresh owner reads are generated over found, unlisted, organisation-owned, renamed, gone and unfinished repositories crossed with the owner bio naming the signer, another DID or nothing, beside nought to three social-accounts entries, and at most one Bluesky link by handle - either one the public resolver answered with the signer DID, or one nothing answered for
 ```
 
 ```text
-A permit is minted exactly when the fresh owner is a listed user account and either the bio or the social accounts, read in the same request, name the signer DID; when neither names it the refusal says the proof no longer holds and nothing is published or deleted; and reads that cannot finish decide nothing at all
+A permit is minted exactly when the fresh owner is a listed user account and either the bio or a Bluesky link of the social accounts names the signer DID, by DID or by a handle the resolver answered; a planned handle nothing answered for decides nothing at all; when every source was read and none names the DID the refusal says the proof no longer holds and nothing is published or deleted
 ```
 
 ```text
-In the review app my suggestions publish exactly when I still own the account and one of the two public places still proves my DID, and a half-finished read never changes my card
+In the review app my suggestions publish from the Bluesky link on my profile exactly as they did from my bio, and a Bluesky outage leaves my card exactly as it was instead of taking my account down
 ```
 
 ##### Disposition
@@ -599,10 +599,12 @@ Tested
 tests\/acceptance\/review\_app\_repos\_and\_accounts\_core\.rs\:\:core\_rra6\_only\_a\_listed\_user\_owner\_whose\_bio\_holds\_the\_did\_may\_publish
 
 ```text
-The permit is predicted by a reference conjunction over the generated reads, so a build that read the social accounts and then ignored them would fail. What this property cannot see is that both sources are read in the SAME request and each account once per batch: that stays pinned by the review-app publish observation the design preserves. The named worlds - a proving link with no DID in the bio, a proving link while the bio names another DID, neither source naming it, and both reads unfinished - are explicit cases beside the generated ones
+The permit is predicted by a reference rule over the generated reads, so a build that read the social accounts and then ignored them, or that turned an unanswered handle into a refusal, would fail. Each world carries at most one handle-form link, because with two the order of resolution would decide between a proof and an outage and this property states the decision, not the order. What this property cannot see is the effect at the executor, which has its own row
 ```
 
 ###### Obligations
+
+
 
 
 
@@ -828,6 +830,7 @@ The public oracle pins the resolver-unreachable, DID-document-failure and six Gi
 ###### Obligations
 
 
+
 ##### Covers
 
 P2
@@ -889,6 +892,70 @@ A build that printed a source taken from another check would still pass, since t
 ```
 
 ###### Obligations
+
+
+##### Covers
+
+P1
+
+P3
+
+```text
+Three publish confirmations of the hosted review app over its real HTTP surface: the owner's own Bluesky link in the social accounts with no DID left in the bio; the same world while the public resolution cannot be reached; and a world where the only Bluesky link names somebody else and the bio names nobody
+```
+
+```text
+The first writes the claim and leaves the account verified; the second writes nothing and leaves the account verified, its card exactly as it was; the third writes nothing and marks the account unverified
+```
+
+```text
+My suggestions publish from the Bluesky link on my profile, a Bluesky outage never costs me my verified account, and only a proof that really stopped holding takes it away
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_publish\_permit\_alone\.rs\:\:a\_bluesky\_resolution\_that\_could\_not\_be\_reached\_writes\_nothing\_and\_unverifies\_nobody
+
+```text
+The outage world would write nothing for any reason, including a confirmation that never reached the gate; the decided-refusal world beside it reaches the same gate through the same steps and does mark the account unverified, so the two are distinguished by the effect and not by the absence of one. What these three cannot see is the refusal variant the gate returned, which the law's own locator pins
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P1
+
+P4
+
+```text
+A publish confirmation of the hosted review app whose owner proves only by the Bluesky link in their social accounts, with no DID anywhere in the bio, and the same proof source read by the command line for the same account
+```
+
+```text
+The publish writes the claim and leaves the account verified, exactly as the command line verifies that same account from that same link - the gate and the command line never disagree on a handle-form world
+```
+
+```text
+Wherever I prove my identity, the app and the command line agree: the Bluesky link on my profile works in both or in neither
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_publish\_permit\_alone\.rs\:\:a\_repo\_publishes\_from\_the\_owners\_bluesky\_link\_alone\_with\_no\_did\_in\_the\_bio
+
+```text
+This observes the publish side; the command-line side of the same world is the public oracle's own handle-form proof. A build whose gate and command line both read the link but disagreed on some other world would still pass both, which is why the agreement itself is a law at its own locator over generated worlds
+```
+
+###### Obligations
+
 
 
 ## Expectations

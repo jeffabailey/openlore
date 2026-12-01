@@ -277,12 +277,12 @@
 ],
 "disposition": {
 "kind": "Tested",
-"still_passes_if": "F671",
+"still_passes_if": "F692",
 "test": "tests/acceptance/github_proof_social_accounts.rs::my_bluesky_link_in_my_social_accounts_proves_my_did_with_nothing_in_my_bio"
 },
-"expected": "F600",
+"expected": "F690",
 "stimulus": "F599",
-"user_result": "F601"
+"user_result": "F691"
 },
 {
 "covers": [
@@ -328,14 +328,16 @@
 "obligations": [
 "L10",
 "L10/F231",
-"L10/F232"
+"L10/F232",
+"L13",
+"L13/F713"
 ],
-"still_passes_if": "F654",
+"still_passes_if": "F719",
 "test": "tests/acceptance/review_app_repos_and_accounts_core.rs::core_rra6_only_a_listed_user_owner_whose_bio_holds_the_did_may_publish"
 },
-"expected": "F653",
-"stimulus": "F652",
-"user_result": "F632"
+"expected": "F717",
+"stimulus": "F716",
+"user_result": "F718"
 },
 {
 "covers": [
@@ -453,7 +455,8 @@
 "disposition": {
 "kind": "Tested",
 "obligations": [
-"L7"
+"L7",
+"L13/F712"
 ],
 "still_passes_if": "F645",
 "test": "crates/claim-domain/src/identity_link.rs (cargo test -p claim-domain identity_link)"
@@ -492,15 +495,51 @@
 "expected": "F673",
 "stimulus": "F672",
 "user_result": "F674"
+},
+{
+"covers": [
+"P1",
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L13",
+"L13/F711"
+],
+"still_passes_if": "F723",
+"test": "tests/acceptance/review_app_publish_permit_alone.rs::a_bluesky_resolution_that_could_not_be_reached_writes_nothing_and_unverifies_nobody"
+},
+"expected": "F721",
+"stimulus": "F720",
+"user_result": "F722"
+},
+{
+"covers": [
+"P1",
+"P4"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L13",
+"L13/F710"
+],
+"still_passes_if": "F727",
+"test": "tests/acceptance/review_app_publish_permit_alone.rs::a_repo_publishes_from_the_owners_bluesky_link_alone_with_no_did_in_the_bio"
+},
+"expected": "F725",
+"stimulus": "F724",
+"user_result": "F726"
 }
 ]
 },
 "counters": {
-"B": 9,
+"B": 11,
 "C": 3,
 "E": 15,
-"F": 689,
-"L": 12,
+"F": 727,
+"L": 13,
 "N": 5,
 "P": 4,
 "S": 1,
@@ -632,7 +671,7 @@
 "decision": "Migrated",
 "locator": "crates/claim-domain/src/authority.rs:205",
 "party": "Producer",
-"reason": "F132"
+"reason": "F702"
 },
 {
 "contract": "claim_domain::authority::may_sign signature and SigningRefusal variants",
@@ -696,6 +735,13 @@
 "locator": "crates/adapter-http-viewer/src/lib.rs:118",
 "party": "Consumer",
 "reason": "F528"
+},
+{
+"contract": "claim_domain::authority::may_sign signature and SigningRefusal variants",
+"decision": "Migrated",
+"locator": "crates/openlore-review-app/src/routes/review.rs:518",
+"party": "Consumer",
+"reason": "F703"
 }
 ],
 "architectural_tests": [
@@ -781,6 +827,18 @@
 "id": "B9",
 "observation": "F161",
 "outcome": "Indeterminate"
+},
+{
+"condition": "F704",
+"id": "B10",
+"observation": "F705",
+"outcome": "Indeterminate"
+},
+{
+"condition": "F706",
+"id": "B11",
+"observation": "F707",
+"outcome": "Refusal"
 }
 ]
 },
@@ -900,7 +958,7 @@
 },
 {
 "name": "OwnerProofRead",
-"signature": "enum OwnerProofRead<'a> { Proof { bio: Option<&'a str>, social_accounts: &'a [SocialAccount] }, Unfinished }"
+"signature": "enum OwnerProofRead<'a> { Proof { bio: Option<&'a str>, social_accounts: &'a [SocialAccount], resolutions: &'a [(String, HandleResolution)] }, Unfinished }"
 },
 {
 "name": "bio_proves",
@@ -959,7 +1017,10 @@
 "F522",
 "F678",
 "F679",
-"F680"
+"F680",
+"F694",
+"F695",
+"F696"
 ],
 "equality": [
 {
@@ -1205,6 +1266,30 @@
 "kind": "acceptance-oracle",
 "locator": "tests/acceptance/identity_link_readers.rs:150",
 "reason": "F687"
+},
+{
+"decision": "Changed",
+"kind": "pure-core-module",
+"locator": "crates/claim-domain/src/authority.rs:218",
+"reason": "F698"
+},
+{
+"decision": "Changed",
+"kind": "http-route",
+"locator": "crates/openlore-review-app/src/routes/review.rs:518",
+"reason": "F699"
+},
+{
+"decision": "Changed",
+"kind": "http-route",
+"locator": "crates/openlore-review-app/src/routes/share.rs:256",
+"reason": "F700"
+},
+{
+"decision": "Migrated",
+"kind": "renderer",
+"locator": "crates/review-domain/src/views/publish.rs:393",
+"reason": "F701"
 }
 ],
 "laws": [
@@ -1474,6 +1559,31 @@
 "size_bound": "12 records, 512 cases"
 },
 "independent_observation": "F535",
+"kind": "Broad"
+}
+},
+{
+"id": "L13",
+"kind": "Refinement",
+"layer": "Application",
+"owner": "claim-domain::authority::may_sign",
+"statement": "F708",
+"treatment": {
+"falsifier": "F715",
+"generator": {
+"depth_bound": "one publish request, one CLI check",
+"domain": "F709",
+"must_include": [
+"F710",
+"F711",
+"F712",
+"F713"
+],
+"seed_policy": "proptest default seed, regressions persisted",
+"shrinking": "F177",
+"size_bound": "5 entries, 1024 cases"
+},
+"independent_observation": "F714",
 "kind": "Broad"
 }
 }
@@ -1966,6 +2076,12 @@
 "locator": "crates/ports/src/github.rs:399",
 "reason": "F685",
 "symbol": "SocialAccount"
+},
+{
+"decision": "Replace",
+"locator": "crates/review-domain/src/views/publish.rs:393",
+"reason": "F697",
+"symbol": "bio_no_longer_holds_page"
 }
 ],
 "risks": [
@@ -2330,6 +2446,11 @@
 "change": "Extend",
 "path": "crates/viewer-domain/src/linked_identity.rs",
 "reason": "F513"
+},
+{
+"change": "Extend",
+"path": "crates/review-domain/src/views/publish.rs",
+"reason": "F693"
 }
 ],
 "verification": [
@@ -2526,7 +2647,6 @@
 "F13": "OwnerProofRead and ProofNoLongerHolds, and the owner tier reading both sources.",
 "F130": "A public endpoint the review app and indexer already consume; no shape change is asked of it.",
 "F131": "resolve_identity is consumed as it stands; only a new caller appears.",
-"F132": "The gate takes OwnerProofRead and returns ProofNoLongerHolds.",
 "F133": "The only production caller; it mints the permit from its own fresh reads in the same request.",
 "F134": "The refusal-to-KPI mapping is exhaustive over the variants and moves with the rename.",
 "F135": "The share path builds a permit the same way in its own checks; the renamed input reaches it.",
@@ -2970,8 +3090,6 @@
 "F599": "A link proved by the Bluesky entry of the social accounts, and one proved by the DID in the bio, are shown by the two command-line verification surfaces: the list of linked identities and a re-check",
 "F6": "Any reader can re-check the proof from public endpoints and public atproto resolution, without the signer's token.",
 "F60": "Scope bound: the repo-authority proof file .github/openlore-authority (ADR-087 section 3) and its RepoListed tier are untouched; retiring the bio fallback is a later Request; per-user GitHub OAuth and any indexer GitHub or proof capability stay out. The sameAs wire record (ADR-084) does not change: the proof source is a local observation and is never published.",
-"F600": "Each shown verified line names the DID, the account by its login and by its numeric GitHub id, and which source proved it - either the bio names the DID, or the Bluesky link in the social accounts proved it - while the published record stays unchanged and carries no source",
-"F601": "I can read which GitHub account, which DID and which of the two places proved my identity, and a reader has the facts to repeat the check even after I rename my account",
 "F603": "The recorded response of the live social-accounts endpoint is decoded by the real GitHub adapter, including an entry GitHub labelled Bluesky and one it labelled generic, a body that is not a list, an entry with no URL, and a list longer than is decoded",
 "F604": "The recorded response decodes into the port values, a Bluesky profile link counts whatever label GitHub put on it, and every malformed or over-long answer is reported as GitHub being unreadable",
 "F605": "My proof works whatever label GitHub put on my Bluesky link, and a change in GitHub's answer never silently unverifies me",
@@ -2996,7 +3114,6 @@
 "F629": "What the signing gate decides from is always something that was really read from GitHub, not something the deciding code made up",
 "F63": "The fallback source itself does not change: the exact-token bio matcher stays the single owner of what a bio says about a DID, and review-domain keeps delegating to it (ADR-085 section 1 regression guardrail).",
 "F630": "The rule is a construction-site allowlist, so a caller that obtained a real value and then altered it would pass; the behavioural fail-closed observations of the public oracle cover that side",
-"F632": "In the review app my suggestions publish exactly when I still own the account and one of the two public places still proves my DID, and a half-finished read never changes my card",
 "F634": "Generated profiles over the bio naming the signer, another DID, no DID or nothing, crossed with nought to five social-accounts entries and the resolver answering the signer, another DID or no account, each decided once",
 "F635": "A verdict reads verified exactly when the bio or one of the links read on that very check named the signer DID, with the verdict predicted by a reference rule written independently of the deciding code; no source naming it is never verified",
 "F636": "Nobody is ever shown as verified for a DID that nothing on their profile actually named on that check",
@@ -3016,9 +3133,6 @@
 "F649": "This is the unchanged guardrail over the one bio matcher, already satisfied, so it proves nothing about the new social-accounts source; the DID-resemblance rows of the public oracle carry the same rule for the link form",
 "F650": "A build that admitted far too much, for example any URL whose host merely contains the Bluesky host, would still pass every shape here; the companion refusal test pins the look-alike host, the traversal segment, the oversize query and the non-ASCII byte, and the three parser laws at their own locator pin the whole admitted set. The custom-domain spelling is observed in its own world, because a DID document claims back one handle, so a second handle for the same DID could not be confirmed by it",
 "F651": "The limit is asserted as the stated fact, in words or in digits, so an honest wording cannot read as a failure and a digit the account number happens to carry cannot satisfy it. A build whose message named the social accounts but not the limit would fail; a build that also silently retracted the published record would still pass the wording, so the same test counts the published records before and after",
-"F652": "A publish request of the hosted review app whose fresh owner reads are generated over found, unlisted, organisation-owned, renamed, gone and unfinished repositories crossed with the owner bio naming the signer, another DID or nothing, beside nought to three social-accounts entries of which a Bluesky link may name the signer or another DID",
-"F653": "A permit is minted exactly when the fresh owner is a listed user account and either the bio or the social accounts, read in the same request, name the signer DID; when neither names it the refusal says the proof no longer holds and nothing is published or deleted; and reads that cannot finish decide nothing at all",
-"F654": "The permit is predicted by a reference conjunction over the generated reads, so a build that read the social accounts and then ignored them would fail. What this property cannot see is that both sources are read in the SAME request and each account once per batch: that stays pinned by the review-app publish observation the design preserves. The named worlds - a proving link with no DID in the bio, a proving link while the bio names another DID, neither source naming it, and both reads unfinished - are explicit cases beside the generated ones",
 "F655": "Generated worlds of link records and recorded checks over three DIDs and two accounts, each verified check recording the bio source, the social-accounts source or no source at all, each world read three times: as generated, with every source erased, and with the two sources swapped",
 "F656": "Which DID is associated, which account reads contested, which rows show a gone proof and which were never checked are identical in all three readings; only the source printed on an associated line differs, and a verified row that recorded no source reads as associated naming none rather than defaulting to the bio",
 "F657": "The standing half is observed over the generated world, with the erased and swapped rereadings and the three named worlds as explicit cases. The permit half is carried by the type rather than by an assertion: the person-authority input holds no source field at all, so no permit decision can read one, and a source-blind comparison of permits would be vacuous. A build that printed a source taken from the wrong check would still pass here; the verified-line facts of the public oracle refuse that",
@@ -3037,7 +3151,6 @@
 "F669": "The stored check row outlives the binary version that wrote it, so the real store is driven on both failure mechanisms (the schema refusal at open for a newer store, and the loud unknown-token refusal within one version) and on the v10 rebuild that widens the v7 CHECK. AUTHORED BY CRAFT at the oracle path below, which the design declared but had assigned to no role; craft authored it with 8 passing expectations.",
 "F67": "It already carries what one check decided; the proof source belongs on it, not in a second value the callers would have to keep aligned.",
 "F670": "inserting each of the eight tokens and reading the latest back yields the same verdict and source; a row written without proof_source reads None; a row holding an unrecognised token makes the read fail with the token named; a store whose recorded version is raised above supported_version is refused at open with StorageSchemaMismatch naming both versions, before any identity read; and rows written before v10 survive the rebuild with their own check_id, so the latest-check tie-break still decides as it did",
-"F671": "A build that printed the account number but named the source only in a log would still pass a check that merely looked for the number somewhere in the output; the assertion requires the number and the source phrase on the one verified line, for both sources. The second surface, the viewer rendering of the same facts, now has its own row and its own executable locator",
 "F672": "A verified link is rendered on a viewer person page, over generated logins, account numbers and check ages, with its deciding check having recorded the bio, the social accounts, or no source at all",
 "F673": "The line names the DID and the account by its number, and names which source proved it in the one wording both the viewer and the command line read - exactly when a source was recorded, and no source phrase at all when none was",
 "F674": "A reader looking at my page sees which GitHub account, which DID and which place proved it, and sees no invented source for a proof made before that was recorded",
@@ -3058,10 +3171,48 @@
 "F688": "The insert writes the token and the source. Migration v10 does not ALTER the table: it rewrites it to widen the v7 verdict CHECK, carrying every existing row over with its own check_id and a NULL source, so existing rows stay valid and the insert-only history is preserved.",
 "F689": "A build that recorded a proof from the profile alone when the bio does prove it would still pass, which is intended; what the test refuses is a build that records a refusal from the profile alone, because the recorded history must be unchanged. The sibling observation in the earlier identity-link readers oracle, reading_a_person_never_takes_a_published_links_proof_away_at_one_github_request, adds the exact-request guard: the one public profile read is the whole cost of a person read",
 "F69": "The re-check already threads a second read as a closure; threading the social read and the resolver answers the same way keeps the read-decide-append shape the CLI verb and authority verify share.",
+"F690": "Each shown verified line names the DID, the account by its login and by its numeric GitHub id, and exactly one source - the one that proved it, either the bio names the DID or the Bluesky link in the social accounts proved it, never both - while the published record stays unchanged and carries no source",
+"F691": "I can read which GitHub account, which DID and which one of the two places proved my identity, and a reader has the facts to repeat the check even after I rename my account",
+"F692": "The source is asserted exclusively: the verified line must name the source that proved the check and must NOT name the other one beside it, which is what a containment check alone would let through. The account number and the source must sit on that one line, so a number or a phrase printed elsewhere in the output does not satisfy it. The viewer rendering of the same facts has its own row and its own locator, and it is the one that also observes a row with no recorded source naming none",
+"F693": "MISSED rename and wording site: bio_no_longer_holds_page still tells the user \"Your DID is no longer in the bio ... Put your DID back\", though the refusal now means neither source proved it. Rename it to proof_no_longer_holds_page and correct the text.",
+"F694": "The review-app publish gate reaches the SAME two-source proof as every other path, handle-form links included. The gap this repairs was real and the shipped code admitted it: social_accounts_name matches DID-form links only, and its own comment calls that \"the only one a caller with no handle resolver - the review-app owner-tier gate - can make\". The consequence was a user-visible regression for exactly the users P1 targets: a person whose only proof is a handle-form Bluesky link verifies at scan, where the scan path does resolve, and is then refused at publish with ProofNoLongerHolds, which marks the account unverified and hides their suggestions until a later scan re-verifies. That is the CLI/review-app divergence the gate reuse row forbids. The repair keeps the gate pure and the plan-not-verdict discipline intact: OwnerProofRead::Proof gains the RESOLUTION RESULTS the request shell already obtained, computed from handles_to_resolve plan before the pure decision is made, exactly as the CLI effect shell does. The shell resolves; may_sign still decides alone. The read stays same-request and uncached (ADR-085 C-GDL-10, ADR-089 section 2 unchanged).",
+"F695": "The gate decision over the resolutions, with outage and decision kept apart. may_sign permits when the bio proves, else when a DID-form link names the signer byte-equal, else when a PLANNED handle resolved to the signer. For every handle handles_to_resolve planned: Did(d) with d equal to the signer permits; Did(other) and NoAccount are DECISIONS that this link does not prove; Unavailable, AND a planned handle for which the shell supplied no answer at all, are an OUTAGE. An outage yields SigningRefusal::Unfinished - no permit, nothing recorded, the account NOT marked unverified, the card unchanged - never ProofNoLongerHolds. ProofNoLongerHolds is reached only when every planned handle gave a decision and none proved. Treating a missing answer as an outage rather than a refusal is deliberate: it makes an incomplete shell fail closed instead of silently disproving a real link, and it makes the plan-not-verdict discipline enforceable, because a shell that skips a planned handle gets Unfinished rather than a false refusal.",
+"F696": "Publish-time resolution budget. The request shell computes its plan with handles_to_resolve, so the publish path inherits the same bounds as every other path: at most BLUESKY_LINK_LIMIT = 4 resolutions, deduped by normalized reference, and ZERO when the bio or a DID-form link already proves - which is the common case, so the common publish costs no resolution at all. The ADR-089 section 4 per-request memo extends to the resolutions, so a batch of up to 25 suggestions over one account resolves that account once. Request arithmetic amended: a preview or confirm costs up to 3 GitHub requests as already recorded, plus at most 4 atproto resolutions, which are not GitHub budget.",
+"F697": "The name and the sentence both state something false once the gate reads two sources, so the page builder is replaced by proof_no_longer_holds_page rather than patched around; it is the single owner of what this refusal says to the user.",
+"F698": "may_sign decides over the resolutions as well as the two reads; social_accounts_name alone no longer answers the social question, and its doc comment claim that the gate has no resolver stops being true.",
+"F699": "permit_for gains the resolution step and its per-request memo; the resolver is app.identity, already wired for sign-in, so no new capability enters the root.",
 "F7": "Person identity proof source: GitHub social accounts Bluesky link resolved to the DID, with the bio token as fallback, across the CLI verify path and the review-app gate.",
 "F70": "A profile already read can prove but can no longer disprove a link; narrowing it here keeps scrape github free of extra requests without a second decision rule.",
+"F700": "The share path builds a permit through the same gate, so it supplies the same resolutions or Unfinished; it must not be left on a DID-only reading that would diverge again.",
+"F701": "The page names BOTH sources and offers the social-accounts remediation first, consistent with the B6 and Y4 wording facts: it says the account neither names the DID in its bio nor lists a Bluesky link that resolves to it, and asks the user to add their Bluesky profile link to the GitHub social accounts (or to put the DID back in the bio while that fallback stands). It never asks the user to strip a share query or a fragment from the link they pasted, and it never says the handle does not exist when a handle merely failed to resolve.",
+"F702": "The gate takes OwnerProofRead, whose Proof arm now carries the bio, the social accounts AND the resolution results for the handles handles_to_resolve planned, and returns ProofNoLongerHolds only when every planned handle decided and none proved; an unavailable or missing answer is Unfinished.",
+"F703": "permit_for is the request shell that must now resolve: it computes handles_to_resolve plan from the fresh owner profile and social accounts, resolves each planned handle through the IdentityLookupPort the app already wires for sign-in, memoizes those answers per request beside its existing read memo, and passes them into OwnerProofRead. It adds no new port and no new wiring.",
+"F704": "at publish or share, a handle the plan named could not be resolved - the resolver was unavailable, or the request shell supplied no answer for it",
+"F705": "SigningRefusal::Unfinished: no permit, no claim record, the account is NOT marked unverified, the stored status and the card are unchanged, and the user is told the check could not be finished (unchanged ADR-089 AC-010.3)",
+"F706": "at publish or share, every planned handle resolved and neither source named the signer DID",
+"F707": "ProofNoLongerHolds: the account is marked unverified, pending suggestions hide by derivation, nothing is published or deleted, the KPI label is proof_failed, and the page names BOTH sources and the social-accounts remediation",
+"F708": "The publish gate and the CLI agree on every world: for the same fresh reads and the same resolver answers, may_sign permits exactly when the CLI two-source check would verify - handle-form links included - and an unresolvable or unanswered planned handle yields Unfinished, never ProofNoLongerHolds.",
+"F709": "bio in {names the signer, names another, no DID, absent} x social accounts: 0 to 5 entries over {DID form naming the signer, DID form naming another, handle form, a non-bsky URL} x per-handle answers in {the signer DID, another DID, no account, unavailable, NO ANSWER SUPPLIED} x repo reads in {found user-owned listed, org-owned, renamed, gone, unfinished}",
 "F71": "The one driven port for GitHub reads gains read_social_accounts; a separate port for one public GET under the same auth, rate budget and failure surface would split the capability table and the probe.",
+"F710": "a handle-form-only world that resolves to the signer, which must PERMIT at publish and verify in the CLI - the exact divergence this law exists to forbid",
+"F711": "a planned handle with no answer supplied, which must yield Unfinished and must NOT mark the account unverified",
+"F712": "a resolver outage after one successful non-matching resolution",
+"F713": "a world where the bio proves, which must spend zero resolutions at publish",
+"F714": "the permit decision is compared against the CLI check_link_with_social outcome over the same generated world, and the count of create_claim_record calls and of mark_account_unverified calls is observed at the executor",
+"F715": "a handle-form-only proof that verifies in the CLI is refused at publish, or an unanswered planned handle marks the account unverified",
+"F716": "A publish request of the hosted review app whose fresh owner reads are generated over found, unlisted, organisation-owned, renamed, gone and unfinished repositories crossed with the owner bio naming the signer, another DID or nothing, beside nought to three social-accounts entries, and at most one Bluesky link by handle - either one the public resolver answered with the signer DID, or one nothing answered for",
+"F717": "A permit is minted exactly when the fresh owner is a listed user account and either the bio or a Bluesky link of the social accounts names the signer DID, by DID or by a handle the resolver answered; a planned handle nothing answered for decides nothing at all; when every source was read and none names the DID the refusal says the proof no longer holds and nothing is published or deleted",
+"F718": "In the review app my suggestions publish from the Bluesky link on my profile exactly as they did from my bio, and a Bluesky outage leaves my card exactly as it was instead of taking my account down",
+"F719": "The permit is predicted by a reference rule over the generated reads, so a build that read the social accounts and then ignored them, or that turned an unanswered handle into a refusal, would fail. Each world carries at most one handle-form link, because with two the order of resolution would decide between a proof and an outage and this property states the decision, not the order. What this property cannot see is the effect at the executor, which has its own row",
 "F72": "The new read is another public /users/... GET with the same strict reshape, redirect policy, token path and rate-budget recording; a second request helper would duplicate the no-token-leak and redirect arms.",
+"F720": "Three publish confirmations of the hosted review app over its real HTTP surface: the owner's own Bluesky link in the social accounts with no DID left in the bio; the same world while the public resolution cannot be reached; and a world where the only Bluesky link names somebody else and the bio names nobody",
+"F721": "The first writes the claim and leaves the account verified; the second writes nothing and leaves the account verified, its card exactly as it was; the third writes nothing and marks the account unverified",
+"F722": "My suggestions publish from the Bluesky link on my profile, a Bluesky outage never costs me my verified account, and only a proof that really stopped holding takes it away",
+"F723": "The outage world would write nothing for any reason, including a confirmation that never reached the gate; the decided-refusal world beside it reaches the same gate through the same steps and does mark the account unverified, so the two are distinguished by the effect and not by the absence of one. What these three cannot see is the refusal variant the gate returned, which the law's own locator pins",
+"F724": "A publish confirmation of the hosted review app whose owner proves only by the Bluesky link in their social accounts, with no DID anywhere in the bio, and the same proof source read by the command line for the same account",
+"F725": "The publish writes the claim and leaves the account verified, exactly as the command line verifies that same account from that same link - the gate and the command line never disagree on a handle-form world",
+"F726": "Wherever I prove my identity, the app and the command line agree: the Bluesky link on my profile works in both or in neither",
+"F727": "This observes the publish side; the command-line side of the same world is the public oracle's own handle-form proof. A build whose gate and command line both read the link but disagreed on some other world would still pass both, which is why the agreement itself is a law at its own locator over generated worlds",
 "F73": "It already answers handle-to-DID and confirms it bidirectionally through the DID document, which is exactly the strength a proof needs; a new one-way resolve_handle port would be a weaker second authority on the same question.",
 "F74": "The CLI needs the same SSRF-guarded lookup under its own user agent; a guarded_for_cli constructor beside guarded and guarded_for_sign_in adds the caller name without a second client build (U-49 keeps every constructor guarded).",
 "F75": "It is the single gate that mints a SigningPermit; the owner tier must read the same two sources as the person proof, so the rule stays in one place rather than diverging between the CLI and the review app.",

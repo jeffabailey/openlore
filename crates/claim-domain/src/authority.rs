@@ -22,9 +22,10 @@ use std::cmp::Reverse;
 use chrono::{DateTime, Utc};
 
 use crate::identity_link::{
-    bio_verdict, is_did_shaped, link_predicate, social_accounts_name, BioVerdict, CheckVerdict,
-    SocialAccount,
+    bio_verdict, check_link_with_social, is_did_shaped, link_predicate, BioVerdict, CheckVerdict,
+    GithubObservation, HandleResolution, ProofCheck, SocialAccount, SocialRead,
 };
+use crate::Did;
 use crate::references::ReferenceStance;
 use crate::{Cid, ClaimReference, ReferenceType};
 
@@ -61,14 +62,20 @@ pub enum RepoRead<'a> {
 }
 
 /// What reading the repo owner's profile in this request found: the two
-/// public sources a proof may rest on, read in the same request.
+/// public sources a proof may rest on, and the resolver answers the request
+/// shell collected for them — all read in the SAME request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OwnerProofRead<'a> {
-    /// The owner's bio now (`None`: blank) beside the social accounts the
-    /// profile lists, in the order GitHub serves them (empty: none listed).
+    /// The owner's bio now (`None`: blank), the social accounts the profile
+    /// lists in the order GitHub serves them (empty: none listed), and the
+    /// answer the public resolver gave for each handle
+    /// [`crate::identity_link::handles_to_resolve`] planned (empty: none had
+    /// to be resolved). A planned handle with NO answer here is an outage,
+    /// not a decision: the gate then finishes nothing.
     Proof {
         bio: Option<&'a str>,
         social_accounts: &'a [SocialAccount],
+        resolutions: &'a [(String, HandleResolution)],
     },
     /// Not read, rate limited or unreachable.
     Unfinished,
@@ -223,20 +230,61 @@ pub fn may_sign(
     owner_proof: OwnerProofRead<'_>,
 ) -> Result<SigningPermit, SigningRefusal> {
     still_named(subject, repo)?;
-    let owner_id = owner_account(listed, repo)?;
+    let (owner_id, owner_login) = owner_account_named(listed, repo)?;
     match owner_proof {
         OwnerProofRead::Unfinished => Err(SigningRefusal::Unfinished),
         OwnerProofRead::Proof {
             bio,
             social_accounts,
+            resolutions,
         } => {
-            let proven = bio_verdict(bio, signer) == BioVerdict::Verified
-                || social_accounts_name(social_accounts, signer);
-            proven
-                .then(|| permit(signer, subject, PermitBasis::Owner(owner_id)))
-                .ok_or(SigningRefusal::ProofNoLongerHolds(owner_id))
+            // The SAME pure decider the CLI check runs, over the same reads
+            // and the same resolver answers: the publish gate and the CLI
+            // cannot diverge on any world, because there is one rule and
+            // this is it (L13). The gate decides alone — the shell only
+            // read, and the answers arrive as data.
+            let observed = GithubObservation {
+                login: owner_login.to_string(),
+                user_id: owner_id,
+                bio: bio.map(str::to_string),
+            };
+            let answered = |handle: &str| answer_for(resolutions, handle);
+            match check_link_with_social::<()>(
+                &Did(signer.to_string()),
+                &observed,
+                SocialRead::Accounts(social_accounts.to_vec()),
+                answered,
+            ) {
+                Ok(ProofCheck::Verified(_)) => {
+                    Ok(permit(signer, subject, PermitBasis::Owner(owner_id)))
+                }
+                // Every source read, every planned handle answered, and no
+                // source named the signer: the proof no longer holds.
+                Ok(ProofCheck::Disproved { .. }) => {
+                    Err(SigningRefusal::ProofNoLongerHolds(owner_id))
+                }
+                // Nothing could be decided — an unreachable resolver, a
+                // planned handle left unanswered, a body naming no account.
+                // Fail closed: no permit, and the account is NOT disproven.
+                Err(_) => Err(SigningRefusal::Unfinished),
+            }
         }
     }
+}
+
+/// What the shell's resolver answered for `handle`. A planned handle the
+/// shell supplied no answer for is an OUTAGE, never "no account holds it":
+/// the gate must not disprove a link on a resolution it never made.
+fn answer_for(resolutions: &[(String, HandleResolution)], handle: &str) -> HandleResolution {
+    resolutions
+        .iter()
+        .find(|(resolved, _)| resolved == handle)
+        .map(|(_, answer)| answer.clone())
+        .unwrap_or_else(|| {
+            HandleResolution::Unavailable(format!(
+                "{handle} was not resolved in this request"
+            ))
+        })
 }
 
 /// The refusal to explain to the signer: a rename is named (and a new scan
@@ -256,6 +304,17 @@ pub fn refusal_to_explain(
 
 /// The listed user account that owns the repo now, or why there is none.
 fn owner_account(listed: &[u64], repo: RepoRead<'_>) -> Result<u64, SigningRefusal> {
+    owner_account_named(listed, repo).map(|(owner_id, _)| owner_id)
+}
+
+/// The listed user account that owns the repo now, by number AND by the
+/// login GitHub serves it under, or why there is none. The login is what the
+/// proof reads the owner's own profile under, so it comes from the same
+/// fresh repo read as the number.
+fn owner_account_named<'a>(
+    listed: &[u64],
+    repo: RepoRead<'a>,
+) -> Result<(u64, &'a str), SigningRefusal> {
     match repo {
         RepoRead::Unfinished => Err(SigningRefusal::Unfinished),
         RepoRead::Gone => Err(SigningRefusal::RepoGone),
@@ -265,7 +324,7 @@ fn owner_account(listed: &[u64], repo: RepoRead<'_>) -> Result<u64, SigningRefus
         RepoRead::Found(facts) if !listed.contains(&facts.owner_id) => {
             Err(SigningRefusal::NotOwnedByListedAccount)
         }
-        RepoRead::Found(facts) => Ok(facts.owner_id),
+        RepoRead::Found(facts) => Ok((facts.owner_id, facts.owner_login.as_str())),
     }
 }
 
@@ -1125,6 +1184,7 @@ mod tests {
                 OwnerProofRead::Proof {
                     bio: Some(DID),
                     social_accounts: &[],
+                    resolutions: &[],
                 },
             )
             .unwrap_err()
@@ -1164,6 +1224,7 @@ mod tests {
             OwnerProofRead::Proof {
                 bio: Some(DID),
                 social_accounts: &[],
+                resolutions: &[],
             },
         );
         assert_eq!(permit.map(|p| p.basis()), Ok(PermitBasis::Owner(1)));
@@ -2108,5 +2169,407 @@ mod authority_file_tests {
             authority_file_dids(file.as_bytes()),
             Some(vec!["did:plc:jeff".to_string()])
         );
+    }
+
+    // -----------------------------------------------------------------------
+    // L13 (github-proof-social-accounts, ADR-ADR-002): the publish gate and
+    // the CLI agree on EVERY world. They share one decider — `may_sign`
+    // calls the same `check_link_with_social` the CLI verb calls — so the
+    // law holds by construction today; this property is what keeps it so,
+    // and it is the falsifier for any future shortcut (a DID-only gate, a
+    // gate that treats an unanswered handle as "no account") that would
+    // make a handle-form proof publishable in one place and not the other.
+    // -----------------------------------------------------------------------
+    mod gate_and_cli_agree {
+        use super::*;
+        use crate::identity_link::{
+            check_link_with_social, handles_to_resolve, GithubObservation, HandleResolution,
+            ProofCheck, RecheckUnreadable, SocialAccount, SocialRead,
+        };
+        use proptest::prelude::*;
+
+        const SIGNER: &str = "did:plc:test-jeff";
+        const STRANGER: &str = "did:plc:stranger-test";
+        const OWNER_LOGIN: &str = "priyaraman";
+        const OWNER_ID: u64 = 4_210_001;
+        const SUBJECT: &str = "github:priyaraman/kelp";
+
+        /// What the owner's bio says about the signer.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        enum Bio {
+            NamesSigner,
+            NamesAnother,
+            NoDid,
+            Absent,
+        }
+
+        /// One social-accounts entry, by what it is.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        enum Entry {
+            DidFormSigner,
+            DidFormAnother,
+            HandleForm(&'static str),
+            NotBluesky,
+        }
+
+        /// What the request shell's resolver answered for a handle — or that
+        /// it supplied NO answer at all for a handle the plan named.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        enum Answer {
+            Signer,
+            Another,
+            NoAccount,
+            Unavailable,
+            NoAnswerSupplied,
+        }
+
+        /// What the fresh repo read found.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        enum Repo {
+            FoundListedUser,
+            OrgOwned,
+            Renamed,
+            Gone,
+            Unfinished,
+        }
+
+        impl Bio {
+            fn text(self) -> Option<String> {
+                match self {
+                    Bio::NamesSigner => Some(format!("Builder of small tools. {SIGNER}")),
+                    Bio::NamesAnother => Some(format!("Builder of small tools. {STRANGER}")),
+                    Bio::NoDid => Some("Builder of small tools.".to_string()),
+                    Bio::Absent => None,
+                }
+            }
+        }
+
+        impl Entry {
+            fn account(self) -> SocialAccount {
+                let url = match self {
+                    Entry::DidFormSigner => format!("https://bsky.app/profile/{SIGNER}"),
+                    Entry::DidFormAnother => format!("https://bsky.app/profile/{STRANGER}"),
+                    Entry::HandleForm(handle) => format!("https://bsky.app/profile/{handle}"),
+                    Entry::NotBluesky => "https://mastodon.social/@priyaraman".to_string(),
+                };
+                SocialAccount {
+                    provider: "generic".to_string(),
+                    url,
+                }
+            }
+        }
+
+        impl Answer {
+            /// The resolver answer the shell carries to the gate, or `None`
+            /// when the shell supplied none for a handle the plan named.
+            fn resolution(self) -> Option<HandleResolution> {
+                match self {
+                    Answer::Signer => Some(HandleResolution::Did(SIGNER.to_string())),
+                    Answer::Another => Some(HandleResolution::Did(STRANGER.to_string())),
+                    Answer::NoAccount => Some(HandleResolution::NoAccount),
+                    Answer::Unavailable => {
+                        Some(HandleResolution::Unavailable("directory unreachable".to_string()))
+                    }
+                    Answer::NoAnswerSupplied => None,
+                }
+            }
+        }
+
+        fn facts(full_name: &str, owner_id: u64, owner_kind: RepoOwnerKind) -> RepoFacts {
+            RepoFacts {
+                repo_id: 7,
+                full_name: full_name.to_string(),
+                owner_id,
+                owner_login: OWNER_LOGIN.to_string(),
+                owner_kind,
+                fork: false,
+                archived: false,
+            }
+        }
+
+        /// The fresh repo read of one world.
+        fn repo_facts(repo: Repo) -> Option<RepoFacts> {
+            match repo {
+                Repo::FoundListedUser => {
+                    Some(facts("priyaraman/kelp", OWNER_ID, RepoOwnerKind::User))
+                }
+                Repo::OrgOwned => Some(facts(
+                    "priyaraman/kelp",
+                    OWNER_ID,
+                    RepoOwnerKind::Organization,
+                )),
+                Repo::Renamed => Some(facts("priyaraman/kelp-sdk", OWNER_ID, RepoOwnerKind::User)),
+                Repo::Gone | Repo::Unfinished => None,
+            }
+        }
+
+        fn repo_read<'a>(repo: Repo, found: Option<&'a RepoFacts>) -> RepoRead<'a> {
+            match (repo, found) {
+                (Repo::Gone, _) => RepoRead::Gone,
+                (Repo::Unfinished, _) => RepoRead::Unfinished,
+                (_, Some(facts)) => RepoRead::Found(facts),
+                (_, None) => RepoRead::Unfinished,
+            }
+        }
+
+        /// One generated world: the two sources, the shell's answers, and
+        /// the repo read.
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        struct World {
+            bio: Bio,
+            entries: Vec<Entry>,
+            answers: Vec<Answer>,
+            repo: Repo,
+        }
+
+        impl World {
+            fn accounts(&self) -> Vec<SocialAccount> {
+                self.entries.iter().map(|entry| entry.account()).collect()
+            }
+
+            fn observed(&self) -> GithubObservation {
+                GithubObservation {
+                    login: OWNER_LOGIN.to_string(),
+                    user_id: OWNER_ID,
+                    bio: self.bio.text(),
+                }
+            }
+
+            /// The resolutions the SHELL carries: one per handle the pure
+            /// plan named, in plan order, taking the generated answers in
+            /// turn — and leaving a handle out entirely when its answer is
+            /// `NoAnswerSupplied`.
+            fn resolutions(&self) -> Vec<(String, HandleResolution)> {
+                let accounts = self.accounts();
+                handles_to_resolve(&self.observed(), &accounts, SIGNER)
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(nth, handle)| {
+                        let answer = self.answers.get(nth).copied().unwrap_or(Answer::NoAccount);
+                        answer.resolution().map(|answer| (handle, answer))
+                    })
+                    .collect()
+            }
+
+            /// What the CLI's own check decides for this very world, from
+            /// the same reads and the same answers.
+            fn cli_check(&self) -> Result<ProofCheck, RecheckUnreadable<()>> {
+                let resolutions = self.resolutions();
+                check_link_with_social(
+                    &Did(SIGNER.to_string()),
+                    &self.observed(),
+                    SocialRead::Accounts(self.accounts()),
+                    |handle| {
+                        resolutions
+                            .iter()
+                            .find(|(resolved, _)| resolved == handle)
+                            .map(|(_, answer)| answer.clone())
+                            .unwrap_or_else(|| {
+                                HandleResolution::Unavailable(format!(
+                                    "{handle} was not resolved in this request"
+                                ))
+                            })
+                    },
+                )
+            }
+        }
+
+        fn arb_world() -> impl Strategy<Value = World> {
+            let bio = prop::sample::select(vec![
+                Bio::NamesSigner,
+                Bio::NamesAnother,
+                Bio::NoDid,
+                Bio::Absent,
+            ]);
+            let entry = prop::sample::select(vec![
+                Entry::DidFormSigner,
+                Entry::DidFormAnother,
+                Entry::HandleForm("priya.example.com"),
+                Entry::HandleForm("someone.bsky.social"),
+                Entry::NotBluesky,
+            ]);
+            let answer = prop::sample::select(vec![
+                Answer::Signer,
+                Answer::Another,
+                Answer::NoAccount,
+                Answer::Unavailable,
+                Answer::NoAnswerSupplied,
+            ]);
+            let repo = prop::sample::select(vec![
+                Repo::FoundListedUser,
+                Repo::OrgOwned,
+                Repo::Renamed,
+                Repo::Gone,
+                Repo::Unfinished,
+            ]);
+            (
+                bio,
+                prop::collection::vec(entry, 0..=5),
+                prop::collection::vec(answer, 0..=5),
+                repo,
+            )
+                .prop_map(|(bio, entries, answers, repo)| World {
+                    bio,
+                    entries,
+                    answers,
+                    repo,
+                })
+        }
+
+        /// The gate's decision for one world, with the listed owner account.
+        fn gate(world: &World) -> Result<SigningPermit, SigningRefusal> {
+            let found = repo_facts(world.repo);
+            let resolutions = world.resolutions();
+            let accounts = world.accounts();
+            may_sign(
+                SIGNER,
+                SUBJECT,
+                &[OWNER_ID],
+                repo_read(world.repo, found.as_ref()),
+                OwnerProofRead::Proof {
+                    bio: world.bio.text().as_deref(),
+                    social_accounts: &accounts,
+                    resolutions: &resolutions,
+                },
+            )
+        }
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(1_024))]
+
+            /// L13. Universe: four bio states x 0..=5 social-accounts entries
+            /// over four kinds x 0..=5 resolver answers over five kinds (an
+            /// UNANSWERED planned handle among them) x five repo reads.
+            ///
+            /// Once the repo read admits the owner tier, the gate permits
+            /// EXACTLY when the CLI two-source check verifies the same
+            /// world — handle-form links included. Where the CLI could
+            /// decide nothing (an unreachable resolver, a planned handle the
+            /// shell left unanswered) the gate finishes nothing: `Unfinished`,
+            /// never `ProofNoLongerHolds`, so a transient outage can never
+            /// mark an account unverified. And `ProofNoLongerHolds` is
+            /// returned ONLY where the CLI recorded a refusal, i.e. every
+            /// source was read and every planned handle answered.
+            #[test]
+            fn l13_the_publish_gate_permits_exactly_when_the_cli_check_verifies(
+                world in arb_world(),
+            ) {
+                let cli = world.cli_check();
+
+                let permit = gate(&world);
+
+                // The repo read decides the tier first, and says nothing
+                // about the proof: those worlds are refused for their own
+                // reason and are not this law's subject.
+                let repo_refuses = !matches!(world.repo, Repo::FoundListedUser);
+                if repo_refuses {
+                    prop_assert!(permit.is_err(), "{:?}", world);
+                    return Ok(());
+                }
+                match &cli {
+                    Ok(ProofCheck::Verified(proven)) => {
+                        prop_assert_eq!(
+                            permit.as_ref().map(|minted| minted.basis()),
+                            Ok(PermitBasis::Owner(OWNER_ID)),
+                            "the CLI verifies ({:?}) so the gate must permit: {:?}",
+                            proven.source(), world
+                        );
+                    }
+                    Ok(ProofCheck::Disproved { .. }) => {
+                        prop_assert_eq!(
+                            permit.unwrap_err(),
+                            SigningRefusal::ProofNoLongerHolds(OWNER_ID),
+                            "every source was read and no source proved it: {:?}", world
+                        );
+                    }
+                    Err(unreadable) => {
+                        prop_assert_eq!(
+                            permit.unwrap_err(),
+                            SigningRefusal::Unfinished,
+                            "nothing could be decided ({:?}), so nothing is finished \
+                             and the account is NOT disproven: {:?}",
+                            unreadable, world
+                        );
+                    }
+                }
+            }
+        }
+
+        /// L13's must-include worlds, by name, each one a divergence this law
+        /// exists to forbid.
+        #[test]
+        fn l13_the_named_worlds_agree_and_an_unanswered_handle_never_disproves() {
+            let handle = Entry::HandleForm("priya.example.com");
+            // 1. A handle-form-only proof: it MUST publish, and the CLI must
+            //    verify it. This is the exact divergence the law forbids.
+            let proving = World {
+                bio: Bio::NoDid,
+                entries: vec![handle],
+                answers: vec![Answer::Signer],
+                repo: Repo::FoundListedUser,
+            };
+            assert!(
+                matches!(proving.cli_check(), Ok(ProofCheck::Verified(_))),
+                "the CLI verifies a handle-form proof"
+            );
+            assert_eq!(
+                gate(&proving).map(|minted| minted.basis()),
+                Ok(PermitBasis::Owner(OWNER_ID)),
+                "and so the publish gate permits it"
+            );
+
+            // 2. A planned handle the shell left unanswered: Unfinished, and
+            //    NOT ProofNoLongerHolds — the refusal that marks an account
+            //    unverified. Nothing is decided, so nothing is disproven.
+            let unanswered = World {
+                answers: vec![Answer::NoAnswerSupplied],
+                ..proving.clone()
+            };
+            assert!(
+                unanswered.resolutions().is_empty(),
+                "the shell supplied no answer for the one handle the plan named"
+            );
+            assert_eq!(
+                gate(&unanswered).unwrap_err(),
+                SigningRefusal::Unfinished,
+                "an unanswered planned handle finishes nothing"
+            );
+
+            // 3. An outage AFTER one successful non-matching resolution: the
+            //    first answer decides nothing by itself, so the outage still
+            //    rules the check.
+            let outage_after_one = World {
+                bio: Bio::NoDid,
+                entries: vec![
+                    Entry::HandleForm("someone.bsky.social"),
+                    Entry::HandleForm("priya.example.com"),
+                ],
+                answers: vec![Answer::Another, Answer::Unavailable],
+                repo: Repo::FoundListedUser,
+            };
+            assert_eq!(
+                gate(&outage_after_one).unwrap_err(),
+                SigningRefusal::Unfinished,
+                "a resolver outage after one non-matching answer finishes nothing"
+            );
+
+            // 4. A bio that proves it spends ZERO resolutions at publish:
+            //    the plan is empty, so the gate asks for no answer at all.
+            let bio_proves = World {
+                bio: Bio::NamesSigner,
+                entries: vec![handle],
+                answers: vec![Answer::NoAnswerSupplied],
+                repo: Repo::FoundListedUser,
+            };
+            assert!(
+                bio_proves.resolutions().is_empty(),
+                "a bio that proves it plans no resolution"
+            );
+            assert_eq!(
+                gate(&bio_proves).map(|minted| minted.basis()),
+                Ok(PermitBasis::Owner(OWNER_ID)),
+                "and it publishes without any resolver answer"
+            );
+        }
     }
 }

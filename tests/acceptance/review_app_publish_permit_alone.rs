@@ -94,3 +94,110 @@ fn publish_form(browser: &Browser) -> html::Form {
         })
         .expect("the preview offers Publish to my repo")
 }
+
+/// L13 (ADR-ADR-002): the publish gate runs the SAME proof decision as the
+/// command line, so the Bluesky link in the owner's social accounts publishes
+/// exactly as a DID in the bio does — and an answer the public resolver could
+/// not give is an outage, not a refusal.
+///
+/// These three say what the EXECUTOR did, which the pure decision cannot see:
+/// whether a claim record was written, and whether the account was marked
+/// unverified.
+///
+/// The owner's own Bluesky profile link, with no DID left in the bio:
+/// publishes, and the account stays verified.
+#[test]
+fn a_repo_publishes_from_the_owners_bluesky_link_alone_with_no_did_in_the_bio() {
+    let world = rra_world();
+    let mut browser = given_accounts_verified(&world, &BOTH);
+    given_saved_choice(&mut browser, Account::PriyaTidal, &[INGEST_BENCH]);
+    given_scanned(&world, &mut browser);
+    when_previews_approval(&mut browser, INGEST_BENCH.embodies(Philosophy::TestDriven));
+    let preview = publish_form(&browser);
+    owners_social_accounts_hold_a_bluesky_link(&world, Account::PriyaTidal, Persona::Priya.handle());
+    removes_did_from_account_bio(&world, Account::PriyaTidal);
+
+    browser.submit(&preview, Some(PUBLISH));
+
+    assert_eq!(
+        claim_subjects(&world, Persona::Priya),
+        [INGEST_BENCH.subject()],
+        "the Bluesky link in the social accounts publishes exactly as the bio did;\n{}",
+        browser.page.text()
+    );
+    assert!(
+        account_list(&mut browser).contains(&("priya-tidal".to_string(), true)),
+        "the account the fresh two-source read proved stays verified"
+    );
+}
+
+/// A handle that had to be resolved and nothing answered for: nothing is
+/// written AND the account is never marked unverified — the card is left
+/// exactly as it was, because no proof was disproved.
+#[test]
+fn a_bluesky_resolution_that_could_not_be_reached_writes_nothing_and_unverifies_nobody() {
+    let world = rra_world();
+    let mut browser = given_accounts_verified(&world, &BOTH);
+    given_saved_choice(&mut browser, Account::PriyaTidal, &[INGEST_BENCH]);
+    given_scanned(&world, &mut browser);
+    when_previews_approval(&mut browser, INGEST_BENCH.embodies(Philosophy::TestDriven));
+    let preview = publish_form(&browser);
+    owners_social_accounts_hold_a_bluesky_link(&world, Account::PriyaTidal, Persona::Priya.handle());
+    removes_did_from_account_bio(&world, Account::PriyaTidal);
+    world.atproto.set_directory_reachable(false);
+
+    browser.submit(&preview, Some(PUBLISH));
+
+    assert!(
+        world.atproto.write_attempts().is_empty(),
+        "nothing is written while the resolution could not be reached;\n{}",
+        browser.page.text()
+    );
+    world.atproto.set_directory_reachable(true);
+    assert!(
+        account_list(&mut browser).contains(&("priya-tidal".to_string(), true)),
+        "an outage never marks the account unverified"
+    );
+}
+
+/// Neither source names the DID any more: nothing is written AND the account
+/// is marked unverified, which is the decided refusal the proof-failed count
+/// follows.
+#[test]
+fn a_proof_that_no_longer_holds_writes_nothing_and_marks_the_account_unverified() {
+    let world = rra_world();
+    let mut browser = given_accounts_verified(&world, &BOTH);
+    given_saved_choice(&mut browser, Account::PriyaTidal, &[INGEST_BENCH]);
+    given_scanned(&world, &mut browser);
+    when_previews_approval(&mut browser, INGEST_BENCH.embodies(Philosophy::TestDriven));
+    let preview = publish_form(&browser);
+    owners_social_accounts_hold_a_bluesky_link(&world, Account::PriyaTidal, "someone-else.bsky.social");
+    removes_did_from_account_bio(&world, Account::PriyaTidal);
+
+    browser.submit(&preview, Some(PUBLISH));
+
+    assert!(
+        world.atproto.write_attempts().is_empty(),
+        "nothing is written once no source names the DID;\n{}",
+        browser.page.text()
+    );
+    assert!(
+        account_list(&mut browser).contains(&("priya-tidal".to_string(), false)),
+        "a decided refusal marks the account unverified"
+    );
+}
+
+/// GIVEN (outside the app): the account's owner lists one Bluesky profile
+/// link for `handle` in the social accounts of their GitHub profile.
+fn owners_social_accounts_hold_a_bluesky_link(
+    world: &ReviewWorld,
+    account: Account,
+    handle: &str,
+) {
+    world.github.set_social_accounts(
+        account.login(),
+        vec![openlore_test_support::fake_github_accounts::SocialAccountEntry::bluesky(
+            &format!("https://bsky.app/profile/{handle}"),
+        )],
+    );
+}

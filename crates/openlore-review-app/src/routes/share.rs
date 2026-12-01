@@ -297,6 +297,7 @@ mod tests {
             let owner_bio = OwnerProofRead::Proof {
                 bio: Some(OWNER),
                 social_accounts: &[],
+                resolutions: &[],
             };
             let (repo, bio) = match self.answers[subject] {
                 Answer::Holds => (RepoRead::Found(&facts), owner_bio),

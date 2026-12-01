@@ -182,7 +182,19 @@ enum SocialLinkView {
     BlueskyNamingAnother,
     /// A link that is no Bluesky profile link at all.
     AnotherPlatform,
+    /// A Bluesky profile link by HANDLE which the public resolver answered
+    /// with the signer's own DID — the form most owners paste, and the one
+    /// the publish gate must honour exactly as the command line does.
+    BlueskyHandleOfSigner,
+    /// A Bluesky profile link by handle that nothing answered for: an
+    /// outage, not a decision, so the gate finishes nothing.
+    BlueskyHandleUnanswered,
 }
+
+/// The handle an owner's own Bluesky profile link names.
+const SIGNER_HANDLE: &str = "priyaraman.bsky.social";
+/// A handle no resolver answer was supplied for.
+const UNANSWERED_HANDLE: &str = "unanswered.bsky.social";
 
 impl SocialLinkView {
     /// The entry as GitHub serves it. The provider slug is a designation
@@ -200,6 +212,14 @@ impl SocialLinkView {
             SocialLinkView::AnotherPlatform => {
                 ("mastodon", "https://mastodon.social/@someone".to_string())
             }
+            SocialLinkView::BlueskyHandleOfSigner => (
+                "bluesky",
+                format!("https://bsky.app/profile/{SIGNER_HANDLE}"),
+            ),
+            SocialLinkView::BlueskyHandleUnanswered => (
+                "generic",
+                format!("https://bsky.app/profile/{UNANSWERED_HANDLE}"),
+            ),
         };
         claim_domain::identity_link::SocialAccount {
             provider: provider.to_string(),
@@ -207,10 +227,31 @@ impl SocialLinkView {
         }
     }
 
-    /// Whether this entry, on its own, names the signer's DID. Stated from
-    /// the rule, independent of the production decision.
+    /// Whether this entry, on its own, names the signer's DID — in DID form,
+    /// compared at no cost, or by a handle the resolver answered with that
+    /// DID. Stated from the rule, independent of the production decision.
     fn names_the_signer(self) -> bool {
-        self == SocialLinkView::BlueskyNamingSigner
+        matches!(
+            self,
+            SocialLinkView::BlueskyNamingSigner | SocialLinkView::BlueskyHandleOfSigner
+        )
+    }
+
+    /// Whether reading this entry plans a resolution nothing answered: an
+    /// outage, so the gate finishes nothing.
+    fn leaves_a_handle_unanswered(self) -> bool {
+        self == SocialLinkView::BlueskyHandleUnanswered
+    }
+
+    /// The answer the public resolver gave for this entry's handle, if any.
+    fn resolution(self) -> Option<(String, claim_domain::identity_link::HandleResolution)> {
+        match self {
+            SocialLinkView::BlueskyHandleOfSigner => Some((
+                SIGNER_HANDLE.to_string(),
+                claim_domain::identity_link::HandleResolution::Did(SIGNER.to_string()),
+            )),
+            _ => None,
+        }
     }
 }
 
@@ -500,10 +541,18 @@ fn sut_may_sign(
         ProfileReadView::Proof { social, .. } => social.iter().map(|e| e.entry()).collect(),
         ProfileReadView::Unreachable => Vec::new(),
     };
+    let answers: Vec<(String, claim_domain::identity_link::HandleResolution)> =
+        match owner_profile {
+            ProfileReadView::Proof { social, .. } => {
+                social.iter().filter_map(|e| e.resolution()).collect()
+            }
+            ProfileReadView::Unreachable => Vec::new(),
+        };
     let proof = match owner_profile {
         ProfileReadView::Proof { bio, .. } => OwnerProofRead::Proof {
             bio: bio.as_deref(),
             social_accounts: &listed_accounts,
+            resolutions: &answers,
         },
         ProfileReadView::Unreachable => OwnerProofRead::Unfinished,
     };
@@ -802,7 +851,9 @@ fn oracle_may_sign(
             ProfileReadView::Unreachable => PermitView::Unfinished,
             // ADR-ADR-002, stated from the rule: the DID is proven when the
             // bio names it as an exact token OR a Bluesky profile link among
-            // the social accounts names it. No precedence between them.
+            // the social accounts names it — in DID form at no cost, or by a
+            // handle the resolver answered with that DID. No precedence
+            // between the two sources.
             ProfileReadView::Proof { bio, social }
                 if oracle_did_in_bio(bio.as_deref(), signer)
                     || social.iter().any(|e| e.names_the_signer()) =>
@@ -812,6 +863,13 @@ fn oracle_may_sign(
                     subject: subject.to_string(),
                     basis: BasisView::Owner(*owner_id),
                 }
+            }
+            // A handle was planned and nothing answered for it: an outage,
+            // so nothing is decided and nothing changes (L13).
+            ProfileReadView::Proof { social, .. }
+                if social.iter().any(|e| e.leaves_a_handle_unanswered()) =>
+            {
+                PermitView::Unfinished
             }
             ProfileReadView::Proof { .. } => PermitView::ProofNoLongerHolds(*owner_id),
         },
@@ -927,9 +985,20 @@ fn arb_owner_proof_read() -> impl Strategy<Value = ProfileReadView> {
         Just(SocialLinkView::BlueskyNamingAnother),
         Just(SocialLinkView::AnotherPlatform),
     ];
+    // At most ONE handle-form entry per world, and never two: the order in
+    // which handles are resolved would then decide between a proof and an
+    // outage, and this property states the decision, not the order (the
+    // order is the command line's own law, at its own locator).
+    let handle_entry = prop::option::of(prop_oneof![
+        Just(SocialLinkView::BlueskyHandleOfSigner),
+        Just(SocialLinkView::BlueskyHandleUnanswered),
+    ]);
     prop_oneof![
-        8 => (arb_bio(), proptest::collection::vec(entry, 0..3))
-            .prop_map(|(bio, social)| ProfileReadView::Proof { bio, social }),
+        8 => (arb_bio(), proptest::collection::vec(entry, 0..3), handle_entry)
+            .prop_map(|(bio, mut social, handle)| {
+                social.extend(handle);
+                ProfileReadView::Proof { bio, social }
+            }),
         1 => Just(ProfileReadView::Unreachable),
     ]
 }

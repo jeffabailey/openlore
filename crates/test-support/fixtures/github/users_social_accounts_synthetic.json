@@ -1,0 +1,18 @@
+[
+  {
+    "provider": "generic",
+    "url": "https://bsky.app/profile/did:plc:test-jeff"
+  },
+  {
+    "provider": "bluesky",
+    "url": "https://bsky.app/profile/jeff.openlore.dev"
+  },
+  {
+    "provider": "mastodon",
+    "url": "https://mastodon.social/@jeffbailey"
+  },
+  {
+    "provider": "generic",
+    "url": "https://jeffbailey.example/about"
+  }
+]

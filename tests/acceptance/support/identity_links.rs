@@ -1602,6 +1602,10 @@ pub enum ProofSource {
 }
 
 impl ProofSource {
+    /// Both sources, so a surface can be read for the one it must name AND
+    /// for the one it must not.
+    pub const ALL: [ProofSource; 2] = [ProofSource::Bio, ProofSource::SocialAccounts];
+
     /// The recorded token.
     pub fn token(self) -> &'static str {
         match self {
@@ -1871,11 +1875,18 @@ pub fn assert_names_the_proof_facts(
          its login, so a reader can repeat the proof after a rename: {line:?}",
         account.id
     );
-    assert!(
-        line.contains(source.plainly()),
-        "[{row}] the line must name what proved it (`{}`): {line:?}",
-        source.plainly()
-    );
+    // EXCLUSIVE: one check proved the link from ONE source, so the line
+    // names that source and must not name the other as well. Containment
+    // alone would pass a surface that printed both phrases.
+    for named in ProofSource::ALL {
+        assert_eq!(
+            line.contains(named.plainly()),
+            named == source,
+            "[{row}] the line must name `{}` exactly when that source proved \
+             it, and never name the other source beside it: {line:?}",
+            named.plainly()
+        );
+    }
 }
 
 /// THEN: the reader shows the pair as verified AND names `source` as what
@@ -1895,13 +1906,21 @@ pub fn assert_proved_by(
 /// and the facts a reader needs to repeat the proof.
 pub fn assert_recheck_verified_by(outcome: &CliOutcome, account: Account, source: ProofSource) {
     let object = account.subject();
+    let other = ProofSource::ALL
+        .into_iter()
+        .find(|named| *named != source)
+        .expect("the other source");
     assert!(
         outcome.stdout.lines().any(|l| l.contains(&object)
             && says_verified(l)
             && !l.contains("proof gone")
-            && l.contains(source.plainly())),
-        "`identity verify` must report `{object}` verified with `{}` on that line;{}",
+            && l.contains(source.plainly())
+            && !l.contains(other.plainly())),
+        "`identity verify` must report `{object}` verified with `{}` on that \
+         line, and that line must NOT also name `{}`: one check proved the \
+         link from one source;{}",
         source.plainly(),
+        other.plainly(),
         context(outcome)
     );
     assert_names_the_proof_facts(outcome, MY_DID, account, source, "re-check");

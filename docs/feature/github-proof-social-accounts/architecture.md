@@ -222,6 +222,14 @@ Extend
 The second public verification surface E14 is judged on: render_standing gains the numeric GitHub id beside the login and the source phrase on the verified line, from the same local check, read-only and with no GitHub or resolver request (ADR-085 section 6, unchanged).
 ```
 
+crates\/review\-domain\/src\/views\/publish\.rs
+
+Extend
+
+```text
+MISSED rename and wording site: bio_no_longer_holds_page still tells the user "Your DID is no longer in the bio ... Put your DID back", though the refusal now means neither source proved it. Rename it to proof_no_longer_holds_page and correct the text.
+```
+
 tests\/acceptance\/github\_proof\_social\_accounts\.rs
 
 #### Verification
@@ -402,6 +410,18 @@ Two pure helpers keep the budget laws reachable from an ASYNC root without resta
 
 ```text
 Review-app refusal mapping, keeping the existing pages pinned. OwnershipRefusal is declared UNCHANGED (DidMissing, DifferentDid, NoBio, IdentityChanged), because existing acceptance files pin the pages those variants render. The mapping rule instead: the NEW refusals are shown when a Bluesky link WAS found and did not prove - link_different_did and handle_unresolved - and the EXISTING bio refusal is shown when no Bluesky link was found at all, which is the case a user on the bio path still sees and whose page must not change under them. So the page a user sees is decided by whether the social accounts held a Bluesky link, not by which source the check happened to read first.
+```
+
+```text
+The review-app publish gate reaches the SAME two-source proof as every other path, handle-form links included. The gap this repairs was real and the shipped code admitted it: social_accounts_name matches DID-form links only, and its own comment calls that "the only one a caller with no handle resolver - the review-app owner-tier gate - can make". The consequence was a user-visible regression for exactly the users P1 targets: a person whose only proof is a handle-form Bluesky link verifies at scan, where the scan path does resolve, and is then refused at publish with ProofNoLongerHolds, which marks the account unverified and hides their suggestions until a later scan re-verifies. That is the CLI/review-app divergence the gate reuse row forbids. The repair keeps the gate pure and the plan-not-verdict discipline intact: OwnerProofRead::Proof gains the RESOLUTION RESULTS the request shell already obtained, computed from handles_to_resolve plan before the pure decision is made, exactly as the CLI effect shell does. The shell resolves; may_sign still decides alone. The read stays same-request and uncached (ADR-085 C-GDL-10, ADR-089 section 2 unchanged).
+```
+
+```text
+The gate decision over the resolutions, with outage and decision kept apart. may_sign permits when the bio proves, else when a DID-form link names the signer byte-equal, else when a PLANNED handle resolved to the signer. For every handle handles_to_resolve planned: Did(d) with d equal to the signer permits; Did(other) and NoAccount are DECISIONS that this link does not prove; Unavailable, AND a planned handle for which the shell supplied no answer at all, are an OUTAGE. An outage yields SigningRefusal::Unfinished - no permit, nothing recorded, the account NOT marked unverified, the card unchanged - never ProofNoLongerHolds. ProofNoLongerHolds is reached only when every planned handle gave a decision and none proved. Treating a missing answer as an outage rather than a refusal is deliberate: it makes an incomplete shell fail closed instead of silently disproving a real link, and it makes the plan-not-verdict discipline enforceable, because a shell that skips a planned handle gets Unfinished rather than a false refusal.
+```
+
+```text
+Publish-time resolution budget. The request shell computes its plan with handles_to_resolve, so the publish path inherits the same bounds as every other path: at most BLUESKY_LINK_LIMIT = 4 resolutions, deduped by normalized reference, and ZERO when the bio or a DID-form link already proves - which is the common case, so the common publish costs no resolution at all. The ADR-089 section 4 per-request memo extends to the resolutions, so a batch of up to 25 suggestions over one account resolves that account once. Request arithmetic amended: a preview or confirm costs up to 3 GitHub requests as already recorded, plus at most 4 atproto resolutions, which are not GitHub budget.
 ```
 
 ##### Constraints
@@ -874,6 +894,16 @@ Extend
 The port module gains the RE-EXPORT of claim_domain::identity_link::SocialAccount, beside the existing RepoFacts and RepoOwnerKind re-export, so the GithubPort trait can name the value in read_social_accounts without ports owning it and without claim-domain depending on ports. The type itself is created and owned in claim-domain, which authority::OwnerProofRead also names.
 ```
 
+bio\_no\_longer\_holds\_page
+
+crates\/review\-domain\/src\/views\/publish\.rs\:393
+
+Replace
+
+```text
+The name and the sentence both state something false once the gate reads two sources, so the page builder is replaced by proof_no_longer_holds_page rather than patched around; it is the single owner of what this refusal says to the user.
+```
+
 ##### Impact
 
 pure\-core\-module
@@ -1266,6 +1296,46 @@ Migrated
 The second reader-side acceptance migration site, with TWO distinct causes. CAUSE 1, a token swap already applied by the acceptance designer: a_strangers_disproved_link_to_jeffs_account_never_displaces_jeff (line 150) now expects Verdict::LinkAbsent where it expected a retired token, per the additive-token decision. CAUSE 2, a PROMISE RETIREMENT, stated explicitly rather than migrated quietly: reading_a_person_shows_their_link_has_lost_its_proof_at_no_extra_github_cost (line 855) and reading_a_renamed_account_refreshes_its_link_once (line 943) both promise that a person-page read DISPROVES a link and records the check - they drop the bio and then expect Shown::ProofGone. The accepted check_on_profile narrowing retires exactly that promise: a profile already in hand may still PROVE a link through its bio but can no longer DISPROVE one, because the second source was not read, so nothing is recorded and the standing is unchanged. Neither scenario is deleted; the per-scenario disposition is below.
 ```
 
+pure\-core\-module
+
+crates\/claim\-domain\/src\/authority\.rs\:218
+
+Changed
+
+```text
+may_sign decides over the resolutions as well as the two reads; social_accounts_name alone no longer answers the social question, and its doc comment claim that the gate has no resolver stops being true.
+```
+
+http\-route
+
+crates\/openlore\-review\-app\/src\/routes\/review\.rs\:518
+
+Changed
+
+```text
+permit_for gains the resolution step and its per-request memo; the resolver is app.identity, already wired for sign-in, so no new capability enters the root.
+```
+
+http\-route
+
+crates\/openlore\-review\-app\/src\/routes\/share\.rs\:256
+
+Changed
+
+```text
+The share path builds a permit through the same gate, so it supplies the same resolutions or Unfinished; it must not be left on a DID-only reading that would diverge again.
+```
+
+renderer
+
+crates\/review\-domain\/src\/views\/publish\.rs\:393
+
+Migrated
+
+```text
+The page names BOTH sources and offers the social-accounts remediation first, consistent with the B6 and Y4 wording facts: it says the account neither names the DID in its bio nor lists a Bluesky link that resolves to it, and asks the user to add their Bluesky profile link to the GitHub social accounts (or to put the DID back in the bio while that fallback stands). It never asks the user to strip a share query or a fragment from the link they pasted, and it never says the handle does not exist when a handle merely failed to resolve.
+```
+
 ##### Agreement
 
 identity\_link\_checks row\: verdict token plus the new nullable proof\_source column \(migration v10\)
@@ -1421,7 +1491,7 @@ Producer
 Migrated
 
 ```text
-The gate takes OwnerProofRead and returns ProofNoLongerHolds.
+The gate takes OwnerProofRead, whose Proof arm now carries the bio, the social accounts AND the resolution results for the handles handles_to_resolve planned, and returns ProofNoLongerHolds only when every planned handle decided and none proved; an unavailable or missing answer is Unfinished.
 ```
 
 claim\_domain\:\:authority\:\:may\_sign signature and SigningRefusal variants
@@ -1530,6 +1600,18 @@ UnchangedCompatible
 
 ```text
 The viewer reads checks through the SAME IdentityLinkCheckReadPort implemented by adapter-duckdb - there is no separate viewer read adapter. It threads the rows into link_view and constructs no LatestCheck, so the added field reaches it without a change here; the rendering change lives in viewer-domain.
+```
+
+claim\_domain\:\:authority\:\:may\_sign signature and SigningRefusal variants
+
+crates\/openlore\-review\-app\/src\/routes\/review\.rs\:518
+
+Consumer
+
+Migrated
+
+```text
+permit_for is the request shell that must now resolve: it computes handles_to_resolve plan from the fresh owner profile and social accounts, resolves each planned handle through the IdentityLookupPort the app already wires for sign-in, memoizes those answers per request beside its existing read memo, and passes them into OwnerProofRead. It adds no new port and no new wiring.
 ```
 
 ##### Not applicable
@@ -1674,6 +1756,30 @@ Indeterminate
 Unfinished: nothing changes, no claim record is created, and the card stays as it was (unchanged ADR-089 AC-010.3)
 ```
 
+####### B10
+
+```text
+at publish or share, a handle the plan named could not be resolved - the resolver was unavailable, or the request shell supplied no answer for it
+```
+
+Indeterminate
+
+```text
+SigningRefusal::Unfinished: no permit, no claim record, the account is NOT marked unverified, the stored status and the card are unchanged, and the user is told the check could not be finished (unchanged ADR-089 AC-010.3)
+```
+
+####### B11
+
+```text
+at publish or share, every planned handle resolved and neither source named the signer DID
+```
+
+Refusal
+
+```text
+ProofNoLongerHolds: the account is marked unverified, pending suggestions hide by derivation, nothing is published or deleted, the KPI label is proof_failed, and the page names BOTH sources and the social-accounts remediation
+```
+
 ##### Observations
 
 ```text
@@ -1768,7 +1874,7 @@ enum ProofSource \{ Bio\, SocialAccounts \}
 
 OwnerProofRead
 
-enum OwnerProofRead\<\'a\> \{ Proof \{ bio\: Option\<\&\'a str\>\, social\_accounts\: \&\'a \[SocialAccount\] \}\, Unfinished \}
+enum OwnerProofRead\<\'a\> \{ Proof \{ bio\: Option\<\&\'a str\>\, social\_accounts\: \&\'a \[SocialAccount\]\, resolutions\: \&\'a \[\(String\, HandleResolution\)\] \}\, Unfinished \}
 
 bio\_proves
 
@@ -2394,6 +2500,68 @@ the standing and the permit are computed for the generated world and again for t
 
 ```text
 erasing or swapping the sources changes any standing, any Contested verdict or any permit; or a pre-v10 verified row reads as anything other than Associated with None
+```
+
+###### Evidence
+
+None.
+
+###### L13
+
+```text
+The publish gate and the CLI agree on every world: for the same fresh reads and the same resolver answers, may_sign permits exactly when the CLI two-source check would verify - handle-form links included - and an unresolvable or unanswered planned handle yields Unfinished, never ProofNoLongerHolds.
+```
+
+Refinement
+
+Application
+
+claim\-domain\:\:authority\:\:may\_sign
+
+###### Treatment
+
+Broad
+
+###### Generator
+
+```text
+bio in {names the signer, names another, no DID, absent} x social accounts: 0 to 5 entries over {DID form naming the signer, DID form naming another, handle form, a non-bsky URL} x per-handle answers in {the signer DID, another DID, no account, unavailable, NO ANSWER SUPPLIED} x repo reads in {found user-owned listed, org-owned, renamed, gone, unfinished}
+```
+
+5 entries\, 1024 cases
+
+proptest default seed\, regressions persisted
+
+###### Must include
+
+```text
+a handle-form-only world that resolves to the signer, which must PERMIT at publish and verify in the CLI - the exact divergence this law exists to forbid
+```
+
+```text
+a planned handle with no answer supplied, which must yield Unfinished and must NOT mark the account unverified
+```
+
+```text
+a resolver outage after one successful non-matching resolution
+```
+
+```text
+a world where the bio proves, which must spend zero resolutions at publish
+```
+
+one publish request\, one CLI check
+
+```text
+proptest shrinking on the entry list and the answer list
+```
+
+```text
+the permit decision is compared against the CLI check_link_with_social outcome over the same generated world, and the count of create_claim_record calls and of mark_account_unverified calls is observed at the executor
+```
+
+```text
+a handle-form-only proof that verifies in the CLI is refused at publish, or an unanswered planned handle marks the account unverified
 ```
 
 ###### Evidence

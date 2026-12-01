@@ -464,6 +464,7 @@ pub(crate) fn test_permit(did: &str, subject: &str) -> SigningPermit {
         OwnerProofRead::Proof {
             bio: Some(did),
             social_accounts: &[],
+            resolutions: &[],
         },
     )
     .expect("a listed user owner whose bio holds the DID")
