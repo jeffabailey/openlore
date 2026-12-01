@@ -809,10 +809,17 @@ fn a_bluesky_outage_never_takes_away_a_verified_account() {
         !text.contains("no longer proves your DID") && !text.contains("We couldn't find your DID"),
         "an outage is not a decision, so it may never disprove a proof: {text}"
     );
+    // POSITIVELY: the card stays as it was. A blank page or an error would
+    // satisfy the negatives alone, so the account must still be listed, and
+    // listed as verified (B9: nothing changes).
     let step = browser.open("/github").text();
     assert!(
-        !step.contains("no longer proves your DID"),
-        "the GitHub step must not read as unverified after an outage: {step}"
+        step.contains("github.com/priyaraman — verified"),
+        "the account must still be listed as verified after an outage: {step}"
+    );
+    assert!(
+        !step.contains("unverified") && !step.contains("no longer proves your DID"),
+        "an outage is not a decision, so it may never unverify the account: {step}"
     );
 }
 

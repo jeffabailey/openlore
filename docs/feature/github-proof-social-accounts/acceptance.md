@@ -1089,11 +1089,11 @@ An owner of the hosted review app whose GitHub bio names no DID, but whose socia
 ```
 
 ```text
-The link alone verifies the account and it reads as hers on the GitHub step; pressing Verify again leaves it verified; an outage leaves it verified and says nothing about a lost proof; and the owner whose link proves somebody else is not verified and reads a refusal naming both places that were checked, the link first, never the bio alone
+The link alone verifies the account and it reads as hers on the GitHub step; pressing Verify again leaves it verified; after an outage the account is still listed as verified, its card exactly as it was, with nothing said about a lost proof; and the owner whose link proves somebody else is not verified and reads a refusal naming both places that were checked, the link first, never the bio alone
 ```
 
 ```text
-I can prove my GitHub account with the Bluesky link on my profile and nothing in my bio, a Bluesky outage never takes that away, and when my link proves somebody else I am told about the link rather than sent to my bio
+I can prove my GitHub account with the Bluesky link on my profile and nothing in my bio, a Bluesky outage leaves my account exactly as it was, and when my link proves somebody else I am told about the link rather than sent to my bio
 ```
 
 ##### Disposition
@@ -1103,7 +1103,7 @@ Tested
 tests\/acceptance\/review\_app\_sign\_in\_and\_ownership\.rs\:\:an\_owner\_whose\_bluesky\_link\_proves\_her\_did\_verifies\_with\_nothing\_in\_her\_bio
 
 ```text
-A route that verified from the link but un-verified on the next press, or on an outage, would pass the first scenario alone; the three companions refuse each of those. The refusal case asserts both places on the refusal itself and, because the page's own instructions paragraph names both sources for every reader, also refuses the old bio-only sentence by name so an instructions paragraph cannot satisfy it
+A route that verified from the link but un-verified on the next press, or on an outage, would pass the first scenario alone; the three companions refuse each of those. The outage case reads the account list POSITIVELY - still listed, still verified - so a blank page or an error cannot satisfy it through negatives, which is the vacuity it would otherwise have had. The refusal case asserts both places on the refusal itself and also refuses the old bio-only sentence by name, because the page's own instructions paragraph names both sources for every reader and would satisfy a positive phrase check by itself
 ```
 
 ###### Obligations
