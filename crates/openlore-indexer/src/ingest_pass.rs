@@ -650,7 +650,7 @@ fn gate_fetch(
             GateStop::UpsertFailed
         })?;
     }
-    if has_self_attested {
+    if has_self_attested && wiring.feed_config.is_some() {
         sync_bsky_posts_for_author(wiring, runtime, source.base(), repo_did);
     }
     Ok(())
