@@ -262,6 +262,14 @@ Extend
 Two sites: the LinkNotPublished::ProofGone sentence, which is bio-only after a failed two-source check, and the "Prove your GitHub account is yours" INSTRUCTIONS paragraph, which still tells every new user to add a DID to their bio - the exact thing promise P1 removes.
 ```
 
+crates\/openlore\-review\-app\/src\/routes\/github\.rs
+
+Extend
+
+```text
+The onboarding Verify route: check_bio (:290) and listings_for_moves (:260) move from the bio-only prove_ownership to the shared prove_ownership_from_sources, fed by proof_sources::read_in_request; unverify_if_listed (:417) keeps its predicate, which the shared decider makes safe for outages.
+```
+
 tests\/acceptance\/github\_proof\_social\_accounts\.rs
 
 #### Verification
@@ -443,7 +451,7 @@ Two pure helpers keep the budget laws reachable from an ASYNC root without resta
 ```
 
 ```text
-Review-app refusal mapping, keeping the existing pages pinned. OwnershipRefusal is declared UNCHANGED (DidMissing, DifferentDid, NoBio, IdentityChanged), because existing acceptance files pin the pages those variants render. The mapping rule instead: the NEW refusals are shown when a Bluesky link WAS found and did not prove - link_different_did and handle_unresolved - and the EXISTING bio refusal is shown when no Bluesky link was found at all, which is the case a user on the bio path still sees and whose page must not change under them. So the page a user sees is decided by whether the social accounts held a Bluesky link, not by which source the check happened to read first.
+Review-app refusal mapping, CORRECTED. My earlier statement - that the new refusals show when a Bluesky link was found and the existing bio refusal when none was - was never what the code does, and its premise was outright FALSE for the onboarding Verify route, which never looked for a link at all. The truth: OwnershipRefusal keeps its variants (DidMissing, DifferentDid, NoBio, IdentityChanged, AccountNotFound, GithubUnavailable), and prove_ownership_from_sources returns the DECIDED BIO refusal even when a Bluesky link was found and failed, because that crate adds no social variants. So the variant CANNOT tell the user which source failed. Two consequences, both load-bearing. First, once the Verify route moves to the shared decider, every proof path does look for the link, so the premise "these sentences are reached only after a check that looked for a Bluesky link" becomes TRUE - stated here as it will be, not as it was. Second, because the variant cannot distinguish the source, every sentence those variants render MUST name both sources; a frozen bio-only sentence is then not merely incomplete but wrong for a user whose link was found and failed.
 ```
 
 ```text
@@ -463,7 +471,15 @@ Precise inventory of the user-facing proof wording, so a later reader can tell w
 ```
 
 ```text
-Open completion item with its owner, surfaced by this sweep rather than left to be discovered: the OwnershipRefusal pages in views/github.rs - DidMissing at line 87, NoBio at 91, DifferentDid at 95 - and the account-list line at 256 ("unverified: put your DID back in its bio, then press Verify again") are bio-only and TRUE BUT INCOMPLETE. Under the recorded refusal-mapping decision those pages are shown when NO Bluesky link was found at all, so their sentence is not false; what they lack is the now-primary remediation, which is to add the Bluesky link. I did not change them in this round on purpose: the mapping decision deliberately froze them because existing acceptance files PIN those pages, so rewording them migrates those pins, and that cost belongs to the acceptance designer to accept, not to a wording round to slip through. The variant SELECTION stays frozen either way - OwnershipRefusal is unchanged. Owner: the acceptance designer, to decide whether to migrate the pinned pages and add the social-accounts remediation to all four sentences; if they decline, the sentences stay as they are and this row records why.
+SUPERSEDES my earlier decline of this group, whose premise the candidate review refuted. I had declined to reword the OwnershipRefusal sentences because their pages are pinned by existing acceptance files and because I believed they were reached only when no Bluesky link was found. The second half was false - the onboarding Verify route never looked for a link - and once that route moves to the shared decider the sentences are reached after a check that DID look, while the variant still cannot say which source failed. So the rewording is REQUIRED, not optional, and the pinned-page migration is a cost to accept rather than a reason to decline. Corrected inventory, by variant AND render site: three bio-only variants render at TWO sites - the ownership-verify notice (DidMissing at views/github.rs:87, NoBio at :91, DifferentDid at :95) and the publish-preview refusal (DidMissing at :483, NoBio at :487, DifferentDid at :491) - which is six strings, not the four I recorded; plus the account-list line at :272 ("unverified: put your DID back in its bio, then press Verify again"), making SEVEN user-visible strings. IdentityChanged renders at both sites too but is not in this group: it is about the account changing hands, not about a proof source. Every one of the seven takes the two-source wording rule. The pins those pages carry migrate with them; the acceptance designer owns that migration, and it is now required work rather than a declined option.
+```
+
+```text
+The onboarding Verify route (POST /github) decides through the SAME two-source decider as every other path. It was the fourth proof path and I never declared it: verify, through check_bio at crates/openlore-review-app/src/routes/github.rs:290 and listings_for_moves at :260, calls the bio-only review_domain::ownership::prove_ownership. Two consequences, both demonstrated: a new user who follows that very page new instructions - add the Bluesky link, press Verify - is refused on the same page with a bio-only message; and because check_bio refusal runs unverify_if_listed (:417), pressing Verify UN-VERIFIES an account the scan and the publish gate already proved from its link, which is the flapping defect at a fourth path with a trigger the page itself invites. The repair needs no new type: prove_ownership_from_sources already exists at crates/review-domain/src/ownership.rs:157 and is the shared two-source decider. Both call sites move to it, fed by crates/openlore-review-app/src/proof_sources.rs::read_in_request - the owner profile, then the social accounts when the bio does not prove, then the resolutions for exactly the handles handles_to_resolve planned.
+```
+
+```text
+Why routing Verify through the shared decider also fixes the un-verify, by construction rather than by a new guard. unverify_if_listed only marks an account unverified when refusal.disproves_ownership() holds, and that predicate covers DidMissing, DifferentDid, NoBio, IdentityChanged and AccountNotFound but NOT GithubUnavailable. prove_ownership_from_sources maps every unreadable outcome - a GitHub failure, a shape error, a resolver outage, a planned handle nobody answered - to GithubUnavailable, and returns the decided bio refusal only when the two-source check actually DECIDED against the signer. So an outage cannot reach the un-verify branch and a decided non-proof still can, which is exactly the outage-versus-decision split the rest of the design states. Budget, unchanged in kind: Verify costs 1 GitHub read when the bio proves and 2 when it does not, plus at most 4 atproto resolutions, deduped, zero whenever the bio or a DID-form link proves, sharing the same per-request memo.
 ```
 
 ##### Constraints
@@ -1030,6 +1046,46 @@ Extend
 FOUND BY SWEEP and outside the refusal rule, which is why both the finding and my own wording rule missed it: this is the INSTRUCTIONS page, not a refusal, and it is the most user-visible wrong sentence in the feature.
 ```
 
+check\_bio
+
+crates\/openlore\-review\-app\/src\/routes\/github\.rs\:278
+
+Extend
+
+```text
+It is the one place the onboarding Verify decides, so the two-source decider replaces the bio-only one here rather than in a parallel handler; its admission, listing and attempt logic is untouched.
+```
+
+listings\_for\_moves
+
+crates\/openlore\-review\-app\/src\/routes\/github\.rs\:256
+
+Extend
+
+```text
+It gates a BR-RRA-5 move on the same proof, so leaving it bio-only would make a move depend on a different rule than the verify that precedes it.
+```
+
+unverify\_if\_listed
+
+crates\/openlore\-review\-app\/src\/routes\/github\.rs\:417
+
+Reuse
+
+```text
+Unchanged on purpose: its disproves_ownership predicate already excludes GithubUnavailable, so once the shared decider maps every outage to that variant, an outage can no longer un-verify an account. The safety comes from the decider, not from a new check here.
+```
+
+OwnershipRefusal
+
+crates\/review\-domain\/src\/views\/github\.rs\:86
+
+Extend
+
+```text
+The ownership-verify notice renders the three bio-only variants; its sentences must name both sources, because the variant cannot say which source failed.
+```
+
 ##### Impact
 
 pure\-core\-module
@@ -1532,6 +1588,66 @@ Migrated
 The "Prove your GitHub account is yours" paragraph still reads "Add this exact DID anywhere in the bio of your GitHub profile ... Then enter your GitHub username and press Verify", which tells every NEW user to do exactly what promise P1 removes - no raw DID in the bio. The primary instruction becomes the social-accounts link: add your Bluesky profile link (https://bsky.app/profile/<your handle or DID>) to your GitHub profile social accounts, then enter your GitHub username and press Verify; the DID-in-bio instruction stays named as the fallback that still works while it stands. The copyable DID block stays, because the bio fallback and the DID-form link both need it.
 ```
 
+http\-route
+
+crates\/openlore\-review\-app\/src\/routes\/github\.rs\:290
+
+Changed
+
+```text
+check_bio decides with prove_ownership_from_sources over the reads proof_sources::read_in_request collected; the bio-only call is gone.
+```
+
+http\-route
+
+crates\/openlore\-review\-app\/src\/routes\/github\.rs\:260
+
+Changed
+
+```text
+listings_for_moves proves through the same shared decider, so a move and the verify before it agree.
+```
+
+http\-route
+
+crates\/openlore\-review\-app\/src\/routes\/github\.rs\:417
+
+UnchangedCompatible
+
+```text
+unverify_if_listed keeps its predicate and its call site; it becomes outage-safe because the decider now returns GithubUnavailable for every unreadable outcome, and that variant is not in disproves_ownership.
+```
+
+renderer
+
+crates\/review\-domain\/src\/views\/github\.rs\:87
+
+Migrated
+
+```text
+Ownership-verify notice, three strings: DidMissing at :87, NoBio at :91, DifferentDid at :95. Two-source wording rule: the sentence names BOTH sources - the account neither names the DID in its bio nor lists a Bluesky link that resolves to it - and offers the social-accounts remediation FIRST, with the bio named as the fallback that still stands. Never asks the user to strip a share query or a fragment, never says a handle does not exist when a handle merely failed to resolve.
+```
+
+renderer
+
+crates\/review\-domain\/src\/views\/github\.rs\:483
+
+Migrated
+
+```text
+Publish-preview refusal, three strings: DidMissing at :483, NoBio at :487, DifferentDid at :491. Two-source wording rule: the sentence names BOTH sources - the account neither names the DID in its bio nor lists a Bluesky link that resolves to it - and offers the social-accounts remediation FIRST, with the bio named as the fallback that still stands. Never asks the user to strip a share query or a fragment, never says a handle does not exist when a handle merely failed to resolve.
+```
+
+renderer
+
+crates\/review\-domain\/src\/views\/github\.rs\:272
+
+Migrated
+
+```text
+Account-list line: "unverified: put your DID back in its bio, then press Verify again". Two-source wording rule: the sentence names BOTH sources - the account neither names the DID in its bio nor lists a Bluesky link that resolves to it - and offers the social-accounts remediation FIRST, with the bio named as the fallback that still stands. Never asks the user to strip a share query or a fragment, never says a handle does not exist when a handle merely failed to resolve.
+```
+
 ##### Agreement
 
 identity\_link\_checks row\: verdict token plus the new nullable proof\_source column \(migration v10\)
@@ -1808,6 +1924,42 @@ Migrated
 
 ```text
 permit_for is the request shell that must now resolve: it computes handles_to_resolve plan from the fresh owner profile and social accounts, resolves each planned handle through the IdentityLookupPort the app already wires for sign-in, memoizes those answers per request beside its existing read memo, and passes them into OwnerProofRead. It adds no new port and no new wiring.
+```
+
+review\_domain\:\:ownership\:\:prove\_ownership\_from\_sources\, the two\-source owner decider
+
+crates\/review\-domain\/src\/ownership\.rs\:157
+
+Producer
+
+UnchangedCompatible
+
+```text
+Already shipped and already correct: it tries the bio, falls through to check_link_with_social for the social source, maps every unreadable outcome to GithubUnavailable and returns the decided bio refusal otherwise. The verify route only has to start calling it.
+```
+
+review\_domain\:\:ownership\:\:prove\_ownership\_from\_sources\, the two\-source owner decider
+
+crates\/openlore\-review\-app\/src\/routes\/github\.rs\:290
+
+Consumer
+
+Migrated
+
+```text
+THE defect this round repairs: the last consumer still on the bio-only prove_ownership, so the onboarding Verify was the one proof path that never looked for a Bluesky link.
+```
+
+review\_domain\:\:ownership\:\:prove\_ownership\_from\_sources\, the two\-source owner decider
+
+crates\/openlore\-review\-app\/src\/routes\/github\.rs\:260
+
+Consumer
+
+Migrated
+
+```text
+The second consumer on the bio-only decider, gating a BR-RRA-5 move.
 ```
 
 ##### Not applicable

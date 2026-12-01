@@ -20,11 +20,22 @@
 
 use ports::claim_domain::identity_link::{
     bio_proves, handles_to_resolve, resolution_of, GithubObservation, HandleResolution,
-    SocialRead,
+    SocialAccount, SocialRead,
 };
-use ports::{GithubError, IdentityLookupError};
+use ports::{GithubAccountProfile, GithubError, IdentityLookupError};
 
 use crate::http::App;
+
+/// One strict account profile as the proof observation reads it: the login
+/// GitHub served, its stable number and its public bio. The one place that
+/// turns a read profile into the pure core's observation.
+pub(crate) fn observation_of(profile: &GithubAccountProfile) -> GithubObservation {
+    GithubObservation {
+        login: profile.login.clone(),
+        user_id: profile.id,
+        bio: profile.bio.clone(),
+    }
+}
 
 /// The owner's second source as one request read it.
 pub(crate) struct ProofSources {
@@ -53,20 +64,36 @@ impl ProofSources {
     /// (`OwnerProofRead::Proof`): the entries read and the resolution pairs.
     /// `None` when a source could not be read at all — the gate is then
     /// `Unfinished` and nothing is decided either way (fail closed).
-    pub(crate) fn as_gate_input(self) -> Option<(Vec<SocialAccountsRead>, ResolutionsRead)> {
+    pub(crate) fn as_gate_input(
+        self,
+    ) -> Option<(Vec<SocialAccount>, Vec<(String, HandleResolution)>)> {
         match self.social {
             SocialRead::NotNeeded => Some((Vec::new(), Vec::new())),
             SocialRead::Accounts(accounts) => Some((accounts, self.resolutions)),
             SocialRead::Unreadable(_) => None,
         }
     }
+
+    /// The entries this request read, BORROWED, so one read serves several
+    /// decisions of the same request (the per-request memo of ADR-089 §4):
+    /// an empty slice when the bio already proved it and the second source
+    /// was never asked for, and `None` when a source could not be read at
+    /// all — a caller then proves nothing and disproves nothing.
+    pub(crate) fn accounts(&self) -> Option<&[SocialAccount]> {
+        match &self.social {
+            SocialRead::NotNeeded => Some(&[]),
+            SocialRead::Accounts(accounts) => Some(accounts),
+            SocialRead::Unreadable(_) => None,
+        }
+    }
+
+    /// A resolver over the answers this request collected, borrowed beside
+    /// [`Self::accounts`]. It answers from the core's own rule, so an
+    /// unanswered planned handle is an outage here as everywhere.
+    pub(crate) fn resolver(&self) -> impl FnMut(&str) -> HandleResolution + '_ {
+        move |handle: &str| resolution_of(&self.resolutions, handle)
+    }
 }
-
-/// The entries one social-accounts read served.
-pub(crate) type SocialAccountsRead = ports::SocialAccount;
-
-/// The answers one request collected for the handles the plan named.
-pub(crate) type ResolutionsRead = Vec<(String, HandleResolution)>;
 
 /// Read the owner's second source for `observation` in this request, in the
 /// order above.

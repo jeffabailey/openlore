@@ -83,17 +83,31 @@ pub fn ownership_message(
         OwnershipOutcome::Refused(refusal) => refusal,
     };
     match refusal {
+        // Each of these three variants reports what the BIO said, and the
+        // bio is now one of two sources: a user whose Bluesky link is what
+        // failed sees the same variant, so the text must name both places
+        // and ask for the social-accounts link first (ADR-ADR-002). It
+        // never asks for a pasted link to be tidied (a share query or a
+        // fragment is stripped before admission) and never says a handle
+        // does not exist.
         OwnershipRefusal::DidMissing => format!(
-            "We couldn't find your DID in the bio of github.com/{login}. Add your DID to the \
-             bio of your own GitHub account, then press Verify again."
+            "github.com/{login} did not prove your DID: no Bluesky link in its social \
+             accounts resolves to it, and its bio does not name it. Add your Bluesky profile \
+             link to that account's social accounts, or add your DID to its bio while that \
+             fallback stands, then press Verify again."
         ),
         OwnershipRefusal::NoBio => format!(
-            "We couldn't find a public bio on github.com/{login}. Add your DID to the bio of \
-             your own GitHub account, then press Verify again."
+            "github.com/{login} did not prove your DID: no Bluesky link in its social \
+             accounts resolves to it, and it has no public bio to name it either. Add your \
+             Bluesky profile link to that account's social accounts, or add a bio naming your \
+             DID while that fallback stands, then press Verify again."
         ),
         OwnershipRefusal::DifferentDid(found) => format!(
-            "The bio of github.com/{login} holds a different DID ({found}). It must match your \
-             signed-in account ({session_did}): replace it with your DID, then press Verify again."
+            "github.com/{login} did not prove your DID: no Bluesky link in its social \
+             accounts resolves to it, and its bio names a different DID ({found}), which must \
+             match your signed-in account ({session_did}). Add your Bluesky profile link to \
+             that account's social accounts, or replace that DID with yours, then press \
+             Verify again."
         ),
         OwnershipRefusal::IdentityChanged => format!(
             "github.com/{login} now belongs to a different GitHub account than the one you \
@@ -269,7 +283,10 @@ fn account_list(accounts: &[GithubLink], csrf_token: &str) -> Markup {
                     @if account.verified {
                         "verified"
                     } @else {
-                        "unverified: put your DID back in its bio, then press Verify again"
+                        // Neither source proves it (ADR-ADR-002); the
+                        // social-accounts link comes first.
+                        "unverified: add your Bluesky profile link to its social accounts, or \
+                         put your DID back in its bio, then press Verify again"
                     }
                     form method="post" action=(REMOVE_ACCOUNT_ACTION) {
                         (csrf_field(csrf_token))
@@ -480,17 +497,25 @@ fn link_refusal_reason(refusal: &LinkRefusal, login: &str) -> String {
         LinkRefusal::Ownership(ownership) => ownership,
     };
     match ownership {
+        // Same three variants, same reason to name both sources: the
+        // variant cannot say which one failed (ADR-ADR-002).
         OwnershipRefusal::DidMissing => format!(
-            "We couldn't find your DID in the bio of github.com/{login}. Add it back, then \
-             press \"Publish this link\" for a fresh preview."
+            "github.com/{login} did not prove your DID: no Bluesky link in its social \
+             accounts resolves to it, and its bio does not name it. Add your Bluesky profile \
+             link to its social accounts, or add the DID back to its bio, then press \
+             \"Publish this link\" for a fresh preview."
         ),
         OwnershipRefusal::NoBio => format!(
-            "We couldn't find a public bio on github.com/{login}. Add your DID to it, then \
+            "github.com/{login} did not prove your DID: no Bluesky link in its social \
+             accounts resolves to it, and it has no public bio to name it either. Add your \
+             Bluesky profile link to its social accounts, or add a bio naming your DID, then \
              press \"Publish this link\" for a fresh preview."
         ),
         OwnershipRefusal::DifferentDid(found) => format!(
-            "The bio of github.com/{login} holds a different DID ({found}). Replace it with \
-             your DID, then press \"Publish this link\" for a fresh preview."
+            "github.com/{login} did not prove your DID: no Bluesky link in its social \
+             accounts resolves to it, and its bio names a different DID ({found}). Add your \
+             Bluesky profile link to its social accounts, or replace that DID with yours, \
+             then press \"Publish this link\" for a fresh preview."
         ),
         OwnershipRefusal::IdentityChanged => format!(
             "github.com/{login} now belongs to a different GitHub account than the one you \

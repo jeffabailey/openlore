@@ -414,7 +414,9 @@ fn sam_cannot_claim_someone_elses_github_account() {
     when_verifies_github(&mut sam, BURNTSUSHI);
     let text = sam.page.text();
     assert!(
-        text.contains("couldn't find") && text.contains("github.com/BurntSushi"),
+        text.contains("github.com/BurntSushi did not prove your DID")
+            && text.contains("no Bluesky link in its social accounts resolves to it")
+            && text.contains("its bio does not name it"),
         "{text}"
     );
     assert!(!text.contains("Verified:"));
@@ -731,5 +733,133 @@ fn then_no_scan_can_start(page: &Page, context: &str) {
         text.contains("Before anything is scanned, verify that your GitHub account is yours.")
             && page.offers("Verify GitHub ownership"),
         "[{context}] the queue shows the GitHub step, not a scan:\n{text}"
+    );
+}
+
+// =============================================================================
+// Verifying ownership from the Bluesky link in the social accounts
+// (ADR-ADR-002: the verify route decides from BOTH public sources)
+// =============================================================================
+
+/// ```gherkin
+/// @US-BRA-002 @AC-002.2 @adr-adr-002 @happy @contract-shape:bounded-change
+/// Scenario: An owner whose Bluesky link proves her DID verifies with nothing in her bio
+///   Given Priya's GitHub bio names no DID at all
+///   And her GitHub social accounts hold her Bluesky profile link
+///   When she enters her GitHub username and presses Verify
+///   Then she is told that account belongs to her
+///   And her queue offers her the repo step, so the account is usable
+/// ```
+#[test]
+fn an_owner_whose_bluesky_link_proves_her_did_verifies_with_nothing_in_her_bio() {
+    let world = ReviewWorld::new();
+    removes_did_from_bio(&world, Persona::Priya);
+    puts_bluesky_link_in_social_accounts(&world, Persona::Priya);
+    let mut browser = given_signed_in(&world, Persona::Priya);
+
+    when_verifies_github(&mut browser, Persona::Priya.github_login());
+
+    then_sees_verified(&browser.page, Persona::Priya);
+    // And the account reads as hers on the GitHub step too, with nothing
+    // pending about a bio.
+    let step = browser.open("/github").text();
+    assert!(
+        step.contains("github.com/priyaraman")
+            && !step.contains("no longer proves your DID")
+            && !step.contains("did not prove your DID"),
+        "a link-proved account is usable, not pending a bio: {step}"
+    );
+}
+
+/// ```gherkin
+/// @US-BRA-002 @AC-002.2 @adr-adr-002 @edge @contract-shape:unbounded-preservation
+/// Scenario: Verifying again never takes away what the Bluesky link still proves
+///   Given Priya's account is verified by her Bluesky link, with no DID in her bio
+///   When she presses Verify again, her bio still empty
+///   Then she is told again that the account belongs to her
+/// ```
+#[test]
+fn verifying_again_never_takes_away_what_the_bluesky_link_still_proves() {
+    let world = ReviewWorld::new();
+    let mut browser = given_github_verified_by_bluesky_link(&world, Persona::Priya);
+
+    when_verifies_github(&mut browser, Persona::Priya.github_login());
+
+    then_sees_verified(&browser.page, Persona::Priya);
+}
+
+/// ```gherkin
+/// @US-BRA-002 @AC-002.2 @adr-adr-002 @error @infrastructure-failure @contract-shape:unbounded-preservation
+/// Scenario: A Bluesky outage never takes away a verified account
+///   Given Priya's account is verified by her Bluesky link, with no DID in her bio
+///   And the public resolution cannot be reached
+///   When she presses Verify again
+///   Then her account is not marked unverified, and she is not told her proof is gone
+/// ```
+#[test]
+fn a_bluesky_outage_never_takes_away_a_verified_account() {
+    let world = ReviewWorld::new();
+    let mut browser = given_github_verified_by_bluesky_link(&world, Persona::Priya);
+    bluesky_resolution_cannot_be_reached(&world);
+
+    when_verifies_github(&mut browser, Persona::Priya.github_login());
+
+    let text = browser.page.text();
+    assert!(
+        !text.contains("no longer proves your DID") && !text.contains("We couldn't find your DID"),
+        "an outage is not a decision, so it may never disprove a proof: {text}"
+    );
+    let step = browser.open("/github").text();
+    assert!(
+        !step.contains("no longer proves your DID"),
+        "the GitHub step must not read as unverified after an outage: {step}"
+    );
+}
+
+/// ```gherkin
+/// @US-BRA-002 @AC-002.2 @adr-adr-002 @error @contract-shape:bounded-change
+/// Scenario: A refusal names both places that were checked, not the bio alone
+///   Given Priya's GitHub bio names no DID
+///   And her GitHub social accounts hold a Bluesky profile link that proves somebody else
+///   When she enters her GitHub username and presses Verify
+///   Then she is not verified
+///   And the refusal names both places that were checked - the bio and the Bluesky link
+///     among the social accounts - and tells her how to fix either
+/// ```
+#[test]
+fn a_refusal_names_both_places_that_were_checked_not_the_bio_alone() {
+    let world = ReviewWorld::new();
+    removes_did_from_bio(&world, Persona::Priya);
+    puts_bluesky_link_for_another_did_in_social_accounts(
+        &world,
+        Persona::Priya,
+        Persona::Dmitri.did(),
+    );
+    let mut browser = given_signed_in(&world, Persona::Priya);
+
+    when_verifies_github(&mut browser, Persona::Priya.github_login());
+
+    let text = browser.page.text();
+    assert!(
+        !text.contains(&format!(
+            "Verified: github.com/{} belongs to",
+            Persona::Priya.github_login()
+        )),
+        "a link that proves somebody else verifies nobody: {text}"
+    );
+    // A link WAS found and checked here, so a refusal that tells her to put
+    // the DID in the bio and press Verify again is WRONG for her, not merely
+    // incomplete (ADR-ADR-002, as amended): it names a place she already
+    // proved nothing in and hides the one she actually used. The page's own
+    // instructions paragraph names both sources for everyone, so the pin is
+    // on the refusal sentence that must no longer be served.
+    assert!(
+        text.contains("no Bluesky link in its social accounts resolves to it")
+            && text.contains("its bio does not name it"),
+        "the refusal must name both places that were checked, the link first: {text}"
+    );
+    assert!(
+        !text.contains("We couldn't find your DID in the bio of github.com/priyaraman."),
+        "the refusal must never report the bio alone as what was checked: {text}"
     );
 }

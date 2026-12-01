@@ -13,11 +13,11 @@
 //! deadline (03-06); its Retry is a full confirm through this same route.
 
 use hyper::StatusCode;
+use crate::proof_sources::observation_of;
 use ports::claim_domain::identity_link::{
-    check_link_with_social, GithubObservation, MalformedObservation, RecheckUnreadable,
+    check_link_with_social, MalformedObservation, RecheckUnreadable,
 };
 use ports::claim_domain::Did;
-use ports::GithubAccountProfile;
 use review_domain::failed_write::may_have_stored;
 use review_domain::link_plan::{
     confirm_link, keeps_plan_for_retry, link_preview, link_refusal_of, restore_link_plan, LinkPlan,
@@ -127,15 +127,6 @@ fn keep_for_confirm(
     plans
         .put_publish_plan(plan.owner_did(), &plan.stored(), expires_at)
         .map_err(|_| LinkPreviewRefusal::NotSaved)
-}
-
-/// The fresh read as the link proof sees it.
-fn observation_of(profile: &GithubAccountProfile) -> GithubObservation {
-    GithubObservation {
-        login: profile.login.clone(),
-        user_id: profile.id,
-        bio: profile.bio.clone(),
-    }
 }
 
 /// `POST /github/link/publish`: confirm the previewed link. The plan is

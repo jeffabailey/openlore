@@ -736,3 +736,61 @@ pub fn seed_claim_record(
     net.seed_record(repo_did, CLAIM_COLLECTION, &key, value);
     key
 }
+
+/// GIVEN (outside the app): `persona`'s GitHub profile lists one Bluesky
+/// profile link for her own handle among its social accounts, which the
+/// public resolver answers with her DID (ADR-ADR-002: the proof going
+/// forward, with the bio as the fallback on its way out).
+pub fn puts_bluesky_link_in_social_accounts(world: &ReviewWorld, persona: Persona) {
+    world.github.set_social_accounts(
+        persona.github_login(),
+        vec![
+            openlore_test_support::fake_github_accounts::SocialAccountEntry::bluesky(&format!(
+                "https://bsky.app/profile/{}",
+                persona.handle()
+            )),
+        ],
+    );
+}
+
+/// GIVEN (outside the app): that profile lists no Bluesky profile link.
+pub fn removes_bluesky_link_from_social_accounts(world: &ReviewWorld, persona: Persona) {
+    world
+        .github
+        .set_social_accounts(persona.github_login(), Vec::new());
+}
+
+/// GIVEN (outside the app): the public handle resolver and DID directory
+/// cannot be reached.
+pub fn bluesky_resolution_cannot_be_reached(world: &ReviewWorld) {
+    world.atproto.set_directory_reachable(false);
+}
+
+/// GIVEN `persona` is signed in with her GitHub account verified by the
+/// Bluesky link in its social accounts ALONE: her bio names no DID at all.
+pub fn given_github_verified_by_bluesky_link(world: &ReviewWorld, persona: Persona) -> Browser {
+    removes_did_from_bio(world, persona);
+    puts_bluesky_link_in_social_accounts(world, persona);
+    let mut browser = given_signed_in(world, persona);
+    when_verifies_github(&mut browser, persona.github_login());
+    then_sees_verified(&browser.page, persona);
+    browser
+}
+
+/// GIVEN (outside the app): that profile's social accounts hold a Bluesky
+/// profile link naming `other_did` — a link that was found and checked, and
+/// that proves somebody else.
+pub fn puts_bluesky_link_for_another_did_in_social_accounts(
+    world: &ReviewWorld,
+    persona: Persona,
+    other_did: &str,
+) {
+    world.github.set_social_accounts(
+        persona.github_login(),
+        vec![
+            openlore_test_support::fake_github_accounts::SocialAccountEntry::bluesky(&format!(
+                "https://bsky.app/profile/{other_did}"
+            )),
+        ],
+    );
+}

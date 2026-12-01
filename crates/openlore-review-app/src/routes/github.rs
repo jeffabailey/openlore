@@ -10,13 +10,14 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use hyper::StatusCode;
-use ports::claim_domain::identity_link::LinkRecord;
+use ports::claim_domain::identity_link::{LinkRecord, SocialRead};
 use ports::claim_domain::RecordOrigin;
 use ports::{GithubAccountProfile, GithubError, ListedRepo};
 use review_domain::budget::{budget_allows, HOUR_SECS, VERIFY_ATTEMPTS_PER_HOUR};
 use review_domain::kpi::{utc_day, AccountAddRefused, KpiEvent};
 use review_domain::ownership::{
-    is_github_login, prove_ownership, GithubAccount, OwnershipRefusal, VerifiedOwnership,
+    is_github_login, prove_ownership_from_sources, GithubAccount, OwnershipRefusal,
+    VerifiedOwnership,
 };
 use review_domain::published::active_owner_link_records;
 use review_domain::repo_scope::{
@@ -30,6 +31,7 @@ use review_ports::{
 };
 
 use crate::http::{App, PageRequest, Reply};
+use crate::proof_sources::{self, observation_of};
 use crate::routes::repos::{
     import_ids, listed_accounts, owner_scope, page_reads_admitted, pending_from, read_listings,
     verified_logins, Listings,
@@ -175,14 +177,27 @@ pub(crate) async fn verify(app: &App, request: &PageRequest) -> Reply {
         observe(app, LogEvent::AccountAddStarted);
     }
     let read = read_profile(app, &session.owner_did, typed, attempt).await;
-    let move_listings = match &read {
-        Ok(profile) => listings_for_moves(app, &session.owner_did, profile).await,
+    // BOTH public proof sources, read ONCE here - before the scope is held,
+    // like the move listings - and shared by every decision this request
+    // makes (the per-request memo of ADR-089 §4): the move-listing question
+    // and the decision under the scope prove the account from the same
+    // answers, so onboarding verify and the publish gate cannot disagree.
+    let sources = match &read {
+        Ok(profile) => {
+            Some(proof_sources::read_in_request(app, &session.owner_did, &observation_of(profile)).await)
+        }
         Err(_) => None,
+    };
+    let move_listings = match (&read, &sources) {
+        (Ok(profile), Some(sources)) => {
+            listings_for_moves(app, &session.owner_did, profile, sources).await
+        }
+        _ => None,
     };
     let (login, outcome) = match app.scope_locks.hold(&session.owner_did).await {
         Err(ScopeBusy) => (typed.to_string(), Err(NotVerified::ScopeBusy)),
         Ok(scope_guard) => {
-            let decided = check_bio(app, &session, typed, read);
+            let decided = check_bio(app, &session, typed, read, sources.as_ref());
             if let (Ok(verified), Some(listings)) = (&decided.1, &move_listings) {
                 move_owned_imports(app, &session.owner_did, verified.github_user_id, listings);
             }
@@ -249,15 +264,17 @@ async fn read_profile(
 }
 
 /// The listings a BR-RRA-5 move after this verify needs, read before the
-/// scope is held: only when she lists imports and the profile's bio proves
-/// the DID, the verified account's and her other verified accounts' (for
-/// the limit). `None`: no move is tried (the next scan stores it).
+/// scope is held: only when she lists imports and one of the profile's two
+/// public sources proves the DID, the verified account's and her other
+/// verified accounts' (for the limit). `None`: no move is tried (the next
+/// scan stores it).
 async fn listings_for_moves(
     app: &App,
     owner_did: &str,
     profile: &GithubAccountProfile,
+    sources: &proof_sources::ProofSources,
 ) -> Option<Listings> {
-    let proven = prove_ownership(owner_did, &account_of(profile), None).is_ok();
+    let proven = proven_from_sources(owner_did, profile, sources).is_ok();
     if !proven || import_ids(app, owner_did).is_empty() {
         return None;
     }
@@ -279,6 +296,7 @@ fn check_bio(
     session: &WebSession,
     typed: &str,
     read: Result<GithubAccountProfile, OwnershipRefusal>,
+    sources: Option<&proof_sources::ProofSources>,
 ) -> (String, Result<Verified, NotVerified>) {
     let profile = match read {
         Ok(profile) => profile,
@@ -287,10 +305,18 @@ fn check_bio(
     let listed = listed_accounts(app, &session.owner_did);
     let attempt = Attempt::of(&listed);
     let proven = || {
-        prove_ownership(&session.owner_did, &account_of(&profile), None).map_err(|refusal| {
-            unverify_if_listed(app, session, &listed, &profile, &refusal);
-            NotVerified::Check(refusal)
-        })
+        // The SAME shared decider the publish gate and the scan run, over
+        // the sources this request already read. A source it could not read
+        // is `GithubUnavailable`, which `disproves_ownership` excludes, so
+        // an outage still cannot un-verify a listed account - while a
+        // decided non-proof still does.
+        sources
+            .ok_or(OwnershipRefusal::GithubUnavailable)
+            .and_then(|sources| proven_from_sources(&session.owner_did, &profile, sources))
+            .map_err(|refusal| {
+                unverify_if_listed(app, session, &listed, &profile, &refusal);
+                NotVerified::Check(refusal)
+            })
     };
     let outcome = match admission(app, session, &listed, profile.id) {
         // A listed account's bio is still read: a failed check marks it
@@ -309,6 +335,30 @@ fn check_bio(
         }),
     };
     (profile.into_profile().login, outcome)
+}
+
+/// Prove `profile`'s account for `owner_did` from BOTH public sources, as
+/// this request read them: the one decision every surface of this feature
+/// makes (`review_domain::ownership::prove_ownership_from_sources`), so the
+/// onboarding Verify step, the publish gate and the scan agree on every
+/// world - a handle-form Bluesky link included. A source this request could
+/// not read is GithubUnavailable: nothing is proven and nothing is
+/// disproven (fail closed).
+fn proven_from_sources(
+    owner_did: &str,
+    profile: &GithubAccountProfile,
+    sources: &proof_sources::ProofSources,
+) -> Result<VerifiedOwnership, OwnershipRefusal> {
+    let Some(accounts) = sources.accounts() else {
+        return Err(OwnershipRefusal::GithubUnavailable);
+    };
+    prove_ownership_from_sources(
+        owner_did,
+        &account_of(profile),
+        None,
+        SocialRead::<()>::Accounts(accounts.to_vec()),
+        sources.resolver(),
+    )
 }
 
 /// The pure account admission (CORE-RRA-8) on the owner's list as read now.

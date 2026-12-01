@@ -71,7 +71,7 @@ fn every_suggestion_card_carries_its_signal_and_evidence() {
 ///   Given Priya verified github.com/priyaraman and then removed her DID from the bio
 ///   When the scan is about to start
 ///   Then no repo is read and no suggestion is created
-///   And she sees how to restore her DID and verify again
+///   And she sees that neither her bio nor a Bluesky link proves her DID, and how to verify again
 /// ```
 #[test]
 fn ownership_is_re_checked_right_before_the_first_scan() {
@@ -84,7 +84,10 @@ fn ownership_is_re_checked_right_before_the_first_scan() {
     assert!(browser.page.pending_cards().is_empty());
     let text = browser.page.text();
     assert!(
-        text.contains("no longer in github.com/priyaraman's bio") && text.contains("verify"),
+        text.contains(
+            "github.com/priyaraman no longer proves your DID, in neither its bio nor a \
+             Bluesky link among its social accounts"
+        ) && text.contains("verify"),
         "{text}"
     );
 }

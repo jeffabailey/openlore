@@ -981,7 +981,7 @@ Tested
 tests\/acceptance\/review\_app\_repos\_and\_accounts\_several\.rs\:\:a\_bio\_edited\_between\_preview\_and\_confirm\_stops\_the\_publish
 
 ```text
-A page that named only the bio route would fail, and so would one that asked the owner to tidy a link they pasted. What stays bio-only by a recorded decision of mine, and is therefore not refused anywhere, is the ownership-verify step: its three refusal sentences for a bio that names no DID, holds no bio at all or holds another DID, and the one word that marks an account unverified in the account list. Those are reached only after a check that found no Bluesky link, so each is true where it is shown, and the retirement of the bio fallback - a later Request by scope - will reword them with its own wording decision behind it
+A page that named only the bio route would fail, and so would one that asked the owner to tidy a link they pasted. Every refusal surface of this proof now owes the same two-source wording, the ownership-verify refusals and the account-list line included: the corrected premise is that every proof path looks for the Bluesky link, so a refusal reached after a link WAS found and failed names a place the owner never used and hides the one she did - wrong, not merely incomplete - which is why my earlier judgement to leave those four is superseded and their pins have moved with the new text
 ```
 
 ###### Obligations
@@ -1077,6 +1077,37 @@ An alert naming only the bio route would fail, and so would one that dropped the
 ###### Obligations
 
 None.
+
+##### Covers
+
+P1
+
+P3
+
+```text
+An owner of the hosted review app whose GitHub bio names no DID, but whose social accounts hold her own Bluesky profile link, enters her GitHub username and presses Verify; then she presses Verify again with her bio still empty; then again while the public resolution cannot be reached; and separately an owner whose only Bluesky link proves somebody else presses Verify
+```
+
+```text
+The link alone verifies the account and it reads as hers on the GitHub step; pressing Verify again leaves it verified; an outage leaves it verified and says nothing about a lost proof; and the owner whose link proves somebody else is not verified and reads a refusal naming both places that were checked, the link first, never the bio alone
+```
+
+```text
+I can prove my GitHub account with the Bluesky link on my profile and nothing in my bio, a Bluesky outage never takes that away, and when my link proves somebody else I am told about the link rather than sent to my bio
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_sign\_in\_and\_ownership\.rs\:\:an\_owner\_whose\_bluesky\_link\_proves\_her\_did\_verifies\_with\_nothing\_in\_her\_bio
+
+```text
+A route that verified from the link but un-verified on the next press, or on an outage, would pass the first scenario alone; the three companions refuse each of those. The refusal case asserts both places on the refusal itself and, because the page's own instructions paragraph names both sources for every reader, also refuses the old bio-only sentence by name so an instructions paragraph cannot satisfy it
+```
+
+###### Obligations
+
 
 ## Expectations
 

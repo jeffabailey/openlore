@@ -82,7 +82,7 @@ fn priya_verifies_her_work_account_without_losing_her_personal_one() {
 ///   And the account list, the queue, the repos you don't own and the published claims are exactly as before
 ///   Examples:
 ///     | setup                                                            | who    | login       | message |
-///     | Priya is verified as priyaraman; priya-tidal's bio lacks her DID | Priya  | priya-tidal | We couldn't find your DID in the bio of github.com/priya-tidal. Add your DID to the bio of your own GitHub account, then press Verify again. |
+///     | Priya is verified as priyaraman; priya-tidal's bio lacks her DID | Priya  | priya-tidal | github.com/priya-tidal did not prove your DID: no Bluesky link in its social accounts resolves to it, and its bio does not name it. Add your Bluesky profile link to that account's social accounts, or add your DID to its bio while that fallback stands, then press Verify again. |
 ///     | dvolkov is verified for @dmitri.volkov.dev                       | Sam    | dvolkov     | This GitHub account can't be added here. Use a GitHub account only you have verified. |
 ///     | Priya's list holds priyaraman and priya-tidal                    | Priya  | priya-tidal | github.com/priya-tidal is already on your list. |
 ///     | Dmitri has 3 verified accounts                                   | Dmitri | dvolkov-old | You can link up to 3 GitHub accounts. Remove one on this page to add another. |
@@ -118,7 +118,7 @@ fn an_account_that_cannot_be_added_changes_nothing() {
                 Refusal::DidMissing => {
                     let b = given_owner_verified(&world, Account::Priyaraman);
                     removes_did_from_account_bio(&world, Account::PriyaTidal);
-                    let expected = vec!["We couldn't find your DID in the bio of github.com/priya-tidal. Add your DID to the bio of your own GitHub account, then press Verify again.".to_string()];
+                    let expected = vec!["github.com/priya-tidal did not prove your DID: no Bluesky link in its social accounts resolves to it, and its bio does not name it. Add your Bluesky profile link to that account's social accounts, or add your DID to its bio while that fallback stands, then press Verify again.".to_string()];
                     (b, Persona::Priya, Account::PriyaTidal, expected)
                 }
                 Refusal::HeldByAnotherSignIn => {
