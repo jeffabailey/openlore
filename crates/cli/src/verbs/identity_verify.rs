@@ -11,7 +11,7 @@ use anyhow::Result;
 use chrono::{DateTime, Utc};
 use claim_domain::identity_link::{
     is_github_login, recheck_link, GithubObservation, GithubRead, IdentityLink, RecheckScope,
-    RecheckUnreadable,
+    RecheckUnreadable, RefusalFindings,
 };
 use ports::{
     GithubAccountProfile, GithubError, GithubPort, IdentityLinkCheckReadPort,
@@ -89,13 +89,14 @@ fn recheck(
         login,
         now,
     )? {
-        Ok(check) => {
+        Ok((check, findings)) => {
             report.stdout += &render_recheck(
                 &check.subject_did,
                 &check.login_seen,
                 check.github_user_id,
                 check.verdict,
                 check.proof_source,
+                &findings,
             );
         }
         // An unreachable handle resolution is not GitHub being unreadable and
@@ -121,7 +122,9 @@ fn recheck(
 /// `identity verify` and the sign-time refresh of the signer's own link
 /// ([`refresh_signers_own_link`], OOS-D7) and `authority verify` share. A
 /// GitHub failure, or an answer naming no account, appends nothing: the
-/// reason is returned instead.
+/// reason is returned instead. The recorded check is returned beside what
+/// the check FOUND in each place it looked, which the row cannot carry (it
+/// stores a verdict token) and the line must say (E11).
 pub(crate) fn recheck_and_record(
     github: &dyn GithubPort,
     check_writes: &dyn IdentityLinkCheckWritePort,
@@ -130,7 +133,7 @@ pub(crate) fn recheck_and_record(
     link: &IdentityLink,
     login: &str,
     now: DateTime<Utc>,
-) -> Result<std::result::Result<LinkCheck, RecheckUnreadable<GithubError>>> {
+) -> Result<std::result::Result<(LinkCheck, RefusalFindings), RecheckUnreadable<GithubError>>> {
     let login_answer = answer_of(runtime.block_on(github.read_account(login)));
     let read_by_account_number =
         |user_id: u64| answer_of(runtime.block_on(github.read_person_by_id(user_id)));
@@ -147,8 +150,9 @@ pub(crate) fn recheck_and_record(
     ) {
         Ok(decided) => {
             let check = check_of(link, &decided, now);
+            let findings = decided.findings();
             check_writes.record_check(&check)?;
-            Ok(Ok(check))
+            Ok(Ok((check, findings)))
         }
         Err(unreadable) => Ok(Err(unreadable)),
     }

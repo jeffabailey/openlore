@@ -454,8 +454,9 @@ fn nothing_is_linked_unless_a_source_names_my_did_and_the_refusal_names_what_was
 ///   Given my link is published and my bio no longer names my DID
 ///   And I have removed the Bluesky link from my social accounts
 ///   When I re-check my links
-///   Then the re-check says there is no Bluesky profile link
-///   And it names the social accounts section and how many Bluesky links are read
+///   Then the re-check says there is no Bluesky profile link, and that my bio names no DID either
+///   And it names the social accounts section, how many Bluesky links are read,
+///     and the bio as the fallback that still works
 ///   And it never asks me to tidy the link I pasted
 ///   And my published link is still published, shown as a claim whose proof is gone
 /// ```
@@ -469,7 +470,7 @@ fn when_my_bluesky_link_is_gone_my_published_link_stays_published_and_i_am_told_
     let rechecked = when_i_recheck(&world, &[]);
 
     assert_recheck_refused(&rechecked, JEFF_GH, Verdict::LinkAbsent, "link removed");
-    assert_remediation_names_the_social_accounts_field(&rechecked);
+    assert_refusal_names_each_place(&rechecked, BioHeld::NoDid, "link removed");
     assert_eq!(
         world.env.pds.records().len(),
         published_records,
@@ -480,6 +481,40 @@ fn when_my_bluesky_link_is_gone_my_published_link_stays_published_and_i_am_told_
         MY_DID,
         JEFF_GH,
         Shown::ProofGone(Verdict::LinkAbsent),
+    );
+}
+
+/// ```gherkin
+/// @driving_port @real-io @error @p3 @l8 @e11
+/// Scenario: A refusal names what each place held, the link and the bio alike
+///   Given my link is published and my bio names a stranger's DID
+///   And my social accounts hold a Bluesky link that proves a second stranger
+///   When I re-check my links
+///   Then the re-check says the Bluesky link names someone else's DID, and names that DID
+///   And it says which DID my bio holds instead
+///   And it offers both ways back: the Bluesky link in my social accounts, and the bio
+///     while that fallback stands
+/// ```
+#[test]
+fn a_refusal_names_what_each_place_held_the_link_and_the_bio_alike() {
+    let world = LinkWorld::with_bluesky(&[JEFF_GH], bluesky_world());
+    given_my_link_is_published_by_my_bio(&world, JEFF_GH);
+    bio_names(&world, JEFF_GH, STRANGER_DID);
+    social_accounts_hold_the_url(&world, JEFF_GH, "bluesky", &bluesky_link(DISOWNED_DID));
+
+    let rechecked = when_i_recheck(&world, &[]);
+
+    assert_recheck_refused(
+        &rechecked,
+        JEFF_GH,
+        Verdict::LinkDifferentDid,
+        "both places held another DID",
+    );
+    assert_refusal_names_the_other_did(&rechecked, DISOWNED_DID, "the link's DID");
+    assert_refusal_names_each_place(
+        &rechecked,
+        BioHeld::AnotherDid(STRANGER_DID),
+        "both places held another DID",
     );
 }
 

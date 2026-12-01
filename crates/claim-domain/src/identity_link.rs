@@ -394,6 +394,28 @@ impl CheckVerdict {
         }
     }
 
+    /// What the verdict MEANS, said plainly: the ONE owner of this wording,
+    /// read by the CLI's lines and by the viewer's page, so the two cannot
+    /// drift. It names the OUTCOME; what the check found in each place it
+    /// looked is [`RefusalFindings`], which a refusal carries beside it
+    /// (E11: a refusal states its evidence, not only its verdict). The
+    /// three retired bio verdicts keep their wording, because the
+    /// insert-only history still holds rows that say them.
+    pub fn plainly(self) -> &'static str {
+        match self {
+            CheckVerdict::Verified => "a source named the DID",
+            CheckVerdict::DidMissing => "the bio names no DID",
+            CheckVerdict::DifferentDid => "the bio names someone else's DID",
+            CheckVerdict::NoBio => "the account has no bio",
+            CheckVerdict::AccountNotFound => "the account no longer exists",
+            CheckVerdict::LinkAbsent => "no Bluesky profile link in the social accounts",
+            CheckVerdict::LinkDifferentDid => "the Bluesky link names someone else's DID",
+            CheckVerdict::HandleUnresolved => {
+                "the Bluesky handle does not resolve to a usable Bluesky account"
+            }
+        }
+    }
+
     /// The verdict a stored token names, if any.
     pub fn from_token(token: &str) -> Option<CheckVerdict> {
         CheckVerdict::ALL
@@ -405,6 +427,57 @@ impl CheckVerdict {
 // =============================================================================
 // Proof check over a fresh GitHub read (ADR-085 §2, §4)
 // =============================================================================
+
+/// What a refusal found in EVERY place the check looked (E11). A verdict
+/// names the outcome and cannot name the evidence: the bio is read on every
+/// check, because it arrives free in the body the check already had, so its
+/// finding is never silent — and a Bluesky link that named or resolved to
+/// another DID says WHICH one.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RefusalFindings {
+    /// What the bio said about the signer, when a profile was read at all.
+    /// `None`: no profile was read (the account itself is gone), so there
+    /// was no bio to find anything in.
+    bio: Option<BioVerdict>,
+    /// The first other DID a Bluesky profile link named, or resolved to.
+    link_did: Option<String>,
+}
+
+impl RefusalFindings {
+    /// What each place said, as the clause a refusal adds after its
+    /// verdict: the DID a link named first (the refusal's own subject),
+    /// then the bio, which was read whatever the link said. Empty when
+    /// there is nothing to add — no profile was read, or the verdict is
+    /// itself the bio's finding.
+    pub fn plainly(&self) -> String {
+        let named = self
+            .link_did
+            .as_deref()
+            .map(|did| format!(" ({did})"))
+            .unwrap_or_default();
+        let bio = match &self.bio {
+            Some(BioVerdict::DidMissing) => ", and the bio names no DID".to_string(),
+            // A bio that does not exist names no DID either, and which of
+            // the two it was is worth saying: the fix differs (add a bio
+            // versus edit the one there).
+            Some(BioVerdict::NoBio) => {
+                ", and the bio names no DID (the account has no public bio)".to_string()
+            }
+            Some(BioVerdict::DifferentDid(found)) => {
+                format!(", and the bio names a different DID ({found})")
+            }
+            // A bio that proved the link never refuses, and no profile read
+            // means no bio to report.
+            Some(BioVerdict::Verified) | None => String::new(),
+        };
+        format!("{named}{bio}")
+    }
+
+    /// The DID a Bluesky link named or resolved to, when one did.
+    pub fn link_did(&self) -> Option<&str> {
+        self.link_did.as_deref()
+    }
+}
 
 /// One fresh read of a GitHub profile: the login GitHub reported, the stable
 /// numeric id and the public bio.
@@ -484,6 +557,8 @@ pub enum ProofCheck {
     Disproved {
         verdict: CheckVerdict,
         login_seen: String,
+        /// What each place the check looked said (E11).
+        findings: RefusalFindings,
     },
 }
 
@@ -493,6 +568,15 @@ impl ProofCheck {
         match self {
             ProofCheck::Verified(_) => CheckVerdict::Verified,
             ProofCheck::Disproved { verdict, .. } => *verdict,
+        }
+    }
+
+    /// What a refusal found in every place it looked; a passing check has
+    /// nothing to explain (E11).
+    pub fn findings(&self) -> RefusalFindings {
+        match self {
+            ProofCheck::Verified(_) => RefusalFindings::default(),
+            ProofCheck::Disproved { findings, .. } => findings.clone(),
         }
     }
 
@@ -582,18 +666,28 @@ pub fn resolution_of(
 /// What the Bluesky links said about the signer, in the refusal precedence
 /// of L8: another DID first, else a handle resolving to no account, else no
 /// Bluesky profile link at all.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct LinksSeen {
-    other_did: bool,
+    /// The FIRST other DID a link named or resolved to, in profile order,
+    /// so a refusal can say which one it was (E11).
+    other_did: Option<String>,
     handle_gone: bool,
 }
 
 impl LinksSeen {
+    /// Remember the first other DID only: the refusal names what it found
+    /// first, in the order the profile served.
+    fn saw_other(&mut self, did: &str) {
+        if self.other_did.is_none() {
+            self.other_did = Some(did.to_string());
+        }
+    }
+
     /// The verdict to record when no source named the signer.
-    fn verdict(self) -> CheckVerdict {
+    fn verdict(&self) -> CheckVerdict {
         match self {
             Self {
-                other_did: true, ..
+                other_did: Some(_), ..
             } => CheckVerdict::LinkDifferentDid,
             Self {
                 handle_gone: true, ..
@@ -666,7 +760,10 @@ pub fn check_link_with_social<E>(
             source,
         })
     };
-    if bio_proves(observation, signer) {
+    // The bio is read on EVERY check and its finding is carried into the
+    // refusal, whatever the links say (E11).
+    let bio = bio_verdict(observation.bio.as_deref(), signer);
+    if bio == BioVerdict::Verified {
         return Ok(proven(ProofSource::Bio));
     }
     let accounts = match social {
@@ -680,14 +777,14 @@ pub fn check_link_with_social<E>(
         if named == signer {
             return Ok(proven(ProofSource::SocialAccounts));
         }
-        seen.other_did = true;
+        seen.saw_other(named);
     }
     for handle in links.iter().filter_map(BlueskyProfileRef::handle) {
         match resolve(handle) {
             HandleResolution::Did(did) if did == signer => {
                 return Ok(proven(ProofSource::SocialAccounts))
             }
-            HandleResolution::Did(_) => seen.other_did = true,
+            HandleResolution::Did(other) => seen.saw_other(&other),
             HandleResolution::NoAccount => seen.handle_gone = true,
             HandleResolution::Unavailable(failure) => {
                 return Err(RecheckUnreadable::ResolutionUnavailable(failure))
@@ -697,6 +794,10 @@ pub fn check_link_with_social<E>(
     Ok(ProofCheck::Disproved {
         verdict: seen.verdict(),
         login_seen: login.to_string(),
+        findings: RefusalFindings {
+            bio: Some(bio),
+            link_did: seen.other_did,
+        },
     })
 }
 
@@ -1321,6 +1422,9 @@ fn account_not_found(login_read: &str) -> ProofCheck {
     ProofCheck::Disproved {
         verdict: CheckVerdict::AccountNotFound,
         login_seen: login_read.to_string(),
+        // No profile was read at all, so there was no bio to find
+        // anything in and no link to name a DID.
+        findings: RefusalFindings::default(),
     }
 }
 

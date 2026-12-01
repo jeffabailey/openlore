@@ -114,12 +114,12 @@
 "L8",
 "L8/F217"
 ],
-"still_passes_if": "F651",
+"still_passes_if": "F798",
 "test": "tests/acceptance/github_proof_social_accounts.rs::when_my_bluesky_link_is_gone_my_published_link_stays_published_and_i_am_told_where_to_put_it_back"
 },
-"expected": "F560",
+"expected": "F796",
 "stimulus": "F559",
-"user_result": "F561"
+"user_result": "F797"
 },
 {
 "covers": [
@@ -600,6 +600,23 @@
 "expected": "F793",
 "stimulus": "F789",
 "user_result": "F794"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L8",
+"L8/F218"
+],
+"still_passes_if": "F802",
+"test": "tests/acceptance/github_proof_social_accounts.rs::a_refusal_names_what_each_place_held_the_link_and_the_bio_alike"
+},
+"expected": "F800",
+"stimulus": "F799",
+"user_result": "F801"
 }
 ]
 },
@@ -607,7 +624,7 @@
 "B": 11,
 "C": 3,
 "E": 15,
-"F": 795,
+"F": 802,
 "L": 13,
 "N": 5,
 "P": 4,
@@ -3320,8 +3337,6 @@
 "F558": "A build that collapsed the three link outcomes into one token would fail these rows, but a build that accepted a one-way handle resolution could still pass the first six; the disowning-document and no-server rows refuse it, because both must read as the handle not resolving to a usable account",
 "F559": "A published link whose bio no longer names the DID, and whose Bluesky link the person has since removed from their social accounts, is re-checked",
 "F56": "Admitted handle form of the segment: at most 253 bytes, at least two labels separated by dots, each label 1 to 63 bytes of ASCII letters, digits or hyphen, neither starting nor ending with a hyphen, and the final label starting with an ASCII letter. The handle is ASCII-lowercased before resolution because DNS names are case-insensitive; no other normalization is applied.",
-"F560": "The re-check says there is no Bluesky profile link, names the social accounts section and that only the first four Bluesky links are read, never asks the person to remove a query or a fragment from the link they pasted, leaves the published link published, and the reader shows the claim with its proof gone",
-"F561": "If my Bluesky link disappears I keep my published claim, I am told it now proves nothing, and I am told exactly where to put the link back",
 "F563": "A published link whose only possible proof is its social accounts, carrying in turn a look-alike host, the real host inside another host's path, a hyphenated look-alike, a second path segment, an empty segment, a non-profile path, a percent-encoded traversal segment, user information, an explicit port, a path in capitals, a query that takes the whole link over 2048 bytes, a non-ASCII character in the query, and a non-ASCII character in the fragment",
 "F564": "Every one of them proves nothing: the re-check says there is no Bluesky profile link, and no Bluesky handle is resolved at all",
 "F565": "A link that only looks like a Bluesky profile link can never prove my identity, and an attacker's page is never contacted on my behalf",
@@ -3404,7 +3419,6 @@
 "F648": "A DID buried inside other text on my profile never verifies me, and nobody is verified by a DID that merely contains theirs",
 "F649": "This is the unchanged guardrail over the one bio matcher, already satisfied, so it proves nothing about the new social-accounts source; the DID-resemblance rows of the public oracle carry the same rule for the link form",
 "F650": "A build that admitted far too much, for example any URL whose host merely contains the Bluesky host, would still pass every shape here; the companion refusal test pins the look-alike host, the traversal segment, the oversize query and the non-ASCII byte, and the three parser laws at their own locator pin the whole admitted set. The custom-domain spelling is observed in its own world, because a DID document claims back one handle, so a second handle for the same DID could not be confirmed by it",
-"F651": "The limit is asserted as the stated fact, in words or in digits, so an honest wording cannot read as a failure and a digit the account number happens to carry cannot satisfy it. A build whose message named the social accounts but not the limit would fail; a build that also silently retracted the published record would still pass the wording, so the same test counts the published records before and after",
 "F655": "Generated worlds of link records and recorded checks over three DIDs and two accounts, each verified check recording the bio source, the social-accounts source or no source at all, each world read three times: as generated, with every source erased, and with the two sources swapped",
 "F656": "Which DID is associated, which account reads contested, which rows show a gone proof and which were never checked are identical in all three readings; only the source printed on an associated line differs, and a verified row that recorded no source reads as associated naming none rather than defaulting to the bio",
 "F657": "The standing half is observed over the generated world, with the erased and swapped rereadings and the three named worlds as explicit cases. The permit half is carried by the type rather than by an assertion: the person-authority input holds no source field at all, so no permit decision can read one, and a source-blind comparison of permits would be vacuous. A build that printed a source taken from the wrong check would still pass here; the verified-line facts of the public oracle refuse that",
@@ -3548,8 +3562,15 @@
 "F793": "The link alone verifies the account and it reads as hers on the GitHub step; pressing Verify again leaves it verified; after an outage the account is still listed as verified, its card exactly as it was, with nothing said about a lost proof; and the owner whose link proves somebody else is not verified and reads a refusal naming both places that were checked, the link first, never the bio alone",
 "F794": "I can prove my GitHub account with the Bluesky link on my profile and nothing in my bio, a Bluesky outage leaves my account exactly as it was, and when my link proves somebody else I am told about the link rather than sent to my bio",
 "F795": "A route that verified from the link but un-verified on the next press, or on an outage, would pass the first scenario alone; the three companions refuse each of those. The outage case reads the account list POSITIVELY - still listed, still verified - so a blank page or an error cannot satisfy it through negatives, which is the vacuity it would otherwise have had. The refusal case asserts both places on the refusal itself and also refuses the old bio-only sentence by name, because the page's own instructions paragraph names both sources for every reader and would satisfy a positive phrase check by itself",
+"F796": "The re-check says there is no Bluesky profile link AND that the bio names no DID, so each place that was checked reports what it held; it names the social accounts section and that only the first four Bluesky links are read, offers the bio as the other way to pass, never asks the person to remove a query or a fragment from the link they pasted, leaves the published link published, and the reader shows the claim with its proof gone",
+"F797": "If my Bluesky link disappears I keep my published claim, I am told what each of the two places held, and I am told both ways to pass - where to put the link, and that my bio still works",
+"F798": "A refusal that named only the place that failed would pass the old assertion, which asked only for the social-accounts field; it now fails, because the bio was read too and must say what it held, and because both ways to pass must be offered. The way the bio route is offered is asserted as the fact, over any honest spelling, so a wording change cannot read as a failure. A build that also silently retracted the published record would still pass the wording, so the same test counts the published records before and after",
+"F799": "A published link is re-checked while the bio names one stranger's DID and the only Bluesky link of the social accounts proves a second stranger",
 "F8": "Repo authority proofs (ADR-087 .github/openlore-authority file) stay unchanged.",
 "F80": "No existing symbol parses or carries a bsky.app profile link: the bio matcher tokenizes prose, the URL evidence helpers only strip a github.com prefix, and claim-domain deliberately has no url dependency. Its own type is what makes a non-profile URL unrepresentable as a proof.",
+"F800": "The re-check refuses as a link naming someone else's DID, names the DID that link proved, names the different DID the bio holds, and offers both ways back - the Bluesky link in the social accounts, and the bio while that fallback stands",
+"F801": "When nothing on my profile proves me I read what each place actually held, including which DID is there instead of mine, so I can see what to change",
+"F802": "A refusal that said only someone else's DID without naming it would pass a token-and-phrase check; this one requires both DIDs to be printed. It does not pin which of the two places is named first, nor the sentence that offers the bio route, only that each place reports what it held and that both routes are offered",
 "F82": "No existing type names which source proved a link, and splitting Verified into two verdict tokens instead would change the meaning of every verdict-equals-Verified authority site.",
 "F83": "No existing constant bounds per-check work against a third-party resolver; LISTING_PAGE_LIMIT bounds GitHub repo pages and means something else.",
 "F84": "The acceptance harness already serves /users/{login} and /user/{id} over loopback with its lie catalogue; the social-accounts route belongs in the same fake so one world drives both sources.",

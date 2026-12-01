@@ -183,11 +183,11 @@ A published link whose bio no longer names the DID, and whose Bluesky link the p
 ```
 
 ```text
-The re-check says there is no Bluesky profile link, names the social accounts section and that only the first four Bluesky links are read, never asks the person to remove a query or a fragment from the link they pasted, leaves the published link published, and the reader shows the claim with its proof gone
+The re-check says there is no Bluesky profile link AND that the bio names no DID, so each place that was checked reports what it held; it names the social accounts section and that only the first four Bluesky links are read, offers the bio as the other way to pass, never asks the person to remove a query or a fragment from the link they pasted, leaves the published link published, and the reader shows the claim with its proof gone
 ```
 
 ```text
-If my Bluesky link disappears I keep my published claim, I am told it now proves nothing, and I am told exactly where to put the link back
+If my Bluesky link disappears I keep my published claim, I am told what each of the two places held, and I am told both ways to pass - where to put the link, and that my bio still works
 ```
 
 ##### Disposition
@@ -197,7 +197,7 @@ Tested
 tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:when\_my\_bluesky\_link\_is\_gone\_my\_published\_link\_stays\_published\_and\_i\_am\_told\_where\_to\_put\_it\_back
 
 ```text
-The limit is asserted as the stated fact, in words or in digits, so an honest wording cannot read as a failure and a digit the account number happens to carry cannot satisfy it. A build whose message named the social accounts but not the limit would fail; a build that also silently retracted the published record would still pass the wording, so the same test counts the published records before and after
+A refusal that named only the place that failed would pass the old assertion, which asked only for the social-accounts field; it now fails, because the bio was read too and must say what it held, and because both ways to pass must be offered. The way the bio route is offered is asserted as the fact, over any honest spelling, so a wording change cannot read as a failure. A build that also silently retracted the published record would still pass the wording, so the same test counts the published records before and after
 ```
 
 ###### Obligations
@@ -1107,6 +1107,36 @@ A route that verified from the link but un-verified on the next press, or on an 
 ```
 
 ###### Obligations
+
+
+##### Covers
+
+P3
+
+```text
+A published link is re-checked while the bio names one stranger's DID and the only Bluesky link of the social accounts proves a second stranger
+```
+
+```text
+The re-check refuses as a link naming someone else's DID, names the DID that link proved, names the different DID the bio holds, and offers both ways back - the Bluesky link in the social accounts, and the bio while that fallback stands
+```
+
+```text
+When nothing on my profile proves me I read what each place actually held, including which DID is there instead of mine, so I can see what to change
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:a\_refusal\_names\_what\_each\_place\_held\_the\_link\_and\_the\_bio\_alike
+
+```text
+A refusal that said only someone else's DID without naming it would pass a token-and-phrase check; this one requires both DIDs to be printed. It does not pin which of the two places is named first, nor the sentence that offers the bio route, only that each place reports what it held and that both routes are offered
+```
+
+###### Obligations
+
 
 
 ## Expectations

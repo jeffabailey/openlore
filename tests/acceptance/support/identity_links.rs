@@ -1943,6 +1943,72 @@ pub fn assert_recheck_refused(outcome: &CliOutcome, account: Account, verdict: V
 
 /// THEN: the refusal tells me where my Bluesky link must go and how many
 /// links are read — and never asks me to tidy the link I pasted (Y4, Y8).
+/// What the bio held on the check that refused, as the user would say it.
+/// A DID glued into a longer token is not a token, so it reads as a bio that
+/// names no DID (the exact-token rule).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BioHeld {
+    NoDid,
+    AnotherDid(&'static str),
+}
+
+/// THEN: the refusal names what was found in EACH place that was checked,
+/// and offers both ways to pass (P3, examiner expectation E11).
+///
+/// The social side: which Bluesky link failed, or that none was listed, with
+/// the four-link limit so the user can act. The bio side: that it names no
+/// DID, or WHICH other DID it names — a place that was read and said nothing
+/// must still say so, otherwise the user cannot tell whether their bio was
+/// even looked at. And the bio stays offered as the fallback while it lasts.
+pub fn assert_refusal_names_each_place(outcome: &CliOutcome, bio: BioHeld, row: &str) {
+    let text = all_output(outcome);
+    assert!(
+        text.contains("bio"),
+        "[{row}] the bio was read, so the refusal must name it as one of the \
+         places that were checked;{}",
+        context(outcome)
+    );
+    match bio {
+        BioHeld::NoDid => assert!(
+            text.contains("no DID"),
+            "[{row}] the refusal must say that the bio names no DID, not leave \
+             the user guessing whether it was read;{}",
+            context(outcome)
+        ),
+        BioHeld::AnotherDid(did) => assert!(
+            text.contains(did),
+            "[{row}] the refusal must name the DID the bio holds ({did}), so \
+             the user can see what to replace;{}",
+            context(outcome)
+        ),
+    }
+    // The remediation must offer BOTH ways to pass. The authority fixes the
+    // fact, not a spelling, so any honest way of saying "you may put the DID
+    // in the bio instead, while that fallback lasts" satisfies it.
+    let offers_the_bio_route = ["fallback", "put the DID", "put your DID", "add your DID"]
+        .into_iter()
+        .any(|phrase| text.contains(phrase));
+    assert!(
+        offers_the_bio_route,
+        "[{row}] the refusal must offer the bio as the other way to pass, \
+         beside the Bluesky link, or I cannot tell that it still works;{}",
+        context(outcome)
+    );
+    assert_remediation_names_the_social_accounts_field(outcome);
+}
+
+/// THEN: the refusal names which DID the Bluesky link proved instead, so the
+/// user can see whose link is on their profile (P3, E11).
+pub fn assert_refusal_names_the_other_did(outcome: &CliOutcome, other_did: &str, row: &str) {
+    let text = all_output(outcome);
+    assert!(
+        text.contains(other_did),
+        "[{row}] the refusal must name the DID the Bluesky link proved \
+         ({other_did}), not only that it was somebody else's;{}",
+        context(outcome)
+    );
+}
+
 pub fn assert_remediation_names_the_social_accounts_field(outcome: &CliOutcome) {
     let text = all_output(outcome);
     for needle in ["social accounts", "Bluesky"] {

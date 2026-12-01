@@ -315,10 +315,10 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>A published link whose bio no longer names the DID, and whose Bluesky link the person has since removed from their social accounts, is re-checked
 </code></pre>
 
-<pre><code>The re-check says there is no Bluesky profile link, names the social accounts section and that only the first four Bluesky links are read, never asks the person to remove a query or a fragment from the link they pasted, leaves the published link published, and the reader shows the claim with its proof gone
+<pre><code>The re-check says there is no Bluesky profile link AND that the bio names no DID, so each place that was checked reports what it held; it names the social accounts section and that only the first four Bluesky links are read, offers the bio as the other way to pass, never asks the person to remove a query or a fragment from the link they pasted, leaves the published link published, and the reader shows the claim with its proof gone
 </code></pre>
 
-<pre><code>If my Bluesky link disappears I keep my published claim, I am told it now proves nothing, and I am told exactly where to put the link back
+<pre><code>If my Bluesky link disappears I keep my published claim, I am told what each of the two places held, and I am told both ways to pass - where to put the link, and that my bio still works
 </code></pre>
 
 <h5>Disposition</h5>
@@ -327,7 +327,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>tests/acceptance/github_proof_social_accounts.rs::when_my_bluesky_link_is_gone_my_published_link_stays_published_and_i_am_told_where_to_put_it_back</p>
 
-<pre><code>The limit is asserted as the stated fact, in words or in digits, so an honest wording cannot read as a failure and a digit the account number happens to carry cannot satisfy it. A build whose message named the social accounts but not the limit would fail; a build that also silently retracted the published record would still pass the wording, so the same test counts the published records before and after
+<pre><code>A refusal that named only the place that failed would pass the old assertion, which asked only for the social-accounts field; it now fails, because the bio was read too and must say what it held, and because both ways to pass must be offered. The way the bio route is offered is asserted as the fact, over any honest spelling, so a wording change cannot read as a failure. A build that also silently retracted the published record would still pass the wording, so the same test counts the published records before and after
 </code></pre>
 
 <h6>Obligations</h6>
@@ -1121,6 +1121,32 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 </code></pre>
 
 <h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P3</p>
+
+<pre><code>A published link is re-checked while the bio names one stranger&#x27;s DID and the only Bluesky link of the social accounts proves a second stranger
+</code></pre>
+
+<pre><code>The re-check refuses as a link naming someone else&#x27;s DID, names the DID that link proved, names the different DID the bio holds, and offers both ways back - the Bluesky link in the social accounts, and the bio while that fallback stands
+</code></pre>
+
+<pre><code>When nothing on my profile proves me I read what each place actually held, including which DID is there instead of mine, so I can see what to change
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/github_proof_social_accounts.rs::a_refusal_names_what_each_place_held_the_link_and_the_bio_alike</p>
+
+<pre><code>A refusal that said only someone else&#x27;s DID without naming it would pass a token-and-phrase check; this one requires both DIDs to be printed. It does not pin which of the two places is named first, nor the sentence that offers the bio route, only that each place reports what it held and that both routes are offered
+</code></pre>
+
+<h6>Obligations</h6>
+
 
 
 <h2>Expectations</h2>

@@ -15,7 +15,7 @@ use chrono::{DateTime, Utc};
 use claim_domain::authority::{exempt_permit, SigningPermit};
 use claim_domain::identity_link::{
     check_link_with_social, is_already_linked, is_github_login, CheckVerdict, GithubObservation,
-    LinkDraft, ProofCheck, ProvenLink, RecheckUnreadable,
+    LinkDraft, ProofCheck, ProvenLink, RecheckUnreadable, RefusalFindings,
 };
 use claim_domain::{bare_did, SignedClaim};
 use ports::{GithubError, LinkCheck, StoredLinkLineage};
@@ -84,15 +84,27 @@ fn prove(wiring: &Wiring, login: &str) -> Result<ProvenLink> {
     let Some(observation) = read_account(wiring, &runtime, login)? else {
         bail!(
             "{}",
-            render_link_refused(&did, login, CheckVerdict::AccountNotFound)
+            render_link_refused(
+                &did,
+                login,
+                CheckVerdict::AccountNotFound,
+                // No profile was read at all: there was no bio and no link
+                // to find anything in.
+                &RefusalFindings::default()
+            )
         );
     };
     let social = social_read_of(wiring.github.as_ref(), &runtime, &did, &observation);
     let resolve = handle_resolver(wiring.identity_lookup.as_ref(), &runtime);
     match check_link_with_social(&author, &observation, social, resolve) {
         Ok(ProofCheck::Verified(proven)) => Ok(proven),
-        Ok(ProofCheck::Disproved { verdict, .. }) => {
-            bail!("{}", render_link_refused(&did, login, verdict))
+        Ok(ProofCheck::Disproved {
+            verdict, findings, ..
+        }) => {
+            bail!(
+                "{}",
+                render_link_refused(&did, login, verdict, &findings)
+            )
         }
         Err(RecheckUnreadable::ResolutionUnavailable(detail)) => {
             bail!("{}", render_resolution_unavailable(&did, login, &detail))

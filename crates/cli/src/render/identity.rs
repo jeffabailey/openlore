@@ -3,7 +3,7 @@
 use chrono::{DateTime, Utc};
 use claim_domain::identity_link::{
     bluesky_profile_url, check_age_days, link_predicate, suggests_recheck, CheckVerdict,
-    LinkStanding, LinkedIdentity, ListedLink, ProofSource, BLUESKY_LINK_LIMIT,
+    LinkStanding, LinkedIdentity, ListedLink, ProofSource, RefusalFindings, BLUESKY_LINK_LIMIT,
 };
 use claim_domain::UnsignedClaim;
 
@@ -102,36 +102,45 @@ pub fn render_linked_identities(listed: &[ListedLink], now: DateTime<Utc>) -> St
 /// DID, which the verdict token alone cannot say, so it is read from the
 /// recorded source — and a pre-v10 row recorded none, so such a line says
 /// no phrase at all rather than guessing one. Every refusal names what was
-/// found. The three retired bio verdicts keep their wording, because the
-/// insert-only history still holds rows that say them and a reader must be
-/// able to read its own past.
+/// found, in the pure core's own words ([`CheckVerdict::plainly`]), which
+/// the viewer page reads too.
 fn check_plainly(verdict: CheckVerdict, proof_source: Option<ProofSource>) -> Option<&'static str> {
     match verdict {
         CheckVerdict::Verified => proof_source.map(ProofSource::plainly),
-        CheckVerdict::DidMissing => Some("the bio names no DID"),
-        CheckVerdict::DifferentDid => Some("the bio names someone else's DID"),
-        CheckVerdict::NoBio => Some("the account has no bio"),
-        CheckVerdict::AccountNotFound => Some("the account no longer exists"),
-        CheckVerdict::LinkAbsent => Some("no Bluesky profile link in the social accounts"),
-        CheckVerdict::LinkDifferentDid => Some("the Bluesky link names someone else's DID"),
-        CheckVerdict::HandleUnresolved => {
-            Some("the Bluesky handle does not resolve to a usable Bluesky account")
-        }
+        refused => Some(refused.plainly()),
     }
 }
 
 /// What to do about a refusal, naming the field to edit and, where a
 /// resolution is what went wrong, the DID form of the link, which needs no
 /// resolver. `did` is the DID the link asserts.
+/// How many of a profile's Bluesky links a check reads, said once: every
+/// remediation that asks for a link in the social accounts must say it, or
+/// an owner with five of them cannot act on the refusal.
+fn links_read_clause() -> String {
+    format!("only the first {BLUESKY_LINK_LIMIT} Bluesky links there are read")
+}
+
+/// The bio offer, said once: the fallback still passes, so a refusal that
+/// named only the social-accounts route would hide a way out the check
+/// itself would accept (E11).
+const BIO_FALLBACK_CLAUSE: &str = "or put your DID in the bio while that fallback stands";
+
 fn remediation_for(verdict: CheckVerdict, did: &str) -> String {
     match verdict {
+        // BOTH ways to pass are offered on every refusal, because both still
+        // prove the link: the social-accounts link first, since that is the
+        // proof going forward, and the bio as the fallback it now is - and
+        // both say how many links are read, since both ask for one.
         CheckVerdict::LinkAbsent => format!(
             "; put your Bluesky profile link in the social accounts of your GitHub \
-             profile (only the first {BLUESKY_LINK_LIMIT} Bluesky links there are read)"
+             profile ({}), {BIO_FALLBACK_CLAUSE}",
+            links_read_clause()
         ),
         CheckVerdict::LinkDifferentDid | CheckVerdict::HandleUnresolved => format!(
-            "; the Bluesky link in your social accounts must name this DID, and the \
-             DID form needs no resolver at all: {}",
+            "; the Bluesky link in your social accounts must name this DID ({}), and \
+             the DID form needs no resolver at all: {} - {BIO_FALLBACK_CLAUSE}",
+            links_read_clause(),
             bluesky_profile_url(did)
         ),
         _ => String::new(),
@@ -139,11 +148,17 @@ fn remediation_for(verdict: CheckVerdict, did: &str) -> String {
 }
 
 /// `identity link` refused: the fresh reads did not prove the link.
-pub fn render_link_refused(did: &str, login: &str, verdict: CheckVerdict) -> String {
+pub fn render_link_refused(
+    did: &str,
+    login: &str,
+    verdict: CheckVerdict,
+    findings: &RefusalFindings,
+) -> String {
     // A refusal recorded no source, and every refusal verdict says what was
-    // found, so this is always one phrase.
+    // found, so this is always one phrase — followed by what EACH place the
+    // check looked in said (E11), which the verdict alone cannot say.
     let found = check_plainly(verdict, None)
-        .map(|phrase| format!(": {phrase}"))
+        .map(|phrase| format!(": {phrase}{}", findings.plainly()))
         .unwrap_or_default();
     format!(
         "github:{login} is not linked ({}){found}{}; nothing published, nothing recorded",
@@ -241,6 +256,7 @@ pub fn render_recheck(
     user_id: u64,
     verdict: CheckVerdict,
     proof_source: Option<ProofSource>,
+    findings: &RefusalFindings,
 ) -> String {
     let consequence = match verdict {
         CheckVerdict::Verified => String::new(),
@@ -249,10 +265,11 @@ pub fn render_recheck(
             remediation_for(verdict, did)
         ),
     };
-    // ONE phrase: the source that proved it, or what was found, or — on a
-    // pre-v10 row that recorded no source — the verdict token alone.
+    // ONE phrase: the source that proved it, or what was found in each
+    // place looked (E11), or — on a pre-v10 row that recorded no source —
+    // the verdict token alone.
     let meaning = check_plainly(verdict, proof_source)
-        .map(|phrase| format!(" — {phrase}"))
+        .map(|phrase| format!(" — {phrase}{}", findings.plainly()))
         .unwrap_or_default();
     format!(
         "github:{login_seen} ({did}, account {user_id}): {}{meaning}{consequence}\n",
