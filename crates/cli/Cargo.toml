@@ -1562,3 +1562,15 @@ harness = true
 name = "owner_only_signing_core"
 path = "../../tests/acceptance/owner_only_signing_core.rs"
 harness = true
+
+# github-proof-social-accounts (DISTILL 2026-11-30; ADR-ADR-002). The two-source
+# GitHub-DID proof: the Bluesky profile link in the GitHub profile's social
+# accounts, resolved to the DID through the public atproto side, with the DID in
+# the bio as the migration fallback. Drives the REAL `openlore` binary against
+# `FakeGithubAccounts` (now serving `/users/{login}/social_accounts`) and
+# `FakeAtprotoNetwork` (handle resolution + DID documents), both on loopback;
+# vocabulary `tests/acceptance/support/identity_links.rs`.
+[[test]]
+name = "github_proof_social_accounts"
+path = "../../tests/acceptance/github_proof_social_accounts.rs"
+harness = true

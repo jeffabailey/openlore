@@ -27,11 +27,15 @@
 use super::people::*;
 use super::state_delta::{assert_state_delta, set_to, Delta};
 use super::*;
+pub use openlore_test_support::fake_github_accounts::{SocialAccountEntry, SocialAccountsTrouble};
 pub use openlore_test_support::ProfileFlaw;
-use openlore_test_support::{FakeGithubAccounts, GithubAccount, OldLogin};
+pub use openlore_test_support::{BlueskyAccount, DidDocPosture};
+use openlore_test_support::{FakeAtprotoNetwork, FakeGithubAccounts, GithubAccount, OldLogin};
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 // =============================================================================
 // Domain vocabulary (ADR-084 wire contract, ADR-085 reader semantics)
@@ -151,9 +155,11 @@ pub const BURNTSUSHI_GH: Account = Account {
     id: BURNTSUSHI_ID,
 };
 
-/// The five recorded proof verdicts (ADR-085 §4). `token()` is the
-/// machine-readable label the CLI prints (ADR-076 spelling); `plainly()` is
-/// how the scenarios say it (F10).
+/// The recorded proof verdicts (ADR-085 §4, extended by ADR-ADR-002 with the
+/// three link outcomes). `token()` is the machine-readable label the CLI
+/// prints (ADR-076 spelling); `plainly()` is how the scenarios say it (F10).
+/// `DidMissing`, `DifferentDid` and `NoBio` stay decodable for the insert-only
+/// history; a person link check no longer produces them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
     Verified,
@@ -161,6 +167,13 @@ pub enum Verdict {
     DifferentDid,
     NoBio,
     AccountNotFound,
+    /// No Bluesky profile link among the social accounts that were read, and
+    /// the bio names no DID either.
+    LinkAbsent,
+    /// A Bluesky profile link names, or resolves to, another DID.
+    LinkDifferentDid,
+    /// A Bluesky handle does not resolve to a usable Bluesky account.
+    HandleUnresolved,
 }
 
 impl Verdict {
@@ -171,6 +184,9 @@ impl Verdict {
             Verdict::DifferentDid => "different_did",
             Verdict::NoBio => "no_bio",
             Verdict::AccountNotFound => "account_not_found",
+            Verdict::LinkAbsent => "link_absent",
+            Verdict::LinkDifferentDid => "link_different_did",
+            Verdict::HandleUnresolved => "handle_unresolved",
         }
     }
 
@@ -181,6 +197,11 @@ impl Verdict {
             Verdict::DifferentDid => "the bio names someone else's DID",
             Verdict::NoBio => "the account has no bio",
             Verdict::AccountNotFound => "the account no longer exists",
+            Verdict::LinkAbsent => "no Bluesky profile link in the social accounts",
+            Verdict::LinkDifferentDid => "the Bluesky link names someone else's DID",
+            Verdict::HandleUnresolved => {
+                "the Bluesky handle does not resolve to a usable Bluesky account"
+            }
         }
     }
 }
@@ -280,6 +301,10 @@ pub struct LinkWorld {
     pub github: FakeGithubAccounts,
     peers: BTreeMap<&'static str, SubscribedPeer>,
     github_token: Cell<Option<&'static str>>,
+    /// The public atproto side (`com.atproto.identity.resolveHandle` + the DID
+    /// documents) when the scenario needs handle resolution; `None` for the
+    /// bio-only worlds, which must ask no resolver at all.
+    bluesky: Option<FakeAtprotoNetwork>,
 }
 
 impl LinkWorld {
@@ -290,7 +315,25 @@ impl LinkWorld {
             github: FakeGithubAccounts::start(accounts.iter().map(|a| a.on_github()).collect()),
             peers: BTreeMap::new(),
             github_token: Cell::new(None),
+            bluesky: None,
         }
+    }
+
+    /// My store beside GitHub serving `accounts` AND the public atproto side
+    /// holding `bluesky` accounts, so a handle-form Bluesky profile link can
+    /// be resolved to a DID and confirmed by its DID document.
+    pub fn with_bluesky(accounts: &[Account], bluesky: Vec<BlueskyAccount>) -> Self {
+        Self {
+            bluesky: Some(FakeAtprotoNetwork::start(bluesky)),
+            ..Self::with(accounts)
+        }
+    }
+
+    /// The public atproto side of this world.
+    pub fn bluesky(&self) -> &FakeAtprotoNetwork {
+        self.bluesky
+            .as_ref()
+            .expect("this world was built with `LinkWorld::with_bluesky`")
     }
 
     /// The paths GitHub was asked for, in order.
@@ -1203,6 +1246,7 @@ impl LinkWorld {
             github: FakeGithubAccounts::start(accounts.iter().map(|a| a.on_github()).collect()),
             peers: BTreeMap::new(),
             github_token: Cell::new(None),
+            bluesky: None,
         }
     }
 }
@@ -1231,6 +1275,7 @@ impl LinkWorld {
             github: FakeGithubAccounts::start(accounts.iter().map(|a| a.on_github()).collect()),
             peers: BTreeMap::new(),
             github_token: Cell::new(None),
+            bluesky: None,
         }
     }
 }
@@ -1503,4 +1548,391 @@ pub fn claim_file_slot(env: &TestEnv) -> String {
 /// The `pds.records.len` slot value after `n` more records.
 pub fn pds_plus(before: &HashMap<String, String>, n: usize) -> String {
     (before["pds.records.len"].parse::<usize>().unwrap() + n).to_string()
+}
+
+// =============================================================================
+// github-proof-social-accounts — the Bluesky social-accounts proof source
+// (ADR-ADR-002). Vocabulary, steps and wording pins for
+// `github_proof_social_accounts.rs`.
+// =============================================================================
+
+/// My Bluesky handle, the one my DID document claims back.
+pub const MY_HANDLE: &str = "jeff.openlore.dev";
+/// My Bluesky handle on a custom domain of my own (the same account).
+pub const MY_CUSTOM_HANDLE: &str = "alice.example.com";
+/// A stranger's Bluesky handle, resolving to a DID that is not mine.
+pub const STRANGER_HANDLE: &str = "someoneelse.bsky.social";
+/// A Bluesky handle no account holds.
+pub const UNHELD_HANDLE: &str = "nobody.bsky.social";
+/// A handle whose DID document disowns it (it names another `id`).
+pub const DISOWNED_HANDLE: &str = "disowned.bsky.social";
+/// The DID that disowning document belongs to.
+pub const DISOWNED_DID: &str = "did:plc:disowned-test";
+/// A handle whose DID document declares no personal-data-server service.
+pub const NO_PDS_HANDLE: &str = "nopds.bsky.social";
+/// The DID of that account.
+pub const NO_PDS_DID: &str = "did:plc:nopds-test";
+/// The fake PDS host label every scenario account is hosted on.
+pub const MY_PDS_HOST: &str = "bsky-social";
+
+/// The CLI seam that points the handle resolver AND the DID directory at the
+/// loopback atproto double. One base URL, because the double serves
+/// `com.atproto.identity.resolveHandle` and the DID documents on one server.
+///
+/// DESIGN NOTE (finding for the design owner): the accepted design declares
+/// that the CLI composition root gains `IdentityLookupPort` through
+/// `IdentityLookup::guarded_for_cli` and that the acceptance tests drive the
+/// atproto double over loopback, but it names no configuration by which the
+/// binary learns the resolver base or is allowed to contact a loopback
+/// address. These two names are therefore pinned HERE, as the declared public
+/// seam the production wiring must read — exactly as
+/// `OPENLORE_GITHUB_API_BASE` is already read for the GitHub side.
+pub const ATPROTO_DIRECTORY_SEAM: &str = "OPENLORE_ATPROTO_DIRECTORY_BASE";
+/// The CLI seam that admits plain HTTP to a loopback address (development
+/// builds only, mirroring `REVIEW_APP_ALLOW_LOOPBACK_HTTP` and
+/// `OPENLORE_INDEXER_ALLOW_LOOPBACK_HTTP`).
+pub const LOOPBACK_SEAM: &str = "OPENLORE_ALLOW_LOOPBACK_HTTP";
+
+/// Which source proved a link (ADR-ADR-002: a local observation, never
+/// published). `plainly()` is the phrase a reader prints on the verified line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProofSource {
+    Bio,
+    SocialAccounts,
+}
+
+impl ProofSource {
+    /// The recorded token.
+    pub fn token(self) -> &'static str {
+        match self {
+            ProofSource::Bio => "bio",
+            ProofSource::SocialAccounts => "social_accounts",
+        }
+    }
+
+    /// How a reader names the source that proved the link.
+    pub fn plainly(self) -> &'static str {
+        match self {
+            ProofSource::Bio => "the bio names the DID",
+            ProofSource::SocialAccounts => "the social accounts name the DID",
+        }
+    }
+}
+
+/// The Bluesky accounts the public atproto side holds for these scenarios:
+/// my handle and my custom-domain handle (both my DID), a stranger, and the
+/// two accounts whose documents cannot confirm a binding.
+pub fn bluesky_world() -> Vec<BlueskyAccount> {
+    vec![
+        BlueskyAccount::new(MY_HANDLE, MY_DID, MY_PDS_HOST),
+        BlueskyAccount::new(MY_CUSTOM_HANDLE, MY_DID, MY_PDS_HOST),
+        BlueskyAccount::new(STRANGER_HANDLE, STRANGER_DID, MY_PDS_HOST),
+        BlueskyAccount::new(DISOWNED_HANDLE, DISOWNED_DID, MY_PDS_HOST),
+        BlueskyAccount::new(NO_PDS_HANDLE, NO_PDS_DID, MY_PDS_HOST),
+    ]
+}
+
+/// The Bluesky profile link of a handle, as the app offers it for copying.
+pub fn bluesky_link(handle: &str) -> String {
+    format!("https://bsky.app/profile/{handle}")
+}
+
+/// GIVEN (outside OpenLore): the account holder's social accounts hold exactly
+/// `entries`, in that order.
+pub fn social_accounts_are(world: &LinkWorld, account: Account, entries: Vec<SocialAccountEntry>) {
+    world.github.set_social_accounts(account.login, entries);
+}
+
+/// GIVEN: the account's social accounts hold exactly one Bluesky profile link
+/// for `handle` (recognised by GitHub as Bluesky).
+pub fn social_accounts_link_to(world: &LinkWorld, account: Account, handle: &str) {
+    social_accounts_are(
+        world,
+        account,
+        vec![SocialAccountEntry::bluesky(&bluesky_link(handle))],
+    );
+}
+
+/// GIVEN: the account's social accounts hold exactly one entry whose URL is
+/// `url`, stored under the provider slug GitHub assigned it.
+pub fn social_accounts_hold_the_url(world: &LinkWorld, account: Account, provider: &str, url: &str) {
+    social_accounts_are(
+        world,
+        account,
+        vec![SocialAccountEntry::of(provider, url)],
+    );
+}
+
+/// GIVEN: the account lists other platforms, and no Bluesky profile link.
+pub fn social_accounts_hold_other_platforms(world: &LinkWorld, account: Account) {
+    social_accounts_are(
+        world,
+        account,
+        vec![
+            SocialAccountEntry::of("mastodon", "https://mastodon.social/@jeffbailey"),
+            SocialAccountEntry::generic("https://jeffbailey.example/about"),
+        ],
+    );
+}
+
+/// GIVEN (outside OpenLore): GitHub cannot serve this account's social
+/// accounts (or serves a body the strict reshape refuses).
+pub fn social_accounts_read_breaks(
+    world: &LinkWorld,
+    account: Account,
+    trouble: SocialAccountsTrouble,
+) {
+    world
+        .github
+        .set_social_accounts_trouble(account.login, Some(trouble));
+}
+
+/// GIVEN (outside OpenLore): the public handle resolver and DID directory
+/// cannot be reached at all.
+pub fn bluesky_resolution_is_unavailable(world: &LinkWorld) {
+    world.bluesky().set_directory_reachable(false);
+}
+
+/// GIVEN (outside OpenLore): the DID document behind `did` answers `posture`.
+pub fn did_document_of(world: &LinkWorld, did: &str, posture: DidDocPosture) {
+    world.bluesky().set_did_doc_posture(did, posture);
+}
+
+impl LinkWorld {
+    /// How many times a handle was asked of the public resolver
+    /// (`com.atproto.identity.resolveHandle`), for this world's whole life.
+    pub fn handle_resolutions(&self) -> usize {
+        self.bluesky()
+            .requests()
+            .into_iter()
+            .filter(|r| r.path == "/xrpc/com.atproto.identity.resolveHandle")
+            .count()
+    }
+
+    /// The atproto paths asked for, in order (resolution plus DID documents).
+    pub fn bluesky_paths(&self) -> Vec<String> {
+        self.bluesky()
+            .requests()
+            .into_iter()
+            .map(|r| r.path)
+            .collect()
+    }
+
+    /// Forget every atproto request seen so far, so a WHEN's own resolution
+    /// cost is what the THEN counts.
+    pub fn forget_bluesky_requests(&self) {
+        self.bluesky().clear_request_log();
+    }
+
+}
+
+/// `openlore <args…>` through the production composition root with BOTH public
+/// sources wired to this world's doubles: GitHub on loopback and, when the
+/// world has one, the atproto handle resolver / DID directory on loopback.
+///
+/// Why not `openlore_with`: `Invocation` (in `support/people.rs`) carries no
+/// atproto seam, and that file is not this slice's to change. Everything else
+/// — the cleared environment, the home, the DID and seed, `PATH`, the PDS
+/// endpoint, the pinned clock — is the same production composition the rest of
+/// the identity-link suite drives.
+pub fn openlore_proving(
+    world: &LinkWorld,
+    args: &[&str],
+    stdin: &str,
+    now: Option<&str>,
+    offline: bool,
+) -> CliOutcome {
+    let bin = assert_cmd::cargo::cargo_bin("openlore");
+    let mut cmd = Command::new(&bin);
+    cmd.args(args)
+        .env_clear()
+        .env("OPENLORE_HOME", &world.env.home)
+        .env("OPENLORE_DID", world.env.identity.author_did())
+        .env("OPENLORE_KEY_SEED_HEX", &world.env.identity.seed_hex)
+        .env("OPENLORE_GITHUB_API_BASE", world.github.base_url())
+        .env("PATH", std::env::var("PATH").unwrap_or_default());
+    if !offline {
+        cmd.env("OPENLORE_PDS_ENDPOINT", world.env.pds.endpoint_url());
+    }
+    if let Some(bluesky) = world.bluesky.as_ref() {
+        cmd.env(ATPROTO_DIRECTORY_SEAM, bluesky.directory_url())
+            .env(LOOPBACK_SEAM, "1");
+    }
+    if let Some(now) = now {
+        cmd.env("OPENLORE_TEST_NOW", now);
+    }
+    cmd.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = cmd
+        .spawn()
+        .unwrap_or_else(|e| panic!("spawn openlore at {bin:?}: {e}"));
+    if !stdin.is_empty() {
+        child
+            .stdin
+            .as_mut()
+            .expect("stdin pipe")
+            .write_all(stdin.as_bytes())
+            .expect("write stdin");
+    }
+    drop(child.stdin.take());
+    let output = child.wait_with_output().expect("wait_with_output");
+    CliOutcome {
+        status: output.status.code().unwrap_or(-1),
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+    }
+}
+
+/// WHEN: I prove and publish the link to `account` (`identity link github
+/// <login> --yes`), with both public sources reachable.
+pub fn when_i_prove_the_link(world: &LinkWorld, account: Account) -> CliOutcome {
+    openlore_proving(
+        world,
+        &["identity", "link", "github", account.login, "--yes"],
+        "",
+        None,
+        false,
+    )
+}
+
+/// GIVEN: the link to `account` is published, proved by whichever source the
+/// world holds. Returns the published record ID.
+pub fn given_the_link_is_published(world: &LinkWorld, account: Account) -> String {
+    let proved = when_i_prove_the_link(world, account);
+    assert_eq!(
+        proved.status, 0,
+        "precondition: `identity link github {} --yes` must succeed;\n--- stdout ---\n{}\n--- stderr ---\n{}",
+        account.login, proved.stdout, proved.stderr
+    );
+    published_cid_from_stdout(&proved.stdout)
+}
+
+/// WHEN: I re-check my links (`identity verify [filters…]`).
+pub fn when_i_recheck(world: &LinkWorld, filters: &[&str]) -> CliOutcome {
+    let mut args = vec!["identity", "verify"];
+    args.extend_from_slice(filters);
+    openlore_proving(world, &args, "", None, false)
+}
+
+/// WHEN/THEN-observation: I list my linked identities (an offline reader: no
+/// PDS and no resolver may be needed, and any request it made is observed).
+pub fn when_i_list_my_links(world: &LinkWorld) -> CliOutcome {
+    openlore_proving(world, &["identity", "list"], "", None, true)
+}
+
+/// WHEN: I read a GitHub person (`scrape github <login>`) — the path that has
+/// only the profile in hand.
+pub fn when_i_read_the_profile(world: &LinkWorld, account: Account) -> CliOutcome {
+    openlore_proving(
+        world,
+        &["scrape", "github", account.login],
+        "",
+        None,
+        false,
+    )
+}
+
+/// THEN: the reader shows the pair as verified AND names `source` as what
+/// proved it (ADR-ADR-002: the source is shown locally, never published).
+pub fn assert_proved_by(
+    outcome: &CliOutcome,
+    did: &str,
+    account: Account,
+    source: ProofSource,
+    row: &str,
+) {
+    assert_shown_in(row, outcome, did, account, Shown::Associated);
+    let line = link_line(&outcome.stdout, did, account).unwrap_or_else(|| {
+        panic!(
+            "[{row}] expected a line for {did} and {};{}",
+            account.subject(),
+            context(outcome)
+        )
+    });
+    assert!(
+        line.contains(source.plainly()),
+        "[{row}] the verified line must name what proved it (`{}`): {line:?};{}",
+        source.plainly(),
+        context(outcome)
+    );
+}
+
+/// THEN: `identity verify` reported this account as verified, naming `source`.
+pub fn assert_recheck_verified_by(outcome: &CliOutcome, account: Account, source: ProofSource) {
+    let object = account.subject();
+    assert!(
+        outcome.stdout.lines().any(|l| l.contains(&object)
+            && says_verified(l)
+            && !l.contains("proof gone")
+            && l.contains(source.plainly())),
+        "`identity verify` must report `{object}` verified with `{}` on that line;{}",
+        source.plainly(),
+        context(outcome)
+    );
+}
+
+/// THEN: `identity verify` recorded `verdict` for `account` and said plainly
+/// what it found.
+pub fn assert_recheck_refused(outcome: &CliOutcome, account: Account, verdict: Verdict, row: &str) {
+    let object = account.subject();
+    assert!(
+        outcome
+            .stdout
+            .lines()
+            .any(|l| l.contains(&object)
+                && l.contains(verdict.token())
+                && l.contains(verdict.plainly())),
+        "[{row}] `identity verify` must report `{object}: {}` with `{}` on that line;{}",
+        verdict.token(),
+        verdict.plainly(),
+        context(outcome)
+    );
+}
+
+/// THEN: the refusal tells me where my Bluesky link must go and how many
+/// links are read — and never asks me to tidy the link I pasted (Y4, Y8).
+pub fn assert_remediation_names_the_social_accounts_field(outcome: &CliOutcome) {
+    let text = all_output(outcome);
+    for needle in ["social accounts", "Bluesky", "first 4"] {
+        assert!(
+            text.contains(needle),
+            "the refusal must name `{needle}` so I can act on it;{}",
+            context(outcome)
+        );
+    }
+    for forbidden in ["remove the query", "remove the fragment", "strip the query"] {
+        assert!(
+            !text.contains(forbidden),
+            "a share query or fragment is stripped before admission, so the \
+             refusal must never ask me to {forbidden};{}",
+            context(outcome)
+        );
+    }
+}
+
+/// THEN: Bluesky resolution could not be reached, nothing was recorded, and
+/// the message offers the DID form of the link, which needs no resolver (Y2).
+/// Says nothing about the exit status: a re-check that could not read a source
+/// still ends successfully (C2), while a link attempt refuses.
+pub fn assert_resolution_unavailable(outcome: &CliOutcome, row: &str) {
+    let text = all_output(outcome);
+    assert!(
+        text.contains("Bluesky") && text.contains("nothing recorded"),
+        "[{row}] the message must name Bluesky resolution and say `nothing recorded`;{}",
+        context(outcome)
+    );
+    assert!(
+        text.contains("bsky.app/profile/did:"),
+        "[{row}] the message must offer the DID form of the link, which needs \
+         no resolver;{}",
+        context(outcome)
+    );
+}
+
+/// GIVEN: my link to `account` is published, proved by the DID in my bio (the
+/// migration fallback), and my bio still names it. Returns the record ID.
+pub fn given_my_link_is_published_by_my_bio(world: &LinkWorld, account: Account) -> String {
+    bio_names(world, account, MY_DID);
+    given_the_link_is_published(world, account)
 }

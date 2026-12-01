@@ -142,6 +142,72 @@ impl GithubRepo {
     }
 }
 
+/// One entry of the profile's social-accounts list, as
+/// `GET /users/{login}/social_accounts` serves it: the provider slug GitHub
+/// assigned (`bluesky`, `generic`, `mastodon`, …) and the URL the account
+/// holder stored. The slug is a designation, never a decision input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SocialAccountEntry {
+    pub provider: String,
+    pub url: String,
+}
+
+impl SocialAccountEntry {
+    /// An entry GitHub recognised as Bluesky.
+    pub fn bluesky(url: &str) -> Self {
+        Self {
+            provider: "bluesky".to_string(),
+            url: url.to_string(),
+        }
+    }
+
+    /// An entry GitHub did not recognise, stored under `generic`.
+    pub fn generic(url: &str) -> Self {
+        Self {
+            provider: "generic".to_string(),
+            url: url.to_string(),
+        }
+    }
+
+    /// An entry of another platform.
+    pub fn of(provider: &str, url: &str) -> Self {
+        Self {
+            provider: provider.to_string(),
+            url: url.to_string(),
+        }
+    }
+}
+
+/// How `GET /users/{login}/social_accounts` breaks, instead of serving the
+/// account's list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SocialAccountsTrouble {
+    /// `403` + rate-limit headers: the anonymous budget ran out between the
+    /// profile read and this one.
+    RateLimited,
+    /// `503`: GitHub stopped answering this endpoint.
+    Unavailable,
+    /// `404`: the endpoint answers nothing for this account.
+    NotFound,
+    /// `200` with a JSON object instead of an array.
+    NotAnArray,
+    /// `200` with an array whose first entry has `"url": null`.
+    NullUrl,
+    /// `200` with an array of 65 entries (one over the decoded bound).
+    OverLongList,
+}
+
+impl SocialAccountsTrouble {
+    pub const ALL: [SocialAccountsTrouble; 6] = [
+        SocialAccountsTrouble::RateLimited,
+        SocialAccountsTrouble::Unavailable,
+        SocialAccountsTrouble::NotFound,
+        SocialAccountsTrouble::NotAnArray,
+        SocialAccountsTrouble::NullUrl,
+        SocialAccountsTrouble::OverLongList,
+    ];
+}
+
 /// One public GitHub user.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GithubAccount {
@@ -152,6 +218,8 @@ pub struct GithubAccount {
     /// `type: "Organization"` instead of `"User"` (an org cannot hold a DID
     /// in a bio; its repos are never owner-publishable, ADR-089 `OrgOwned`).
     pub organization: bool,
+    /// The profile's social accounts, in the order GitHub serves them.
+    pub social_accounts: Vec<SocialAccountEntry>,
 }
 
 impl GithubAccount {
@@ -162,7 +230,14 @@ impl GithubAccount {
             bio: None,
             repos: Vec::new(),
             organization: false,
+            social_accounts: Vec::new(),
         }
+    }
+
+    /// The account also lists `entry` among its social accounts.
+    pub fn social_account(mut self, entry: SocialAccountEntry) -> Self {
+        self.social_accounts.push(entry);
+        self
     }
 
     /// The account is a GitHub organization.
@@ -409,6 +484,10 @@ struct GhState {
     /// then answer `403` rate-limited (`true`) or `503` (`false`) — GitHub
     /// stops answering one account's profile part way through an import.
     profile_trouble_after: Mutex<BTreeMap<String, (usize, bool)>>,
+    /// github-proof-social-accounts: accounts whose
+    /// `GET /users/{login}/social_accounts` breaks instead of serving the
+    /// list (lowercase login → trouble).
+    social_trouble: Mutex<BTreeMap<String, SocialAccountsTrouble>>,
 }
 
 impl GhState {
@@ -519,6 +598,52 @@ impl FakeGithubAccounts {
             .get_mut(&login.to_ascii_lowercase())
             .unwrap_or_else(|| panic!("FakeGithubAccounts: unknown login {login}"));
         account.bio = bio.map(str::to_string);
+    }
+
+    /// Replace a user's social accounts — the user edits the "Social accounts"
+    /// section of their GitHub profile. The order is the order GitHub serves.
+    pub fn set_social_accounts(&self, login: &str, entries: Vec<SocialAccountEntry>) {
+        let mut accounts = self.state.accounts.lock().unwrap();
+        let account = accounts
+            .get_mut(&login.to_ascii_lowercase())
+            .unwrap_or_else(|| panic!("FakeGithubAccounts: unknown login {login}"));
+        account.social_accounts = entries;
+    }
+
+    /// `GET /users/{login}/social_accounts` breaks with `trouble` (every read,
+    /// until cleared with `None`).
+    pub fn set_social_accounts_trouble(
+        &self,
+        login: &str,
+        trouble: Option<SocialAccountsTrouble>,
+    ) {
+        let mut troubles = self.state.social_trouble.lock().unwrap();
+        match trouble {
+            Some(t) => {
+                troubles.insert(login.to_ascii_lowercase(), t);
+            }
+            None => {
+                troubles.remove(&login.to_ascii_lowercase());
+            }
+        }
+    }
+
+    /// Every bearer/token credential any request carried, in arrival order.
+    /// A proof must need none (the federation bound: public data only).
+    pub fn tokens_seen(&self) -> Vec<String> {
+        self.state.seen_tokens.lock().unwrap().clone()
+    }
+
+    /// How many times the social-accounts endpoint of `login` was read.
+    pub fn social_accounts_reads_of(&self, login: &str) -> usize {
+        let wanted = format!("/users/{}/social_accounts", login.to_ascii_lowercase());
+        self.state
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.path.to_ascii_lowercase() == wanted)
+            .count()
     }
 
     /// Add (or replace by name) a repo — the user pushes new work.
@@ -1173,6 +1298,72 @@ fn route(state: &GhState, req: HttpRequest) -> HttpResponse {
             Some(a) => json_with_headers(200, &served_profile(state, a), &headers),
             None => not_found(),
         },
+        // github-proof-social-accounts: the profile's social accounts, an
+        // array of `{provider, url}` in the order GitHub serves them.
+        ["users", login, "social_accounts"] => {
+            let trouble = state
+                .social_trouble
+                .lock()
+                .unwrap()
+                .get(&login.to_ascii_lowercase())
+                .copied();
+            match (trouble, accounts.get(&login.to_ascii_lowercase())) {
+                (Some(SocialAccountsTrouble::RateLimited), _) => {
+                    let reset = now_secs() + 3_600;
+                    json_with_headers(
+                        403,
+                        &serde_json::json!({
+                            "message": "API rate limit exceeded",
+                            "documentation_url": "https://docs.github.com/rest/overview/rate-limits"
+                        }),
+                        &[
+                            ("x-ratelimit-limit", "60".to_string()),
+                            ("x-ratelimit-remaining", "0".to_string()),
+                            ("x-ratelimit-reset", reset.to_string()),
+                        ],
+                    )
+                }
+                (Some(SocialAccountsTrouble::Unavailable), _) => unavailable(),
+                (Some(SocialAccountsTrouble::NotFound), _) => not_found(),
+                (Some(SocialAccountsTrouble::NotAnArray), _) => json_with_headers(
+                    200,
+                    &serde_json::json!({"provider": "bluesky", "url": "https://bsky.app/profile/jeff.openlore.dev"}),
+                    &headers,
+                ),
+                (Some(SocialAccountsTrouble::NullUrl), _) => json_with_headers(
+                    200,
+                    &serde_json::json!([{"provider": "bluesky", "url": serde_json::Value::Null}]),
+                    &headers,
+                ),
+                (Some(SocialAccountsTrouble::OverLongList), _) => json_with_headers(
+                    200,
+                    &serde_json::Value::Array(
+                        (0..65)
+                            .map(|i| {
+                                serde_json::json!({
+                                    "provider": "generic",
+                                    "url": format!("https://example.invalid/{i}")
+                                })
+                            })
+                            .collect(),
+                    ),
+                    &headers,
+                ),
+                (None, Some(a)) => json_with_headers(
+                    200,
+                    &serde_json::Value::Array(
+                        a.social_accounts
+                            .iter()
+                            .map(|e| {
+                                serde_json::json!({"provider": e.provider, "url": e.url})
+                            })
+                            .collect(),
+                    ),
+                    &headers,
+                ),
+                (None, None) => not_found(),
+            }
+        }
         ["users", login, "repos"] => match accounts.get(&login.to_ascii_lowercase()) {
             Some(a) => json_with_headers(
                 200,
