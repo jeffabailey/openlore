@@ -1011,7 +1011,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>tests/acceptance/review_app_repos_and_accounts_several.rs::a_bio_edited_between_preview_and_confirm_stops_the_publish</p>
 
-<pre><code>A page that named only the bio route would fail, and so would one that asked the owner to tidy a link they pasted. What this does not pin is the second page of the same family, the account card that asks for a re-verify, whose production wording is still the bio-only sentence and whose pin therefore passes while that text stands; it moves with that wording decision
+<pre><code>A page that named only the bio route would fail, and so would one that asked the owner to tidy a link they pasted. What stays bio-only by a recorded decision of mine, and is therefore not refused anywhere, is the ownership-verify step: its three refusal sentences for a bio that names no DID, holds no bio at all or holds another DID, and the one word that marks an account unverified in the account list. Those are reached only after a check that found no Bluesky link, so each is true where it is shown, and the retirement of the bio fallback - a later Request by scope - will reword them with its own wording decision behind it
 </code></pre>
 
 <h6>Obligations</h6>
@@ -1038,6 +1038,58 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <p>tests/acceptance/review_app_repos_and_accounts.rs::an_account_that_needs_re_verifying_shows_no_repo_list</p>
 
 <pre><code>A card naming only the bio route would fail, and so would one that asked the owner to tidy a link they pasted or claimed a Bluesky handle does not exist. What it does not pin is the refusal page of the publish path, which carries the same two-source promise in its own words and has its own row
+</code></pre>
+
+<h6>Obligations</h6>
+
+<p>None.</p>
+
+<h5>Covers</h5>
+
+<p>P3</p>
+
+<pre><code>An owner of the hosted review app scans again while one of her accounts, which lists no Bluesky profile link, has lost the DID from its bio, and again when no account of hers proves it
+</code></pre>
+
+<pre><code>The scan summary names that account, says it no longer proves the DID because neither its bio nor a Bluesky link in its social accounts does, and tells her to add the Bluesky profile link to its GitHub social accounts or put the DID back while that fallback stands, then verify; its repos are not read and its suggestions hide, while a passing account&#x27;s stay shown
+</code></pre>
+
+<pre><code>When a scan skips one of my accounts I read why in both places that were checked, and both ways to fix it, right where the skipped account is named
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/review_app_repos_and_accounts_several.rs::an_account_that_fails_its_check_is_skipped_named_and_hidden</p>
+
+<pre><code>A summary naming only the bio would fail, for one account and for all of them. The sibling scenario where every account fails pins the same sentence per account, so a build that got it right for one and wrong for the rest would fail too. Not pinned here: the account-step alert that explains a stale link, whose two-source rewording has not landed yet
+</code></pre>
+
+<h6>Obligations</h6>
+
+<p>None.</p>
+
+<h5>Covers</h5>
+
+<p>P3</p>
+
+<pre><code>An owner of the hosted review app scans again after the DID left the bio of the account her queue is signed in against, which lists no Bluesky profile link
+</code></pre>
+
+<pre><code>The queue says that account no longer proves her DID in neither its bio nor a Bluesky link among its social accounts, so nothing was scanned; her published claims are untouched and her pending suggestions are hidden until she re-verifies; and it offers both ways back - add the Bluesky profile link to that profile&#x27;s social accounts, or put the DID back in its bio while that fallback stands - beside the separate case of an account that changed hands
+</code></pre>
+
+<pre><code>When my own account stops proving me, my queue tells me nothing was lost, which two places were checked, both ways to fix it, and what to do instead if that account is no longer mine
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/review_app_lifecycle.rs::a_failed_re_check_blocks_the_scan_and_keeps_published_claims_untouched</p>
+
+<pre><code>An alert naming only the bio route would fail, and so would one that dropped the changed-hands case, which names a different situation rather than a second source. What it does not pin is the instructions paragraph a new owner reads before any check has run, which carries no refusal and no pin
 </code></pre>
 
 <h6>Obligations</h6>

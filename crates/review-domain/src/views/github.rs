@@ -6,7 +6,7 @@ use super::*;
 use crate::link_plan::{LinkPlan, LinkRefusal};
 use crate::ownership::OwnershipRefusal;
 use crate::repo_scope::MAX_GITHUB_ACCOUNTS;
-use ports::claim_domain::identity_link::LinkRecord;
+use ports::claim_domain::identity_link::{bluesky_profile_url, LinkRecord};
 use review_ports::{AccountRefusal, GithubLink};
 
 /// The label of the button that checks the bio.
@@ -213,13 +213,29 @@ fn github_page(
             @if let Some((outcome, message)) = notice {
                 p role=(outcome_role(outcome)) { (message) }
             }
+            // The copyable DID block stays: BOTH ways of proving the account
+            // need it — the DID-form profile link and the bio fallback.
             p { "Your DID:" }
             p { code id="your-did" { (session_did) } " " a href="#your-did" data-copy=(session_did) { "Copy" } }
+            // The social-accounts link is the proof going forward, so it is
+            // what this page asks for first; the DID in the bio still works
+            // and is named as the fallback it now is (ADR-ADR-002). It never
+            // asks for a pasted link to be tidied (a share query or a
+            // fragment is stripped before admission) and never says a
+            // Bluesky handle does not exist.
             p {
-                "Add this exact DID anywhere in the bio of your GitHub profile \
-                 (github.com/settings/profile). It shows that you, the person signed in \
-                 here, control that GitHub account. Then enter your GitHub username and \
-                 press Verify."
+                "Add your Bluesky profile link to the social accounts of your GitHub profile \
+                 (github.com/settings/profile): the plain link the Bluesky app offers, such as "
+                // Built by the pure core, which owns every bsky.app literal
+                // (bluesky_proof_admission_only_in_pure_core).
+                code { (bluesky_profile_url("your.handle")) }
+                ", or the DID form above if you prefer. Either shows that you, the person \
+                 signed in here, control that GitHub account."
+            }
+            p {
+                "Putting the DID above anywhere in that profile's bio still works and is \
+                 checked too, as the fallback while it lasts. Then enter your GitHub \
+                 username and press Verify."
             }
             form method="post" action="/github" {
                 (csrf_field(csrf_token))
@@ -423,8 +439,13 @@ fn link_not_published_reason(why: &LinkNotPublished, login: &str) -> String {
              confirmed it."
         }
         LinkNotPublished::ProofGone => {
-            "The proof is gone: your GitHub bio no longer names your DID. \
-             Put it back, then press \"Publish this link\" for a fresh preview."
+            // Neither public source proved it (ADR-ADR-002): both are named,
+            // the social-accounts link first. Never asks for a pasted link
+            // to be tidied, never says a handle does not exist.
+            "The proof is gone: your GitHub profile names your DID neither in its bio nor in a \
+             Bluesky link among its social accounts. Add your Bluesky profile link to your \
+             GitHub social accounts, or put the DID back in the bio while that fallback \
+             stands, then press \"Publish this link\" for a fresh preview."
         }
         LinkNotPublished::SessionExpired => {
             "Your Bluesky session has expired. Sign in again, \

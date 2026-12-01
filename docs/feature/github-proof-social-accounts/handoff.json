@@ -538,7 +538,7 @@
 ],
 "disposition": {
 "kind": "Tested",
-"still_passes_if": "F737",
+"still_passes_if": "F761",
 "test": "tests/acceptance/review_app_repos_and_accounts_several.rs::a_bio_edited_between_preview_and_confirm_stops_the_publish"
 },
 "expected": "F735",
@@ -557,6 +557,32 @@
 "expected": "F739",
 "stimulus": "F738",
 "user_result": "F740"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F765",
+"test": "tests/acceptance/review_app_repos_and_accounts_several.rs::an_account_that_fails_its_check_is_skipped_named_and_hidden"
+},
+"expected": "F763",
+"stimulus": "F762",
+"user_result": "F764"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F769",
+"test": "tests/acceptance/review_app_lifecycle.rs::a_failed_re_check_blocks_the_scan_and_keeps_published_claims_untouched"
+},
+"expected": "F767",
+"stimulus": "F766",
+"user_result": "F768"
 }
 ]
 },
@@ -564,7 +590,7 @@
 "B": 11,
 "C": 3,
 "E": 15,
-"F": 746,
+"F": 769,
 "L": 13,
 "N": 5,
 "P": 4,
@@ -1047,7 +1073,9 @@
 "F680",
 "F694",
 "F695",
-"F696"
+"F696",
+"F749",
+"F750"
 ],
 "equality": [
 {
@@ -1329,6 +1357,36 @@
 "kind": "http-route",
 "locator": "crates/openlore-review-app/src/proof_sources.rs:73",
 "reason": "F746"
+},
+{
+"decision": "Migrated",
+"kind": "renderer",
+"locator": "crates/review-domain/src/views/queue.rs:261",
+"reason": "F756"
+},
+{
+"decision": "Migrated",
+"kind": "renderer",
+"locator": "crates/review-domain/src/views/queue.rs:299",
+"reason": "F757"
+},
+{
+"decision": "Migrated",
+"kind": "renderer",
+"locator": "crates/review-domain/src/views/queue.rs:744",
+"reason": "F758"
+},
+{
+"decision": "Migrated",
+"kind": "renderer",
+"locator": "crates/review-domain/src/views/github.rs:426",
+"reason": "F759"
+},
+{
+"decision": "Migrated",
+"kind": "renderer",
+"locator": "crates/review-domain/src/views/github.rs:219",
+"reason": "F760"
 }
 ],
 "laws": [
@@ -2139,6 +2197,36 @@
 "locator": "crates/openlore-review-app/src/proof_sources.rs:73",
 "reason": "F745",
 "symbol": "read_in_request"
+},
+{
+"decision": "Extend",
+"locator": "crates/review-domain/src/views/queue.rs:257",
+"reason": "F751",
+"symbol": "account_check_message"
+},
+{
+"decision": "Extend",
+"locator": "crates/review-domain/src/views/queue.rs:291",
+"reason": "F752",
+"symbol": "skipped_repo_message"
+},
+{
+"decision": "Extend",
+"locator": "crates/review-domain/src/views/queue.rs:740",
+"reason": "F753",
+"symbol": "NeedsReverify"
+},
+{
+"decision": "Extend",
+"locator": "crates/review-domain/src/views/github.rs:410",
+"reason": "F754",
+"symbol": "link_not_published_reason"
+},
+{
+"decision": "Extend",
+"locator": "crates/review-domain/src/views/github.rs:201",
+"reason": "F755",
+"symbol": "github_page"
 }
 ],
 "risks": [
@@ -2518,6 +2606,16 @@
 "change": "Create",
 "path": "crates/openlore-review-app/src/proof_sources.rs",
 "reason": "F742"
+},
+{
+"change": "Extend",
+"path": "crates/review-domain/src/views/queue.rs",
+"reason": "F747"
+},
+{
+"change": "Extend",
+"path": "crates/review-domain/src/views/github.rs",
+"reason": "F748"
 }
 ],
 "verification": [
@@ -3290,7 +3388,6 @@
 "F734": "An owner of the hosted review app confirms a publish after the DID left the bio of an account that lists no Bluesky profile link",
 "F735": "The page says nothing was published, names the account, says that it neither names the DID in its bio nor lists a Bluesky link that resolves to it, and tells the owner to add the Bluesky profile link to the GitHub social accounts or to put the DID back while that fallback stands, verify, then publish again; and nothing is written",
 "F736": "When my publish is refused I read which account failed and both ways I can fix it, not only the one that is on its way out",
-"F737": "A page that named only the bio route would fail, and so would one that asked the owner to tidy a link they pasted. What this does not pin is the second page of the same family, the account card that asks for a re-verify, whose production wording is still the bio-only sentence and whose pin therefore passes while that text stands; it moves with that wording decision",
 "F738": "An owner of the hosted review app opens the repo list of an account whose proof no longer holds",
 "F739": "The card says the account no longer proves the DID, naming both places that were checked - its bio does not name it and its social accounts list no Bluesky link that resolves to it - tells the owner to add the Bluesky profile link or put the DID back while that fallback stands, then verify, and shows no repo list until then",
 "F74": "The CLI needs the same SSRF-guarded lookup under its own user agent; a guarded_for_cli constructor beside guarded and guarded_for_sign_in adds the caller name without a second client build (U-49 keeps every constructor guarded).",
@@ -3301,7 +3398,30 @@
 "F744": "The craft dedupe round hoisted the missing-answer rule into one pure owner, which is better than the design had it: a planned handle nobody resolved yields Unavailable, never a refusal, so no caller can disprove a link on a resolution nobody made. It replaces the per-caller lookup the gate decision described, and serves the publish gate and every request shell that cannot resolve lazily.",
 "F745": "No existing symbol owned the request-scoped two-source read loop; leaving it inline in each route would have restated the plan and the budget in two shells, which is what handles_to_resolve exists to prevent.",
 "F746": "NEW module owning the request loop for the publish and share paths: it computes the handles_to_resolve plan, resolves each planned handle through the already-wired lookup, memoizes per request, and passes bio, social accounts and resolutions into OwnerProofRead, so an outage or a missing answer reaches the gate as Unfinished rather than as a refusal.",
+"F747": "Three live bio-only proof-gone sentences, each reached exactly when the two-source check failed: account_check_message Failed arm, skipped_repo_message AccountUnverified arm, and the GithubStep::NeedsReverify alert. The outage arm of account_check_message must NOT change.",
+"F748": "Two sites: the LinkNotPublished::ProofGone sentence, which is bio-only after a failed two-source check, and the \"Prove your GitHub account is yours\" INSTRUCTIONS paragraph, which still tells every new user to add a DID to their bio - the exact thing promise P1 removes.",
+"F749": "Precise inventory of the user-facing proof wording, so a later reader can tell what remains from what is done. Row 31 still-passes-if said \"the account card that asks for a re-verify\" remained bio-only; that card is views/repos.rs::needs_reverifying_message, which WAS declared and migrated, so that phrasing is now stale. The complete set under the two-source wording rule is five refusal surfaces: views/publish.rs::proof_no_longer_holds_page (done), views/repos.rs::needs_reverifying_message (done), views/queue.rs::account_check_message Failed arm, views/queue.rs::skipped_repo_message AccountUnverified arm, views/queue.rs GithubStep::NeedsReverify, and views/github.rs::link_not_published_reason ProofGone arm - the last four declared in this round. Beside them, one INSTRUCTIONS surface, views/github.rs::github_page, which the refusal rule does not cover and which is declared separately. Two arms must NOT change and are named so nobody migrates them by pattern: account_check_message NotReached, which is the outage wording, and link_not_published_reason NotProven, which is already source-neutral. On the CLI side the equivalent owners are render/identity.rs check_plainly, source_phrase and remediation_for, already landed.",
 "F75": "It is the single gate that mints a SigningPermit; the owner tier must read the same two sources as the person proof, so the rule stays in one place rather than diverging between the CLI and the review app.",
+"F750": "Open completion item with its owner, surfaced by this sweep rather than left to be discovered: the OwnershipRefusal pages in views/github.rs - DidMissing at line 87, NoBio at 91, DifferentDid at 95 - and the account-list line at 256 (\"unverified: put your DID back in its bio, then press Verify again\") are bio-only and TRUE BUT INCOMPLETE. Under the recorded refusal-mapping decision those pages are shown when NO Bluesky link was found at all, so their sentence is not false; what they lack is the now-primary remediation, which is to add the Bluesky link. I did not change them in this round on purpose: the mapping decision deliberately froze them because existing acceptance files PIN those pages, so rewording them migrates those pins, and that cost belongs to the acceptance designer to accept, not to a wording round to slip through. The variant SELECTION stays frozen either way - OwnershipRefusal is unchanged. Owner: the acceptance designer, to decide whether to migrate the pinned pages and add the social-accounts remediation to all four sentences; if they decline, the sentences stay as they are and this row records why.",
+"F751": "It owns what the queue says about an account whose latest check failed. Only its Failed arm changes; its NotReached arm is the OUTAGE wording and is already correct, so it stays byte-for-byte - blurring the two would lose the outage-versus-decision split at a user surface. Its doc comment claim that it \"names the account, never its bio or the DID\" is already false and migrates with the sentence.",
+"F752": "It owns why a chosen repo was skipped; its AccountUnverified arm gives the reason and the fix, both bio-only today.",
+"F753": "FOUND BY SWEEP, not named in the finding: the GithubStep::NeedsReverify alert is a fourth bio-only proof-gone sentence. Its existing \"(or, if that account changed hands, link your own)\" clause is about a different case, not a second source, so it is not partially migrated.",
+"F754": "It owns why a link was not published. Only its ProofGone arm changes; its NotProven arm is already source-neutral (\"Your GitHub profile did not prove this link when you confirmed it\") and stays as it is, so nobody should \"fix\" it.",
+"F755": "FOUND BY SWEEP and outside the refusal rule, which is why both the finding and my own wording rule missed it: this is the INSTRUCTIONS page, not a refusal, and it is the most user-visible wrong sentence in the feature.",
+"F756": "Failed arm: \"Your DID is not in the bio of github.com/{login}, so its repos were not read and its suggestions are hidden. Put your DID back, then verify.\" Same two-source wording rule as crates/review-domain/src/views/publish.rs and views/repos.rs: it names BOTH sources - the account neither names the DID in its bio nor lists a Bluesky link that resolves to it - and offers the social-accounts remediation FIRST, asking the user to add their Bluesky profile link to the GitHub social accounts, or to put the DID back in the bio while that fallback stands. It never asks the user to strip a share query or a fragment from the link they pasted, and it never says a handle does not exist when a handle merely failed to resolve. The NotReached arm beside it is unchanged.",
+"F757": "AccountUnverified arm: the reason \"its account's bio no longer holds your DID\" and the fix \"Put your DID back, then verify.\" Same two-source wording rule as crates/review-domain/src/views/publish.rs and views/repos.rs: it names BOTH sources - the account neither names the DID in its bio nor lists a Bluesky link that resolves to it - and offers the social-accounts remediation FIRST, asking the user to add their Bluesky profile link to the GitHub social accounts, or to put the DID back in the bio while that fallback stands. It never asks the user to strip a share query or a fragment from the link they pasted, and it never says a handle does not exist when a handle merely failed to resolve.",
+"F758": "NeedsReverify alert: \"Your DID is no longer in github.com/{login}'s bio, so we didn't scan ... put your DID back in the bio (or, if that account changed hands, link your own), then verify.\" Same two-source wording rule as crates/review-domain/src/views/publish.rs and views/repos.rs: it names BOTH sources - the account neither names the DID in its bio nor lists a Bluesky link that resolves to it - and offers the social-accounts remediation FIRST, asking the user to add their Bluesky profile link to the GitHub social accounts, or to put the DID back in the bio while that fallback stands. It never asks the user to strip a share query or a fragment from the link they pasted, and it never says a handle does not exist when a handle merely failed to resolve. The changed-hands clause is kept, since it names a case the two-source rule does not.",
+"F759": "ProofGone arm: \"The proof is gone: your GitHub bio no longer names your DID. Put it back, then press Publish this link for a fresh preview.\" Same two-source wording rule as crates/review-domain/src/views/publish.rs and views/repos.rs: it names BOTH sources - the account neither names the DID in its bio nor lists a Bluesky link that resolves to it - and offers the social-accounts remediation FIRST, asking the user to add their Bluesky profile link to the GitHub social accounts, or to put the DID back in the bio while that fallback stands. It never asks the user to strip a share query or a fragment from the link they pasted, and it never says a handle does not exist when a handle merely failed to resolve.",
+"F760": "The \"Prove your GitHub account is yours\" paragraph still reads \"Add this exact DID anywhere in the bio of your GitHub profile ... Then enter your GitHub username and press Verify\", which tells every NEW user to do exactly what promise P1 removes - no raw DID in the bio. The primary instruction becomes the social-accounts link: add your Bluesky profile link (https://bsky.app/profile/<your handle or DID>) to your GitHub profile social accounts, then enter your GitHub username and press Verify; the DID-in-bio instruction stays named as the fallback that still works while it stands. The copyable DID block stays, because the bio fallback and the DID-form link both need it.",
+"F761": "A page that named only the bio route would fail, and so would one that asked the owner to tidy a link they pasted. What stays bio-only by a recorded decision of mine, and is therefore not refused anywhere, is the ownership-verify step: its three refusal sentences for a bio that names no DID, holds no bio at all or holds another DID, and the one word that marks an account unverified in the account list. Those are reached only after a check that found no Bluesky link, so each is true where it is shown, and the retirement of the bio fallback - a later Request by scope - will reword them with its own wording decision behind it",
+"F762": "An owner of the hosted review app scans again while one of her accounts, which lists no Bluesky profile link, has lost the DID from its bio, and again when no account of hers proves it",
+"F763": "The scan summary names that account, says it no longer proves the DID because neither its bio nor a Bluesky link in its social accounts does, and tells her to add the Bluesky profile link to its GitHub social accounts or put the DID back while that fallback stands, then verify; its repos are not read and its suggestions hide, while a passing account's stay shown",
+"F764": "When a scan skips one of my accounts I read why in both places that were checked, and both ways to fix it, right where the skipped account is named",
+"F765": "A summary naming only the bio would fail, for one account and for all of them. The sibling scenario where every account fails pins the same sentence per account, so a build that got it right for one and wrong for the rest would fail too. Not pinned here: the account-step alert that explains a stale link, whose two-source rewording has not landed yet",
+"F766": "An owner of the hosted review app scans again after the DID left the bio of the account her queue is signed in against, which lists no Bluesky profile link",
+"F767": "The queue says that account no longer proves her DID in neither its bio nor a Bluesky link among its social accounts, so nothing was scanned; her published claims are untouched and her pending suggestions are hidden until she re-verifies; and it offers both ways back - add the Bluesky profile link to that profile's social accounts, or put the DID back in its bio while that fallback stands - beside the separate case of an account that changed hands",
+"F768": "When my own account stops proving me, my queue tells me nothing was lost, which two places were checked, both ways to fix it, and what to do instead if that account is no longer mine",
+"F769": "An alert naming only the bio route would fail, and so would one that dropped the changed-hands case, which names a different situation rather than a second source. What it does not pin is the instructions paragraph a new owner reads before any check has run, which carries no refusal and no pin",
 "F79": "Its delegation to the pure bio matcher is unchanged and its property tests stay the ADR-085 section 1 regression guardrail.",
 "F8": "Repo authority proofs (ADR-087 .github/openlore-authority file) stay unchanged.",
 "F80": "No existing symbol parses or carries a bsky.app profile link: the bio matcher tokenizes prose, the URL evidence helpers only strip a github.com prefix, and claim-domain deliberately has no url dependency. Its own type is what makes a non-profile URL unrepresentable as a proof.",

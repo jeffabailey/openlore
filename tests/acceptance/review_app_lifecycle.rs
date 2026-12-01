@@ -122,7 +122,8 @@ fn ownership_is_re_checked_before_every_scrape() {
 ///   And she removed her DID from her GitHub bio
 ///   When she scans again
 ///   Then no repo is read and no new suggestions are created
-///   And her link shows as unverified with instructions to restore the DID and re-verify
+///   And her link shows as unverified, naming both places that no longer prove her DID
+///     and both ways to fix it, and the case of an account that changed hands
 ///   And her 3 published claims in her PDS are unchanged
 ///   And her 2 pending suggestions are hidden, not deleted
 /// ```
@@ -136,12 +137,20 @@ fn a_failed_re_check_blocks_the_scan_and_keeps_published_claims_untouched() {
     assert_eq!(when_scan_finishes(&mut browser), "ownership_failed");
     let text = browser.page.text();
     assert!(
-        text.contains("Your DID is no longer in github.com/priyaraman's bio, so we didn't scan."),
+        text.contains(
+            "github.com/priyaraman no longer proves your DID, in neither its bio nor a \
+             Bluesky link among its social accounts, so we didn't scan."
+        ),
         "{text}"
     );
     assert!(
         text.contains("Your published claims are untouched")
-            && text.contains("hidden until you re-verify"),
+            && text.contains("hidden until you re-verify")
+            && text.contains(
+                "add your Bluesky profile link to that profile's GitHub social accounts, \
+                 or put your DID back in its bio while that fallback stands (or, if that \
+                 account changed hands, link your own), then verify."
+            ),
         "{text}"
     );
     assert_eq!(

@@ -246,6 +246,22 @@ Create
 The request shell the publish-gate repair needs: it owns the two-source read loop in one place - the owner profile, the social accounts when the bio does not prove, and the resolutions for exactly the handles handles_to_resolve planned - and hands the collected answers to the pure gate. Declared now because the gate repair gave the review app a resolving shell that the earlier closure did not name.
 ```
 
+crates\/review\-domain\/src\/views\/queue\.rs
+
+Extend
+
+```text
+Three live bio-only proof-gone sentences, each reached exactly when the two-source check failed: account_check_message Failed arm, skipped_repo_message AccountUnverified arm, and the GithubStep::NeedsReverify alert. The outage arm of account_check_message must NOT change.
+```
+
+crates\/review\-domain\/src\/views\/github\.rs
+
+Extend
+
+```text
+Two sites: the LinkNotPublished::ProofGone sentence, which is bio-only after a failed two-source check, and the "Prove your GitHub account is yours" INSTRUCTIONS paragraph, which still tells every new user to add a DID to their bio - the exact thing promise P1 removes.
+```
+
 tests\/acceptance\/github\_proof\_social\_accounts\.rs
 
 #### Verification
@@ -440,6 +456,14 @@ The gate decision over the resolutions, with outage and decision kept apart. may
 
 ```text
 Publish-time resolution budget. The request shell computes its plan with handles_to_resolve, so the publish path inherits the same bounds as every other path: at most BLUESKY_LINK_LIMIT = 4 resolutions, deduped by normalized reference, and ZERO when the bio or a DID-form link already proves - which is the common case, so the common publish costs no resolution at all. The ADR-089 section 4 per-request memo extends to the resolutions, so a batch of up to 25 suggestions over one account resolves that account once. Request arithmetic amended: a preview or confirm costs up to 3 GitHub requests as already recorded, plus at most 4 atproto resolutions, which are not GitHub budget.
+```
+
+```text
+Precise inventory of the user-facing proof wording, so a later reader can tell what remains from what is done. Row 31 still-passes-if said "the account card that asks for a re-verify" remained bio-only; that card is views/repos.rs::needs_reverifying_message, which WAS declared and migrated, so that phrasing is now stale. The complete set under the two-source wording rule is five refusal surfaces: views/publish.rs::proof_no_longer_holds_page (done), views/repos.rs::needs_reverifying_message (done), views/queue.rs::account_check_message Failed arm, views/queue.rs::skipped_repo_message AccountUnverified arm, views/queue.rs GithubStep::NeedsReverify, and views/github.rs::link_not_published_reason ProofGone arm - the last four declared in this round. Beside them, one INSTRUCTIONS surface, views/github.rs::github_page, which the refusal rule does not cover and which is declared separately. Two arms must NOT change and are named so nobody migrates them by pattern: account_check_message NotReached, which is the outage wording, and link_not_published_reason NotProven, which is already source-neutral. On the CLI side the equivalent owners are render/identity.rs check_plainly, source_phrase and remediation_for, already landed.
+```
+
+```text
+Open completion item with its owner, surfaced by this sweep rather than left to be discovered: the OwnershipRefusal pages in views/github.rs - DidMissing at line 87, NoBio at 91, DifferentDid at 95 - and the account-list line at 256 ("unverified: put your DID back in its bio, then press Verify again") are bio-only and TRUE BUT INCOMPLETE. Under the recorded refusal-mapping decision those pages are shown when NO Bluesky link was found at all, so their sentence is not false; what they lack is the now-primary remediation, which is to add the Bluesky link. I did not change them in this round on purpose: the mapping decision deliberately froze them because existing acceptance files PIN those pages, so rewording them migrates those pins, and that cost belongs to the acceptance designer to accept, not to a wording round to slip through. The variant SELECTION stays frozen either way - OwnershipRefusal is unchanged. Owner: the acceptance designer, to decide whether to migrate the pinned pages and add the social-accounts remediation to all four sentences; if they decline, the sentences stay as they are and this row records why.
 ```
 
 ##### Constraints
@@ -956,6 +980,56 @@ CreateNew
 No existing symbol owned the request-scoped two-source read loop; leaving it inline in each route would have restated the plan and the budget in two shells, which is what handles_to_resolve exists to prevent.
 ```
 
+account\_check\_message
+
+crates\/review\-domain\/src\/views\/queue\.rs\:257
+
+Extend
+
+```text
+It owns what the queue says about an account whose latest check failed. Only its Failed arm changes; its NotReached arm is the OUTAGE wording and is already correct, so it stays byte-for-byte - blurring the two would lose the outage-versus-decision split at a user surface. Its doc comment claim that it "names the account, never its bio or the DID" is already false and migrates with the sentence.
+```
+
+skipped\_repo\_message
+
+crates\/review\-domain\/src\/views\/queue\.rs\:291
+
+Extend
+
+```text
+It owns why a chosen repo was skipped; its AccountUnverified arm gives the reason and the fix, both bio-only today.
+```
+
+NeedsReverify
+
+crates\/review\-domain\/src\/views\/queue\.rs\:740
+
+Extend
+
+```text
+FOUND BY SWEEP, not named in the finding: the GithubStep::NeedsReverify alert is a fourth bio-only proof-gone sentence. Its existing "(or, if that account changed hands, link your own)" clause is about a different case, not a second source, so it is not partially migrated.
+```
+
+link\_not\_published\_reason
+
+crates\/review\-domain\/src\/views\/github\.rs\:410
+
+Extend
+
+```text
+It owns why a link was not published. Only its ProofGone arm changes; its NotProven arm is already source-neutral ("Your GitHub profile did not prove this link when you confirmed it") and stays as it is, so nobody should "fix" it.
+```
+
+github\_page
+
+crates\/review\-domain\/src\/views\/github\.rs\:201
+
+Extend
+
+```text
+FOUND BY SWEEP and outside the refusal rule, which is why both the finding and my own wording rule missed it: this is the INSTRUCTIONS page, not a refusal, and it is the most user-visible wrong sentence in the feature.
+```
+
 ##### Impact
 
 pure\-core\-module
@@ -1406,6 +1480,56 @@ Changed
 
 ```text
 NEW module owning the request loop for the publish and share paths: it computes the handles_to_resolve plan, resolves each planned handle through the already-wired lookup, memoizes per request, and passes bio, social accounts and resolutions into OwnerProofRead, so an outage or a missing answer reaches the gate as Unfinished rather than as a refusal.
+```
+
+renderer
+
+crates\/review\-domain\/src\/views\/queue\.rs\:261
+
+Migrated
+
+```text
+Failed arm: "Your DID is not in the bio of github.com/{login}, so its repos were not read and its suggestions are hidden. Put your DID back, then verify." Same two-source wording rule as crates/review-domain/src/views/publish.rs and views/repos.rs: it names BOTH sources - the account neither names the DID in its bio nor lists a Bluesky link that resolves to it - and offers the social-accounts remediation FIRST, asking the user to add their Bluesky profile link to the GitHub social accounts, or to put the DID back in the bio while that fallback stands. It never asks the user to strip a share query or a fragment from the link they pasted, and it never says a handle does not exist when a handle merely failed to resolve. The NotReached arm beside it is unchanged.
+```
+
+renderer
+
+crates\/review\-domain\/src\/views\/queue\.rs\:299
+
+Migrated
+
+```text
+AccountUnverified arm: the reason "its account's bio no longer holds your DID" and the fix "Put your DID back, then verify." Same two-source wording rule as crates/review-domain/src/views/publish.rs and views/repos.rs: it names BOTH sources - the account neither names the DID in its bio nor lists a Bluesky link that resolves to it - and offers the social-accounts remediation FIRST, asking the user to add their Bluesky profile link to the GitHub social accounts, or to put the DID back in the bio while that fallback stands. It never asks the user to strip a share query or a fragment from the link they pasted, and it never says a handle does not exist when a handle merely failed to resolve.
+```
+
+renderer
+
+crates\/review\-domain\/src\/views\/queue\.rs\:744
+
+Migrated
+
+```text
+NeedsReverify alert: "Your DID is no longer in github.com/{login}'s bio, so we didn't scan ... put your DID back in the bio (or, if that account changed hands, link your own), then verify." Same two-source wording rule as crates/review-domain/src/views/publish.rs and views/repos.rs: it names BOTH sources - the account neither names the DID in its bio nor lists a Bluesky link that resolves to it - and offers the social-accounts remediation FIRST, asking the user to add their Bluesky profile link to the GitHub social accounts, or to put the DID back in the bio while that fallback stands. It never asks the user to strip a share query or a fragment from the link they pasted, and it never says a handle does not exist when a handle merely failed to resolve. The changed-hands clause is kept, since it names a case the two-source rule does not.
+```
+
+renderer
+
+crates\/review\-domain\/src\/views\/github\.rs\:426
+
+Migrated
+
+```text
+ProofGone arm: "The proof is gone: your GitHub bio no longer names your DID. Put it back, then press Publish this link for a fresh preview." Same two-source wording rule as crates/review-domain/src/views/publish.rs and views/repos.rs: it names BOTH sources - the account neither names the DID in its bio nor lists a Bluesky link that resolves to it - and offers the social-accounts remediation FIRST, asking the user to add their Bluesky profile link to the GitHub social accounts, or to put the DID back in the bio while that fallback stands. It never asks the user to strip a share query or a fragment from the link they pasted, and it never says a handle does not exist when a handle merely failed to resolve.
+```
+
+renderer
+
+crates\/review\-domain\/src\/views\/github\.rs\:219
+
+Migrated
+
+```text
+The "Prove your GitHub account is yours" paragraph still reads "Add this exact DID anywhere in the bio of your GitHub profile ... Then enter your GitHub username and press Verify", which tells every NEW user to do exactly what promise P1 removes - no raw DID in the bio. The primary instruction becomes the social-accounts link: add your Bluesky profile link (https://bsky.app/profile/<your handle or DID>) to your GitHub profile social accounts, then enter your GitHub username and press Verify; the DID-in-bio instruction stays named as the fallback that still works while it stands. The copyable DID block stays, because the bio fallback and the DID-form link both need it.
 ```
 
 ##### Agreement

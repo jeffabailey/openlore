@@ -146,7 +146,7 @@ fn jeff_sees_exactly_what_a_link_would_publish_before_anything_is_written() {
 /// guards is unchanged: none of these bios makes a link, nothing is
 /// published, and nothing is recorded.
 #[test]
-fn no_link_is_made_unless_the_bio_names_jeffs_exact_did() {
+fn no_link_is_made_unless_a_source_names_jeffs_exact_did() {
     let upper = MY_DID.to_ascii_uppercase();
     let rows: [(&str, Option<&str>, Verdict); 6] = [
         ("no bio", None, Verdict::LinkAbsent),

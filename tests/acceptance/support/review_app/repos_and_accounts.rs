@@ -72,10 +72,12 @@ pub const IMPORT_FIELD: &str = "repo";
 pub const LISTING_RATE_LIMITED: &str = "GitHub is rate-limiting the app, so your repo list couldn't be loaded. Your saved choice is unchanged. Please try again in a few minutes.";
 pub const ACCOUNT_FIELD: &str = "github_login";
 
-/// The scan summary line of an account whose bio check failed (journey mockup 4).
+/// The scan summary line of an account neither of whose public sources proved
+/// the DID (journey mockup 4, ADR-ADR-002: both places are named, and both
+/// ways to fix it).
 pub fn failed_check_summary(account: Account) -> String {
     format!(
-        "Your DID is not in the bio of {}, so its repos were not read and its suggestions are hidden. Put your DID back, then verify.",
+        "{} no longer proves your DID — neither its bio nor a Bluesky link in its social accounts — so its repos were not read and its suggestions are hidden. Add your Bluesky profile link to its GitHub social accounts, or put the DID back in its bio while that fallback stands, then verify.",
         account.page_name()
     )
 }

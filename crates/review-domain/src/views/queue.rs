@@ -253,13 +253,22 @@ pub fn scan_summary_by_account(counts: ScanCounts, checks: &[AccountChecked<'_>]
 
 /// Why an account's repos were not read in the latest scan, and what to do
 /// (journey mockup 4); nothing for an account whose check passed. It names
-/// the account, never its bio or the DID.
+/// the account, never its bio, its links or the DID.
+///
+/// A failed check means NEITHER public source proved the DID (ADR-ADR-002),
+/// so both are named and the social-accounts link comes first: that is the
+/// proof going forward, and the bio is the fallback on its way out. It never
+/// asks the owner to tidy a link they pasted (a share query or a fragment is
+/// stripped before admission) and never says a Bluesky handle does not
+/// exist (what a check sees is a document that does not confirm it).
 pub fn account_check_message(check: &AccountChecked<'_>) -> Option<String> {
     match check.outcome {
         AccountCheckOutcome::Passed => None,
         AccountCheckOutcome::Failed => Some(format!(
-            "Your DID is not in the bio of github.com/{}, so its repos were not read and its \
-             suggestions are hidden. Put your DID back, then verify.",
+            "github.com/{} no longer proves your DID — neither its bio nor a Bluesky link in \
+             its social accounts — so its repos were not read and its suggestions are hidden. \
+             Add your Bluesky profile link to its GitHub social accounts, or put the DID back \
+             in its bio while that fallback stands, then verify.",
             check.login
         )),
         AccountCheckOutcome::NotReached => Some(format!(
@@ -289,15 +298,19 @@ fn summary_after(head: String, counts: ScanCounts) -> String {
 }
 
 /// Why a chosen repo was skipped and the fix (AC-002.4): it names the repo,
-/// never its owner's bio or DID.
+/// never its owner's bio, links or DID. An unverified account is one whose
+/// TWO public sources both stopped proving the DID (ADR-ADR-002), so both
+/// are named and the social-accounts link comes first; the fix never asks
+/// for a pasted link to be tidied and never says a handle does not exist.
 pub fn skipped_repo_message(skipped: &SkippedScanRepo) -> String {
     let (reason, fix) = match skipped.reason {
         RepoSkipReason::Archived => ("archived", "Untick it, or unarchive it on GitHub."),
         RepoSkipReason::Fork => ("a fork", "Untick it."),
         RepoSkipReason::MissingOrTransferred => ("missing or owned by someone else", "Untick it."),
         RepoSkipReason::AccountUnverified => (
-            "its account's bio no longer holds your DID",
-            "Put your DID back, then verify.",
+            "its account proves your DID in neither its bio nor its social accounts",
+            "Add your Bluesky profile link to its GitHub social accounts, or put the DID back \
+             in its bio, then verify.",
         ),
     };
     format!(
@@ -725,11 +738,19 @@ pub fn review_page_of_scan(view: &QueueView<'_>, details: &ScanDetails<'_>) -> S
                     a href="/github" { "Verify GitHub ownership" }
                 }
                 GithubStep::NeedsReverify { login } => {
+                    // NEITHER public source proves it (ADR-ADR-002): both are
+                    // named, the social-accounts link first. The "changed
+                    // hands" clause is kept verbatim: it names a DIFFERENT
+                    // case (another person holds that account now), not a
+                    // second source.
                     p role="alert" {
-                        "Your DID is no longer in github.com/" (login) "'s bio, so we didn't scan. \
+                        "github.com/" (login) " no longer proves your DID, in neither its bio \
+                         nor a Bluesky link among its social accounts, so we didn't scan. \
                          Your published claims are untouched; your pending suggestions are \
-                         hidden until you re-verify: put your DID back in the bio (or, if that \
-                         account changed hands, link your own), then verify."
+                         hidden until you re-verify: add your Bluesky profile link to that \
+                         profile's GitHub social accounts, or put your DID back in its bio \
+                         while that fallback stands (or, if that account changed hands, link \
+                         your own), then verify."
                     }
                     (account_check_notices(view.latest_scan, details.account_checks))
                     a href="/github" { "Verify GitHub ownership" }

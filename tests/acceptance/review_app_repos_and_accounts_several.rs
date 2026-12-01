@@ -278,10 +278,11 @@ fn one_scan_covers_both_accounts_and_each_card_names_its_account() {
 /// @US-RRA-004 @AC-004.2 @AC-004.3 @AC-004.4 @D-12 @error @KPI-RRA-5 @contract-shape:bounded-change
 /// Scenario: An account that fails its check is skipped and named, and its suggestions are hidden
 ///   Given Priya has pending suggestions from priyaraman and priya-tidal
+///   And that account lists no Bluesky profile link, so its bio is its only proof
 ///   And the bio of github.com/priya-tidal no longer contains her DID
 ///   When she presses "Scan again"
 ///   Then no priya-tidal repo is read and her default priyaraman repos are
-///   And the summary says "Your DID is not in the bio of github.com/priya-tidal, so its repos were not read and its suggestions are hidden. Put your DID back, then verify."
+///   And the summary says "github.com/priya-tidal no longer proves your DID — neither its bio nor a Bluesky link in its social accounts — so its repos were not read and its suggestions are hidden. Add your Bluesky profile link to its GitHub social accounts, or put the DID back in its bio while that fallback stands, then verify."
 ///   And priya-tidal's suggestions are hidden while priyaraman's stay shown
 /// ```
 #[test]
@@ -524,10 +525,11 @@ fn two_accounts_together_cannot_exceed_the_limit() {
 /// ```gherkin
 /// @US-RRA-004 @AC-004.2 @error @C3 @contract-shape:unbounded-preservation
 /// Scenario: When every account fails, nothing is read
-///   Given neither bio contains Priya's DID and she has no imported repo
+///   Given neither account lists a Bluesky profile link, so each bio is its only proof
+///   And neither bio contains Priya's DID and she has no imported repo
 ///   When she presses "Scan again"
 ///   Then no repo is read
-///   And the summary says, for each of priyaraman and priya-tidal, "Your DID is not in the bio of github.com/<login>, so its repos were not read and its suggestions are hidden. Put your DID back, then verify."
+///   And the summary says, for each of priyaraman and priya-tidal, "github.com/<login> no longer proves your DID — neither its bio nor a Bluesky link in its social accounts — so its repos were not read and its suggestions are hidden. Add your Bluesky profile link to its GitHub social accounts, or put the DID back in its bio while that fallback stands, then verify."
 ///   And her published claims are unchanged
 /// ```
 #[test]
