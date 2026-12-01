@@ -1,0 +1,3284 @@
+# Architecture brief: github\-proof\-social\-accounts
+
+## Paradigm
+
+functional
+
+## Shared records
+
+None.
+
+## Slices
+
+### S1
+
+#### Targets
+
+crates\/claim\-domain\/src\/identity\_link\.rs
+
+Extend
+
+```text
+The link reference carrier and its admission rules, the two-source decision, the proof source, the three verdict tokens and the narrowed check_on_profile.
+```
+
+crates\/claim\-domain\/src\/authority\.rs
+
+Extend
+
+```text
+OwnerProofRead and ProofNoLongerHolds, and the owner tier reading both sources.
+```
+
+crates\/ports\/src\/github\.rs
+
+Extend
+
+```text
+The SocialAccount port value.
+```
+
+crates\/ports\/src\/lib\.rs
+
+Extend
+
+```text
+GithubPort::read_social_accounts.
+```
+
+crates\/ports\/src\/identity\_link\_check\.rs
+
+Extend
+
+```text
+LinkCheck carries the optional proof source.
+```
+
+crates\/adapter\-github\/src\/lib\.rs
+
+Extend
+
+```text
+One request method for the social-accounts endpoint through the existing reshape and redirect path.
+```
+
+crates\/adapter\-atproto\-did\/src\/identity\_lookup\.rs
+
+Extend
+
+```text
+The guarded_for_cli constructor.
+```
+
+crates\/adapter\-duckdb\/src\/identity\_link\_checks\.rs
+
+Extend
+
+```text
+The v10 proof_source column on insert and decode; the new schema_v10.rs sits beside schema_v9.rs and is wired from lib.rs.
+```
+
+crates\/cli\/src\/wiring\.rs
+
+Extend
+
+```text
+Wire IdentityLookupPort into the CLI root and hand it only to the verbs that prove.
+```
+
+crates\/cli\/src\/verbs\/identity\_link\.rs
+
+Extend
+
+```text
+Read the second source when the bio does not prove, resolve handles, record the source.
+```
+
+crates\/cli\/src\/verbs\/identity\_verify\.rs
+
+Extend
+
+```text
+Thread the social read and the resolver through recheck_and_record, which authority verify and the sign-time refresh share.
+```
+
+crates\/cli\/src\/verbs\/identity\_reads\.rs
+
+Extend
+
+```text
+Carry the social-accounts answer beside the profile observation.
+```
+
+crates\/cli\/src\/render\/identity\.rs
+
+Extend
+
+```text
+Plain wording for the new verdicts, the source phrase, and the remediation naming the social-accounts field and the four-link limit.
+```
+
+crates\/openlore\-review\-app\/src\/routes\/github\_link\.rs
+
+Extend
+
+```text
+The link route reads both sources in the request.
+```
+
+crates\/openlore\-review\-app\/src\/routes\/review\.rs
+
+Extend
+
+```text
+permit_for adds the owner social-accounts read to its per-request memo.
+```
+
+crates\/openlore\-review\-app\/src\/scan\.rs
+
+Extend
+
+```text
+The scan re-verification gate consumes the two-source proof.
+```
+
+crates\/review\-domain\/src\/link\_plan\.rs
+
+Extend
+
+```text
+The link plan and its refusal carry the new verdicts and the source.
+```
+
+crates\/review\-domain\/src\/kpi\.rs
+
+Extend
+
+```text
+The refusal mapping follows the rename; the label becomes proof_failed.
+```
+
+xtask\/src\/check\_arch\.rs
+
+Extend
+
+```text
+The new confinement rule, the extended readers rule and the extended evidence allowlist.
+```
+
+crates\/adapter\-duckdb\/src\/probe\.rs
+
+Extend
+
+```text
+Add the v10 head to supported_version.
+```
+
+crates\/adapter\-duckdb\/src\/lib\.rs
+
+Extend
+
+```text
+Declare mod schema_v10, append its run_migration after v9, and create the new schema_v10.rs beside schema_v9.rs with its own version constant.
+```
+
+crates\/openlore\-review\-app\/src\/routes\/share\.rs
+
+Extend
+
+```text
+Rename site for OwnerProofRead and ProofNoLongerHolds.
+```
+
+crates\/review\-domain\/src\/share\.rs
+
+Extend
+
+```text
+Rename site for OwnerProofRead and ProofNoLongerHolds.
+```
+
+crates\/review\-domain\/src\/plans\.rs
+
+Extend
+
+```text
+Rename site for OwnerProofRead and ProofNoLongerHolds.
+```
+
+crates\/cli\/Cargo\.toml
+
+Extend
+
+```text
+Register the new acceptance oracle as a [[test]] entry so its cargo test --test target exists.
+```
+
+tests\/acceptance\/github\_proof\_social\_accounts\.rs
+
+#### Verification
+
+```text
+cargo test --test github_proof_social_accounts
+cargo test -p claim-domain identity_link
+cargo test -p adapter-github --test social_accounts_shape
+cargo test -p adapter-duckdb --test identity_link_checks_probe
+cargo test --test review_app_publish_permit_alone
+cargo test --test identity_link --test identity_link_core --test identity_link_readers
+cargo xtask check-arch
+cargo test -p review-domain
+cargo test --test review_app_core --test review_app_repos_and_accounts_core
+```
+
+#### Supports
+
+tests\/acceptance\/support\/mod\.rs
+
+tests\/acceptance\/support\/identity\_links\.rs
+
+crates\/test\-support\/src\/fake\_github\_accounts\.rs
+
+crates\/test\-support\/src\/fake\_atproto\.rs
+
+crates\/test\-support\/fixtures\/github\/users\_social\_accounts\.json
+
+#### Public oracle
+
+```text
+Through the real openlore binary against the loopback GitHub and atproto fakes: the profile of jeffbailey has NO DID anywhere in its bio and one social account https://bsky.app/profile/jeff.openlore.dev whose handle the resolver maps to did:plc:test-jeff with a DID document that names the handle back. Run: openlore identity link github jeffbailey --yes, then openlore identity list, then openlore identity verify --github jeffbailey.
+```
+
+```text
+The link publishes as did:plc:test-jeff sameAs github:jeffbailey with the profile URL and the account-number URI as evidence; identity list shows github:jeffbailey verified today and names the social-accounts source; identity verify records exactly one further check, verified from social_accounts; and the recorded GitHub request paths for that verify are exactly /users/jeffbailey and /users/jeffbailey/social_accounts, with exactly one resolveHandle call. Separately, a profile whose bio DOES name the DID verifies with /users/jeffbailey as its only GitHub request and no resolveHandle call at all.
+```
+
+```text
+With the same empty bio and the social account changed to https://bsky.app/profile/someoneelse.bsky.social, which resolves to another DID, the same commands publish nothing and record link_different_did; with the social account removed they record link_absent and the message names the social-accounts field; with the resolver answering 503 they record NOTHING and say so, leaving identity list unchanged. A design that read the social-accounts endpoint even when the bio proved the DID fails the request-path assertion.
+```
+
+##### Promises
+
+P1
+
+P2
+
+P3
+
+P4
+
+#### Prefactoring
+
+```text
+L1 rename, behaviour preserving: claim_domain::authority::OwnerBioRead becomes OwnerProofRead and SigningRefusal::BioNoLongerHolds becomes ProofNoLongerHolds across the measured footprint of 10 files, 38 lines and 39 occurrences (claim-domain authority.rs, review-app routes review.rs and share.rs, review-domain kpi.rs, share.rs and plans.rs, review-domain tests domain_contracts.rs and page_contracts.rs, and the acceptance files review_app_core.rs and review_app_repos_and_accounts_core.rs), with the KPI label still bio_failed and the bio still the only source read. This makes the follow-up change easier: the social-accounts source is then added to the gate in a diff that contains only the behaviour change, with no rename noise over the publish path that BR-RRA-1 protects.
+```
+
+```text
+Every permit and every refusal the gate decides today, including NotOwnedByListedAccount, OrgOwned, RepoGone, RepoRenamed and Unfinished, and the audit event emitted on a passing publish check.
+```
+
+tests\/acceptance\/review\_app\_publish\_permit\_alone\.rs
+
+##### Verification
+
+```text
+cargo test --test review_app_publish_permit_alone
+cargo test -p review-domain
+cargo test --test review_app_core
+cargo test --test review_app_repos_and_accounts_core
+```
+
+#### Records
+
+##### Decisions
+
+```text
+Proof source order: the bio is checked first because it arrives free in the read_account body the check already makes; the profile social accounts are read only when the bio does not name the signer DID. The verdict is a disjunction of the two sources: a DID named by either one verifies. The order changes cost, never which DID verifies.
+```
+
+```text
+Two sources naming different DIDs is not a conflict and never a refusal: both fields are owner-only editable, so both are owner assertions, exactly as ADR-076 section 4 already admits several DIDs in one bio. An account with two DIDs each verified by its own reader reads Contested under the unchanged ADR-085 section 5 rule. No conflict state and no precedence between the sources.
+```
+
+```text
+Carrier for a Bluesky profile link: the sum BlueskyProfileRef = Did(String) | Handle(String), private fields, built only by the total smart constructor bluesky_profile_ref(&str) -> Option<BlueskyProfileRef>; owning module crates/claim-domain/src/identity_link.rs. The pure core owns every proof-admission rule; no adapter, route or verb parses a bsky.app URL.
+```
+
+```text
+GitHub provider slug is not load-bearing: an entry is decided by the property of its URL (a bsky.app profile URL), never by the designation bluesky. A link a user stored as generic therefore counts, and no provider allowlist exists.
+```
+
+```text
+Carrier for the social-accounts observation: SocialAccount { provider: String, url: String } in crates/ports/src/github.rs, read by the new GithubPort::read_social_accounts(login) as exactly one GET /users/{login}/social_accounts on the existing public /users/... allowlist, through the same strict reshape and the same at-most-one-same-host-redirect policy as read_account (ADR-087 section 4).
+```
+
+```text
+Carrier for which source proved a link: ProofSource = Bio | SocialAccounts, carried by ProvenLink and by the recorded check. CheckVerdict::Verified stays ONE token, so every existing verdict-equals-Verified authority site (claim_domain::authority person tier, link_view association and contest rules) keeps its meaning with no change.
+```
+
+```text
+The verdict algebra extension is additive: three new tokens link_absent, link_different_did and handle_unresolved. did_missing, no_bio and different_did stay decodable for the insert-only history but a person link check no longer produces them, because the actionable remediation is now the social-accounts link, not the bio. account_not_found and Verified are unchanged.
+```
+
+```text
+The recorded proof source is an additive nullable proof_source column on identity_link_checks, in migration v10 with its own crates/adapter-duckdb/src/schema_v10.rs and version constant, registered in the lib.rs migration chain and in probe.rs supported_version. v9 is NOT free: schema_v9.rs is imported_candidates with IMPORTED_CANDIDATES_VERSION = 9, so v10 is the next free head. The ADR-085 section 7 identity_link_checks table itself stays at v7; v10 only adds a column to it. A pre-v10 row reads None and renders without a source phrase. How an older binary fails, in order: first probe_schema_version reads the store version at open and refuses any store newer than its own supported_version with StorageSchemaMismatch, before any identity read runs, so an older binary against a v10 store fails AT OPEN, not in the identity read; second, and only within one schema version (token drift from a sibling build at the same version), decode_check keeps its loud refusal naming the unknown token, so a verdict is never misread. No downgrade path is designed.
+```
+
+```text
+Handle-to-DID resolution reuses IdentityLookupPort::resolve_identity. Its answer is confirmed by more than the handle: confirmed_identity returns an identity only when the resolver maps the handle to a DID AND that DID document names the DID itself in id AND lists at://<handle> in alsoKnownAs AND declares an #atproto_pds AtprotoPersonalDataServer service. Any of those missing is IdentityLookupError::NotFound, so a one-way alias someone else set cannot grant a proof, and a DID with no usable document cannot either. Consequence for the verdict: handle_unresolved covers every one of those cases, not only "no such handle", so the user-facing text says the handle did not resolve to a usable Bluesky account rather than that the handle does not exist. No new port. The CLI root gains the capability through a new IdentityLookup::guarded_for_cli constructor over the same SSRF-guarded client; the review app reuses its wired app.identity; the indexer gains nothing.
+```
+
+```text
+Resolution budget: DID-form links are compared byte-wise first at zero cost; only then are handle-form links resolved, in profile order, at most BLUESKY_LINK_LIMIT = 4 of them, duplicates by normalized reference counted once, stopping at the first match. The cap stops a crafted profile carrying many bsky.app links from amplifying one check into many resolver requests for every federated reader that re-checks it.
+```
+
+```text
+Fail closed: a GitHub failure or shape error on either read, and IdentityLookupError::Unavailable from the resolver, record no check and mint no permit; stored state is unchanged. IdentityLookupError::NotFound is a DECISION, not an outage: it records handle_unresolved. Carrier: RecheckUnreadable<E> gains ResolutionUnavailable(String).
+```
+
+```text
+The review-app owner-tier gate (ADR-089 section 2) reads both sources in the same request: OwnerBioRead becomes OwnerProofRead { bio, social_accounts } and SigningRefusal::BioNoLongerHolds becomes ProofNoLongerHolds(u64); the KPI label bio_failed becomes proof_failed. The social-accounts read uses the login from the same read_person_by_id body and happens only when that bio does not hold the signer DID; the per-request memo of ADR-089 section 4 shares it across a batch.
+```
+
+```text
+Request budget arithmetic, amending ADR-076 section 2, ADR-087 section 6 and the ADR-089 consequences: one person proof check costs 1 GitHub request when the bio proves it and 2 when it does not (3 with the ADR-085 id fallback). Handle resolution is an atproto request, not GitHub budget. Anonymous 60 per hour: authority verify per person subject 1-3 (was 1-2); a review-app preview or confirm up to 3 (was 2); a scrape with authority is unchanged.
+```
+
+```text
+Cross-layer algebra. Domain (claim-domain::identity_link): states are the admitted link references and the closed verdict set; operations are parse, compare, decide and name-the-refusal; observations are the verdict and the proof source. Application (CLI verb, review-app route): states are the phases account-read, social-read, resolving and decided; the only outcomes are a recorded verdict, a refusal, and unreadable-records-nothing. Adapter (adapter-github, adapter-atproto-did): protocol, decoding, redirect and rate-limit failures all map to the unreadable outcome. Infrastructure (adapter-duckdb): the insert-only check row with its nullable proof source; a replayed check appends and never updates.
+```
+
+```text
+Functional paradigm (ADR-007, ADR-009 hexagonal): the URL admission rules, the DID comparison, the two-source decision and the refusal precedence are pure total functions in claim-domain::identity_link, which holds their data; the two GitHub reads and the resolution are the effect shell in the CLI verb and the review-app route, which pass answers in as data through a resolver closure, exactly as recheck_link already threads its second read. No new crate, no class, and no proof rule in effectful code.
+```
+
+```text
+check_on_profile (the scrape github user path, ADR-085 UC-8) narrows rather than grows: a profile already in hand can still PROVE a link through its bio but can no longer DISPROVE one, because the second source was not read. It returns a check only for Verified; otherwise nothing is recorded and the standing is unchanged, so scrape gains no request.
+```
+
+```text
+Claim-to-checker mapping. Quint 0.33.1 with the Apalache backend covers the protocol claims, because they are about state, ordering, a failure window at every read and a bounded request budget: the five invariants of docs/architecture/models/github_social_accounts_proof.qnt, each verified at a 12-step bound and each refuted by its own mutant, plus three traces witnessing the product promises. Quint cannot cover the remaining claim, that a URL which is not exactly a bsky.app profile URL can never become a BlueskyProfileRef and that normalization is canonical, because a Quint str is an atom with no character indexing or concatenation, so a character-level parser is not expressible. That claim needs Agda over the parser type, or a bounded character-sequence model in TLA+ with TLC; neither tool is installed on this host, so the claim is INDETERMINATE and its DESIGN safety axis is BLOCKED, resting meanwhile on three executable property laws (canonical round trip, exact admission, no prefix or case match). It is an install-or-waive decision for the human, never a silent downgrade.
+```
+
+```text
+Oracle scope of this slice: the recorded public-oracle chain drives the CLI path end to end through the real openlore binary, because that is the slice thin vertical path. The review-app gate consumes the SAME shared contract at a second composition root; its observation is pinned by the ADR-089 property over every request path (the Refinement law here), by the existing tests/acceptance/review_app_publish_permit_alone.rs the prefactoring move preserves, and by the architectural and contract checks. This is one capability observed at two driving ports, not two values: the product slice is not re-sliced and no second oracle is invented.
+```
+
+```text
+Recorded human waiver, Jeff Bailey, 2026-11-30. Affected claim: a URL that is not exactly a bsky.app profile URL can never become a BlueskyProfileRef, and the normalization is canonical and total. The human waived installing Agda or the TLA+ tools for this Request, so no formal proof of that claim will be produced here. Reason given: the admission rules are rigid, and the claim is covered by the three executable property laws at DELIVER (the canonical round trip, exact admission including bsky.app.evil.example and a percent-encoded traversal segment, and no prefix or letter-case match of a DID). Consequence, which the waiver does NOT change: the proof stays INDETERMINATE and the claim DESIGN safety axis stays Blocked in its closure row. The property laws do not replace the proof and must never be read as one. The five protocol invariants verified with Quint and Apalache are unaffected by this waiver. Re-open the proof if a URL-admission defect reaches a user or if the admission rules stop being rigid.
+```
+
+##### Constraints
+
+```text
+Admitted bsky.app profile URL, exact and fail-closed: ASCII only; at most 2048 bytes; scheme http or https matched case-insensitively; host exactly bsky.app or www.bsky.app matched case-insensitively; no userinfo and no port; path exactly /profile/<one non-empty segment> with at most one trailing slash; no query and no fragment; no percent-encoding anywhere in the segment. Anything else is not a Bluesky profile link and proves nothing.
+```
+
+```text
+Admitted handle form of the segment: at most 253 bytes, at least two labels separated by dots, each label 1 to 63 bytes of ASCII letters, digits or hyphen, neither starting nor ending with a hyphen, and the final label starting with an ASCII letter. The handle is ASCII-lowercased before resolution because DNS names are case-insensitive; no other normalization is applied.
+```
+
+```text
+Admitted DID form of the segment: did:<lowercase method>:<non-empty rest>, the existing is_did_shaped rule. It is compared byte-equal to the signer DID with no case folding and no substring match, carrying ADR-076 section 4 exact-token matching to the link form: did:plc:abc never verifies against did:plc:abcd or did:plc:ABC.
+```
+
+```text
+The authority states NO bound on how many social accounts a GitHub profile may carry, and the endpoint serves an unbounded array. DEVIATION (narrower by design): at most 64 entries are decoded, more is ApiShape (GitHub unavailable, nothing recorded); of the decoded entries at most the first 4 bsky.app profile links in server order are looked at, duplicates by normalized reference counted once. GitHub own UI cap is 4, so no real user is excluded.
+```
+
+```text
+Unchanged bounds carried from the cited authority: the GitHub login rule of 1 to 39 ASCII letters, digits or hyphen not starting with a hyphen (ADR-085 section 3); the roughly 60 second GitHub profile staleness window (ADR-076 section 6); the 7-day signing freshness window (ADR-087 section 7); the 30-day re-check suggestion (ADR-085 section 5); the identity_link_checks table staying insert-only with its purge confined to identity forget.
+```
+
+```text
+Scope bound: the repo-authority proof file .github/openlore-authority (ADR-087 section 3) and its RepoListed tier are untouched; retiring the bio fallback is a later Request; per-user GitHub OAuth and any indexer GitHub or proof capability stay out. The sameAs wire record (ADR-084) does not change: the proof source is a local observation and is never published.
+```
+
+```text
+Federation bound (ADR-087 context): every input of the proof is public and anonymous-readable - GET /users/{login}, GET /users/{login}/social_accounts, com.atproto.identity.resolveHandle and the DID document - so any reader re-checks it with no signer token. A check is never published and a peer check never counts for you (ADR-085 section 8, unchanged).
+```
+
+```text
+Test-time bound: every law below runs in the default suite inside the project default budgets; no infrastructure suite and no derogation is requested, because the two reads and the resolution are faked at the HTTP boundary by the existing FakeGithubAccounts and fake atproto resolver, which the acceptance tests already drive over loopback.
+```
+
+##### Reuse
+
+bio\_verdict
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:88
+
+Reuse
+
+```text
+The fallback source itself does not change: the exact-token bio matcher stays the single owner of what a bio says about a DID, and review-domain keeps delegating to it (ADR-085 section 1 regression guardrail).
+```
+
+is\_did\_shaped
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:54
+
+Reuse
+
+```text
+The DID form of a profile-link segment is DID-shaped by exactly the same rule as a bio token; a second shape rule would be a semantic duplicate of this one.
+```
+
+check\_link
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:254
+
+Extend
+
+```text
+This is the one owner of what a fresh read decides about a link. It gains the second source and the proof source rather than a parallel social-accounts decider, so there stays exactly one place that turns reads into a ProvenLink.
+```
+
+CheckVerdict
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:109
+
+Extend
+
+```text
+The closed recorded-verdict set is the shared contract with the store and every reader; the three new outcomes are additive tokens on it, and Verified is left as one token so no authority site changes meaning.
+```
+
+ProofCheck
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:213
+
+Extend
+
+```text
+It already carries what one check decided; the proof source belongs on it, not in a second value the callers would have to keep aligned.
+```
+
+RecheckUnreadable
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:892
+
+Extend
+
+```text
+It is the existing owner of why a check decided and recorded nothing; a resolver outage is one more such reason, so fail-closed stays one rule.
+```
+
+recheck\_link
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:932
+
+Extend
+
+```text
+The re-check already threads a second read as a closure; threading the social read and the resolver answers the same way keeps the read-decide-append shape the CLI verb and authority verify share.
+```
+
+check\_on\_profile
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:962
+
+Extend
+
+```text
+A profile already read can prove but can no longer disprove a link; narrowing it here keeps scrape github free of extra requests without a second decision rule.
+```
+
+GithubPort
+
+crates\/ports\/src\/lib\.rs\:583
+
+Extend
+
+```text
+The one driven port for GitHub reads gains read_social_accounts; a separate port for one public GET under the same auth, rate budget and failure surface would split the capability table and the probe.
+```
+
+read\_account\_at
+
+crates\/adapter\-github\/src\/lib\.rs\:405
+
+Reuse
+
+```text
+The new read is another public /users/... GET with the same strict reshape, redirect policy, token path and rate-budget recording; a second request helper would duplicate the no-token-leak and redirect arms.
+```
+
+resolve\_identity
+
+crates\/ports\/src\/identity\_resolve\.rs\:101
+
+Reuse
+
+```text
+It already answers handle-to-DID and confirms it bidirectionally through the DID document, which is exactly the strength a proof needs; a new one-way resolve_handle port would be a weaker second authority on the same question.
+```
+
+guarded\_as
+
+crates\/adapter\-atproto\-did\/src\/identity\_lookup\.rs\:40
+
+Extend
+
+```text
+The CLI needs the same SSRF-guarded lookup under its own user agent; a guarded_for_cli constructor beside guarded and guarded_for_sign_in adds the caller name without a second client build (U-49 keeps every constructor guarded).
+```
+
+may\_sign
+
+crates\/claim\-domain\/src\/authority\.rs\:205
+
+Extend
+
+```text
+It is the single gate that mints a SigningPermit; the owner tier must read the same two sources as the person proof, so the rule stays in one place rather than diverging between the CLI and the review app.
+```
+
+OwnerBioRead
+
+crates\/claim\-domain\/src\/authority\.rs\:62
+
+Replace
+
+```text
+Once the gate reads two sources the name states something false. It is replaced by OwnerProofRead { bio, social_accounts }, and SigningRefusal::BioNoLongerHolds by ProofNoLongerHolds. Measured footprint: 10 files, 38 lines, 39 occurrences - claim-domain/src/authority.rs, openlore-review-app/src/routes/review.rs and routes/share.rs, review-domain/src/kpi.rs, src/share.rs and src/plans.rs, review-domain/tests/domain_contracts.rs and tests/page_contracts.rs, and the acceptance files tests/acceptance/review_app_core.rs and review_app_repos_and_accounts_core.rs.
+```
+
+identity\_link\_checks
+
+crates\/adapter\-duckdb\/src\/identity\_link\_checks\.rs\:104
+
+Extend
+
+```text
+The insert-only check table is the right home for the proof source: one additive nullable column in migration v10, not a second table that readers would have to join.
+```
+
+verdict\_plainly
+
+crates\/cli\/src\/render\/identity\.rs\:85
+
+Extend
+
+```text
+It is the single plain-language owner of what a verdict means; it gains wording for the three new tokens, the source phrase and the remediation naming the social-accounts field, and keeps the retired tokens so historical rows still read.
+```
+
+bio\_verdict
+
+crates\/review\-domain\/src\/ownership\.rs\:21
+
+Reuse
+
+```text
+Its delegation to the pure bio matcher is unchanged and its property tests stay the ADR-085 section 1 regression guardrail.
+```
+
+BlueskyProfileRef
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:102
+
+CreateNew
+
+```text
+No existing symbol parses or carries a bsky.app profile link: the bio matcher tokenizes prose, the URL evidence helpers only strip a github.com prefix, and claim-domain deliberately has no url dependency. Its own type is what makes a non-profile URL unrepresentable as a proof.
+```
+
+SocialAccount
+
+crates\/ports\/src\/github\.rs\:297
+
+CreateNew
+
+```text
+No port value carries a social-accounts entry; PersonProfile holds only the fields GET /users/{u} serves, and overloading blog or html_url would conflate a different endpoint response.
+```
+
+ProofSource
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:107
+
+CreateNew
+
+```text
+No existing type names which source proved a link, and splitting Verified into two verdict tokens instead would change the meaning of every verdict-equals-Verified authority site.
+```
+
+BLUESKY\_LINK\_LIMIT
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:104
+
+CreateNew
+
+```text
+No existing constant bounds per-check work against a third-party resolver; LISTING_PAGE_LIMIT bounds GitHub repo pages and means something else.
+```
+
+FakeGithubAccounts
+
+crates\/test\-support\/src\/fake\_github\_accounts\.rs\:193
+
+Extend
+
+```text
+The acceptance harness already serves /users/{login} and /user/{id} over loopback with its lie catalogue; the social-accounts route belongs in the same fake so one world drives both sources.
+```
+
+LinkCheck
+
+crates\/ports\/src\/identity\_link\_check\.rs\:7
+
+Extend
+
+```text
+The shape both check ports pass carries the optional proof source; a parallel value would have to be kept aligned with it.
+```
+
+github
+
+crates\/cli\/src\/wiring\.rs\:30
+
+Extend
+
+```text
+The one CLI composition root gains the lookup handle and keeps handing each verb the narrowest set, so identity list and the offline readers gain nothing.
+```
+
+check\_link
+
+crates\/cli\/src\/verbs\/identity\_link\.rs\:5
+
+Extend
+
+```text
+This verb already owns the read-decide-publish shell for linking; it gains the second read and the resolver closure rather than a second linking path.
+```
+
+recheck\_and\_record
+
+crates\/cli\/src\/verbs\/identity\_verify\.rs\:77
+
+Extend
+
+```text
+It is the one read-decide-append helper that identity verify, authority verify and the sign-time refresh of the signer own link all share, so threading the second source here reaches every caller at once.
+```
+
+observation\_of
+
+crates\/cli\/src\/verbs\/identity\_reads\.rs\:24
+
+Extend
+
+```text
+The shared read helpers already turn a strict account profile into the pure observation; they carry the social-accounts answer beside it rather than each verb assembling its own.
+```
+
+check\_link
+
+crates\/openlore\-review\-app\/src\/routes\/github\_link\.rs\:16
+
+Extend
+
+```text
+The link route already performs its own fresh read in the request; it gains the second source there, keeping the C-GDL-10 freshness rule in one place.
+```
+
+may\_sign
+
+crates\/openlore\-review\-app\/src\/routes\/review\.rs\:9
+
+Extend
+
+```text
+permit_for is the only production caller of the gate; the owner social-accounts read joins its existing per-request memo so a batch of suggestions still reads each account once.
+```
+
+read\_person\_by\_id
+
+crates\/openlore\-review\-app\/src\/scan\.rs\:330
+
+Extend
+
+```text
+The scan re-verification gate consumes the same two-source proof, so a user with no DID in the bio can still scan; it is the existing ADR-076 section 5 pipeline stage, not a new one.
+```
+
+check\_link
+
+crates\/review\-domain\/src\/link\_plan\.rs\:12
+
+Extend
+
+```text
+The link plan owns what the preview and the confirm show; its ProofGone refusal carries the new verdicts and the proof source.
+```
+
+BioNoLongerHolds
+
+crates\/review\-domain\/src\/kpi\.rs\:288
+
+Extend
+
+```text
+The refusal-to-event mapping is exhaustive over the refusal variants, so it moves with the rename and emits proof_failed.
+```
+
+scan\_identity\_link\_compose\_only\_via\_proven\_link
+
+xtask\/src\/check\_arch\.rs\:2812
+
+Extend
+
+```text
+The confinement rules for identity-link proof code already live here as pure classify plus scan pairs; the new bsky.app confinement rule and the extended readers and evidence allowlists belong beside them, not in a second checker.
+```
+
+supported\_version
+
+crates\/adapter\-duckdb\/src\/probe\.rs\:49
+
+Extend
+
+```text
+It is the single place that decides which store versions this binary may open, computed as the max of the migration heads; the v10 head is added there, otherwise the new binary refuses the store its own migration wrote.
+```
+
+schema\_v9
+
+crates\/adapter\-duckdb\/src\/lib\.rs\:71
+
+Extend
+
+```text
+The one migration chain declares each schema module and runs each head in order; v10 is appended beside v9 rather than opening a second chain.
+```
+
+OwnerBioRead
+
+crates\/openlore\-review\-app\/src\/routes\/share\.rs\:256
+
+Extend
+
+```text
+A second review-app route builds a permit through the same gate in its own checks, so the renamed input and refusal reach it; missing it would not compile.
+```
+
+OwnerBioRead
+
+crates\/review\-domain\/src\/share\.rs\:399
+
+Extend
+
+```text
+The share path exercises the gate in-crate; it moves with the rename.
+```
+
+OwnerBioRead
+
+crates\/review\-domain\/src\/plans\.rs\:447
+
+Extend
+
+```text
+The plan module builds a permit the same way for its own checks; it moves with the rename.
+```
+
+harness
+
+crates\/cli\/Cargo\.toml\:133
+
+Extend
+
+```text
+Acceptance targets are explicit [[test]] entries here; the new oracle needs its own name, path and harness entry beside the existing hundred.
+```
+
+##### Impact
+
+pure\-core\-module
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:254
+
+Changed
+
+```text
+Home of the link reference carrier, the admission rules, the two-source decision, the proof source and the three new verdict tokens.
+```
+
+pure\-core\-module
+
+crates\/claim\-domain\/src\/authority\.rs\:205
+
+Changed
+
+```text
+The owner-tier gate reads both sources: OwnerProofRead replaces OwnerBioRead and ProofNoLongerHolds replaces BioNoLongerHolds.
+```
+
+port\-value
+
+crates\/ports\/src\/github\.rs\:297
+
+Changed
+
+```text
+SocialAccount is added as a port value beside the account profile types.
+```
+
+port\-trait
+
+crates\/ports\/src\/lib\.rs\:583
+
+Changed
+
+```text
+GithubPort gains read_social_accounts(login).
+```
+
+port\-value
+
+crates\/ports\/src\/identity\_link\_check\.rs\:30
+
+Migrated
+
+```text
+LinkCheck gains the nullable proof source the v10 row carries; every producer and consumer of the row moves with it.
+```
+
+driven\-adapter
+
+crates\/adapter\-github\/src\/lib\.rs\:404
+
+Changed
+
+```text
+One new request method for GET /users/{login}/social_accounts through the existing reshape, redirect and rate-budget path.
+```
+
+driven\-adapter
+
+crates\/adapter\-atproto\-did\/src\/identity\_lookup\.rs\:54
+
+Changed
+
+```text
+A guarded_for_cli constructor so the CLI root wires the same SSRF-guarded lookup under its own user agent.
+```
+
+driven\-adapter
+
+crates\/adapter\-duckdb\/src\/identity\_link\_checks\.rs\:104
+
+Migrated
+
+```text
+Migration v10 adds the nullable proof_source column; insert and decode carry it, and the unknown-token refusal is unchanged.
+```
+
+composition\-root
+
+crates\/cli\/src\/wiring\.rs\:108
+
+Changed
+
+```text
+The CLI root wires IdentityLookupPort; the capability stays off identity list and off every offline reader.
+```
+
+driving\-verb
+
+crates\/cli\/src\/verbs\/identity\_link\.rs\:70
+
+Changed
+
+```text
+The effect shell reads social accounts when the bio does not prove, resolves handles through the port and records the source.
+```
+
+driving\-verb
+
+crates\/cli\/src\/verbs\/identity\_verify\.rs\:109
+
+Changed
+
+```text
+recheck_and_record threads the social read and the resolver; authority verify and the sign-time refresh inherit it unchanged.
+```
+
+driving\-verb
+
+crates\/cli\/src\/verbs\/identity\_reads\.rs\:24
+
+Changed
+
+```text
+observation_of and the shared read helpers carry the social-accounts answer alongside the profile.
+```
+
+driving\-verb
+
+crates\/cli\/src\/verbs\/scrape\_github\.rs\:197
+
+UnchangedCompatible
+
+```text
+It keeps calling check_on_profile with the profile it already read; the narrowed rule means it records only proofs, never refusals, and it asks GitHub for nothing more.
+```
+
+renderer
+
+crates\/cli\/src\/render\/identity\.rs\:85
+
+Changed
+
+```text
+Plain wording for the three new tokens and the source phrase; the retired tokens keep their wording for historical rows.
+```
+
+http\-route
+
+crates\/openlore\-review\-app\/src\/routes\/github\_link\.rs\:161
+
+Changed
+
+```text
+The link route reads both sources in the request and shows the new refusals.
+```
+
+http\-route
+
+crates\/openlore\-review\-app\/src\/routes\/review\.rs\:518
+
+Changed
+
+```text
+permit_for adds the owner social-accounts read to its per-request memo and passes OwnerProofRead to may_sign.
+```
+
+background\-task
+
+crates\/openlore\-review\-app\/src\/scan\.rs\:330
+
+Changed
+
+```text
+The scan re-verification gate consumes the two-source proof so a user with no DID in the bio can still scan.
+```
+
+application\-plan
+
+crates\/review\-domain\/src\/link\_plan\.rs\:131
+
+Changed
+
+```text
+The link plan and its ProofGone refusal carry the new verdicts and the proof source.
+```
+
+kpi\-mapping
+
+crates\/review\-domain\/src\/kpi\.rs\:288
+
+Migrated
+
+```text
+The refusal-to-event mapping follows the renamed refusal; the emitted label becomes proof_failed.
+```
+
+acceptance\-support
+
+crates\/test\-support\/src\/fake\_github\_accounts\.rs\:193
+
+Changed
+
+```text
+A /users/{login}/social_accounts route and its lie catalogue (absent, generic provider, other DID, unresolvable handle, 403, oversize list).
+```
+
+acceptance\-support
+
+crates\/test\-support\/src\/fake\_atproto\.rs\:1000
+
+UnchangedCompatible
+
+```text
+It already serves com.atproto.identity.resolveHandle and the DID document with a disowning-document arm; the new oracle drives the existing routes.
+```
+
+architectural\-check
+
+xtask\/src\/check\_arch\.rs\:2812
+
+Changed
+
+```text
+A new rule confines the bsky.app host and /profile/ path literals to the pure core, and the existing readers rule gains IdentityLookupPort for identity list.
+```
+
+build\-metadata
+
+crates\/cli\/Cargo\.toml\:133
+
+Changed
+
+```text
+Acceptance targets in this workspace are explicit [[test]] entries in this manifest (100 of them today, each with name, path and harness), so the new oracle tests/acceptance/github_proof_social_accounts.rs needs its own entry before cargo test --test github_proof_social_accounts can run. The CLI already depends on adapter-atproto-did, so no dependency or lock change is needed.
+```
+
+durable\-authority
+
+docs\/product\/architecture\/ADR\-ADR\-002\.md\:1
+
+Changed
+
+```text
+The new Proposed ADR, in the nwdes-owned series beside ADR-ADR-001.md, states the two-source proof, supersedes the bio-only proof of ADR-076 section 4 in prose and states the additive amendments to ADR-085, ADR-087 and ADR-089; their docs/adrs files stay unchanged. Cite it by this path: its bare key ADR-002 would collide with docs/adrs/ADR-002, the DID-derived-key ADR.
+```
+
+driven\-adapter
+
+crates\/adapter\-duckdb\/src\/probe\.rs\:49
+
+Changed
+
+```text
+supported_version gains the v10 head, so the new binary accepts the store its own migration writes.
+```
+
+driven\-adapter
+
+crates\/adapter\-duckdb\/src\/lib\.rs\:148
+
+Changed
+
+```text
+mod schema_v10 is declared and schema_v10::run_migration is appended to the chain after v9.
+```
+
+driven\-adapter
+
+crates\/adapter\-duckdb\/src\/schema\_v10\.rs\:1
+
+Changed
+
+```text
+NEW file beside schema_v9.rs: the v10 head that adds the nullable proof_source column to identity_link_checks and registers version 10, with its own version constant and description, following the shape of schema_v9.rs. Authorized through the adapter-duckdb lib.rs and identity_link_checks.rs targets; it has no reuse row of its own because nwdes can only resolve a locator in a file that already exists.
+```
+
+http\-route
+
+crates\/openlore\-review\-app\/src\/routes\/share\.rs\:256
+
+Migrated
+
+```text
+Rename site: OwnerBioRead and BioNoLongerHolds occur here (4 lines) and must move or the crate does not compile.
+```
+
+application\-plan
+
+crates\/review\-domain\/src\/share\.rs\:399
+
+Migrated
+
+```text
+Rename site (2 lines).
+```
+
+application\-plan
+
+crates\/review\-domain\/src\/plans\.rs\:447
+
+Migrated
+
+```text
+Rename site (2 lines).
+```
+
+crate\-test
+
+crates\/review\-domain\/tests\/domain\_contracts\.rs\:49
+
+Migrated
+
+```text
+Rename site (2 lines) in a crate test the default suite runs; covered by cargo test -p review-domain.
+```
+
+crate\-test
+
+crates\/review\-domain\/tests\/page\_contracts\.rs\:35
+
+Migrated
+
+```text
+Rename site (2 lines) in a crate test the default suite runs; covered by cargo test -p review-domain.
+```
+
+acceptance\-oracle
+
+tests\/acceptance\/review\_app\_core\.rs\:1
+
+Migrated
+
+```text
+Rename site (2 lines) in an existing acceptance file owned by the acceptance designer; it must move with the refusal variant or the target does not compile.
+```
+
+acceptance\-oracle
+
+tests\/acceptance\/review\_app\_repos\_and\_accounts\_core\.rs\:1
+
+Migrated
+
+```text
+Rename site (6 lines) in an existing acceptance file owned by the acceptance designer; it must move with the refusal variant or the target does not compile.
+```
+
+##### Agreement
+
+identity\_link\_checks row\: verdict token plus the new nullable proof\_source column \(migration v10\)
+
+crates\/adapter\-duckdb\/src\/identity\_link\_checks\.rs\:104
+
+Producer
+
+Migrated
+
+```text
+The insert writes the token and the source; migration v10 adds the column with a NULL default so existing rows stay valid.
+```
+
+identity\_link\_checks row\: verdict token plus the new nullable proof\_source column \(migration v10\)
+
+crates\/adapter\-duckdb\/src\/identity\_link\_checks\.rs\:119
+
+Consumer
+
+Migrated
+
+```text
+decode_check reads the new column as Option and keeps refusing an unknown token loudly, naming it.
+```
+
+identity\_link\_checks row\: verdict token plus the new nullable proof\_source column \(migration v10\)
+
+crates\/ports\/src\/identity\_link\_check\.rs\:30
+
+Consumer
+
+Migrated
+
+```text
+LinkCheck is the shape both ports pass; it carries the optional source.
+```
+
+identity\_link\_checks row\: verdict token plus the new nullable proof\_source column \(migration v10\)
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:445
+
+Consumer
+
+Migrated
+
+```text
+LatestCheck and link_view accept the three new verdicts as non-Verified, so standing, association and Contested are unchanged.
+```
+
+identity\_link\_checks row\: verdict token plus the new nullable proof\_source column \(migration v10\)
+
+crates\/claim\-domain\/src\/authority\.rs\:470
+
+Consumer
+
+UnchangedCompatible
+
+```text
+Person and owner authority test verdict equals Verified; a new non-Verified token grants nothing and needs no change.
+```
+
+identity\_link\_checks row\: verdict token plus the new nullable proof\_source column \(migration v10\)
+
+crates\/cli\/src\/render\/identity\.rs\:85
+
+Consumer
+
+Migrated
+
+```text
+The renderer must say something plain for every token it can read, new and retired.
+```
+
+identity\_link\_checks row\: verdict token plus the new nullable proof\_source column \(migration v10\)
+
+an openlore binary older than v10 opening a v10 store
+
+Consumer
+
+Incompatible
+
+```text
+It never reaches the identity read: probe_schema_version refuses the store at open with StorageSchemaMismatch because the observed version exceeds its supported_version. Within one version, decode_check still refuses an unrecognised token loudly instead of deciding. Downgrades are out of scope and nothing silently misreads a verdict.
+```
+
+GitHub REST GET \/users\/\{login\}\/social\_accounts response\: an array of \{provider\, url\}
+
+https\:\/\/api\.github\.com\/users\/\{login\}\/social\_accounts
+
+Producer
+
+UnchangedCompatible
+
+```text
+A public anonymous endpoint we only start reading; GitHub serves a Bluesky link either as provider bluesky or as generic, and the decision reads the URL, not the slug.
+```
+
+GitHub REST GET \/users\/\{login\}\/social\_accounts response\: an array of \{provider\, url\}
+
+crates\/adapter\-github\/src\/lib\.rs\:404
+
+Consumer
+
+Migrated
+
+```text
+The adapter decodes it strictly: a non-array body or more than 64 entries is ApiShape, which fails closed as GitHub unavailable.
+```
+
+GitHub REST GET \/users\/\{login\}\/social\_accounts response\: an array of \{provider\, url\}
+
+crates\/test\-support\/fixtures\/github\/users\_social\_accounts\.json
+
+Producer
+
+Migrated
+
+```text
+The recorded fixture the required CI contract test decodes, standing in for the live endpoint exactly as users_profile.json does.
+```
+
+com\.atproto\.identity\.resolveHandle plus the DID document alsoKnownAs back\-check
+
+the configured handle resolver and PLC directory
+
+Producer
+
+UnchangedCompatible
+
+```text
+A public endpoint the review app and indexer already consume; no shape change is asked of it.
+```
+
+com\.atproto\.identity\.resolveHandle plus the DID document alsoKnownAs back\-check
+
+crates\/adapter\-atproto\-did\/src\/identity\_lookup\.rs\:99
+
+Consumer
+
+UnchangedCompatible
+
+```text
+resolve_identity is consumed as it stands; only a new caller appears.
+```
+
+claim\_domain\:\:authority\:\:may\_sign signature and SigningRefusal variants
+
+crates\/claim\-domain\/src\/authority\.rs\:205
+
+Producer
+
+Migrated
+
+```text
+The gate takes OwnerProofRead and returns ProofNoLongerHolds.
+```
+
+claim\_domain\:\:authority\:\:may\_sign signature and SigningRefusal variants
+
+crates\/openlore\-review\-app\/src\/routes\/review\.rs\:522
+
+Consumer
+
+Migrated
+
+```text
+The only production caller; it mints the permit from its own fresh reads in the same request.
+```
+
+claim\_domain\:\:authority\:\:may\_sign signature and SigningRefusal variants
+
+crates\/review\-domain\/src\/kpi\.rs\:288
+
+Consumer
+
+Migrated
+
+```text
+The refusal-to-KPI mapping is exhaustive over the variants and moves with the rename.
+```
+
+claim\_domain\:\:authority\:\:may\_sign signature and SigningRefusal variants
+
+crates\/review\-domain\/src\/share\.rs\:427
+
+Consumer
+
+Migrated
+
+```text
+The share path builds a permit the same way in its own checks; the renamed input reaches it.
+```
+
+org\.openlore\.claim sameAs identity\-link wire record \(ADR\-084\)
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:295
+
+Producer
+
+UnchangedCompatible
+
+```text
+Subject, predicate, object and both evidence URIs are untouched: the proof source is a local observation and is never published, so no federated reader sees a new field.
+```
+
+org\.openlore\.claim sameAs identity\-link wire record \(ADR\-084\)
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:423
+
+Consumer
+
+UnchangedCompatible
+
+```text
+project decides what a link is from the same fields; a peer record from an older or newer peer still projects identically.
+```
+
+identity\_link\_checks row\: verdict token plus the new nullable proof\_source column \(migration v10\)
+
+crates\/adapter\-duckdb\/src\/probe\.rs\:49
+
+Consumer
+
+Migrated
+
+```text
+supported_version is the max of the migration heads and decides which stores this binary may open; without the v10 head the new binary would refuse the store its own migration just wrote.
+```
+
+identity\_link\_checks row\: verdict token plus the new nullable proof\_source column \(migration v10\)
+
+crates\/adapter\-duckdb\/src\/lib\.rs\:148
+
+Producer
+
+Migrated
+
+```text
+The migration chain runs each head in order; v10 is appended after schema_v9::run_migration, and the new module is declared beside schema_v9.
+```
+
+##### Not applicable
+
+None.
+
+##### Boundaries
+
+```text
+The openlore CLI binary (openlore identity link github <login> [--yes], openlore identity verify [--did|--github], openlore authority verify) and the review-app HTTP routes (the GitHub link route and the publish preview/confirm routes)
+```
+
+###### Driven ports
+
+```text
+GithubPort: read_account(login), read_person_by_id(id), read_social_accounts(login)
+```
+
+```text
+IdentityLookupPort: resolve_identity(handle) for handle-to-DID, bidirectionally confirmed
+```
+
+```text
+IdentityLinkCheckWritePort: record_check (insert only); IdentityLinkCheckReadPort: latest_checks
+```
+
+```text
+ClockPort: checked_at
+```
+
+```text
+adapters depend on ports, ports depend on claim-domain, claim-domain depends on nothing; no adapter depends on another adapter; each composition root wires its own adapters (CLI gains IdentityLookupPort, the review app already holds it, the indexer gains neither GithubPort nor any proof capability)
+```
+
+###### Failures
+
+####### B1
+
+```text
+GET /users/{login} fails: 403 rate limit, 401, 5xx, transport error, or a body naming no account
+```
+
+Indeterminate
+
+```text
+the GitHub could not be read line naming the reason, no new check row, unchanged standing, no permit (unchanged ADR-085 section 4)
+```
+
+####### B2
+
+```text
+GET /users/{login}/social_accounts fails, or its body is not an array of at most 64 {provider, url} entries
+```
+
+Indeterminate
+
+```text
+the same could-not-be-read line, no check row, no permit; the bio verdict already computed is discarded rather than recorded
+```
+
+####### B3
+
+```text
+the handle resolver or the DID directory is unavailable while a handle still had to be resolved
+```
+
+Indeterminate
+
+```text
+a line naming the resolution as unavailable and offering the DID form of the link, no check row, no permit
+```
+
+####### B4
+
+```text
+the resolver answers that no account holds the handle, or the DID document does not name its own DID, does not list at://<handle>, or declares no #atproto_pds service - every one of these is IdentityLookupError::NotFound
+```
+
+Refusal
+
+```text
+one recorded check with verdict handle_unresolved, worded as the handle not resolving to a usable Bluesky account rather than as the handle not existing; the published link stays published and is never retracted
+```
+
+####### B5
+
+```text
+a bsky.app link resolves or names a DID other than the signer, and no source names the signer
+```
+
+Refusal
+
+```text
+one recorded check with verdict link_different_did
+```
+
+####### B6
+
+```text
+the profile carries no bsky.app profile link among the entries read, and the bio does not name the signer
+```
+
+Refusal
+
+```text
+one recorded check with verdict link_absent and a message naming the social-accounts field and the four-link limit
+```
+
+####### B7
+
+```text
+the account is gone under its login and under its number
+```
+
+Refusal
+
+```text
+one recorded check with verdict account_not_found (unchanged)
+```
+
+####### B8
+
+```text
+the review-app owner proof reads succeed but neither source names the signer DID
+```
+
+Refusal
+
+```text
+ProofNoLongerHolds: the account is marked unverified, pending suggestions hide by derivation, nothing is published or deleted, and the KPI label is proof_failed
+```
+
+####### B9
+
+```text
+the review-app owner proof reads cannot finish
+```
+
+Indeterminate
+
+```text
+Unfinished: nothing changes, no claim record is created, and the card stays as it was (unchanged ADR-089 AC-010.3)
+```
+
+##### Observations
+
+```text
+The recorded verdict token of one proof check, as identity list, identity verify and the reader rules read it
+```
+
+CheckVerdict
+
+```text
+which of several bsky.app links proved it, the handle behind a resolved DID, and how many resolutions the check cost
+```
+
+```text
+The proof source of one recorded check
+```
+
+Option\<ProofSource\>
+
+```text
+a pre-v10 row whose source was never recorded from a row whose source is genuinely unknown; both read None
+```
+
+```text
+The standing one link shows in identity list and on a viewer person page
+```
+
+LinkStanding
+
+```text
+a social-accounts link that was removed from one that never existed; both read ProofGone(link_absent)
+```
+
+```text
+The refusal line a CLI verb or a review-app route shows
+```
+
+String
+
+```text
+which non-matching link was found first beyond the named verdict, and whether a handle resolved slowly or quickly
+```
+
+```text
+The GitHub and atproto request count of one check, as the fake HTTP boundary records the request paths
+```
+
+Vec\<String\>
+
+```text
+a profile GitHub served up to 60 seconds stale from a current one (ADR-076 section 6, unchanged)
+```
+
+##### Equality
+
+the proof observations \(verdict\, proof source\)
+
+```text
+Two GitHub profiles are proof-equal for one DID exactly when they yield the same verdict and the same proof source. Different bios, different link order and extra non-matching links are not distinctions as long as the same source names the DID.
+```
+
+bluesky\_profile\_ref
+
+```text
+Two URL strings are equal exactly when they parse to the same BlueskyProfileRef. Scheme, a www. prefix, host letter case and one trailing slash are not distinctions. The segment letter case IS a distinction for the DID form (byte equality, ADR-076 section 4) and is NOT one for the handle form (ASCII-lowercased).
+```
+
+##### Constructors
+
+bluesky\_profile\_ref
+
+fn bluesky\_profile\_ref\(url\: \&str\) \-\> Option\<BlueskyProfileRef\>
+
+bluesky\_links\_of
+
+fn bluesky\_links\_of\(accounts\: \&\[SocialAccount\]\) \-\> Vec\<BlueskyProfileRef\>
+
+check\_link\_with\_social
+
+fn check\_link\_with\_social\<E\>\(author\: \&Did\, observation\: \&GithubObservation\, social\: SocialRead\<E\>\, resolve\: impl FnMut\(\&str\) \-\> HandleResolution\<E\>\) \-\> Result\<ProofCheck\, RecheckUnreadable\<E\>\>
+
+SocialRead
+
+enum SocialRead\<E\> \{ NotNeeded\, Accounts\(Vec\<SocialAccount\>\)\, Unreadable\(E\) \}
+
+HandleResolution
+
+enum HandleResolution\<E\> \{ Did\(String\)\, NoAccount\, Unavailable\(E\) \}
+
+ProofSource
+
+enum ProofSource \{ Bio\, SocialAccounts \}
+
+OwnerProofRead
+
+enum OwnerProofRead\<a\> \{ Proof \{ bio\: Option\<\&a str\>\, social\_accounts\: \&a \[SocialAccount\] \}\, Unfinished \}
+
+##### Laws
+
+###### L1
+
+```text
+A verified verdict always names a source that named the signer DID on this very check: no source naming it, never Verified.
+```
+
+Invariant
+
+Domain
+
+claim\-domain\:\:identity\_link\:\:check\_link\_with\_social
+
+###### Treatment
+
+Broad
+
+###### Generator
+
+```text
+bio in {names the signer, names another DID, holds no DID, absent} x social accounts: 0 to 5 entries over {bsky DID form naming the signer, bsky DID form naming another, bsky handle form, a non-bsky URL} x resolver answers in {the signer DID, another DID, no account}
+```
+
+5 entries\, 256 cases
+
+proptest default seed\, failures persisted to the crate \.proptest\-regressions file
+
+###### Must include
+
+```text
+a bio naming no DID with a handle link resolving to the signer; a bio naming the signer with every link naming another DID; a DID-form link whose segment is the signer DID extended by one character
+```
+
+one check\, at most one social read\, at most 4 resolutions
+
+```text
+proptest shrinking on the entry list and the answer list
+```
+
+```text
+the expected verdict is computed from the generated world by a reference predicate (did the bio hold the DID as an exact token, or did any of the first four bsky links name it) written independently of the decision function
+```
+
+```text
+a profile whose bio names no DID and whose only bsky link resolves to another DID returns Verified
+```
+
+###### Evidence
+
+None.
+
+###### L2
+
+```text
+bluesky_profile_ref is canonical and idempotent: rendering an admitted reference back as https://bsky.app/profile/<subject> and parsing it again yields the same reference.
+```
+
+RoundTrip
+
+Domain
+
+claim\-domain\:\:identity\_link\:\:bluesky\_profile\_ref
+
+###### Treatment
+
+Broad
+
+###### Generator
+
+```text
+scheme in {http, https, HTTPS} x host in {bsky.app, www.bsky.app, BSKY.APP} x segment in {a DID, a handle in mixed case} x trailing slash in {absent, present}
+```
+
+48 handle labels\, 256 cases
+
+proptest default seed\, regressions persisted
+
+###### Must include
+
+```text
+every admitted scheme and host spelling with and without the trailing slash
+```
+
+one URL
+
+```text
+proptest shrinking on the segment bytes
+```
+
+```text
+the parsed reference is compared with the one built from the lowercased host-free segment by a reference constructor, not by re-running the parser on itself
+```
+
+```text
+https://bsky.app/profile/Jeff.Example and https://www.BSKY.app/profile/jeff.example/ parse to different references
+```
+
+###### Evidence
+
+None.
+
+###### L3
+
+```text
+Admission is exact: a URL whose host is not bsky.app or www.bsky.app, whose path is not exactly /profile/<one non-empty segment>, or that carries userinfo, a port, a query, a fragment or any percent-encoding, is no profile reference at all.
+```
+
+Invariant
+
+Domain
+
+claim\-domain\:\:identity\_link\:\:bluesky\_profile\_ref
+
+###### Treatment
+
+Broad
+
+###### Generator
+
+```text
+host in {bsky.app, www.bsky.app, bsky.app.evil.example, evil.example/bsky.app, bsky-app.com} x path in {/profile/x, /profile/x/y, /profile/, /profile, /PROFILE/x, /profile/..%2fx} x suffix in {empty, ?a=1, #f} x userinfo in {absent, user@}
+```
+
+600 cases
+
+proptest default seed\, regressions persisted
+
+###### Must include
+
+```text
+bsky.app.evil.example; a two-segment path; an empty segment; a percent-encoded traversal segment; a query; a fragment
+```
+
+one URL
+
+```text
+proptest shrinking on the host and path strings
+```
+
+```text
+admission is predicted by a reference predicate over the generated parts, independent of the parser
+```
+
+```text
+https://bsky.app.evil.example/profile/did:plc:abc or https://bsky.app/profile/a/b yields a reference
+```
+
+###### Evidence
+
+None.
+
+###### L4
+
+```text
+The DID form never matches by prefix, extension or letter case: a DID-form link verifies only a byte-equal signer DID.
+```
+
+Invariant
+
+Domain
+
+claim\-domain\:\:identity\_link\:\:bluesky\_profile\_ref
+
+###### Treatment
+
+Broad
+
+###### Generator
+
+```text
+signer DID matching did:[a-z]{1,8}:[A-Za-z0-9]{2,24} x link segment in {the DID, the DID plus 1 to 8 characters, the DID minus its last character, the DID uppercased}
+```
+
+256 cases
+
+proptest default seed\, regressions persisted
+
+###### Must include
+
+```text
+did:plc:abc against did:plc:abcd; did:plc:abc against did:plc:ABC
+```
+
+one link
+
+```text
+proptest shrinking on the DID and the extension
+```
+
+```text
+equality is predicted by byte comparison of the two generated strings, never by the production comparison
+```
+
+```text
+a link naming did:plc:abcd verifies the signer did:plc:abc
+```
+
+###### Evidence
+
+None.
+
+###### L5
+
+```text
+At most one extra GitHub request per proof check, and none at all when the bio already proved the DID.
+```
+
+Invariant
+
+Application
+
+cli\:\:verbs\:\:identity\_verify\:\:recheck\_and\_record and review\-app routes\:\:review\:\:permit\_for
+
+###### Treatment
+
+Broad
+
+###### Generator
+
+```text
+the same worlds as the first law, driven through the real CLI binary against the loopback GitHub fake, whose recorded request paths are the observation
+```
+
+32 worlds
+
+proptest default seed in the acceptance test\, regressions persisted
+
+###### Must include
+
+```text
+a world where the bio proves it; a world where the bio holds another DID; a world where the account has no bio
+```
+
+one verify invocation over one link
+
+```text
+proptest shrinking on the world description
+```
+
+```text
+the fake HTTP boundary request-path list is counted, not any production counter
+```
+
+```text
+a check whose bio named the signer still requests /users/{login}/social_accounts
+```
+
+###### Evidence
+
+docs\/architecture\/models\/github\_social\_accounts\_proof\.qnt
+
+###### L6
+
+```text
+At most BLUESKY_LINK_LIMIT handle resolutions per proof check, and none when the bio or a DID-form link already proved the DID.
+```
+
+Invariant
+
+Application
+
+claim\-domain\:\:identity\_link\:\:check\_link\_with\_social
+
+###### Treatment
+
+Broad
+
+###### Generator
+
+```text
+0 to 8 bsky handle-form links, optionally preceded by a DID-form link naming the signer, with resolver answers in {the signer DID, another DID, no account}
+```
+
+8 links\, 256 cases
+
+proptest default seed\, regressions persisted
+
+###### Must include
+
+```text
+eight non-matching handle links; a DID-form link naming the signer followed by handle links
+```
+
+one check
+
+```text
+proptest shrinking on the link list
+```
+
+```text
+the test resolver closure counts its own calls
+```
+
+```text
+a profile with eight non-matching handle links causes more than four resolutions
+```
+
+###### Evidence
+
+docs\/architecture\/models\/github\_social\_accounts\_proof\.qnt
+
+###### L7
+
+```text
+Fail closed: any unreadable source records no check and mints no permit, while a resolver answering no account is a decision, not an outage.
+```
+
+Invariant
+
+Adapter
+
+claim\-domain\:\:identity\_link\:\:check\_link\_with\_social
+
+###### Treatment
+
+Broad
+
+###### Generator
+
+```text
+failure injected at each point: the account read, the social-accounts read, each resolution; each as rate limit, 5xx, transport error, shape error and resolver unavailable; plus the resolver answering no account
+```
+
+64 cases
+
+proptest default seed\, regressions persisted
+
+###### Must include
+
+```text
+a resolver unavailable midway after two successful resolutions; a 403 on the social-accounts read; a resolver answering no account
+```
+
+one check
+
+```text
+proptest shrinking on the failure point
+```
+
+```text
+the store check count before and after, read through the check read port, and the permit being absent
+```
+
+```text
+a resolver outage records any verdict, or a no-account answer records nothing
+```
+
+###### Evidence
+
+docs\/architecture\/models\/github\_social\_accounts\_proof\.qnt
+
+###### L8
+
+```text
+The refusal names what was found, by this precedence over the closed outcome set: a link naming another DID, else a handle that resolves to no account, else no Bluesky link at all.
+```
+
+Invariant
+
+Domain
+
+claim\-domain\:\:identity\_link\:\:check\_link\_with\_social
+
+###### Treatment
+
+Finite
+
+###### Cases
+
+```text
+no bsky link at all yields link_absent
+```
+
+```text
+one DID-form link naming another DID yields link_different_did
+```
+
+```text
+one handle link resolving to another DID yields link_different_did
+```
+
+```text
+one handle link resolving to no account yields handle_unresolved
+```
+
+```text
+one link naming another DID and one unresolvable handle yields link_different_did
+```
+
+```text
+two unresolvable handles yield handle_unresolved
+```
+
+```text
+the account is gone yields account_not_found, unchanged
+```
+
+```text
+The outcome set is closed and tiny: the precedence is decided by two booleans (a different DID was named, a handle resolved to no account), so every distinct case is enumerated and a generator would add no reach.
+```
+
+###### Evidence
+
+None.
+
+###### L9
+
+```text
+Every recorded verdict round-trips through its stored token, and every retired token still decodes to its verdict.
+```
+
+RoundTrip
+
+Infrastructure
+
+claim\-domain\:\:identity\_link\:\:CheckVerdict
+
+###### Treatment
+
+Finite
+
+###### Cases
+
+```text
+each of verified, did_missing, different_did, no_bio, account_not_found, link_absent, link_different_did and handle_unresolved decodes back to itself
+```
+
+```text
+identity_changed decodes to nothing, as today
+```
+
+```text
+CheckVerdict::ALL is a closed eight-member set; the existing test loops over every member exhaustively, which is stronger than any sample.
+```
+
+###### Evidence
+
+None.
+
+###### L10
+
+```text
+The review-app owner tier mints a permit exactly when the fresh repo owner is a listed user account and that owner bio or social accounts, read in the same request, name the signer DID.
+```
+
+Refinement
+
+Application
+
+claim\-domain\:\:authority\:\:may\_sign
+
+###### Treatment
+
+Broad
+
+###### Generator
+
+```text
+repo reads in {found user-owned listed, found user-owned unlisted, found org-owned, renamed, gone, unfinished} x owner proof reads in {bio names the signer, bio names another, no bio, social accounts name the signer, social accounts name another, both name the signer, unfinished}
+```
+
+42 cases exhaustively
+
+proptest default seed\, regressions persisted
+
+###### Must include
+
+```text
+a bio naming another DID while the social accounts name the signer
+```
+
+```text
+both sources unfinished
+```
+
+one publish request
+
+```text
+proptest shrinking on the two read descriptions
+```
+
+```text
+the permit presence is predicted by a reference conjunction over the generated reads, and the number of create_claim_record calls is counted at the executor
+```
+
+```text
+a permit is minted when the owner is unlisted, or refused when the social accounts name the signer
+```
+
+###### Evidence
+
+None.
+
+###### L11
+
+```text
+A pre-v10 check row reads with no proof source and its verdict unchanged, and renders without a source phrase.
+```
+
+Invariant
+
+Infrastructure
+
+adapter\-duckdb\:\:identity\_link\_checks
+
+###### Treatment
+
+Finite
+
+###### Cases
+
+```text
+a row inserted before v10 with verdict verified reads back as verified with no source
+```
+
+```text
+a v10 row with source social_accounts reads back with that source
+```
+
+```text
+a row whose token is unknown refuses the read loudly, naming the token
+```
+
+```text
+a store whose recorded version exceeds supported_version is refused at open with StorageSchemaMismatch, before any identity read
+```
+
+```text
+Four distinct stored shapes exist (a pre-v10 row, a v10 row with a source, a row with an unknown token at the same version, and a store whose version exceeds the binary); they are enumerated against the real store in the adapter probe test.
+```
+
+###### Evidence
+
+None.
+
+##### Refuted
+
+```text
+The social-accounts link is canonical, so a link resolving to another DID disproves a bio that names the signer.
+```
+
+```text
+Law scope, not a carrier defect: both fields are owner-only editable, so both are owner assertions, and ADR-076 section 4 already admits several DIDs for one account with only the signed-in one counting. Making one field override the other invents a precedence the authority does not have.
+```
+
+```text
+A user migrating adds https://bsky.app/profile/new.handle for a new DID while the bio still holds the old DID. Under the canonical rule neither DID verifies: the new one is refused by the stale bio under a bio-canonical reading and the old one by the new link under a link-canonical reading, breaking promise P2 exactly during the migration the fallback exists for.
+```
+
+```text
+A ghost witness recording that the check verified is enough to prove the verdict had evidence.
+```
+
+```text
+Observation defect: a witness assigned inside the verifying branch observes the decision, not the evidence, so the invariant is vacuous. The witness must be a function of the observation alone (the bio state, the link form, the resolver answer).
+```
+
+```text
+In the Quint model the mutant that treats a handle resolving to ANOTHER DID as a proof left proofRequiresEvidence green while the witness was set in the verifying branch; with the witness derived from the resolver answer alone, the same mutant is refuted immediately.
+```
+
+```text
+GitHub provider field identifies a Bluesky link, so the check can select entries whose provider is bluesky.
+```
+
+```text
+Boundary defect: the provider slug is a designation GitHub assigns, and it stores a link it does not recognize as generic. Deciding on the slug would be blind exactly where it diverges from the URL.
+```
+
+```text
+A user whose bsky.app profile link is stored with provider generic would never be read, so a correct proof would be refused as link_absent.
+```
+
+```text
+A one-way handle resolution (resolveHandle alone) is enough to turn a handle into a proven DID.
+```
+
+```text
+Boundary defect: a handle resolution alone proves only what the resolver says now. confirmed_identity requires three further facts - the document names its own DID, it lists at://<handle>, and it declares an #atproto_pds service - before the binding is the account holder own statement.
+```
+
+```text
+A handle whose resolver record points at a DID whose document does not claim that handle, or whose document names another id or declares no #atproto_pds service, would grant a GitHub proof to a DID the handle owner never bound; resolve_identity refuses all three as NotFound, a one-way resolve_handle would refuse none of them.
+```
+
+##### Claims
+
+###### C1
+
+```text
+A ProvenLink cannot exist unless a source read on this very check named the author DID.
+```
+
+```text
+A DID would gain signing authority over a GitHub identity and its owned repos that it does not control, and the link would publish as an owner assertion to every federated reader.
+```
+
+claim\-domain\:\:identity\_link
+
+```text
+a GithubObservation naming an account, a SocialRead, and the resolver answers for at most four handles
+```
+
+check\_link\_with\_social
+
+LinkDraft\:\:new and claim\_domain\:\:authority\:\:may\_sign
+
+```text
+the published sameAs record on the PDS and the verified line of openlore identity list
+```
+
+```text
+SocialAccount and GithubAccountProfile are plain port values Rust cannot confine to one crate, so a caller could fabricate them; held by the existing authority_evidence_only_from_adapters rule plus the behavioural property, exactly the honest limit ADR-089 section 6 already records
+```
+
+###### C2
+
+```text
+An unreadable source cannot produce a recorded check or a permit.
+```
+
+```text
+A transient GitHub or resolver outage would silently disprove a real link, strip signing authority and hide a users claims.
+```
+
+claim\-domain\:\:identity\_link
+
+```text
+the GithubRead, SocialRead and HandleResolution answers, each with its unreadable arm
+```
+
+RecheckUnreadable \(the error arm carries no LinkCheck\, so there is nothing to record\)
+
+cli\:\:verbs\:\:identity\_verify\:\:recheck\_and\_record and the review\-app routes
+
+```text
+the GitHub could not be read line, exit status 0 with no new check, and the unchanged identity list standing
+```
+
+```text
+a caller that maps the error arm onto a verdict itself; held by the arch rule confining proof rules to the pure core and by the fail-closed property over injected failures
+```
+
+###### C3
+
+```text
+A URL that is not exactly a bsky.app profile URL cannot become a BlueskyProfileRef.
+```
+
+```text
+A look-alike host such as bsky.app.evil.example, or a traversal or multi-segment path, would carry a proof, and an attacker-controlled page would decide a GitHub identity.
+```
+
+claim\-domain\:\:identity\_link
+
+```text
+any UTF-8 string of at most 2048 bytes from the social-accounts url field
+```
+
+bluesky\_profile\_ref
+
+bluesky\_links\_of and check\_link\_with\_social
+
+```text
+the refusal line naming link_absent, and the absence of any resolver request at the fake HTTP boundary
+```
+
+```text
+none through serde: the variants hold private fields, there is no public raw constructor and no Deserialize; a Clone of an admitted value is still admitted
+```
+
+##### States
+
+Admitted
+
+```text
+the bio names the signer DID as an exact token: verified, source bio, no extra request
+```
+
+None.
+
+Admitted
+
+```text
+the bio names no DID and a DID-form bsky link names the signer: verified, source social_accounts, one extra GitHub request, no resolution
+```
+
+None.
+
+Admitted
+
+```text
+the bio names no DID and a handle-form bsky link resolves to the signer: verified, source social_accounts, one extra GitHub request and one resolution
+```
+
+None.
+
+Admitted
+
+```text
+several bsky links of which one names the signer: verified, at most four resolutions, first match wins
+```
+
+None.
+
+Admitted
+
+```text
+the bio names DID X and a link resolves to DID Y: both are owner assertions; each DID verifies for its own reader and the account reads Contested under the unchanged ADR-085 rule
+```
+
+None.
+
+Admitted
+
+```text
+no source proves it: one recorded refusal naming link_different_did, handle_unresolved or link_absent; the published link is never retracted
+```
+
+None.
+
+Admitted
+
+```text
+any source unreadable: nothing recorded, no permit, state unchanged, the reason shown
+```
+
+None.
+
+Admitted
+
+```text
+a pre-v10 check row: readable, verdict unchanged, no proof source
+```
+
+None.
+
+Excluded
+
+```text
+Verified with no source naming the signer DID on that check
+```
+
+None.
+
+Excluded
+
+```text
+a recorded verdict after an unreadable source
+```
+
+None.
+
+Excluded
+
+```text
+more than one extra GitHub request or more than four resolutions per check
+```
+
+None.
+
+Excluded
+
+```text
+a proof from any host other than bsky.app or www.bsky.app, or from a path other than /profile/<one segment>
+```
+
+None.
+
+Excluded
+
+```text
+a DID matched by prefix, extension or letter case
+```
+
+None.
+
+Excluded
+
+```text
+a handle accepted from a one-way resolution the DID document does not confirm
+```
+
+None.
+
+Excluded
+
+```text
+a check recorded by scrape github from a profile alone that DISPROVES a link (the second source was not read)
+```
+
+None.
+
+Unknown
+
+```text
+whether GitHub ever serves a Bluesky social account URL in a form outside the admitted set (http, a trailing slash, a www host, percent-encoding) often enough to lock users out
+```
+
+DELIVER\: the required CI contract test over the recorded users\_social\_accounts\.json fixture\, plus the optional scheduled live smoke
+
+Unknown
+
+```text
+whether GET /users/{login}/social_accounts answers for an account whose profile read 404s, and under which status
+```
+
+DELIVER\: the adapter reshape fails closed either way\, so the open question is only the message a user sees
+
+Unknown
+
+```text
+whether the public handle resolver needs its own rate budget once many federated readers re-check the same links
+```
+
+platform\/DEVOPS\: revisit when re\-check volume is observed\; the per\-check cap of four bounds one check\, not the aggregate
+
+Unknown
+
+```text
+how many existing users prove by bio today, so how long the fallback must stay
+```
+
+product owner\: the retirement of the bio fallback is a later Request by scope
+
+##### Models
+
+Quint
+
+docs\/architecture\/models\/github\_social\_accounts\_proof\.qnt
+
+###### Properties
+
+proofRequiresEvidence
+
+Invariant
+
+```text
+A verified verdict always carries a witness that a source named the signer DID on this check, and that witness is a function of the observation alone.
+```
+
+claim\_domain\:\:identity\_link\:\:check\_link\_with\_social
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:254
+
+failClosedRecordsNothing
+
+Invariant
+
+```text
+An unreadable source leaves the verdict undecided and records nothing.
+```
+
+claim\_domain\:\:identity\_link\:\:RecheckUnreadable
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:892
+
+githubBudget
+
+Invariant
+
+```text
+At most one extra GitHub read per check, and none when the bio proved the DID.
+```
+
+ports\:\:GithubPort\:\:read\_social\_accounts
+
+crates\/ports\/src\/lib\.rs\:583
+
+resolutionBudget
+
+Invariant
+
+```text
+At most BLUESKY_LINK_LIMIT handle resolutions per check, and none when the bio or a DID-form link proved the DID.
+```
+
+claim\_domain\:\:identity\_link\:\:BLUESKY\_LINK\_LIMIT
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:104
+
+recordedIffDecided
+
+Invariant
+
+```text
+A check is recorded exactly when it decided a verdict.
+```
+
+ports\:\:IdentityLinkCheckWritePort\:\:record\_check
+
+crates\/ports\/src\/identity\_link\_check\.rs\:30
+
+###### Atoms
+
+State
+
+bio
+
+claim\_domain\:\:identity\_link\:\:bio\_verdict
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:88
+
+None.
+
+State
+
+didFormNamesSigner
+
+claim\_domain\:\:identity\_link\:\:BlueskyProfileRef\:\:Did
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:102
+
+None.
+
+State
+
+handleLinks
+
+claim\_domain\:\:identity\_link\:\:BlueskyProfileRef\:\:Handle
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:102
+
+None.
+
+State
+
+verdict
+
+claim\_domain\:\:identity\_link\:\:CheckVerdict
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:109
+
+None.
+
+State
+
+source
+
+claim\_domain\:\:identity\_link\:\:ProofSource
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:107
+
+None.
+
+State
+
+recorded
+
+ports\:\:IdentityLinkCheckWritePort\:\:record\_check
+
+crates\/ports\/src\/identity\_link\_check\.rs\:30
+
+None.
+
+State
+
+unreadable
+
+claim\_domain\:\:identity\_link\:\:RecheckUnreadable
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:892
+
+None.
+
+Action
+
+readAccount
+
+ports\:\:GithubPort\:\:read\_account
+
+crates\/ports\/src\/lib\.rs\:583
+
+```text
+one HTTP GET; its body is the only bio the check sees
+```
+
+Action
+
+readSocialAccounts
+
+ports\:\:GithubPort\:\:read\_social\_accounts
+
+crates\/ports\/src\/lib\.rs\:583
+
+```text
+one HTTP GET under the login the account read served; a rename between the two reads is the named residual race
+```
+
+Action
+
+resolveOneHandle
+
+ports\:\:IdentityLookupPort\:\:resolve\_identity
+
+crates\/ports\/src\/identity\_resolve\.rs\:101
+
+```text
+one resolveHandle call plus one DID-document read, both inside the port; the pair is atomic to the check
+```
+
+Action
+
+refuse
+
+claim\_domain\:\:identity\_link\:\:ProofCheck\:\:Disproved
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:213
+
+None.
+
+Constant
+
+LINK\_LIMIT
+
+claim\_domain\:\:identity\_link\:\:BLUESKY\_LINK\_LIMIT
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:104
+
+None.
+
+State
+
+sawSignerNamed
+
+model\-only\: the ghost witness of what the sources said\, with no runtime symbol
+
+model\-only
+
+None.
+
+State
+
+sawOtherNamed
+
+model\-only\: the ghost witness behind the refusal precedence\, with no runtime symbol
+
+model\-only
+
+None.
+
+State
+
+sawHandleGone
+
+model\-only\: the ghost witness behind the refusal precedence\, with no runtime symbol
+
+model\-only
+
+None.
+
+###### Assumptions
+
+```text
+One proof check at a time: no second reader and no concurrent writer, because a check is a read-decide-append inside one CLI invocation or one HTTP request and the store row is insert-only.
+```
+
+```text
+Which URL string parses to which link form is abstracted into the world description; the parser own laws are checked by property tests, not by this model.
+```
+
+```text
+account_not_found and the ADR-085 login-then-id rename resolution are abstracted away: they are unchanged by this design.
+```
+
+```text
+The state space is bounded at 12 steps; the protocol terminates in at most 8, so the bound covers every behaviour plus stuttering.
+```
+
+###### Mutants
+
+######## N1
+
+```text
+A handle resolving to ANOTHER DID is treated as a proof (the signer test in resolveOneHandle is widened).
+```
+
+###### Kills
+
+proofRequiresEvidence
+
+######## N2
+
+```text
+A failed social-accounts read records link_absent instead of nothing.
+```
+
+###### Kills
+
+failClosedRecordsNothing
+
+######## N3
+
+```text
+A bio that proved the DID no longer short-circuits the social-accounts read.
+```
+
+###### Kills
+
+githubBudget
+
+######## N4
+
+```text
+The four-link cap is removed and every handle link is resolved.
+```
+
+###### Kills
+
+resolutionBudget
+
+######## N5
+
+```text
+A decided refusal is not recorded.
+```
+
+###### Kills
+
+recordedIffDecided
+
+##### Closure
+
+```text
+the two-source GitHub-DID proof verdict
+```
+
+Safety
+
+Pass
+
+DesignedNotBuilt
+
+```text
+Quint 0.33.1, Apalache backend through quint verify, bound 12 steps: proofRequiresEvidence, failClosedRecordsNothing, githubBudget, resolutionBudget and recordedIffDecided each verified with no violation, and each refuted by its own mutant. Runtime is unbuilt: no production code exists yet.
+```
+
+###### Evidence
+
+docs\/architecture\/models\/github\_social\_accounts\_proof\.qnt
+
+```text
+a verified link proved only by the social-accounts source, with no DID in the bio (P1)
+```
+
+Inhabitation
+
+Pass
+
+DesignedNotBuilt
+
+```text
+quint run found a trace reaching verdict verified with source social_accounts and a bio naming no DID (the counterexample to noBioVerificationIsImpossible); the bio fallback at zero extra cost (P2) and the link_different_did refusal (P3) have their own found traces.
+```
+
+###### Evidence
+
+docs\/architecture\/models\/github\_social\_accounts\_proof\.qnt
+
+```text
+the proof reaching a public driving port
+```
+
+PublicReachability
+
+Pass
+
+DesignedNotBuilt
+
+```text
+Chain: the public GET /users/{login} and GET /users/{login}/social_accounts bodies plus resolve_identity answers reach bluesky_profile_ref and check_link_with_social (crates/claim-domain/src/identity_link.rs:254, extended), whose ProvenLink reaches LinkDraft::new (:295, existing) and the record_check port (crates/ports/src/identity_link_check.rs:30, migrated), observed at the openlore identity link and openlore identity verify stdout and at the published sameAs record on the PDS. Acyclic, every site named, none built yet.
+```
+
+###### Evidence
+
+None.
+
+```text
+progress of one proof check
+```
+
+Liveness
+
+Pass
+
+DesignedNotBuilt
+
+```text
+No liveness claim: the whole check is one bounded synchronous request-response sequence inside one CLI invocation or one HTTP request, with at most one extra GitHub read and at most four resolutions, each under the existing 10-second lookup timeout and the adapter request timeout; there is no queue, no retry loop, no background step and no second actor to schedule, so no step waits on another process scheduling.
+```
+
+###### Evidence
+
+None.
+
+```text
+the bsky.app profile URL admission rules
+```
+
+Safety
+
+Blocked
+
+DesignedNotBuilt
+
+```text
+The model abstracts the parser into its world description, so no checker has yet decided which strings are admitted. The claim rests on the three Broad property laws (canonical round trip, exact admission, no prefix or case match) and is BLOCKED until those execute; a reviewer must not read it as checked.
+```
+
+###### Evidence
+
+None.
+
+##### Risks
+
+###### Y1
+
+Stressor
+
+```text
+Negates "GitHub serves GET /users/{login}/social_accounts": the endpoint 404s, is renamed, or stops serving anonymously.
+```
+
+```text
+Every bio-proved link keeps verifying with no extra request; published links are never retracted.
+```
+
+```text
+Every social-accounts proof degrades to unreadable, so no check is recorded and no permit is minted for those accounts.
+```
+
+```text
+Recording a refusal that strips signing authority because an endpoint disappeared.
+```
+
+```text
+The bio fallback is the surviving proof path, which is exactly why retiring it stays a later Request; a required CI contract test over the recorded fixture and an optional live smoke are the early warning.
+```
+
+DELIVER \(contract test\) and platform \(live smoke\)
+
+###### Y2
+
+Stressor
+
+```text
+Negates "the configured handle resolver and PLC directory are reachable": a resolver or directory outage.
+```
+
+```text
+Bio proofs and DID-form link proofs verify with no resolver dependency at all.
+```
+
+```text
+Handle-form checks record nothing and refuse signing with the reason named.
+```
+
+```text
+A recorded verdict or a minted permit while a needed resolution is unavailable.
+```
+
+```text
+A user whose only proof is a handle-form link cannot publish during an outage; the remediation the message must offer is the DID form of the same link, which needs no resolver.
+```
+
+product\/UX wording\, carried into the acceptance oracle
+
+###### Y3
+
+Stressor
+
+```text
+Negates "the login does not change between the account read and the social-accounts read": a rename, and re-registration of the freed login, lands between the two consecutive requests.
+```
+
+```text
+login_seen is always the login from the profile body, and the account number on the link comes from that same body, never from the social-accounts response.
+```
+
+```text
+The social-accounts read may answer for the account that now holds that login, because the endpoint carries no account identity to confirm against.
+```
+
+```text
+Nothing new is forbidden that the bio path did not already allow: the bio of a re-registered login has the same exposure and ADR-085 resolves it on the next check.
+```
+
+```text
+A sub-second window in which a verified social-accounts proof could read a stranger links. Accepted, same class as the roughly 60 second staleness of ADR-076 section 6. The remedy, deferred because no incident names it: one confirming GET /user/{id} on the social-verified path only, at plus one request.
+```
+
+architect\: revisit if GitHub adds an id\-keyed social\-accounts endpoint or an incident appears
+
+###### Y4
+
+Stressor
+
+```text
+Negates "a profile carries at most a handful of social accounts": a crafted or crowded profile carries many bsky.app links.
+```
+
+```text
+At most four links are looked at and at most four resolutions happen, so one check can never be amplified into many resolver requests for every federated reader.
+```
+
+```text
+A link beyond the first four is ignored, so a user who buried their proof at position five is refused link_absent.
+```
+
+```text
+An unbounded number of resolver requests per check.
+```
+
+```text
+The refusal message must say that only the first four Bluesky links are read, otherwise the user cannot act on it.
+```
+
+DELIVER wording\, observed by the acceptance oracle
+
+###### Y5
+
+Stressor
+
+```text
+Negates "only the account owner edits the GitHub profile": the GitHub account is compromised.
+```
+
+```text
+The DID side is still proven by the signature or the self-attested provenance, so an attacker can only link their own DID.
+```
+
+```text
+The attacker links their DID to the account they control, exactly as they could through the bio today.
+```
+
+```text
+Nothing new: the exposure is unchanged by this design.
+```
+
+```text
+Unchanged ADR-076 residual risk; the next check after recovery shows the truth and the account reads Contested while both proofs stand.
+```
+
+accepted\, no new obligation
+
+###### Y6
+
+Stressor
+
+```text
+Negates "the binary and its local store are the same version": an older openlore opens a v10 store, or a sibling build at the same version wrote an unknown verdict token.
+```
+
+```text
+Neither case can misread a verdict. probe_schema_version refuses the newer store at open with StorageSchemaMismatch, naming the observed and supported versions; within one version decode_check refuses an unrecognised token loudly, naming it.
+```
+
+```text
+The older binary cannot open the store at all, so every verb fails at startup rather than only the identity read; the same-version token case fails the identity read.
+```
+
+```text
+A silently wrong verdict, and an unknown token read as not-verified.
+```
+
+```text
+No downgrade path exists and none is designed; the store is local and single-binary. The two mechanisms are distinct and the contract test exercises both.
+```
+
+DEVOPS\/release notes
+
+###### Y7
+
+Stressor
+
+```text
+Second independent stressor set, walked over the finished design: a signer whose DID is did:web:example.com puts the DID form in the link.
+```
+
+```text
+is_did_shaped admits any lowercase method, and the comparison is byte equality, so a did:web signer verifies with no resolution at all.
+```
+
+```text
+Nothing degrades.
+```
+
+```text
+Nothing.
+```
+
+```text
+Finding: no change needed; the admitted-state list now names it explicitly so a reviewer does not read did:plc as a restriction.
+```
+
+none
+
+###### Y8
+
+Stressor
+
+```text
+Second independent stressor set: a user puts the bsky.app link in the GitHub website/blog field instead of social accounts.
+```
+
+```text
+The verdict is link_absent, which is accurate: no social account holds the link.
+```
+
+```text
+The user is refused although a Bluesky link is visible on their profile page.
+```
+
+```text
+Reading the blog field as a proof, which would widen the proof surface past the one field the decision names.
+```
+
+```text
+Finding: the remediation must name the social-accounts field specifically, not "add a Bluesky link"; otherwise the user re-reads their own profile and disagrees with the message.
+```
+
+DELIVER wording\, observed by the acceptance oracle
+
+###### Y9
+
+Stressor
+
+```text
+Second independent stressor set: GitHub serves a social-accounts entry whose url is null or whose body is an object rather than an array.
+```
+
+```text
+The strict reshape makes it ApiShape, which is GitHub unavailable, so nothing is recorded.
+```
+
+```text
+The whole check is unreadable, even though other entries might have been fine.
+```
+
+```text
+Skipping the malformed entry silently and refusing on the rest, which would turn a contract drift into a user-facing refusal.
+```
+
+```text
+Finding: the contract test must carry a null-url and a non-array case; recorded as a contract-test case.
+```
+
+DELIVER contract test
+
+###### Y10
+
+SinglePointOfFailure
+
+```text
+The one server-side public-read GitHub PAT (ADR-076 section 1) now serves up to two requests per proof check instead of one.
+```
+
+```text
+The per-DID and global limits of ADR-076 section 2 still bound one user share, and the floor of 300 remaining still pauses a scan.
+```
+
+```text
+The number of checks per hour falls by up to half when bios stop proving, which is the intended migration direction.
+```
+
+```text
+Exhausting the shared budget silently: the rate budget is read and reported through the existing AuthReport channel.
+```
+
+```text
+The budget arithmetic is restated in the ADR; a sustained shortfall is the existing ADR-076 revisit trigger toward per-user OAuth.
+```
+
+DEVOPS tunes the configured limits
+
+###### Y11
+
+SinglePointOfFailure
+
+```text
+The single configured handle resolver and PLC directory are a new dependency of handle-form proofs, in both the CLI and the review app.
+```
+
+```text
+The DID form of a link, and the bio, need neither of them, so a proof path that survives the outage always exists.
+```
+
+```text
+Handle-form checks are unreadable while either host is down.
+```
+
+```text
+Contacting a resolver on a private, loopback or link-local address: every constructor stays SSRF-guarded (U-49).
+```
+
+```text
+No second resolver is configured; the obligation is to tell the user the DID form needs no resolver.
+```
+
+platform\/DEVOPS
+
+###### Y12
+
+Bypass
+
+```text
+SocialAccount is a plain port value with no construction confinement: any crate could fabricate one, exactly as ADR-089 section 6 already records for RepoFacts and GithubAccountProfile.
+```
+
+```text
+The permit and the ProvenLink still cannot be built except through the pure gate.
+```
+
+```text
+A lint gap would let a caller feed the gate a value it did not read.
+```
+
+```text
+Freshness resting on nothing: it rests on the arch rule plus the behavioural property over every request path.
+```
+
+```text
+The honest limit of ADR-089 section 6 extends to the new value; the authority_evidence_only_from_adapters allowlist must name it.
+```
+
+DELIVER\: extend the arch rule allowlist
+
+###### Y13
+
+Bypass
+
+```text
+A caller could map the unreadable arm of a read onto a verdict itself, bypassing the fail-closed rule, or parse a bsky.app URL outside the pure core.
+```
+
+```text
+The new arch rule confines the bsky.app host and /profile/ path literals to claim-domain and test support.
+```
+
+```text
+Nothing while the rule holds.
+```
+
+```text
+A proof-admission rule living in an adapter, a route or a verb.
+```
+
+```text
+The rule is the enforcement; it is listed as an architectural test with its own oracle and command.
+```
+
+DELIVER
+
+###### Y14
+
+Bypass
+
+```text
+Process failure part way through a check (crash between the social read and the insert).
+```
+
+```text
+Nothing is half-applied: a check is one insert at the end of the decision, and the table is insert-only.
+```
+
+```text
+The check is simply not recorded; the next run repeats it.
+```
+
+```text
+A partially recorded or updated check row.
+```
+
+```text
+None beyond the existing insert-only design; a re-run converges because the decision is a pure function of fresh reads.
+```
+
+none
+
+##### Architectural tests
+
+###### T1
+
+```text
+Every Bluesky-proof admission rule lives in the pure core: the bsky.app host literal and the /profile/ path literal appear only in crates/claim-domain/src/identity_link.rs and under crates/test-support, never in an adapter, a route or a verb. The rule scans every production source under crates/*/src, so a member added later is covered, and it reports each violating path.
+```
+
+xtask\/tests\/github\_social\_accounts\_architecture\.rs
+
+```text
+cargo test -p xtask --test github_social_accounts_architecture
+```
+
+###### T2
+
+```text
+The offline readers hold no new capability: the identity list module names no IdentityLookupPort and no GithubPort, extending the existing identity_link_readers_hold_no_write_handle rule, and the indexer reaches neither GithubPort nor any proof rule, directly or transitively.
+```
+
+xtask\/tests\/github\_social\_accounts\_architecture\.rs
+
+```text
+cargo test -p xtask --test github_social_accounts_architecture
+```
+
+###### T3
+
+```text
+The authority-evidence allowlist covers the new port value: SocialAccount is constructed only in adapter-github, adapter-duckdb and test support, so what the signing gate decides from is never built by the code that consumes it (the ADR-089 section 6 rule, extended to the new value).
+```
+
+xtask\/tests\/review\_app\_architecture\.rs
+
+```text
+cargo test -p xtask --test review_app_architecture
+```
+
+##### Contract tests
+
+###### T4
+
+```text
+GitHub and the adapter can change apart, so the social-accounts response shape is pinned against a recorded fixture: the real adapter reshape decodes it, and a bsky.app entry becomes a profile reference whatever its provider slug.
+```
+
+GET \/users\/\{login\}\/social\_accounts\: an array of \{provider\, url\}
+
+crates\/test\-support\/fixtures\/github\/users\_social\_accounts\.json
+
+crates\/adapter\-github\/src\/lib\.rs\:404
+
+```text
+the recorded fixture decodes into the port values, an entry with provider bluesky and one with provider generic both yield a BlueskyProfileRef, a null url and a non-array body both yield ApiShape, and a list over 64 entries yields ApiShape
+```
+
+crates\/adapter\-github\/tests\/social\_accounts\_shape\.rs
+
+```text
+cargo test -p adapter-github --test social_accounts_shape
+```
+
+###### T5
+
+```text
+The stored check row outlives the binary version that wrote it, so the real store is driven on both failure mechanisms: the schema refusal at open for a newer store, and the loud unknown-token refusal within one version.
+```
+
+identity\_link\_checks row\: verdict token plus the new nullable proof\_source column \(migration v10\)
+
+crates\/adapter\-duckdb\/src\/identity\_link\_checks\.rs\:104
+
+crates\/adapter\-duckdb\/src\/identity\_link\_checks\.rs\:119
+
+```text
+inserting each of the eight tokens and reading the latest back yields the same verdict and source; a row written without proof_source reads None; a row holding an unrecognised token makes the read fail with the token named; and a store whose recorded version is raised above supported_version is refused at open with StorageSchemaMismatch naming both versions, before any identity read
+```
+
+crates\/adapter\-duckdb\/tests\/identity\_link\_checks\_probe\.rs
+
+```text
+cargo test -p adapter-duckdb --test identity_link_checks_probe
+```
+
+## ADRs
+
+- ADR\-002 GitHub\-DID proof from the profile social\-accounts Bluesky link\, resolved to the DID\, with the bio token as the migration fallback — Proposed
