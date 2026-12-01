@@ -21,7 +21,10 @@ use std::cmp::Reverse;
 
 use chrono::{DateTime, Utc};
 
-use crate::identity_link::{bio_verdict, is_did_shaped, link_predicate, BioVerdict, CheckVerdict};
+use crate::identity_link::{
+    bio_verdict, is_did_shaped, link_predicate, social_accounts_name, BioVerdict, CheckVerdict,
+    SocialAccount,
+};
 use crate::references::ReferenceStance;
 use crate::{Cid, ClaimReference, ReferenceType};
 
@@ -57,11 +60,16 @@ pub enum RepoRead<'a> {
     Unfinished,
 }
 
-/// What reading the repo owner's profile in this request found.
+/// What reading the repo owner's profile in this request found: the two
+/// public sources a proof may rest on, read in the same request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OwnerBioRead<'a> {
-    /// The owner's bio now (`None`: blank).
-    Bio(Option<&'a str>),
+pub enum OwnerProofRead<'a> {
+    /// The owner's bio now (`None`: blank) beside the social accounts the
+    /// profile lists, in the order GitHub serves them (empty: none listed).
+    Proof {
+        bio: Option<&'a str>,
+        social_accounts: &'a [SocialAccount],
+    },
     /// Not read, rate limited or unreachable.
     Unfinished,
 }
@@ -185,8 +193,9 @@ pub enum SigningRefusal {
     /// GitHub serves the repo under another `owner/name` now (renamed or
     /// transferred since the scan): never publish under the old subject.
     RepoRenamed { now: String },
-    /// The listed owner account's bio no longer holds the signer's DID.
-    BioNoLongerHolds(u64),
+    /// Neither public source of the listed owner account — its bio nor the
+    /// Bluesky profile link of its social accounts — holds the signer's DID.
+    ProofNoLongerHolds(u64),
     /// GitHub could not answer: nothing is decided.
     Unfinished,
 }
@@ -201,22 +210,32 @@ pub fn owner_to_read(listed: &[u64], repo: RepoRead<'_>) -> Option<u64> {
 /// May `signer` publish an assertion about `subject`? Only when GitHub still
 /// serves the repo under `subject`'s `owner/name` (letter case aside), its
 /// current owner is a user, is one of the signer's `listed` GitHub ids and
-/// that owner's bio, read now, holds the signer's DID.
+/// one of that owner's two public proof sources, read now in the same
+/// request, names the signer's DID: the bio as an exact token, or a Bluesky
+/// profile link of the profile's social accounts in DID form, byte-equal.
+/// The two sources are a DISJUNCTION: neither takes precedence, and two
+/// sources naming different DIDs is no conflict (both are owner assertions).
 pub fn may_sign(
     signer: &str,
     subject: &str,
     listed: &[u64],
     repo: RepoRead<'_>,
-    owner_bio: OwnerBioRead<'_>,
+    owner_proof: OwnerProofRead<'_>,
 ) -> Result<SigningPermit, SigningRefusal> {
     still_named(subject, repo)?;
     let owner_id = owner_account(listed, repo)?;
-    match owner_bio {
-        OwnerBioRead::Unfinished => Err(SigningRefusal::Unfinished),
-        OwnerBioRead::Bio(bio) => match bio_verdict(bio, signer) {
-            BioVerdict::Verified => Ok(permit(signer, subject, PermitBasis::Owner(owner_id))),
-            _ => Err(SigningRefusal::BioNoLongerHolds(owner_id)),
-        },
+    match owner_proof {
+        OwnerProofRead::Unfinished => Err(SigningRefusal::Unfinished),
+        OwnerProofRead::Proof {
+            bio,
+            social_accounts,
+        } => {
+            let proven = bio_verdict(bio, signer) == BioVerdict::Verified
+                || social_accounts_name(social_accounts, signer);
+            proven
+                .then(|| permit(signer, subject, PermitBasis::Owner(owner_id)))
+                .ok_or(SigningRefusal::ProofNoLongerHolds(owner_id))
+        }
     }
 }
 
@@ -1103,7 +1122,10 @@ mod tests {
                 "github:priyaraman/kelp",
                 &[1],
                 RepoRead::Found(facts),
-                OwnerBioRead::Bio(Some(DID)),
+                OwnerProofRead::Proof {
+                    bio: Some(DID),
+                    social_accounts: &[],
+                },
             )
             .unwrap_err()
         };
@@ -1139,7 +1161,10 @@ mod tests {
             "github:priyaraman/kelp",
             &[1],
             RepoRead::Found(&facts),
-            OwnerBioRead::Bio(Some(DID)),
+            OwnerProofRead::Proof {
+                bio: Some(DID),
+                social_accounts: &[],
+            },
         );
         assert_eq!(permit.map(|p| p.basis()), Ok(PermitBasis::Owner(1)));
     }
@@ -1150,7 +1175,7 @@ mod tests {
             SigningRefusal::RepoGone,
             SigningRefusal::Unfinished,
             SigningRefusal::OrgOwned,
-            SigningRefusal::BioNoLongerHolds(1),
+            SigningRefusal::ProofNoLongerHolds(1),
         ] {
             assert_eq!(
                 refusal_to_explain(refusal.clone(), &[], RepoRead::Unfinished),

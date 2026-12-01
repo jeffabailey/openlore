@@ -13,9 +13,14 @@
 //! deadline (03-06); its Retry is a full confirm through this same route.
 
 use hyper::StatusCode;
-use ports::claim_domain::identity_link::{check_link, GithubObservation};
+use std::collections::BTreeMap;
+
+use ports::claim_domain::identity_link::{
+    bio_proves, check_link_with_social, handles_to_resolve, GithubObservation, HandleResolution,
+    MalformedObservation, RecheckUnreadable, SocialRead,
+};
 use ports::claim_domain::Did;
-use ports::GithubAccountProfile;
+use ports::{GithubAccountProfile, GithubError, IdentityLookupError};
 use review_domain::failed_write::may_have_stored;
 use review_domain::link_plan::{
     confirm_link, keeps_plan_for_retry, link_preview, link_refusal_of, restore_link_plan, LinkPlan,
@@ -57,7 +62,84 @@ pub(crate) async fn preview_link(app: &App, request: &PageRequest) -> Reply {
                 views::ownership_message(refused, login, &session.owner_did, &session.handle);
             github_page(app, &session, &cookie_value, Some((refused, &message))).await
         }
+        Err(LinkPreviewRefusal::ProofGone(verdict)) => not_published(
+            StatusCode::CONFLICT,
+            &LinkNotPublished::ProofGone,
+            login,
+            verdict.token(),
+        ),
         Err(LinkPreviewRefusal::NotSaved) => preview_not_saved(login),
+    }
+}
+
+/// BOTH public proof sources of one request, read here and decided in the
+/// pure core: the social accounts only when the bio does not already prove
+/// the link (one extra GitHub request at most, L5), and the handles the
+/// core's own plan names — at most four, so a crowded profile cannot
+/// amplify one request (L6). An unreadable source or an unreachable
+/// resolver is carried as such: the core then decides and records nothing.
+struct SecondSource {
+    social: SocialRead<GithubError>,
+    resolved: BTreeMap<String, HandleResolution>,
+}
+
+impl SecondSource {
+    /// The second source as the pure decider consumes it: the entries read,
+    /// and a resolver over the answers this request collected. The decider
+    /// never asks for a handle outside the plan the read followed, so an
+    /// absent one would be a defect, not a decision: it answers unavailable,
+    /// which records nothing, rather than "no account holds it".
+    fn into_decider(
+        self,
+    ) -> (
+        SocialRead<GithubError>,
+        impl FnMut(&str) -> HandleResolution,
+    ) {
+        let resolved = self.resolved;
+        let resolve = move |handle: &str| {
+            resolved.get(handle).cloned().unwrap_or_else(|| {
+                HandleResolution::Unavailable(format!("{handle} was not resolved in this request"))
+            })
+        };
+        (self.social, resolve)
+    }
+}
+
+/// Read the second source for `observation`, in this request.
+async fn second_source(
+    app: &App,
+    owner_did: &str,
+    observation: &GithubObservation,
+) -> SecondSource {
+    if bio_proves(observation, owner_did) {
+        return SecondSource {
+            social: SocialRead::NotNeeded,
+            resolved: BTreeMap::new(),
+        };
+    }
+    let social = match app.github.read_social_accounts(&observation.login).await {
+        Ok(accounts) => accounts,
+        Err(failure) => {
+            return SecondSource {
+                social: SocialRead::Unreadable(failure),
+                resolved: BTreeMap::new(),
+            }
+        }
+    };
+    let mut resolved = BTreeMap::new();
+    for handle in handles_to_resolve(observation, &social, owner_did) {
+        let answer = match app.identity.resolve_identity(&handle).await {
+            Ok(identity) => HandleResolution::Did(identity.did),
+            Err(IdentityLookupError::NotFound) => HandleResolution::NoAccount,
+            Err(IdentityLookupError::Unavailable { detail }) => {
+                HandleResolution::Unavailable(detail)
+            }
+        };
+        resolved.insert(handle, answer);
+    }
+    SecondSource {
+        social: SocialRead::Accounts(social),
+        resolved,
     }
 }
 
@@ -91,9 +173,15 @@ async fn kept_link_plan(
         .await
         .map_err(|error| refusal_of(&error))?;
     let now = unix_now_secs();
+    let observation = observation_of(&profile);
+    let (social, resolve) = second_source(app, &session.owner_did, &observation)
+        .await
+        .into_decider();
     let plan = link_preview(
         &session.owner_did,
-        &observation_of(&profile),
+        &observation,
+        social,
+        resolve,
         &rfc3339_utc(now),
     )?;
     keep_for_confirm(app.plans.as_ref(), &plan, plan_expires_at(now))?;
@@ -161,10 +249,22 @@ async fn proven_again(
         .read_account(plan.login())
         .await
         .map_err(|error| refused(link_refusal_of(&error)))?;
-    let fresh = check_link(
+    let observation = observation_of(&profile);
+    let (social, resolve) = second_source(app, plan.owner_did(), &observation)
+        .await
+        .into_decider();
+    // Fail closed: a source this request could not read decides nothing, so
+    // the confirm writes nothing — exactly as an answer naming no account.
+    let fresh = match check_link_with_social(
         &Did(plan.owner_did().to_string()),
-        &observation_of(&profile),
-    );
+        &observation,
+        social,
+        resolve,
+    ) {
+        Ok(decided) => Ok(decided),
+        Err(RecheckUnreadable::Malformed(malformed)) => Err(malformed),
+        Err(_) => Err(MalformedObservation),
+    };
     confirm_link(plan, fresh).map_err(|refusal| (refusal.not_published(), refusal.label()))
 }
 
@@ -236,6 +336,7 @@ mod tests {
     use adapter_review_store::{DataKey, ReviewStore};
     use hyper::StatusCode;
     use ports::claim_domain::identity_link::GithubObservation;
+    use ports::claim_domain::identity_link::SocialRead;
     use review_domain::link_plan::{link_preview, LinkPlan, LinkPreviewRefusal};
     use review_domain::views::NOTHING_PUBLISHED;
     use review_ports::{
@@ -275,7 +376,14 @@ mod tests {
             user_id: 4_210_001,
             bio: Some(format!("my DID: {OWNER}")),
         };
-        link_preview(OWNER, &observation, "2026-10-17T09:30:00Z").expect("the bio proves it")
+        link_preview::<()>(
+            OWNER,
+            &observation,
+            SocialRead::NotNeeded,
+            |handle| panic!("a bio that proves the link resolves nothing, asked for {handle}"),
+            "2026-10-17T09:30:00Z",
+        )
+        .expect("the bio proves it")
     }
 
     #[test]

@@ -137,9 +137,15 @@ fn a_strangers_unchecked_link_to_jeffs_account_never_displaces_jeff() {
 ///   Given Jeff linked github "jeffbailey", whose bio names only Jeff's DID
 ///   And Rachel published an unchecked link claiming github "jeffbailey" is her
 ///   When Jeff re-checks every link
-///   Then he is told Rachel's claim fails because the bio names someone else's DID
+///   Then he is told Rachel's claim fails because no Bluesky profile link in the social accounts names her DID
 ///   And his linked identities show Rachel's link as "proof gone", Jeff still verified, nothing contested
 /// ```
+///
+/// ADR-ADR-002: Jeff's bio proves Jeff's DID and nothing else, and the
+/// account lists no Bluesky profile link, so Rachel's claim ends in the
+/// actionable refusal rather than in the retired bio refusal. What this
+/// scenario guards is unchanged: a stranger's failed claim never displaces
+/// Jeff and never makes the account contested.
 #[test]
 fn a_strangers_disproved_link_to_jeffs_account_never_displaces_jeff() {
     let mut world = LinkWorld::with(&[JEFF_GH]);
@@ -152,13 +158,13 @@ fn a_strangers_disproved_link_to_jeffs_account_never_displaces_jeff() {
 
     let checked = when_i_verify(&world, &[]);
 
-    assert_verify_reported(&checked, JEFF_GH, Verdict::DifferentDid);
+    assert_verify_reported(&checked, JEFF_GH, Verdict::LinkAbsent);
     let listed = when_i_list(&world, None);
     assert_shown(
         &listed,
         RACHEL_DID,
         JEFF_GH,
-        Shown::ProofGone(Verdict::DifferentDid),
+        Shown::ProofGone(Verdict::LinkAbsent),
     );
     assert_shown(&listed, MY_DID, JEFF_GH, Shown::Associated);
     assert!(!listed.stdout.contains("contested"), "{}", listed.stdout);
@@ -834,19 +840,25 @@ fn inferred_people_drop_a_removed_peers_link_and_show_it_once_she_is_followed_ag
     );
 }
 
-/// IR-12 (KPI-GDL-3 via the person scrape, UC-8)
+/// IR-12 (KPI-GDL-3 via the person scrape, UC-8; ADR-ADR-002 narrowing)
 /// ```gherkin
-/// @driving_port @real-io @adapter-integration @kpi-gdl-3 @uc-8 @contract-shape:bounded-change
-/// Scenario: Reading a person shows that their published link has lost its proof, at no extra GitHub cost
+/// @driving_port @real-io @adapter-integration @kpi-gdl-3 @uc-8 @adr-adr-002 @contract-shape:unbounded-preservation
+/// Scenario: Reading a person never takes a published link's proof away, and costs one GitHub request
 ///   Given Tobias's link to github "BurntSushi" is verified in Jeff's store
 ///   And BurntSushi's bio no longer names Tobias's DID
 ///   When Jeff reads the person github "BurntSushi"
-///   Then the person view shows Tobias's claim on github:BurntSushi as "proof gone"
-///   And GitHub was asked once, for BurntSushi's profile
-///   And his linked identities now show the same
+///   Then the person view still shows Tobias's link as his GitHub account
+///   And GitHub was asked once, for BurntSushi's public profile, and for nothing else
+///   And no new check was recorded, and his linked identities read as before
 /// ```
+///
+/// ADR-ADR-002: a profile already in hand can still PROVE a link but can no
+/// longer disprove one, because the second source was not read. A reader's
+/// person page therefore never costs an account its standing, and the person
+/// read gains no request: the one profile read is the whole cost, so no
+/// social-accounts read and no handle resolution can have happened.
 #[test]
-fn reading_a_person_shows_their_link_has_lost_its_proof_at_no_extra_github_cost() {
+fn reading_a_person_never_takes_a_published_links_proof_away_at_one_github_request() {
     let mut world = LinkWorld::with(&[BURNTSUSHI_GH]);
     bio_names(&world, BURNTSUSHI_GH, TOBIAS_DID);
     given_peer_published(
@@ -856,28 +868,21 @@ fn reading_a_person_shows_their_link_has_lost_its_proof_at_no_extra_github_cost(
     );
     given_i_verified(&world, None);
     bio_drops_the_did(&world, BURNTSUSHI_GH);
-    let checks_before = link_checks(&world.env);
     let asked_before = world.github_paths().len();
     let before = capture_link_universe(&world.env);
 
     let read = when_i_read_the_person(&world, BURNTSUSHI_GH);
 
     assert_eq!(read.status, 0, "{}\n{}", read.stdout, read.stderr);
-    let gone = Shown::ProofGone(Verdict::DidMissing);
-    assert_shown(&read, TOBIAS_DID, BURNTSUSHI_GH, gone);
+    assert_shown(&read, TOBIAS_DID, BURNTSUSHI_GH, Shown::Associated);
     assert_target_record_read_once(&world.github_paths_since(asked_before), BURNTSUSHI_GH.login);
-    assert_shown(&when_i_list(&world, None), TOBIAS_DID, BURNTSUSHI_GH, gone);
-    assert_link_store_delta(
-        &before,
-        &world.env,
-        &[(
-            "local.identity_link_checks",
-            checks_with(
-                &checks_before,
-                &[CheckRow::of(TOBIAS_DID, BURNTSUSHI_GH, Verdict::DidMissing)],
-            ),
-        )],
+    assert_shown(
+        &when_i_list(&world, None),
+        TOBIAS_DID,
+        BURNTSUSHI_GH,
+        Shown::Associated,
     );
+    assert_link_store_unchanged(&before, &world.env);
 }
 
 /// IR-12b (error, fail-closed refresh — slice-2 review H2; chained on IV-5)
@@ -927,12 +932,17 @@ fn reading_a_re_registered_login_records_nothing() {
 ///   Given Jeff linked github "jeffbailey"
 ///   And he renamed his account to "jeff-b", and GitHub forwards the old name to the new one
 ///   And Jeff re-checked his links, so his link was last seen as github:jeff-b
-///   And his bio no longer names his DID
+///   And his bio still names his DID
 ///   When Jeff reads the person github "jeff-b"
 ///   Then GitHub was asked once, for jeff-b's profile
-///   And exactly one check was recorded: his link to github:jeff-b, proof gone because the bio names no DID
-///   And his linked identities show his claim on github:jeff-b as proof gone
+///   And exactly one check was recorded: his link to github:jeff-b, verified under the new login
+///   And his linked identities show his link as his GitHub account under that login
 /// ```
+///
+/// ADR-ADR-002: the proving direction is what a person read keeps, so the
+/// refresh is observed where it still happens — a profile in hand that names
+/// the DID records the fresh check under the login GitHub served, at no extra
+/// request.
 #[test]
 fn reading_a_renamed_account_refreshes_its_link_once() {
     let world = LinkWorld::with(&[JEFF_GH]);
@@ -944,7 +954,6 @@ fn reading_a_renamed_account_refreshes_its_link_once() {
         openlore_test_support::OldLogin::Redirects,
     );
     given_i_verified(&world, None);
-    bio_drops_the_did(&world, JEFF_RENAMED);
     let checks_before = link_checks(&world.env);
     let asked_before = world.github_paths().len();
     let before = capture_link_universe(&world.env);
@@ -960,7 +969,7 @@ fn reading_a_renamed_account_refreshes_its_link_once() {
             "local.identity_link_checks",
             checks_with(
                 &checks_before,
-                &[CheckRow::of(MY_DID, JEFF_RENAMED, Verdict::DidMissing)],
+                &[CheckRow::of(MY_DID, JEFF_RENAMED, Verdict::Verified)],
             ),
         )],
     );
@@ -968,7 +977,7 @@ fn reading_a_renamed_account_refreshes_its_link_once() {
         &when_i_list(&world, None),
         MY_DID,
         JEFF_RENAMED,
-        Shown::ProofGone(Verdict::DidMissing),
+        Shown::Associated,
     );
 }
 

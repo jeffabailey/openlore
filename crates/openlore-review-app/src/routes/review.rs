@@ -6,10 +6,11 @@ use hyper::StatusCode;
 use std::collections::BTreeMap;
 
 use ports::claim_domain::authority::{
-    may_sign, owner_to_read, refusal_to_explain, OwnerBioRead, PermitBasis, RepoRead,
+    may_sign, owner_to_read, refusal_to_explain, OwnerProofRead, PermitBasis, RepoRead,
     SigningPermit, SigningRefusal,
 };
-use ports::RepoFacts;
+use ports::claim_domain::identity_link::{bio_verdict, BioVerdict, SocialAccount};
+use ports::{GithubAccountProfile, RepoFacts};
 use review_domain::edits::{edit_claim, philosophy_choices};
 use review_domain::kpi::ActedOrigin;
 use review_domain::lifecycle::{owner_step, tally, LifecycleEvent, OwnerStep, Tally};
@@ -426,7 +427,9 @@ pub(crate) struct PublishChecks<'a> {
     accounts: Vec<GithubLink>,
     listed: Vec<u64>,
     repos: BTreeMap<String, RepoAnswer>,
-    bios: BTreeMap<u64, BioAnswer>,
+    /// The owner's proof sources per account, read once per request and
+    /// shared across a batch of suggestions (ADR-089 §4).
+    bios: BTreeMap<u64, ProofAnswer>,
 }
 
 #[derive(Clone)]
@@ -446,17 +449,27 @@ impl RepoAnswer {
     }
 }
 
+/// What reading the owner's two public proof sources found in THIS request.
 #[derive(Clone)]
-enum BioAnswer {
-    Bio(Option<String>),
+enum ProofAnswer {
+    Proof {
+        bio: Option<String>,
+        social_accounts: Vec<SocialAccount>,
+    },
     Unfinished,
 }
 
-impl BioAnswer {
-    fn as_read(&self) -> OwnerBioRead<'_> {
+impl ProofAnswer {
+    fn as_read(&self) -> OwnerProofRead<'_> {
         match self {
-            Self::Bio(bio) => OwnerBioRead::Bio(bio.as_deref()),
-            Self::Unfinished => OwnerBioRead::Unfinished,
+            Self::Proof {
+                bio,
+                social_accounts,
+            } => OwnerProofRead::Proof {
+                bio: bio.as_deref(),
+                social_accounts,
+            },
+            Self::Unfinished => OwnerProofRead::Unfinished,
         }
     }
 }
@@ -517,7 +530,7 @@ impl<'a> PublishChecks<'a> {
         let repo = self.repo(subject).await;
         let bio = match owner_to_read(&self.listed, repo.as_read()) {
             Some(owner_id) => self.bio(owner_id).await,
-            None => BioAnswer::Unfinished,
+            None => ProofAnswer::Unfinished,
         };
         may_sign(
             self.owner_did,
@@ -561,7 +574,7 @@ impl<'a> PublishChecks<'a> {
     /// unfinished check changes no status).
     pub(crate) async fn settle(&self, refusal: &SigningRefusal) {
         observe(self.app, LogEvent::PublishRefused(refusal.clone()));
-        if let SigningRefusal::BioNoLongerHolds(github_user_id) = *refusal {
+        if let SigningRefusal::ProofNoLongerHolds(github_user_id) = *refusal {
             self.under_scope(|| {
                 let _ = self.app.account_status.mark_account_unverified(
                     self.owner_did,
@@ -601,7 +614,7 @@ impl<'a> PublishChecks<'a> {
                 StatusCode::SERVICE_UNAVAILABLE,
                 views::github_unreachable_page(subject),
             ),
-            SigningRefusal::BioNoLongerHolds(github_user_id) => {
+            SigningRefusal::ProofNoLongerHolds(github_user_id) => {
                 match self.login_of(github_user_id) {
                     Some(login) => {
                         Reply::page(StatusCode::CONFLICT, views::bio_no_longer_holds_page(login))
@@ -660,19 +673,42 @@ impl<'a> PublishChecks<'a> {
         answer
     }
 
-    async fn bio(&mut self, owner_id: u64) -> BioAnswer {
+    async fn bio(&mut self, owner_id: u64) -> ProofAnswer {
         if let Some(known) = self.bios.get(&owner_id) {
             return known.clone();
         }
         if !self.github_read_admitted() {
-            return BioAnswer::Unfinished;
+            return ProofAnswer::Unfinished;
         }
         let answer = match self.app.github.read_person_by_id(owner_id).await {
-            Ok(profile) => BioAnswer::Bio(profile.bio.clone()),
-            Err(_) => BioAnswer::Unfinished,
+            Ok(profile) => self.proof_sources_of(&profile).await,
+            Err(_) => ProofAnswer::Unfinished,
         };
         self.bios.insert(owner_id, answer.clone());
         answer
+    }
+
+    /// BOTH public sources of one owner account, from the body this request
+    /// already read: the social accounts are asked for ONLY when that bio
+    /// does not hold the signer's DID, so the gate costs one extra GitHub
+    /// request at most and none at all when the bio proves it. A
+    /// social-accounts read the request could not make decides nothing
+    /// either way (`Unfinished`, fail closed).
+    async fn proof_sources_of(&self, profile: &GithubAccountProfile) -> ProofAnswer {
+        let bio = profile.bio.clone();
+        if bio_verdict(bio.as_deref(), self.owner_did) == BioVerdict::Verified {
+            return ProofAnswer::Proof {
+                bio,
+                social_accounts: Vec::new(),
+            };
+        }
+        match self.app.github.read_social_accounts(&profile.login).await {
+            Ok(social_accounts) => ProofAnswer::Proof {
+                bio,
+                social_accounts,
+            },
+            Err(_) => ProofAnswer::Unfinished,
+        }
     }
 }
 
@@ -934,7 +970,14 @@ mod tests {
             user_id: LINKED_ID,
             bio: Some(format!("my DID: {OWNER}")),
         };
-        let plan = link_preview(OWNER, &observation, "2026-10-17T09:30:00Z").expect("proven");
+        let plan = link_preview::<()>(
+            OWNER,
+            &observation,
+            ports::claim_domain::identity_link::SocialRead::NotNeeded,
+            |handle| panic!("a bio that proves the link resolves nothing, asked for {handle}"),
+            "2026-10-17T09:30:00Z",
+        )
+        .expect("proven");
 
         store
             .put_publish_plan(OWNER, &plan.stored(), 4_102_444_800)

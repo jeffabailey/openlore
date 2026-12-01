@@ -153,8 +153,13 @@ fn render_standing(identity: &LinkedIdentity, now: DateTime<Utc>) -> Markup {
     let did = did_link(&identity.link.did);
     let account = account_link(&identity.link.login);
     match &identity.standing {
-        LinkStanding::Associated { checked_at } => html! {
-            (did) " is " (account) " — verified " (check_age(*checked_at, now))
+        LinkStanding::Associated {
+            checked_at,
+            proof_source,
+        } => html! {
+            (did) " is " (account) " (account " (identity.link.user_id) ") — verified "
+            (check_age(*checked_at, now))
+            @if let Some(source) = proof_source { "; " (source.plainly()) }
         },
         LinkStanding::NotChecked => html! {
             (did) " claims " (account) " — not checked"

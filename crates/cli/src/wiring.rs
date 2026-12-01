@@ -24,21 +24,23 @@
 //! cfg(test) paths) so the same binary built once is used for both
 //! production and the subprocess-driven acceptance suite (DD-2 + DD-5).
 
-use adapter_atproto_did::AtProtoDidAdapter;
+use adapter_atproto_did::{AtProtoDidAdapter, IdentityLookup};
 use adapter_atproto_pds::{AtProtoPdsAdapter, PdsCredentials};
 use adapter_duckdb::DuckDbStorageAdapter;
 use adapter_github::GithubAdapter;
 use adapter_index_query::HttpIndexQueryAdapter;
 use adapter_publish_http::{HttpPublishAdapter, WriteToken};
 use adapter_system_clock::SystemClockAdapter;
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use claim_domain::authority::{LinkedAccountEvidence, ServedRepoObservation};
+use ports::net_policy::TransportPolicy;
 use ports::{
     ClockPort, ContributionLinkPort, GithubPort, IdentityLinkCheckPurgePort,
-    IdentityLinkCheckReadPort, IdentityLinkCheckWritePort, IdentityPort, ImportedCandidateReadPort,
-    ImportedCandidateWritePort, IndexQueryPort, InstanceReadPort, LinkCandidateReadPort,
-    LinkLineageReadPort, PdsPort, PeerStoragePort, ProbeOutcome, ProbeRefused, PublishPort,
-    RepoAuthorityCheckReadPort, RepoAuthorityCheckWritePort, StoragePort, StoreReadPort,
+    IdentityLinkCheckReadPort, IdentityLinkCheckWritePort, IdentityLookupPort, IdentityPort,
+    ImportedCandidateReadPort, ImportedCandidateWritePort, IndexQueryPort, InstanceReadPort,
+    LinkCandidateReadPort, LinkLineageReadPort, PdsPort, PeerStoragePort, ProbeOutcome,
+    ProbeRefused, PublishPort, RepoAuthorityCheckReadPort, RepoAuthorityCheckWritePort,
+    StoragePort, StoreReadPort,
 };
 
 use crate::paths::OpenLorePaths;
@@ -123,7 +125,102 @@ pub struct Wiring {
     /// below keeps `HttpIndexQueryAdapter` in the dep graph so `xtask
     /// check-arch` sees the CLI links the CLIENT (and only the client).
     pub index_query: Option<Box<dyn IndexQueryPort>>,
+    /// github-proof-social-accounts (ADR-ADR-002): the READ-ONLY public
+    /// handle resolution a Bluesky-link proof needs — handle → DID,
+    /// confirmed by the DID document. SSRF-guarded by construction (U-49),
+    /// and handed only to the verbs that check a link; `identity list` and
+    /// every offline reader gain nothing.
+    pub identity_lookup: Box<dyn IdentityLookupPort>,
     pub paths: OpenLorePaths,
+}
+
+/// The CLI seam that points the handle resolver AND the DID directory at one
+/// base URL: one base, because a test double serves
+/// `com.atproto.identity.resolveHandle` and the DID documents on one server.
+/// Unset means the public production endpoints (mirrors
+/// `OPENLORE_GITHUB_API_BASE` for the GitHub side).
+const ATPROTO_DIRECTORY_BASE_ENV: &str = "OPENLORE_ATPROTO_DIRECTORY_BASE";
+
+/// The CLI seam that admits plain http to a loopback address. A development
+/// seam only: a release build REFUSES it loudly rather than ignoring it,
+/// exactly as `OPENLORE_INDEXER_ALLOW_LOOPBACK_HTTP` already does.
+const ALLOW_LOOPBACK_HTTP_ENV: &str = "OPENLORE_ALLOW_LOOPBACK_HTTP";
+
+/// The public handle resolver and PLC directory production reads.
+const PRODUCTION_HANDLE_RESOLVER_BASE: &str = "https://bsky.social";
+const PRODUCTION_PLC_BASE: &str = "https://plc.directory";
+
+/// Where the CLI resolves Bluesky handles and reads DID documents, and under
+/// which transport policy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AtprotoLookupConfig {
+    pub(crate) handle_resolver_url: String,
+    pub(crate) plc_url: String,
+    pub(crate) policy: TransportPolicy,
+}
+
+/// Read the atproto side of the CLI from its two seams. PURE and total over
+/// the two environment values and the build profile: an unset base means the
+/// production endpoints; a set-but-blank base is refused, because a blank
+/// base would silently become the production one; the loopback seam is
+/// refused outright by a release build, and admits plain http to a loopback
+/// address only for the value `1` in a development build. Whether a base is
+/// reachable under the policy is decided per request by `url_admissible`,
+/// before any connection.
+pub(crate) fn atproto_lookup_config(
+    base: Option<&str>,
+    allow_loopback_http: Option<&str>,
+    release_build: bool,
+) -> Result<AtprotoLookupConfig> {
+    let policy = match (
+        allow_loopback_http.map(str::trim).filter(|v| !v.is_empty()),
+        release_build,
+    ) {
+        (None, _) => TransportPolicy::HttpsPublicOnly,
+        (Some(_), true) => bail!(
+            "{ALLOW_LOOPBACK_HTTP_ENV} is a development seam and a release build \
+             refuses it; unset it (production reads the public endpoints over https only)"
+        ),
+        (Some("1"), false) => TransportPolicy::HttpsOrLoopbackHttp,
+        (Some(other), false) => bail!(
+            "{ALLOW_LOOPBACK_HTTP_ENV} is {other:?}; set it to 1 to admit plain http \
+             to a loopback address in a development build, or unset it"
+        ),
+    };
+    match base.map(str::trim) {
+        None => Ok(AtprotoLookupConfig {
+            handle_resolver_url: PRODUCTION_HANDLE_RESOLVER_BASE.to_string(),
+            plc_url: PRODUCTION_PLC_BASE.to_string(),
+            policy,
+        }),
+        Some("") => bail!(
+            "{ATPROTO_DIRECTORY_BASE_ENV} is set but blank; unset it to resolve Bluesky \
+             handles at the public endpoints, or set it to the base URL of one directory \
+             serving com.atproto.identity.resolveHandle and the DID documents"
+        ),
+        Some(base) => Ok(AtprotoLookupConfig {
+            handle_resolver_url: base.to_string(),
+            plc_url: base.to_string(),
+            policy,
+        }),
+    }
+}
+
+/// The SSRF-guarded public lookup the CLI's proof checks use, from the two
+/// seams of this composition root.
+fn build_identity_lookup() -> Result<IdentityLookup> {
+    let base = std::env::var(ATPROTO_DIRECTORY_BASE_ENV).ok();
+    let loopback = std::env::var(ALLOW_LOOPBACK_HTTP_ENV).ok();
+    let config = atproto_lookup_config(
+        base.as_deref(),
+        loopback.as_deref(),
+        !cfg!(debug_assertions),
+    )?;
+    Ok(IdentityLookup::guarded_for_cli(
+        &config.handle_resolver_url,
+        &config.plc_url,
+        config.policy,
+    ))
 }
 
 impl Wiring {
@@ -245,6 +342,7 @@ impl Wiring {
         // ONLY the client — I-AV-3), without invoking the scaffold.
         let _phantom_index_query: fn() -> HttpIndexQueryAdapter = HttpIndexQueryAdapter::new;
         let index_query: Option<Box<dyn IndexQueryPort>> = None;
+        let identity_lookup: Box<dyn IdentityLookupPort> = Box::new(build_identity_lookup()?);
 
         Ok(Self {
             identity,
@@ -265,6 +363,7 @@ impl Wiring {
             clock,
             github,
             index_query,
+            identity_lookup,
             paths,
         })
     }
@@ -373,6 +472,7 @@ impl Wiring {
             claims: self.link_candidates.as_ref(),
             lineage: self.link_lineage.as_ref(),
             github: self.github.as_ref(),
+            lookup: self.identity_lookup.as_ref(),
         }
     }
 

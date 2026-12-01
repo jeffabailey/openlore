@@ -5,7 +5,11 @@
 //! way to obtain a [`VerifiedOwnership`] — the capability a scan needs — is
 //! [`prove_ownership`] returning it for a passing check.
 
-use ports::claim_domain::identity_link::{account_named_by, MalformedObservation};
+use ports::claim_domain::identity_link::{
+    account_named_by, check_link_with_social, GithubObservation, HandleResolution,
+    MalformedObservation, ProofCheck, SocialRead,
+};
+use ports::claim_domain::Did;
 
 // The bio matcher lives in `claim_domain::identity_link` (ADR-085 §1, UC-4):
 // one proof rule for the review app, the CLI and every reader.
@@ -135,6 +139,46 @@ pub fn prove_ownership(
         OwnershipVerdict::DidMissing => Err(OwnershipRefusal::DidMissing),
         OwnershipVerdict::DifferentDid(found) => Err(OwnershipRefusal::DifferentDid(found)),
         OwnershipVerdict::NoBio => Err(OwnershipRefusal::NoBio),
+    }
+}
+
+/// Prove that `account` belongs to `session_did` from BOTH public sources
+/// (ADR-ADR-002), for the paths that read them in the same request: the bio
+/// as [`prove_ownership`] reads it, else the Bluesky profile link of the
+/// profile's social accounts, resolved to the DID. The bio is read first
+/// because it costs nothing, so a bio that holds the DID needs no second
+/// source at all; the order changes cost, never which DID proves.
+///
+/// The refusals are exactly [`prove_ownership`]'s: when NO source proves
+/// the link, what the bio said about it is what the person is told, because
+/// the bio is the field this surface asks them to edit. An unreadable second
+/// source or an unreachable resolver is `GithubUnavailable`: nothing is
+/// proven and nothing is disproven (fail closed).
+pub fn prove_ownership_from_sources<E>(
+    session_did: &str,
+    account: &GithubAccount<'_>,
+    linked_user_id: Option<u64>,
+    social: SocialRead<E>,
+    resolve: impl FnMut(&str) -> HandleResolution,
+) -> Result<VerifiedOwnership, OwnershipRefusal> {
+    let bio_refusal = match prove_ownership(session_did, account, linked_user_id) {
+        Ok(proven) => return Ok(proven),
+        Err(refusal) if refusal.disproves_ownership() => refusal,
+        Err(unreadable) => return Err(unreadable),
+    };
+    let observation = GithubObservation {
+        login: account.login.to_string(),
+        user_id: account.user_id,
+        bio: account.bio.map(str::to_string),
+    };
+    match check_link_with_social(&Did(session_did.to_string()), &observation, social, resolve) {
+        Ok(ProofCheck::Verified(proven)) => Ok(VerifiedOwnership {
+            owner_did: session_did.to_string(),
+            github_login: proven.login().to_string(),
+            github_user_id: proven.user_id(),
+        }),
+        Ok(ProofCheck::Disproved { .. }) => Err(bio_refusal),
+        Err(_) => Err(OwnershipRefusal::GithubUnavailable),
     }
 }
 

@@ -10,18 +10,22 @@
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use claim_domain::identity_link::{
-    is_github_login, recheck_link, GithubRead, IdentityLink, RecheckScope, RecheckUnreadable,
+    is_github_login, recheck_link, GithubObservation, GithubRead, IdentityLink, RecheckScope,
+    RecheckUnreadable,
 };
 use ports::{
     GithubAccountProfile, GithubError, GithubPort, IdentityLinkCheckReadPort,
-    IdentityLinkCheckWritePort, LinkCandidateReadPort, LinkCheck, LinkLineageReadPort,
+    IdentityLinkCheckWritePort, IdentityLookupPort, LinkCandidateReadPort, LinkCheck,
+    LinkLineageReadPort,
 };
 
 use crate::render::{
     render_no_identity_links_to_verify, render_recheck, render_recheck_unreadable,
+    render_resolution_unavailable,
 };
 use crate::verbs::identity_reads::{
-    check_of, links_in_scope, observation_of, signers_links_to_account,
+    check_of, handle_resolver, links_in_scope, observation_of, signers_links_to_account,
+    social_read_of,
 };
 
 /// The narrow handles `identity verify` holds.
@@ -32,6 +36,8 @@ pub struct IdentityVerifyHandles<'a> {
     /// Read-only: the claims referencing a link (its lineage).
     pub lineage: &'a dyn LinkLineageReadPort,
     pub github: &'a dyn GithubPort,
+    /// Read-only public handle resolution, for the Bluesky-link source.
+    pub lookup: &'a dyn IdentityLookupPort,
 }
 
 /// What one `identity verify` run reports: the decided re-checks (stdout)
@@ -77,13 +83,31 @@ fn recheck(
     match recheck_and_record(
         handles.github,
         handles.check_writes,
+        handles.lookup,
         runtime,
         link,
         login,
         now,
     )? {
         Ok(check) => {
-            report.stdout += &render_recheck(&check.subject_did, &check.login_seen, check.verdict);
+            report.stdout += &render_recheck(
+                &check.subject_did,
+                &check.login_seen,
+                check.github_user_id,
+                check.verdict,
+                check.proof_source,
+            );
+        }
+        // An unreachable handle resolution is not GitHub being unreadable and
+        // not a verdict: the re-check ran, decided nothing and recorded
+        // nothing, and the next step (the DID form, which needs no resolver)
+        // is the user's. It is reported on the run's own channel and does not
+        // make the run fail.
+        Err(RecheckUnreadable::ResolutionUnavailable(detail)) => {
+            report.stdout += &format!(
+                "{}\n",
+                render_resolution_unavailable(&link.did, login, &detail)
+            );
         }
         Err(err) => report
             .unreadable
@@ -101,6 +125,7 @@ fn recheck(
 pub(crate) fn recheck_and_record(
     github: &dyn GithubPort,
     check_writes: &dyn IdentityLinkCheckWritePort,
+    lookup: &dyn IdentityLookupPort,
     runtime: &tokio::runtime::Runtime,
     link: &IdentityLink,
     login: &str,
@@ -109,7 +134,17 @@ pub(crate) fn recheck_and_record(
     let login_answer = answer_of(runtime.block_on(github.read_account(login)));
     let read_by_account_number =
         |user_id: u64| answer_of(runtime.block_on(github.read_person_by_id(user_id)));
-    match recheck_link(link, login, login_answer, read_by_account_number) {
+    let read_social =
+        |observed: &GithubObservation| social_read_of(github, runtime, &link.did, observed);
+    let resolve = handle_resolver(lookup, runtime);
+    match recheck_link(
+        link,
+        login,
+        login_answer,
+        read_by_account_number,
+        read_social,
+        resolve,
+    ) {
         Ok(decided) => {
             let check = check_of(link, &decided, now);
             check_writes.record_check(&check)?;
@@ -184,6 +219,7 @@ pub fn refresh_signers_own_link(
         recheck_and_record(
             handles.github,
             handles.check_writes,
+            handles.lookup,
             &runtime,
             &to_recheck.link,
             &to_recheck.login,

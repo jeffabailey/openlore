@@ -12,7 +12,7 @@
 //! [`LinkLineageReadPort`], which can never write a claim.
 
 use chrono::{DateTime, Utc};
-use claim_domain::identity_link::CheckVerdict;
+use claim_domain::identity_link::{CheckVerdict, ProofSource};
 use claim_domain::{ClaimReference, Provenance};
 
 use crate::probe::ProbeOutcome;
@@ -28,6 +28,10 @@ pub struct LinkCheck {
     /// The login GitHub reported in the profile the check read.
     pub login_seen: String,
     pub verdict: CheckVerdict,
+    /// Which source proved it, when this check proved it at all (ADR-ADR-002,
+    /// migration v10). `None` on a pre-v10 row, whose source was never
+    /// recorded, and on every refusal: only a passing check names a source.
+    pub proof_source: Option<ProofSource>,
     pub checked_at: DateTime<Utc>,
 }
 

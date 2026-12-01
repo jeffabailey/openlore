@@ -121,43 +121,56 @@ fn jeff_sees_exactly_what_a_link_would_publish_before_anything_is_written() {
 /// IL-3 (error, table)
 /// ```gherkin
 /// @driving_port @real-io @error @gdl-d4 @adr-076 @kpi-gdl-1 @contract-shape:unbounded-preservation
-/// Scenario Outline: No link is made unless the bio names Jeff's exact DID
-///   Given the GitHub account "jeffbailey" <bio state>
+/// Scenario Outline: No link is made unless a source names Jeff's exact DID
+///   Given the GitHub account "jeffbailey" lists no Bluesky profile link
+///   And its bio <bio state>
 ///   When Jeff links github "jeffbailey" and confirms
 ///   Then he is told it is not linked because <reason>
 ///   And nothing is published and his linked identities are unchanged
 ///   Examples:
-///     | bio state                                 | reason                               |
-///     | has no bio                                | the account has no bio               |
-///     | has a bio of only spaces                  | the account has no bio               |
-///     | names no DID                              | the bio names no DID                 |
-///     | names someone else's DID                  | the bio names someone else's DID     |
-///     | names a DID that merely starts with his   | the bio names someone else's DID     |
-///     | names his DID in capital letters          | the bio names no DID                 |
-///     | does not exist on GitHub                  | the account no longer exists         |
+///     | bio state                                 | reason                                           |
+///     | has no bio                                | no Bluesky profile link in the social accounts   |
+///     | has a bio of only spaces                  | no Bluesky profile link in the social accounts   |
+///     | names no DID                              | no Bluesky profile link in the social accounts   |
+///     | names someone else's DID                  | no Bluesky profile link in the social accounts   |
+///     | names a DID that merely starts with his   | no Bluesky profile link in the social accounts   |
+///     | names his DID in capital letters          | no Bluesky profile link in the social accounts   |
+///     | does not exist on GitHub                  | the account no longer exists                     |
 /// ```
+///
+/// ADR-ADR-002: a bio that does not prove the DID is no longer the refusal a
+/// user reads. The second source is read and lists nothing, so every one of
+/// these bios ends in the same actionable refusal — add the Bluesky profile
+/// link — and `did_missing`, `no_bio` and `different_did` stay decodable
+/// history that a person link check no longer produces. What this scenario
+/// guards is unchanged: none of these bios makes a link, nothing is
+/// published, and nothing is recorded.
 #[test]
 fn no_link_is_made_unless_the_bio_names_jeffs_exact_did() {
     let upper = MY_DID.to_ascii_uppercase();
     let rows: [(&str, Option<&str>, Verdict); 6] = [
-        ("no bio", None, Verdict::NoBio),
-        ("blank bio", Some("   "), Verdict::NoBio),
+        ("no bio", None, Verdict::LinkAbsent),
+        ("blank bio", Some("   "), Verdict::LinkAbsent),
         (
             "no DID",
             Some("Builder of small tools."),
-            Verdict::DidMissing,
+            Verdict::LinkAbsent,
         ),
         (
             "someone else's DID",
             Some(STRANGER_DID),
-            Verdict::DifferentDid,
+            Verdict::LinkAbsent,
         ),
         (
             "prefix collider",
             Some(MY_DID_PREFIX_COLLIDER),
-            Verdict::DifferentDid,
+            Verdict::LinkAbsent,
         ),
-        ("capitalised DID", Some(upper.as_str()), Verdict::DidMissing),
+        (
+            "capitalised DID",
+            Some(upper.as_str()),
+            Verdict::LinkAbsent,
+        ),
     ];
     for (row, bio, verdict) in rows {
         let world = LinkWorld::with(&[JEFF_GH]);
@@ -751,9 +764,10 @@ fn opening_a_store_made_before_identity_links_keeps_everything_already_in_it() {
         "prior claims read as before"
     );
     // Later additive migrations follow v7, each once (v8, v9:
-    // owner-only-signing).
+    // owner-only-signing; v10: the proof source of ADR-ADR-002, which adds
+    // one nullable column to the check table and carries every row with it).
     let mut expected_versions = versions_before.clone();
-    expected_versions.extend([7, 8, 9]);
+    expected_versions.extend([7, 8, 9, 10]);
     assert_eq!(
         schema_versions(&world.env),
         expected_versions,
@@ -930,14 +944,20 @@ fn when_githubs_answer_names_no_account_nothing_is_linked_and_nothing_is_recorde
 /// IV-1 (error, KPI-GDL-3)
 /// ```gherkin
 /// @driving_port @real-io @error @gdl-d5 @kpi-gdl-3 @c-gdl-6 @contract-shape:bounded-change
-/// Scenario: Once Jeff's bio stops naming his DID, his link shows the proof is gone and stays published
+/// Scenario: Once no source on Jeff's profile names his DID, his link shows the proof is gone and stays published
 ///   Given Jeff linked github "jeffbailey"
 ///   And he then removed his DID from his GitHub bio
+///   And his social accounts hold no Bluesky profile link
 ///   When Jeff re-checks his links
-///   Then he is told the bio names no DID
+///   Then he is told there is no Bluesky profile link in the social accounts
 ///   And his linked identities show "did:plc:test-jeff claims github:jeffbailey — proof gone"
 ///   And the link is still in his published repo, unretracted
 /// ```
+///
+/// ADR-ADR-002: with the bio no longer proving it and no Bluesky link to
+/// read, the recorded refusal is the actionable one. What this scenario
+/// guards is unchanged: the proof reads as gone, one check is recorded, and
+/// the published link is never retracted.
 #[test]
 fn once_jeffs_bio_stops_naming_his_did_his_link_shows_the_proof_gone_and_stays_published() {
     let world = LinkWorld::with(&[JEFF_GH]);
@@ -950,12 +970,12 @@ fn once_jeffs_bio_stops_naming_his_did_his_link_shows_the_proof_gone_and_stays_p
     let checked = when_i_verify(&world, &[]);
 
     assert_eq!(checked.status, 0, "{}\n{}", checked.stdout, checked.stderr);
-    assert_verify_reported(&checked, JEFF_GH, Verdict::DidMissing);
+    assert_verify_reported(&checked, JEFF_GH, Verdict::LinkAbsent);
     assert_shown(
         &when_i_list(&world, None),
         MY_DID,
         JEFF_GH,
-        Shown::ProofGone(Verdict::DidMissing),
+        Shown::ProofGone(Verdict::LinkAbsent),
     );
     assert_eq!(pds_bodies(&world.env), pds_before, "never auto-retracted");
     assert_link_store_delta(
@@ -965,7 +985,7 @@ fn once_jeffs_bio_stops_naming_his_did_his_link_shows_the_proof_gone_and_stays_p
             "local.identity_link_checks",
             checks_with(
                 &checks_before,
-                &[CheckRow::of(MY_DID, JEFF_GH, Verdict::DidMissing)],
+                &[CheckRow::of(MY_DID, JEFF_GH, Verdict::LinkAbsent)],
             ),
         )],
     );

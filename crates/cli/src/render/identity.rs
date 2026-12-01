@@ -2,8 +2,8 @@
 
 use chrono::{DateTime, Utc};
 use claim_domain::identity_link::{
-    check_age_days, link_predicate, suggests_recheck, CheckVerdict, LinkStanding, LinkedIdentity,
-    ListedLink,
+    bluesky_profile_url, check_age_days, link_predicate, suggests_recheck, CheckVerdict,
+    LinkStanding, LinkedIdentity, ListedLink, ProofSource, BLUESKY_LINK_LIMIT,
 };
 use claim_domain::UnsignedClaim;
 
@@ -24,15 +24,31 @@ fn check_age(checked_at: DateTime<Utc>, now: DateTime<Utc>) -> String {
     }
 }
 
-/// One linked identity, as one line.
+/// How a line names the source that proved a link, when the deciding check
+/// recorded one. A pre-v10 row recorded none, so its line carries no phrase.
+fn source_phrase(proof_source: Option<ProofSource>) -> String {
+    proof_source
+        .map(|source| format!("; {}", source.plainly()))
+        .unwrap_or_default()
+}
+
+/// One linked identity, as one line. A verified line carries every fact a
+/// reader needs to repeat the proof itself from public data (E14): the DID,
+/// the account by login AND by its numeric GitHub id (so a rename cannot
+/// mislead), and which source proved it.
 fn render_linked_identity(identity: &LinkedIdentity, now: DateTime<Utc>) -> String {
     let did = &identity.link.did;
     let account = format!("github:{}", identity.link.login);
     match &identity.standing {
-        LinkStanding::Associated { checked_at } => {
+        LinkStanding::Associated {
+            checked_at,
+            proof_source,
+        } => {
             format!(
-                "{did} is {account} — verified {}",
-                check_age(*checked_at, now)
+                "{did} is {account} (account {}) — verified {}{}",
+                identity.link.user_id,
+                check_age(*checked_at, now),
+                source_phrase(*proof_source)
             )
         }
         LinkStanding::NotChecked => format!("{did} claims {account} — not checked"),
@@ -81,23 +97,62 @@ pub fn render_linked_identities(listed: &[ListedLink], now: DateTime<Utc>) -> St
         .collect()
 }
 
-/// What a verdict means, said plainly.
+/// What a verdict means, said plainly. The three retired bio verdicts keep
+/// their wording, because the insert-only history still holds rows that say
+/// them and a reader must be able to read its own past.
 fn verdict_plainly(verdict: CheckVerdict) -> &'static str {
     match verdict {
-        CheckVerdict::Verified => "the bio names the DID",
+        CheckVerdict::Verified => ProofSource::Bio.plainly(),
         CheckVerdict::DidMissing => "the bio names no DID",
         CheckVerdict::DifferentDid => "the bio names someone else's DID",
         CheckVerdict::NoBio => "the account has no bio",
         CheckVerdict::AccountNotFound => "the account no longer exists",
+        CheckVerdict::LinkAbsent => "no Bluesky profile link in the social accounts",
+        CheckVerdict::LinkDifferentDid => "the Bluesky link names someone else's DID",
+        CheckVerdict::HandleUnresolved => {
+            "the Bluesky handle does not resolve to a usable Bluesky account"
+        }
     }
 }
 
-/// `identity link` refused: the fresh read did not prove the link.
-pub fn render_link_refused(login: &str, verdict: CheckVerdict) -> String {
+/// What to do about a refusal, naming the field to edit and, where a
+/// resolution is what went wrong, the DID form of the link, which needs no
+/// resolver. `did` is the DID the link asserts.
+fn remediation_for(verdict: CheckVerdict, did: &str) -> String {
+    match verdict {
+        CheckVerdict::LinkAbsent => format!(
+            "; put your Bluesky profile link in the social accounts of your GitHub \
+             profile (only the first {BLUESKY_LINK_LIMIT} Bluesky links there are read)"
+        ),
+        CheckVerdict::LinkDifferentDid | CheckVerdict::HandleUnresolved => format!(
+            "; the Bluesky link in your social accounts must name this DID, and the \
+             DID form needs no resolver at all: {}",
+            bluesky_profile_url(did)
+        ),
+        _ => String::new(),
+    }
+}
+
+/// `identity link` refused: the fresh reads did not prove the link.
+pub fn render_link_refused(did: &str, login: &str, verdict: CheckVerdict) -> String {
     format!(
-        "github:{login} is not linked ({}): {}; nothing published, nothing recorded",
+        "github:{login} is not linked ({}): {}{}; nothing published, nothing recorded",
         verdict.token(),
-        verdict_plainly(verdict)
+        verdict_plainly(verdict),
+        remediation_for(verdict, did)
+    )
+}
+
+/// `identity link` or `identity verify` failed closed: the public Bluesky
+/// handle resolution could not be reached while a handle still had to be
+/// resolved, so nothing was decided and nothing was recorded. The DID form
+/// of the link needs no resolver, so it is offered here.
+pub fn render_resolution_unavailable(did: &str, login: &str, reason: &str) -> String {
+    format!(
+        "Bluesky handle resolution could not be reached for github:{login} ({reason}); \
+         nothing recorded, your link is unchanged. The DID form of your profile link \
+         needs no resolver: {}",
+        bluesky_profile_url(did)
     )
 }
 
@@ -167,15 +222,26 @@ pub fn render_no_identity_links_to_verify() -> String {
     format!("{NO_IDENTITY_LINKS_TO_VERIFY}; GitHub was not asked.\n")
 }
 
-/// One decided re-check, as one line. A failed proof says the link stays
-/// published: verify never retracts (GDL-D5).
-pub fn render_recheck(did: &str, login_seen: &str, verdict: CheckVerdict) -> String {
+/// One decided re-check, as one line, carrying the same E14 facts a listing
+/// line does: the DID, the account by login AND numeric id, and which source
+/// proved it. A failed proof says the link stays published: verify never
+/// retracts (GDL-D5), and names what to do about it.
+pub fn render_recheck(
+    did: &str,
+    login_seen: &str,
+    user_id: u64,
+    verdict: CheckVerdict,
+    proof_source: Option<ProofSource>,
+) -> String {
     let consequence = match verdict {
-        CheckVerdict::Verified => "",
-        _ => "; proof gone, the link stays published",
+        CheckVerdict::Verified => source_phrase(proof_source),
+        _ => format!(
+            "; proof gone, the link stays published{}",
+            remediation_for(verdict, did)
+        ),
     };
     format!(
-        "github:{login_seen} ({did}): {} — {}{consequence}\n",
+        "github:{login_seen} ({did}, account {user_id}): {} — {}{consequence}\n",
         verdict.token(),
         verdict_plainly(verdict)
     )

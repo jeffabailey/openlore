@@ -350,6 +350,41 @@ pub fn parse_account_profile(
     })
 }
 
+/// The most social-accounts entries decoded (ADR-ADR-002, narrower than the
+/// unbounded array the endpoint may serve): a longer list is refused as an
+/// API-shape error, so a profile cannot grow one proof check without bound.
+pub const SOCIAL_ACCOUNTS_DECODED_LIMIT: usize = 64;
+
+/// Reshape a `GET /users/{login}/social_accounts` array into
+/// [`ports::SocialAccount`]s, strictly: a non-array body, an entry without a
+/// `provider` or `url` string, or more than
+/// [`SOCIAL_ACCOUNTS_DECODED_LIMIT`] entries is an API-shape error, which
+/// fails closed as GitHub being unreadable. The provider slug is carried
+/// verbatim: what an entry proves is decided from its URL. PURE.
+pub fn parse_social_accounts(
+    body: &serde_json::Value,
+) -> Result<Vec<ports::SocialAccount>, String> {
+    let rows = body
+        .as_array()
+        .ok_or_else(|| "the social accounts response was not a JSON array".to_string())?;
+    if rows.len() > SOCIAL_ACCOUNTS_DECODED_LIMIT {
+        return Err(format!(
+            "the social accounts response carried {} entries, over the {SOCIAL_ACCOUNTS_DECODED_LIMIT} decoded",
+            rows.len()
+        ));
+    }
+    rows.iter()
+        .map(|row| {
+            Ok(ports::SocialAccount {
+                provider: text(row, "provider")
+                    .ok_or_else(|| "a social account entry has no `provider` string".to_string())?,
+                url: text(row, "url")
+                    .ok_or_else(|| "a social account entry has no `url` string".to_string())?,
+            })
+        })
+        .collect()
+}
+
 /// Reshape a `GET /users/{user}/repos` array into [`ports::OwnedRepo`]s,
 /// skipping any row without a `full_name`. A non-array body is an API-shape
 /// error. PURE.

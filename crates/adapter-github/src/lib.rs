@@ -45,7 +45,7 @@ use async_trait::async_trait;
 use ports::{
     AccountRepoListing, AuthorityFile, GithubAccountProfile, GithubError, GithubPort,
     ListingExtent, OwnedRepo, PersonProfile, ProbeOutcome, RateBudget, RawContributor, RepoFacts,
-    RepoObservation, Signal, TargetKind,
+    RepoObservation, Signal, SocialAccount, TargetKind,
 };
 
 pub mod client;
@@ -404,6 +404,18 @@ impl GithubPort for GithubAdapter {
     async fn read_account(&self, login: &str) -> Result<GithubAccountProfile, GithubError> {
         self.read_account_at(&format!("/users/{login}"), login)
             .await
+    }
+
+    /// `GET {base}/users/{login}/social_accounts` — the public social
+    /// accounts of the profile, strictly reshaped: a body that is not an
+    /// array of `{provider, url}` entries, or one over the decoded bound, is
+    /// `ApiShape` (fail closed). One request, the same public allowlist,
+    /// redirect policy and rate budget as the account read.
+    async fn read_social_accounts(&self, login: &str) -> Result<Vec<SocialAccount>, GithubError> {
+        let body = self
+            .get_public(&format!("/users/{login}/social_accounts"), login)
+            .await?;
+        client::parse_social_accounts(&body).map_err(GithubError::ApiShape)
     }
 
     /// `GET {base}/user/{id}` — the account's current profile, whatever its

@@ -133,7 +133,7 @@ mod tests {
     use crate::link_plan::link_plan;
     use crate::plans::retract_plan;
     use ports::claim_domain::identity_link::GithubObservation;
-    use ports::claim_domain::identity_link::{check_link, link_predicate, ProofCheck};
+    use ports::claim_domain::identity_link::{link_predicate, proven_by_bio};
     use ports::claim_domain::Did;
     use proptest::prelude::*;
 
@@ -148,7 +148,7 @@ mod tests {
             user_id in 1u64..=u64::from(u32::MAX),
         ) {
             let observation = GithubObservation { login: login.clone(), user_id, bio: Some(format!("my DID: {did}")) };
-            let Ok(ProofCheck::Verified(proven)) = check_link(&Did(did.clone()), &observation) else {
+            let Ok(Some(proven)) = proven_by_bio(&Did(did.clone()), &observation) else {
                 panic!("the bio names the DID");
             };
             let link = link_plan(&did, &proven, "2026-10-17T09:30:00Z").expect("link plan");

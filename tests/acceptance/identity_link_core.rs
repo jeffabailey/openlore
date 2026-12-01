@@ -52,7 +52,9 @@ const SAME_AS: &str = "sameAs";
 // Observable view types (the contract)
 // =============================================================================
 
-/// The five recorded verdicts (ADR-085 §4).
+/// The eight recorded verdicts (ADR-085 §4, extended by ADR-ADR-002 with the
+/// three link outcomes; the three bio outcomes stay decodable for the
+/// insert-only history but a person link check no longer produces them).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum VerdictView {
     Verified,
@@ -60,6 +62,16 @@ enum VerdictView {
     DifferentDid,
     NoBio,
     AccountNotFound,
+    LinkAbsent,
+    LinkDifferentDid,
+    HandleUnresolved,
+}
+
+/// Which source proved a link, as a reader shows it. Display only (L12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum ProofSourceView {
+    Bio,
+    SocialAccounts,
 }
 
 /// One GitHub read as the adapter reports it.
@@ -143,12 +155,17 @@ struct CheckInputView {
     did: String,
     id: u64,
     verdict: VerdictView,
+    /// Which source that check recorded; `None` on a pre-v10 row and on
+    /// every check that proved nothing.
+    source: Option<ProofSourceView>,
     days_from_now: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum ShownView {
-    Associated,
+    /// Associated, naming the source the deciding check recorded (`None`: a
+    /// pre-v10 row, so the line carries no source phrase).
+    Associated(Option<ProofSourceView>),
     NotChecked,
     ProofGone(VerdictView),
     Contested,
@@ -168,7 +185,9 @@ fn sut_bio_verdict(bio: Option<&str>, did: &str) -> VerdictView {
 }
 
 fn sut_check(link: &LinkedView, login_read: &ReadView, id_read: &ReadView) -> CheckView {
-    use claim_domain::identity_link::{recheck_link, CheckVerdict, GithubObservation, GithubRead};
+    use claim_domain::identity_link::{
+        recheck_link, CheckVerdict, GithubObservation, GithubRead, HandleResolution, SocialRead,
+    };
     let answer = |read: &ReadView| match read {
         ReadView::Profile { id, login, bio } => GithubRead::Profile(GithubObservation {
             login: login.clone(),
@@ -183,9 +202,19 @@ fn sut_check(link: &LinkedView, login_read: &ReadView, id_read: &ReadView) -> Ch
         login: link.last_login.clone(),
         user_id: link.id,
     };
-    let decided = recheck_link(&linked, &link.last_login, answer(login_read), |_| {
-        answer(id_read)
-    });
+    // The second source IS read here and lists nothing, which is the world
+    // this contract is about: the decision over at most two account reads.
+    // A profile whose social accounts prove the DID, and the resolver
+    // answers, are the subject of the public oracle and of the laws at this
+    // module's own locator.
+    let decided = recheck_link(
+        &linked,
+        &link.last_login,
+        answer(login_read),
+        |_| answer(id_read),
+        |_| SocialRead::Accounts(Vec::new()),
+        |_| HandleResolution::NoAccount,
+    );
     CheckView {
         recorded: decided.ok().map(|check| {
             let verdict = match check.verdict() {
@@ -194,6 +223,9 @@ fn sut_check(link: &LinkedView, login_read: &ReadView, id_read: &ReadView) -> Ch
                 CheckVerdict::DifferentDid => VerdictView::DifferentDid,
                 CheckVerdict::NoBio => VerdictView::NoBio,
                 CheckVerdict::AccountNotFound => VerdictView::AccountNotFound,
+                CheckVerdict::LinkAbsent => VerdictView::LinkAbsent,
+                CheckVerdict::LinkDifferentDid => VerdictView::LinkDifferentDid,
+                CheckVerdict::HandleUnresolved => VerdictView::HandleUnresolved,
             };
             (verdict, check.login_seen().to_string())
         }),
@@ -264,7 +296,8 @@ fn sut_link_view(
     checks: &[CheckInputView],
 ) -> BTreeMap<(String, u64), ShownView> {
     use claim_domain::identity_link::{
-        link_view, CheckVerdict, IdentityLink, LatestCheck, LinkLifecycle, LinkStanding, ReaderLink,
+        link_view, CheckVerdict, IdentityLink, LatestCheck, LinkLifecycle, LinkStanding,
+        ProofSource, ReaderLink,
     };
     let now = Utc.with_ymd_and_hms(2026, 10, 15, 12, 0, 0).unwrap();
     let verdict_of = |verdict: VerdictView| match verdict {
@@ -273,6 +306,21 @@ fn sut_link_view(
         VerdictView::DifferentDid => CheckVerdict::DifferentDid,
         VerdictView::NoBio => CheckVerdict::NoBio,
         VerdictView::AccountNotFound => CheckVerdict::AccountNotFound,
+        VerdictView::LinkAbsent => CheckVerdict::LinkAbsent,
+        VerdictView::LinkDifferentDid => CheckVerdict::LinkDifferentDid,
+        VerdictView::HandleUnresolved => CheckVerdict::HandleUnresolved,
+    };
+    let source_of = |source: Option<ProofSourceView>| {
+        source.map(|s| match s {
+            ProofSourceView::Bio => ProofSource::Bio,
+            ProofSourceView::SocialAccounts => ProofSource::SocialAccounts,
+        })
+    };
+    let source_view_of = |source: Option<ProofSource>| {
+        source.map(|s| match s {
+            ProofSource::Bio => ProofSourceView::Bio,
+            ProofSource::SocialAccounts => ProofSourceView::SocialAccounts,
+        })
     };
     let view_of = |verdict: CheckVerdict| match verdict {
         CheckVerdict::Verified => VerdictView::Verified,
@@ -280,6 +328,9 @@ fn sut_link_view(
         CheckVerdict::DifferentDid => VerdictView::DifferentDid,
         CheckVerdict::NoBio => VerdictView::NoBio,
         CheckVerdict::AccountNotFound => VerdictView::AccountNotFound,
+        CheckVerdict::LinkAbsent => VerdictView::LinkAbsent,
+        CheckVerdict::LinkDifferentDid => VerdictView::LinkDifferentDid,
+        CheckVerdict::HandleUnresolved => VerdictView::HandleUnresolved,
     };
     let reader_links: Vec<ReaderLink> = links
         .iter()
@@ -303,6 +354,7 @@ fn sut_link_view(
             user_id: check.id,
             login_seen: format!("login{}", check.id),
             verdict: verdict_of(check.verdict),
+            proof_source: source_of(check.source),
             checked_at: now + chrono::Duration::days(check.days_from_now),
         })
         .collect();
@@ -310,7 +362,9 @@ fn sut_link_view(
         .into_iter()
         .map(|shown| {
             let view = match shown.standing {
-                LinkStanding::Associated { .. } => ShownView::Associated,
+                LinkStanding::Associated { proof_source, .. } => {
+                    ShownView::Associated(source_view_of(proof_source))
+                }
                 LinkStanding::NotChecked => ShownView::NotChecked,
                 LinkStanding::ProofGone { verdict, .. } => ShownView::ProofGone(view_of(verdict)),
                 LinkStanding::Contested => ShownView::Contested,
@@ -387,11 +441,16 @@ fn oracle_bio_verdict(bio: Option<&str>, did: &str) -> VerdictView {
 
 /// ADR-085 §4.
 fn oracle_check(link: &LinkedView, login_read: &ReadView, id_read: &ReadView) -> CheckView {
+    // ADR-ADR-002, stated from the rule and independent of production: the
+    // bio proves the DID or it does not, and with no Bluesky profile link
+    // among the social accounts read on that check nothing else can name it,
+    // so the refusal is `link_absent` — the three bio refusals are retired.
     let matched = |bio: &Option<String>, login: &str| {
-        Some((
-            oracle_bio_verdict(bio.as_deref(), &link.did),
-            login.to_string(),
-        ))
+        let verdict = match oracle_bio_verdict(bio.as_deref(), &link.did) {
+            VerdictView::Verified => VerdictView::Verified,
+            _ => VerdictView::LinkAbsent,
+        };
+        Some((verdict, login.to_string()))
     };
     // Review D1: an answer naming no account (number 0, invalid login) is
     // unreadable — it never decides a verdict, never stands in for "gone".
@@ -478,14 +537,15 @@ fn oracle_link_view(
         .filter(|l| l.lifecycle == LifecycleView::Active)
         .map(|l| (l.did.clone(), l.id))
         .collect();
-    let latest = |key: &(String, u64)| {
+    let deciding = |key: &(String, u64)| {
         checks
             .iter()
             .enumerate()
             .filter(|(_, c)| c.did == key.0 && c.id == key.1 && c.days_from_now <= 0)
             .max_by_key(|(i, c)| (c.days_from_now, *i))
-            .map(|(_, c)| c.verdict)
+            .map(|(_, c)| (c.verdict, c.source))
     };
+    let latest = |key: &(String, u64)| deciding(key).map(|(verdict, _)| verdict);
     let verified_per_id: BTreeMap<u64, usize> = active
         .iter()
         .filter(|k| latest(k) == Some(VerdictView::Verified))
@@ -499,7 +559,9 @@ fn oracle_link_view(
             let shown = match latest(key) {
                 None => ShownView::NotChecked,
                 Some(VerdictView::Verified) if verified_per_id[&key.1] >= 2 => ShownView::Contested,
-                Some(VerdictView::Verified) => ShownView::Associated,
+                Some(VerdictView::Verified) => {
+                    ShownView::Associated(deciding(key).and_then(|(_, source)| source))
+                }
                 Some(other) => ShownView::ProofGone(other),
             };
             (key.clone(), shown)
@@ -791,12 +853,18 @@ fn arb_reader_state() -> impl Strategy<Value = (Vec<ProjectedLinkView>, Vec<Chec
         1 => Just(LifecycleView::Retracted),
         1 => Just(LifecycleView::Superseded),
     ];
-    let verdict = prop_oneof![
-        3 => Just(VerdictView::Verified),
-        1 => Just(VerdictView::DidMissing),
-        1 => Just(VerdictView::DifferentDid),
-        1 => Just(VerdictView::NoBio),
-        1 => Just(VerdictView::AccountNotFound),
+    // ADR-ADR-002: a verified check records one of the two sources, or none
+    // at all when the row predates the source column; a check that proved
+    // nothing records no source.
+    let decided = prop_oneof![
+        2 => Just((VerdictView::Verified, Some(ProofSourceView::Bio))),
+        2 => Just((VerdictView::Verified, Some(ProofSourceView::SocialAccounts))),
+        2 => Just((VerdictView::Verified, None)),
+        1 => Just((VerdictView::LinkAbsent, None)),
+        1 => Just((VerdictView::LinkDifferentDid, None)),
+        1 => Just((VerdictView::HandleUnresolved, None)),
+        1 => Just((VerdictView::NoBio, None)),
+        1 => Just((VerdictView::AccountNotFound, None)),
     ];
     let link =
         (did.clone(), id.clone(), lifecycle).prop_map(|(did, id, lifecycle)| ProjectedLinkView {
@@ -805,14 +873,16 @@ fn arb_reader_state() -> impl Strategy<Value = (Vec<ProjectedLinkView>, Vec<Chec
             login: format!("login{id}"),
             lifecycle,
         });
-    let check = (did, id, verdict, -40i64..=5).prop_map(|(did, id, verdict, days_from_now)| {
-        CheckInputView {
-            did,
-            id,
-            verdict,
-            days_from_now,
-        }
-    });
+    let check =
+        (did, id, decided, -40i64..=5).prop_map(|(did, id, (verdict, source), days_from_now)| {
+            CheckInputView {
+                did,
+                id,
+                verdict,
+                source,
+                days_from_now,
+            }
+        });
     (
         prop::collection::vec(link, 0..6),
         prop::collection::vec(check, 0..10),
@@ -955,13 +1025,90 @@ proptest! {
             more_checks.push(CheckInputView {
                 did: "did:plc:squatter".to_string(),
                 id: 1,
-                verdict: VerdictView::DifferentDid,
+                verdict: VerdictView::LinkDifferentDid,
+                source: None,
                 days_from_now: 0,
             });
         }
         let after = sut_link_view(&more_links, &more_checks);
         for (key, shown) in before {
             prop_assert_eq!(after.get(&key), Some(&shown), "row {:?} changed", key);
+        }
+    }
+
+    /// L12 (@property @adr-adr-002 @contract-shape:unbounded-preservation)
+    /// The proof source is DISPLAY ONLY and complete: erasing every recorded
+    /// source leaves which DID is associated, which account reads contested,
+    /// which rows show a gone proof and which were never checked exactly as
+    /// they were — only the source field printed on an associated line
+    /// changes. The permit side of the law is carried by the type: the
+    /// person-authority input (`claim_domain::authority::LatestLinkCheck`)
+    /// holds no source field at all, so no permit decision can read one.
+    #[test]
+    fn l12_erasing_every_recorded_proof_source_changes_no_standing(
+        (links, checks) in arb_reader_state()
+    ) {
+        let erased: Vec<CheckInputView> = checks
+            .iter()
+            .cloned()
+            .map(|check| CheckInputView { source: None, ..check })
+            .collect();
+        let shown = sut_link_view(&links, &checks);
+        let shown_erased = sut_link_view(&links, &erased);
+        prop_assert_eq!(
+            shown.keys().collect::<Vec<_>>(),
+            shown_erased.keys().collect::<Vec<_>>(),
+            "the same links are shown"
+        );
+        for (key, standing) in &shown {
+            let also = shown_erased.get(key).expect("the same row");
+            prop_assert_eq!(
+                forget_source(*standing),
+                forget_source(*also),
+                "row {:?} changed when the sources were erased",
+                key
+            );
+            // The source itself is read back exactly as the deciding check
+            // recorded it, and never invented for the erased world.
+            if let ShownView::Associated(_) = standing {
+                prop_assert_eq!(
+                    *also,
+                    ShownView::Associated(None),
+                    "an erased world must show no source for {:?}",
+                    key
+                );
+            }
+        }
+    }
+
+    /// L12 (@property @adr-adr-002) Swapping the two sources changes nothing
+    /// but the printed source.
+    #[test]
+    fn l12_swapping_the_proof_sources_changes_no_standing(
+        (links, checks) in arb_reader_state()
+    ) {
+        let swapped: Vec<CheckInputView> = checks
+            .iter()
+            .cloned()
+            .map(|check| CheckInputView {
+                source: match check.source {
+                    Some(ProofSourceView::Bio) => Some(ProofSourceView::SocialAccounts),
+                    Some(ProofSourceView::SocialAccounts) => Some(ProofSourceView::Bio),
+                    None => None,
+                },
+                ..check
+            })
+            .collect();
+        let shown = sut_link_view(&links, &checks);
+        let shown_swapped = sut_link_view(&links, &swapped);
+        for (key, standing) in &shown {
+            let also = shown_swapped.get(key).expect("the same row");
+            prop_assert_eq!(
+                forget_source(*standing),
+                forget_source(*also),
+                "row {:?} changed when the sources were swapped",
+                key
+            );
         }
     }
 
@@ -1142,4 +1289,118 @@ fn core6x_a_link_beside_a_claim_adds_no_pairing() {
     let view = sut_score(&[claim.clone(), link]);
     assert_eq!(view, sut_score(&[claim]));
     assert!(view.ranked.iter().all(|p| p.subject != "did:plc:rachel"));
+}
+
+/// A standing with its printed source dropped: what every authority and
+/// contest decision may read (L12).
+fn forget_source(standing: ShownView) -> ShownView {
+    match standing {
+        ShownView::Associated(_) => ShownView::Associated(None),
+        other => other,
+    }
+}
+
+/// L12 must-include worlds (@adr-adr-002): the three cases the law names, as
+/// explicit cases beside the generated ones.
+#[test]
+fn l12_the_named_source_worlds_read_as_the_law_says() {
+    let link = |did: &str, id: u64| ProjectedLinkView {
+        did: did.to_string(),
+        id,
+        login: format!("login{id}"),
+        lifecycle: LifecycleView::Active,
+    };
+    let check = |did: &str, id: u64, source: Option<ProofSourceView>| CheckInputView {
+        did: did.to_string(),
+        id,
+        verdict: VerdictView::Verified,
+        source,
+        days_from_now: -1,
+    };
+
+    // A row written before the source was recorded: associated, with no
+    // source, never defaulting to the bio.
+    let pre_v10 = sut_link_view(&[link("did:plc:aa", 1)], &[check("did:plc:aa", 1, None)]);
+    assert_eq!(
+        pre_v10.get(&("did:plc:aa".to_string(), 1)),
+        Some(&ShownView::Associated(None)),
+        "a verified row with no recorded source is associated and names none"
+    );
+
+    // Two DIDs verified for one account, one by each source: both contested,
+    // whatever the sources say.
+    let contested = sut_link_view(
+        &[link("did:plc:aa", 1), link("did:plc:bb", 1)],
+        &[
+            check("did:plc:aa", 1, Some(ProofSourceView::Bio)),
+            check("did:plc:bb", 1, Some(ProofSourceView::SocialAccounts)),
+        ],
+    );
+    for did in ["did:plc:aa", "did:plc:bb"] {
+        assert_eq!(
+            contested.get(&(did.to_string(), 1)),
+            Some(&ShownView::Contested),
+            "two verified DIDs on one account contest it whatever proved them"
+        );
+    }
+
+    // A third DID verified with no source at all joins the same contest.
+    let contested_with_none = sut_link_view(
+        &[
+            link("did:plc:aa", 1),
+            link("did:plc:bb", 1),
+            link("did:plc:cc", 1),
+        ],
+        &[
+            check("did:plc:aa", 1, Some(ProofSourceView::Bio)),
+            check("did:plc:bb", 1, Some(ProofSourceView::SocialAccounts)),
+            check("did:plc:cc", 1, None),
+        ],
+    );
+    for did in ["did:plc:aa", "did:plc:bb", "did:plc:cc"] {
+        assert_eq!(
+            contested_with_none.get(&(did.to_string(), 1)),
+            Some(&ShownView::Contested),
+            "a source-less verified row contests exactly like the others"
+        );
+    }
+
+    // The same world with the two sources swapped: identical standings apart
+    // from the printed source.
+    let one = sut_link_view(
+        &[link("did:plc:aa", 1), link("did:plc:bb", 2)],
+        &[
+            check("did:plc:aa", 1, Some(ProofSourceView::Bio)),
+            check("did:plc:bb", 2, Some(ProofSourceView::SocialAccounts)),
+        ],
+    );
+    let swapped = sut_link_view(
+        &[link("did:plc:aa", 1), link("did:plc:bb", 2)],
+        &[
+            check("did:plc:aa", 1, Some(ProofSourceView::SocialAccounts)),
+            check("did:plc:bb", 2, Some(ProofSourceView::Bio)),
+        ],
+    );
+    assert_eq!(
+        one.iter()
+            .map(|(k, v)| (k.clone(), forget_source(*v)))
+            .collect::<BTreeMap<_, _>>(),
+        swapped
+            .iter()
+            .map(|(k, v)| (k.clone(), forget_source(*v)))
+            .collect::<BTreeMap<_, _>>(),
+        "swapping the sources changes no standing"
+    );
+    assert_eq!(
+        one.get(&("did:plc:aa".to_string(), 1)),
+        Some(&ShownView::Associated(Some(ProofSourceView::Bio))),
+        "each line names the source its own deciding check recorded"
+    );
+    assert_eq!(
+        swapped.get(&("did:plc:aa".to_string(), 1)),
+        Some(&ShownView::Associated(Some(
+            ProofSourceView::SocialAccounts
+        ))),
+        "and names the other one once that check recorded the other"
+    );
 }

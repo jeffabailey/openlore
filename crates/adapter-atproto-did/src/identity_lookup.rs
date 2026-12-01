@@ -51,6 +51,18 @@ impl IdentityLookup {
         Self::guarded_as("openlore-review-app", handle_resolver_url, plc_url, policy)
     }
 
+    /// The CLI's proof lookup (U-49): the same SSRF guard as
+    /// [`Self::guarded`], under the CLI's own user agent, so a handle
+    /// resolver, PLC directory or `did:web` host on a private, loopback or
+    /// link-local address is never contacted unless `policy` admits it.
+    pub fn guarded_for_cli(
+        handle_resolver_url: &str,
+        plc_url: &str,
+        policy: TransportPolicy,
+    ) -> Self {
+        Self::guarded_as("openlore-cli", handle_resolver_url, plc_url, policy)
+    }
+
     fn guarded_as(
         user_agent: &str,
         handle_resolver_url: &str,

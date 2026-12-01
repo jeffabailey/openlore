@@ -393,6 +393,11 @@ impl AccountRepoListing {
 /// authority gate that decides from them, re-exported for the port.
 pub use claim_domain::authority::{RepoFacts, RepoOwnerKind};
 
+/// One entry of a profile's social accounts (ADR-ADR-002), as
+/// [`crate::GithubPort::read_social_accounts`] serves it: defined by the
+/// proof rules that decide from it, re-exported for the port.
+pub use claim_domain::identity_link::SocialAccount;
+
 #[cfg(test)]
 mod tests {
     use super::*;

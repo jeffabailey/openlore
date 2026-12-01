@@ -33,7 +33,7 @@ use support::*;
 
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use claim_domain::identity_link::{
-    CheckVerdict, IdentityLink, LinkStanding, LinkedIdentity, ListedLink,
+    CheckVerdict, IdentityLink, LinkStanding, LinkedIdentity, ListedLink, ProofSource,
 };
 use openlore_test_support::PRIYA_DID;
 use proptest::prelude::*;
@@ -386,10 +386,21 @@ fn arb_verdict() -> impl Strategy<Value = CheckVerdict> {
 fn arb_standing(now: DateTime<Utc>) -> impl Strategy<Value = LinkStanding> {
     let checked = (0i64..90, 0i64..86_400)
         .prop_map(move |(days, secs)| now - Duration::days(days) - Duration::seconds(secs));
+    // ADR-ADR-002: a verified standing carries the source its deciding check
+    // recorded, or none at all when the row predates the source column. All
+    // three states are generated, so both renderers are read on each.
+    let source = prop_oneof![
+        Just(None),
+        Just(Some(ProofSource::Bio)),
+        Just(Some(ProofSource::SocialAccounts)),
+    ];
     prop_oneof![
-        checked
-            .clone()
-            .prop_map(|checked_at| LinkStanding::Associated { checked_at }),
+        (checked.clone(), source).prop_map(|(checked_at, proof_source)| {
+            LinkStanding::Associated {
+                checked_at,
+                proof_source,
+            }
+        }),
         Just(LinkStanding::NotChecked),
         (
             arb_verdict().prop_filter("a failed proof", |v| *v != CheckVerdict::Verified),
@@ -452,5 +463,59 @@ proptest! {
 
         let lines: Vec<String> = line_items_html(&region).iter().map(|li| html_text(li)).collect();
         prop_assert_eq!(lines, expected);
+    }
+
+    /// VL-2s (E14 + L12 on the viewer side)
+    /// ```gherkin
+    /// @property @us-vl-1 @adr-adr-002 @l12 @contract-shape:pure-function
+    /// Property: A verified line names the account by number and names which source proved it, and names none when none was recorded
+    ///   Given any verified listed link whose deciding check recorded the bio, the social accounts, or no source at all
+    ///   When the viewer renders it
+    ///   Then the line names the DID and the account number
+    ///   And it names the source in the one wording both renderers read, exactly when a source was recorded
+    /// ```
+    #[test]
+    fn a_verified_viewer_line_names_the_account_number_and_the_source_that_proved_it(
+        link in arb_listed_link(Utc.with_ymd_and_hms(2026, 10, 19, 12, 0, 0).unwrap()),
+        proof_source in prop_oneof![
+            Just(None),
+            Just(Some(ProofSource::Bio)),
+            Just(Some(ProofSource::SocialAccounts)),
+        ],
+    ) {
+        let now = Utc.with_ymd_and_hms(2026, 10, 19, 12, 0, 0).unwrap();
+        let mut verified = link.clone();
+        verified.identity.standing = LinkStanding::Associated {
+            checked_at: now - Duration::days(1),
+            proof_source,
+        };
+
+        let region = sut_render_region(std::slice::from_ref(&verified), now);
+
+        let text = line_items_html(&region)
+            .iter()
+            .map(|li| html_text(li))
+            .collect::<Vec<String>>()
+            .join("\n");
+        prop_assert!(
+            text.contains(&verified.identity.link.did),
+            "the line names the DID: {}",
+            text
+        );
+        prop_assert!(
+            text.contains(&verified.identity.link.user_id.to_string()),
+            "the line names the account by its number, so a reader can repeat \
+             the proof after a rename: {}",
+            text
+        );
+        for source in ProofSource::ALL {
+            prop_assert_eq!(
+                text.contains(source.plainly()),
+                proof_source == Some(source),
+                "the line names `{}` exactly when that source proved it: {}",
+                source.plainly(),
+                &text
+            );
+        }
     }
 }

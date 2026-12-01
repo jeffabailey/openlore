@@ -1,0 +1,13 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+#
+# The case below is the falsifier that caught the two-source narrowing of
+# `check_on_profile` (github-proof-social-accounts): a profile already in
+# hand whose bio names ANOTHER DID used to be recorded as a disproof, and a
+# profile alone may no longer disprove a link, because its second source was
+# not read. Replayed first, so the narrowing can never silently come undone.
+cc d7b5e8aceac7a04f77a18d0e654e26354536dfbde4227f68cf5b8e3caa0c56e2 # shrinks to link_id = 3, profile_id = 3, login = "BurntSushi", bio = NamingAnotherDid

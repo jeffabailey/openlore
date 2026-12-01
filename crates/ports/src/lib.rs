@@ -108,7 +108,7 @@ pub use peer_storage::{
 pub use github::{
     AccountRepoListing, CandidateClaim, CandidateClaimError, GithubAccountProfile, GithubError,
     ListedRepo, ListingExtent, OwnedRepo, PersonProfile, RawContributor, RepoFacts, RepoOwnerKind,
-    Signal, SignalKind, TargetKind, LISTING_PAGE_LIMIT, LISTING_PAGE_SIZE,
+    Signal, SignalKind, SocialAccount, TargetKind, LISTING_PAGE_LIMIT, LISTING_PAGE_SIZE,
 };
 
 // contributor-philosophy-inference (DDD-4 / ADR-063 §3): the NEW append-only
@@ -581,6 +581,16 @@ pub trait GithubPort: Send + Sync {
     /// numeric `id` or a `login` string is [`GithubError::ApiShape`] — an
     /// identity decision never runs on an account GitHub did not name.
     async fn read_account(&self, login: &str) -> Result<GithubAccountProfile, GithubError>;
+
+    /// Read the public social accounts a login's profile lists: exactly ONE
+    /// `GET /users/{login}/social_accounts` on the same public `/users/...`
+    /// allowlist, with the same strict reshape, redirect policy and rate
+    /// budget as [`read_account`](Self::read_account) (ADR-087 §4). A body
+    /// that is not an array of `{provider, url}` entries, or that carries
+    /// more entries than are decoded, is [`GithubError::ApiShape`]: a proof
+    /// never runs on a body GitHub did not serve as that shape. The provider
+    /// slug is carried verbatim and decides nothing.
+    async fn read_social_accounts(&self, login: &str) -> Result<Vec<SocialAccount>, GithubError>;
 
     /// Read an account's current public profile by its stable numeric id:
     /// exactly ONE `GET /user/{id}` (UC-9, ADR-085 §4). A renamed account

@@ -32,7 +32,7 @@ fn key() -> SuggestionKey {
 /// `did`'s listed account owns `subject`'s repo and its bio holds `did`
 /// (ADR-089: a publish plan needs one).
 fn permit_for(did: &str, subject: &str) -> ports::claim_domain::authority::SigningPermit {
-    use ports::claim_domain::authority::{may_sign, OwnerBioRead, RepoRead};
+    use ports::claim_domain::authority::{may_sign, OwnerProofRead, RepoRead};
     let owner_account = 4_210_001;
     let facts = ports::RepoFacts {
         repo_id: 1,
@@ -48,7 +48,10 @@ fn permit_for(did: &str, subject: &str) -> ports::claim_domain::authority::Signi
         subject,
         &[owner_account],
         RepoRead::Found(&facts),
-        OwnerBioRead::Bio(Some(did)),
+        OwnerProofRead::Proof {
+            bio: Some(did),
+            social_accounts: &[],
+        },
     )
     .expect("a listed user owner whose bio holds the DID")
 }

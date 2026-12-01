@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 7069501152f1866ae2082ab17a6b230a08ded487090d3e6b93c4e53c7cec02e5 # shrinks to profile = ProfileWorld { bio: NamesAnother, entries: [] }

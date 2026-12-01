@@ -101,10 +101,256 @@ pub fn bio_verdict(bio: Option<&str>, did: &str) -> BioVerdict {
 }
 
 // =============================================================================
+// The social-accounts source (ADR-ADR-002)
+// =============================================================================
+
+/// One entry of a GitHub profile's social accounts, as
+/// `GET /users/{login}/social_accounts` serves it. The provider slug is the
+/// designation GitHub assigned (`bluesky`, `generic`, `mastodon`, …) and is
+/// never a decision input: what an entry proves is decided from its URL.
+///
+/// Its home is the pure core, as [`crate::authority::RepoFacts`]' is, because
+/// the proof rules and the signing gate both read it; `ports::github`
+/// re-exports it as the port value the GitHub reads return.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SocialAccount {
+    pub provider: String,
+    pub url: String,
+}
+
+/// The one host a Bluesky profile link may name, and its `www.` form. These
+/// two literals and [`BLUESKY_PROFILE_PATH`] live in this module and nowhere
+/// else in production code (`bluesky_proof_admission_only_in_pure_core`).
+const BLUESKY_HOST: &str = "bsky.app";
+const BLUESKY_WWW_HOST: &str = "www.bsky.app";
+
+/// The one path a Bluesky profile link may carry, exactly.
+const BLUESKY_PROFILE_PATH: &str = "/profile/";
+
+/// The most Bluesky profile links one proof check looks at, so a crowded
+/// profile cannot amplify one check into many resolver requests for every
+/// federated reader that re-checks it.
+pub const BLUESKY_LINK_LIMIT: usize = 4;
+
+/// The largest candidate URL admitted, measured EXACTLY as received —
+/// query and fragment included, before any stripping.
+const BLUESKY_URL_MAX_BYTES: usize = 2048;
+
+/// The largest admitted handle, and its largest label.
+const HANDLE_MAX_BYTES: usize = 253;
+const HANDLE_LABEL_MAX_BYTES: usize = 63;
+
+/// What an admitted Bluesky profile link names. Private, so the only way to
+/// hold one is [`bluesky_profile_ref`]: a URL that is not exactly a
+/// `bsky.app` profile URL cannot become one (C3), and there is no public raw
+/// constructor and no `Deserialize` to go round it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum ProfileSubject {
+    /// A DID as pasted: compared byte-equal, never case-folded (L4).
+    Did(String),
+    /// A handle, ASCII-lowercased because DNS names are case-insensitive.
+    Handle(String),
+}
+
+/// An admitted Bluesky profile link, by what it names.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct BlueskyProfileRef(ProfileSubject);
+
+impl BlueskyProfileRef {
+    /// What the link names: the DID as pasted, or the lowercased handle.
+    /// Two links are equal exactly when they name the same subject.
+    pub fn subject(&self) -> &str {
+        match &self.0 {
+            ProfileSubject::Did(did) | ProfileSubject::Handle(did) => did,
+        }
+    }
+
+    /// The DID this link names, when it is a DID-form link: compared at zero
+    /// cost, before any handle is resolved.
+    fn named_did(&self) -> Option<&str> {
+        match &self.0 {
+            ProfileSubject::Did(did) => Some(did),
+            ProfileSubject::Handle(_) => None,
+        }
+    }
+
+    /// The handle this link names, when it is a handle-form link: the one
+    /// subject a resolution is spent on.
+    fn handle(&self) -> Option<&str> {
+        match &self.0 {
+            ProfileSubject::Handle(handle) => Some(handle),
+            ProfileSubject::Did(_) => None,
+        }
+    }
+
+    /// The link in its one canonical form: `https://bsky.app/profile/<subject>`.
+    /// Parsing it again yields this same reference (L2).
+    pub fn canonical_url(&self) -> String {
+        bluesky_profile_url(self.subject())
+    }
+}
+
+/// The profile link of `subject` in canonical form — also the DID form a
+/// refusal offers, which needs no resolver.
+pub fn bluesky_profile_url(subject: &str) -> String {
+    format!("https://{BLUESKY_HOST}{BLUESKY_PROFILE_PATH}{subject}")
+}
+
+/// The Bluesky profile link `url` is, if it is exactly one, in three ORDERED
+/// steps (the order is part of the rule):
+///
+/// 1. Measure the candidate as given, BEFORE any stripping: at most
+///    [`BLUESKY_URL_MAX_BYTES`] and ASCII only, both over the WHOLE
+///    candidate, query and fragment included. The check inspects exactly the
+///    bytes received, so no later step can change what was measured, and it
+///    fails closed; its cost is that a valid link whose query alone is
+///    oversize, or whose query or fragment carries a non-ASCII byte, is
+///    refused ("paste the plain profile link").
+/// 2. Strip in this order: cut at the FIRST `#` and discard it and
+///    everything after, then cut what remains at its FIRST `?`. Fragment
+///    first is what makes a fragment holding a `?` strip cleanly instead of
+///    reading as a query.
+/// 3. Admit what remains rigidly and only this: scheme `http` or `https`
+///    (any letter case); host exactly `bsky.app` or `www.bsky.app` (any
+///    letter case), which carries no userinfo and no port because the
+///    comparison is exact; path exactly `/profile/<one non-empty segment>`
+///    with at most one trailing slash; no percent-encoding.
+///
+/// Total, canonical and idempotent: anything else proves nothing.
+pub fn bluesky_profile_ref(url: &str) -> Option<BlueskyProfileRef> {
+    let segment = profile_segment(retained_part(url)?)?;
+    profile_subject(segment).map(BlueskyProfileRef)
+}
+
+/// Steps 1 and 2: the part of the candidate admission reads, or `None` when
+/// the candidate as given is over the byte cap or holds any non-ASCII byte.
+fn retained_part(candidate: &str) -> Option<&str> {
+    if candidate.len() > BLUESKY_URL_MAX_BYTES || !candidate.is_ascii() {
+        return None;
+    }
+    let before_fragment = candidate.split('#').next().unwrap_or_default();
+    Some(before_fragment.split('?').next().unwrap_or_default())
+}
+
+/// Step 3: the one profile segment the retained part names, or `None`.
+fn profile_segment(retained: &str) -> Option<&str> {
+    if retained.contains('%') {
+        return None;
+    }
+    let after_scheme = ["https://", "http://"].into_iter().find_map(|scheme| {
+        let head = retained.get(..scheme.len())?;
+        head.eq_ignore_ascii_case(scheme)
+            .then(|| &retained[scheme.len()..])
+    })?;
+    let (host, path) = after_scheme.split_at(after_scheme.find('/')?);
+    if !(host.eq_ignore_ascii_case(BLUESKY_HOST) || host.eq_ignore_ascii_case(BLUESKY_WWW_HOST)) {
+        return None;
+    }
+    let segment = path.strip_prefix(BLUESKY_PROFILE_PATH)?;
+    let segment = segment.strip_suffix('/').unwrap_or(segment);
+    (!segment.is_empty() && !segment.contains('/')).then_some(segment)
+}
+
+/// What an admitted segment names: a DID (shaped by the one
+/// [`is_did_shaped`] rule, read case-insensitively so a link pasted in
+/// capitals is still a DID-form link — and still refused, because the
+/// comparison that verifies it is byte-equal, L4), else an admitted handle,
+/// else nothing.
+fn profile_subject(segment: &str) -> Option<ProfileSubject> {
+    if is_did_shaped(&segment.to_ascii_lowercase()) {
+        return Some(ProfileSubject::Did(segment.to_string()));
+    }
+    is_admitted_handle(segment).then(|| ProfileSubject::Handle(segment.to_ascii_lowercase()))
+}
+
+/// The admitted handle form: at most [`HANDLE_MAX_BYTES`], at least two
+/// labels separated by dots, each label 1 to [`HANDLE_LABEL_MAX_BYTES`]
+/// bytes of ASCII letters, digits or hyphen, neither starting nor ending
+/// with a hyphen, and the final label starting with an ASCII letter.
+fn is_admitted_handle(segment: &str) -> bool {
+    if segment.len() > HANDLE_MAX_BYTES {
+        return false;
+    }
+    let labels: Vec<&str> = segment.split('.').collect();
+    labels.len() >= 2
+        && labels.iter().all(|label| is_handle_label(label))
+        && labels
+            .last()
+            .is_some_and(|last| last.starts_with(|c: char| c.is_ascii_alphabetic()))
+}
+
+fn is_handle_label(label: &str) -> bool {
+    (1..=HANDLE_LABEL_MAX_BYTES).contains(&label.len())
+        && !label.starts_with('-')
+        && !label.ends_with('-')
+        && label
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+}
+
+/// The Bluesky profile links one check looks at, in the order GitHub serves
+/// them: the admitted ones, duplicates by named subject counted once, at
+/// most [`BLUESKY_LINK_LIMIT`]. The provider slug is never read.
+pub fn bluesky_links_of(accounts: &[SocialAccount]) -> Vec<BlueskyProfileRef> {
+    let mut seen = BTreeSet::new();
+    accounts
+        .iter()
+        .filter_map(|account| bluesky_profile_ref(&account.url))
+        .filter(|link| seen.insert(link.subject().to_string()))
+        .take(BLUESKY_LINK_LIMIT)
+        .collect()
+}
+
+/// Which source proved a link. A local observation: never published on the
+/// wire, named on the public verification surfaces instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ProofSource {
+    Bio,
+    SocialAccounts,
+}
+
+impl ProofSource {
+    /// Every proof source.
+    pub const ALL: [ProofSource; 2] = [ProofSource::Bio, ProofSource::SocialAccounts];
+
+    /// The stored token of the source.
+    pub fn token(self) -> &'static str {
+        match self {
+            ProofSource::Bio => "bio",
+            ProofSource::SocialAccounts => "social_accounts",
+        }
+    }
+
+    /// How every public verification surface names the source that proved a
+    /// link: the CLI's `identity list` and `identity verify` lines and the
+    /// viewer's person page say the SAME phrase, because the proof source is
+    /// never published on the wire and these surfaces are where a reader
+    /// learns it (E14). One owner, so the two renderers cannot drift.
+    pub fn plainly(self) -> &'static str {
+        match self {
+            ProofSource::Bio => "the bio names the DID",
+            ProofSource::SocialAccounts => "the Bluesky link in the social accounts proved it",
+        }
+    }
+
+    /// The source a stored token names, if any.
+    pub fn from_token(token: &str) -> Option<ProofSource> {
+        ProofSource::ALL
+            .into_iter()
+            .find(|source| source.token() == token)
+    }
+}
+
+// =============================================================================
 // Recorded check verdicts (ADR-085 §4)
 // =============================================================================
 
-/// The closed set of verdicts a local proof check records (ADR-076 spelling).
+/// The closed set of verdicts a local proof check records (ADR-076
+/// spelling), extended additively by the two-source proof. `Verified` stays
+/// ONE token, so every verdict-equals-Verified authority site keeps its
+/// meaning. `DidMissing`, `DifferentDid` and `NoBio` stay decodable for the
+/// insert-only history; a person link check no longer produces them, because
+/// the actionable remediation is now the social-accounts link.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum CheckVerdict {
     Verified,
@@ -112,16 +358,26 @@ pub enum CheckVerdict {
     DifferentDid,
     NoBio,
     AccountNotFound,
+    /// No Bluesky profile link among the links that were read, and no other
+    /// source named the signer either.
+    LinkAbsent,
+    /// A Bluesky profile link names, or resolves to, another DID.
+    LinkDifferentDid,
+    /// A Bluesky handle does not resolve to a usable Bluesky account.
+    HandleUnresolved,
 }
 
 impl CheckVerdict {
     /// Every recorded verdict.
-    pub const ALL: [CheckVerdict; 5] = [
+    pub const ALL: [CheckVerdict; 8] = [
         CheckVerdict::Verified,
         CheckVerdict::DidMissing,
         CheckVerdict::DifferentDid,
         CheckVerdict::NoBio,
         CheckVerdict::AccountNotFound,
+        CheckVerdict::LinkAbsent,
+        CheckVerdict::LinkDifferentDid,
+        CheckVerdict::HandleUnresolved,
     ];
 
     /// The stored token of the verdict.
@@ -132,6 +388,9 @@ impl CheckVerdict {
             CheckVerdict::DifferentDid => "different_did",
             CheckVerdict::NoBio => "no_bio",
             CheckVerdict::AccountNotFound => "account_not_found",
+            CheckVerdict::LinkAbsent => "link_absent",
+            CheckVerdict::LinkDifferentDid => "link_different_did",
+            CheckVerdict::HandleUnresolved => "handle_unresolved",
         }
     }
 
@@ -182,18 +441,26 @@ pub fn account_named_by(
         .ok_or(MalformedObservation)
 }
 
-/// A link whose bio proof passed on a fresh read. Built only by
-/// [`check_link`]: holding one is the capability to compose a link, always
-/// for a real account (a positive number, a valid login).
+/// A link a source proved on a fresh read. Built only by
+/// [`check_link_with_social`] and [`proven_by_bio`]: holding one is the
+/// capability to compose a link, always for a real account (a positive
+/// number, a valid login) and always with the source that named the DID on
+/// that very check (C1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProvenLink {
     author: Did,
     login: String,
     user_id: NonZeroU64,
+    source: ProofSource,
 }
 
 impl ProvenLink {
-    /// The DID the bio names: the author's bare DID.
+    /// Which source named the DID on this check.
+    pub fn source(&self) -> ProofSource {
+        self.source
+    }
+
+    /// The DID the proving source names: the author's bare DID.
     pub fn did(&self) -> &str {
         bare_did(&self.author.0)
     }
@@ -211,9 +478,9 @@ impl ProvenLink {
 /// What one proof check decided.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProofCheck {
-    /// The bio names the author's DID: the link is proven.
+    /// A source names the author's DID: the link is proven.
     Verified(ProvenLink),
-    /// The bio does not prove the link.
+    /// No source read on this check names the author's DID.
     Disproved {
         verdict: CheckVerdict,
         login_seen: String,
@@ -229,6 +496,15 @@ impl ProofCheck {
         }
     }
 
+    /// Which source proved it, when one did: only a passing check names a
+    /// source, so a refusal carries none.
+    pub fn proof_source(&self) -> Option<ProofSource> {
+        match self {
+            ProofCheck::Verified(proven) => Some(proven.source()),
+            ProofCheck::Disproved { .. } => None,
+        }
+    }
+
     /// The login GitHub reported on the read.
     pub fn login_seen(&self) -> &str {
         match self {
@@ -238,37 +514,179 @@ impl ProofCheck {
     }
 }
 
-/// The verdict a check records for what the bio says.
-fn recorded_verdict(bio: &BioVerdict) -> CheckVerdict {
-    match bio {
-        BioVerdict::Verified => CheckVerdict::Verified,
-        BioVerdict::DidMissing => CheckVerdict::DidMissing,
-        BioVerdict::DifferentDid(_) => CheckVerdict::DifferentDid,
-        BioVerdict::NoBio => CheckVerdict::NoBio,
-    }
-}
-
-/// Check `author`'s link to the account observed on a fresh login read
-/// (the common case: the login read returned the account itself). An
+/// The link the BIO alone proves on a fresh read, when it does: the one
+/// source a profile already in hand carries. `Ok(None)` when the bio does
+/// not name the author's DID — a profile alone can prove a link but can no
+/// longer DISPROVE one, because the second source was not read. An
 /// observation naming no account is unreadable: it decides nothing.
-pub fn check_link(
+pub fn proven_by_bio(
     author: &Did,
     observation: &GithubObservation,
-) -> Result<ProofCheck, MalformedObservation> {
+) -> Result<Option<ProvenLink>, MalformedObservation> {
     let (user_id, login) = account_named_by(observation.user_id, &observation.login)?;
     Ok(
         match bio_verdict(observation.bio.as_deref(), bare_did(&author.0)) {
-            BioVerdict::Verified => ProofCheck::Verified(ProvenLink {
+            BioVerdict::Verified => Some(ProvenLink {
                 author: author.clone(),
                 login: login.to_string(),
                 user_id,
+                source: ProofSource::Bio,
             }),
-            other => ProofCheck::Disproved {
-                verdict: recorded_verdict(&other),
-                login_seen: login.to_string(),
-            },
+            _ => None,
         },
     )
+}
+
+/// What the second source answered for one check. `NotNeeded`: the caller
+/// has no social-accounts answer to offer (a profile already in hand), so a
+/// bio that does not prove the link decides nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SocialRead<E> {
+    NotNeeded,
+    Accounts(Vec<SocialAccount>),
+    Unreadable(E),
+}
+
+/// What the public resolver answered for one handle. `NoAccount` is a
+/// DECISION (no usable Bluesky account holds the handle, whichever of the
+/// confirmation steps failed); `Unavailable` is an outage carrying its
+/// reason as text, and records nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HandleResolution {
+    Did(String),
+    NoAccount,
+    Unavailable(String),
+}
+
+/// What the Bluesky links said about the signer, in the refusal precedence
+/// of L8: another DID first, else a handle resolving to no account, else no
+/// Bluesky profile link at all.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct LinksSeen {
+    other_did: bool,
+    handle_gone: bool,
+}
+
+impl LinksSeen {
+    /// The verdict to record when no source named the signer.
+    fn verdict(self) -> CheckVerdict {
+        match self {
+            Self {
+                other_did: true, ..
+            } => CheckVerdict::LinkDifferentDid,
+            Self {
+                handle_gone: true, ..
+            } => CheckVerdict::HandleUnresolved,
+            _ => CheckVerdict::LinkAbsent,
+        }
+    }
+}
+
+/// Does any Bluesky profile link of these social accounts NAME `signer` in
+/// DID form, byte-equal (L4)? The one proof the second source makes at zero
+/// cost, and the only one a caller with no handle resolver — the review-app
+/// owner-tier gate — can make from the entries alone.
+pub fn social_accounts_name(accounts: &[SocialAccount], signer: &str) -> bool {
+    bluesky_links_of(accounts)
+        .iter()
+        .any(|link| link.named_did() == Some(signer))
+}
+
+/// Does the bio alone prove `signer`'s link? The one question an effect
+/// shell asks before it spends the second GitHub request (L5), so that the
+/// bio rule stays owned here and is never restated outside.
+pub fn bio_proves(observation: &GithubObservation, signer: &str) -> bool {
+    bio_verdict(observation.bio.as_deref(), signer) == BioVerdict::Verified
+}
+
+/// The handles one check must resolve, in profile order and at most
+/// [`BLUESKY_LINK_LIMIT`] of them: EMPTY when the bio or a DID-form link
+/// already proves `signer`, so an application root that cannot resolve
+/// lazily (an async one) still spends no resolution in those cases (L6).
+/// It is the plan of work, never a verdict: [`check_link_with_social`] alone
+/// decides, and it never asks for a handle outside this plan.
+pub fn handles_to_resolve(
+    observation: &GithubObservation,
+    accounts: &[SocialAccount],
+    signer: &str,
+) -> Vec<String> {
+    if bio_proves(observation, signer) {
+        return Vec::new();
+    }
+    let links = bluesky_links_of(accounts);
+    if links.iter().any(|link| link.named_did() == Some(signer)) {
+        return Vec::new();
+    }
+    links
+        .iter()
+        .filter_map(|link| link.handle().map(str::to_string))
+        .collect()
+}
+
+/// Check `author`'s link to the account observed on a fresh read, from the
+/// TWO public sources — bio first, because it arrives free in the body the
+/// check already read (the order changes cost, never which DID verifies):
+///
+/// * the bio naming the DID as an exact token proves it, source `Bio`, and
+///   the second source is not read at all;
+/// * else the Bluesky profile links of the social accounts prove it, source
+///   `SocialAccounts`: the DID-form links are compared byte-wise first at
+///   zero cost, then the handle-form ones are resolved in profile order, at
+///   most [`BLUESKY_LINK_LIMIT`] references, stopping at the first match;
+/// * else ONE refusal names what was found, by the L8 precedence.
+///
+/// Fail closed: an unreadable source or an unreachable resolver decides
+/// nothing and records nothing — the reason is returned instead. A resolver
+/// answering that no account holds a handle is a DECISION, not an outage.
+pub fn check_link_with_social<E>(
+    author: &Did,
+    observation: &GithubObservation,
+    social: SocialRead<E>,
+    mut resolve: impl FnMut(&str) -> HandleResolution,
+) -> Result<ProofCheck, RecheckUnreadable<E>> {
+    let (user_id, login) = account_named_by(observation.user_id, &observation.login)
+        .map_err(RecheckUnreadable::Malformed)?;
+    let signer = bare_did(&author.0);
+    let proven = |source: ProofSource| {
+        ProofCheck::Verified(ProvenLink {
+            author: author.clone(),
+            login: login.to_string(),
+            user_id,
+            source,
+        })
+    };
+    if bio_proves(observation, signer) {
+        return Ok(proven(ProofSource::Bio));
+    }
+    let accounts = match social {
+        SocialRead::Unreadable(failure) => return Err(RecheckUnreadable::Failed(failure)),
+        SocialRead::NotNeeded => return Err(RecheckUnreadable::SecondSourceNotRead),
+        SocialRead::Accounts(accounts) => accounts,
+    };
+    let links = bluesky_links_of(&accounts);
+    let mut seen = LinksSeen::default();
+    for named in links.iter().filter_map(BlueskyProfileRef::named_did) {
+        if named == signer {
+            return Ok(proven(ProofSource::SocialAccounts));
+        }
+        seen.other_did = true;
+    }
+    for handle in links.iter().filter_map(BlueskyProfileRef::handle) {
+        match resolve(handle) {
+            HandleResolution::Did(did) if did == signer => {
+                return Ok(proven(ProofSource::SocialAccounts))
+            }
+            HandleResolution::Did(_) => seen.other_did = true,
+            HandleResolution::NoAccount => seen.handle_gone = true,
+            HandleResolution::Unavailable(failure) => {
+                return Err(RecheckUnreadable::ResolutionUnavailable(failure))
+            }
+        }
+    }
+    Ok(ProofCheck::Disproved {
+        verdict: seen.verdict(),
+        login_seen: login.to_string(),
+    })
 }
 
 // =============================================================================
@@ -328,12 +746,10 @@ pub fn self_attested_link_record(
     observation: &GithubObservation,
     composed_at: &str,
 ) -> Option<Value> {
-    match check_link(&Did(did.to_string()), observation).ok()? {
-        ProofCheck::Verified(proven) => Some(claim_record_json(
-            &LinkDraft::new(&proven, composed_at).into_unsigned(),
-        )),
-        ProofCheck::Disproved { .. } => None,
-    }
+    let proven = proven_by_bio(&Did(did.to_string()), observation).ok()??;
+    Some(claim_record_json(
+        &LinkDraft::new(&proven, composed_at).into_unsigned(),
+    ))
 }
 
 // =============================================================================
@@ -449,14 +865,23 @@ pub struct LatestCheck {
     /// The login GitHub reported on that check (a rename shows here).
     pub login_seen: String,
     pub verdict: CheckVerdict,
+    /// Which source proved it, when that check proved it at all; `None` on a
+    /// pre-v10 row, whose source was never recorded.
+    pub proof_source: Option<ProofSource>,
     pub checked_at: DateTime<Utc>,
 }
 
 /// How a reader shows one link.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LinkStanding {
-    /// The sole DID this reader verified for the account.
-    Associated { checked_at: DateTime<Utc> },
+    /// The sole DID this reader verified for the account, and which source
+    /// proved it on the deciding check (`None`: a pre-v10 row, so the line
+    /// carries no source phrase). Display only: no authority or contest
+    /// decision reads it (L12).
+    Associated {
+        checked_at: DateTime<Utc>,
+        proof_source: Option<ProofSource>,
+    },
     /// An assertion this reader never checked.
     NotChecked,
     /// An assertion whose latest check failed.
@@ -488,7 +913,7 @@ pub fn check_age_days(checked_at: DateTime<Utc>, now: DateTime<Utc>) -> u64 {
 /// only once its check is more than [`RECHECK_AFTER_DAYS`] whole days old (U-8).
 pub fn suggests_recheck(standing: &LinkStanding, now: DateTime<Utc>) -> bool {
     match standing {
-        LinkStanding::Associated { checked_at } => {
+        LinkStanding::Associated { checked_at, .. } => {
             check_age_days(*checked_at, now) > RECHECK_AFTER_DAYS
         }
         LinkStanding::NotChecked | LinkStanding::ProofGone { .. } | LinkStanding::Contested => {
@@ -590,6 +1015,7 @@ pub fn link_view(
                 }
                 Some(check) => LinkStanding::Associated {
                     checked_at: check.checked_at,
+                    proof_source: check.proof_source,
                 },
             };
             LinkedIdentity {
@@ -887,12 +1313,22 @@ fn account_not_found(login_read: &str) -> ProofCheck {
     }
 }
 
-/// Why a re-check decided nothing and recorded nothing (ADR-085 §4): GitHub
-/// failed (`E`), or answered with a profile naming no account.
+/// Why a check decided nothing and recorded nothing (ADR-085 §4, fail
+/// closed): GitHub failed (`E`) on either read, it answered with a profile
+/// naming no account, the public handle resolution could not be reached, or
+/// the second source was not offered at all.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecheckUnreadable<E> {
     Failed(E),
     Malformed(MalformedObservation),
+    /// The handle resolver or the DID directory could not be reached while a
+    /// handle still had to be resolved. NOT a verdict: a resolver answering
+    /// that no account holds the handle is `handle_unresolved` instead.
+    ResolutionUnavailable(String),
+    /// The caller offered no social-accounts answer and the bio did not
+    /// prove the link: a profile in hand can prove a link, never disprove
+    /// one, so nothing is decided.
+    SecondSourceNotRead,
 }
 
 impl<E: fmt::Display> fmt::Display for RecheckUnreadable<E> {
@@ -900,46 +1336,59 @@ impl<E: fmt::Display> fmt::Display for RecheckUnreadable<E> {
         match self {
             RecheckUnreadable::Failed(failure) => failure.fmt(f),
             RecheckUnreadable::Malformed(malformed) => malformed.fmt(f),
+            RecheckUnreadable::ResolutionUnavailable(detail) => f.write_str(detail),
+            RecheckUnreadable::SecondSourceNotRead => {
+                f.write_str("the profile social accounts were not read")
+            }
         }
     }
 }
 
-/// The bio of the linked account decides, against the link's own DID. An
-/// answer for any other account does not; one naming no account is
+/// The two sources of the linked account decide, against the link's own
+/// DID. An answer for any other account does not; one naming no account is
 /// unreadable.
 fn check_linked_account<E>(
     link: &IdentityLink,
     login_read: &str,
     observed: &GithubObservation,
+    social: SocialRead<E>,
+    resolve: impl FnMut(&str) -> HandleResolution,
 ) -> Result<ProofCheck, RecheckUnreadable<E>> {
     let (user_id, _) = account_named_by(observed.user_id, &observed.login)
         .map_err(RecheckUnreadable::Malformed)?;
     if user_id.get() == link.user_id {
-        check_link(&Did(link.did.clone()), observed).map_err(RecheckUnreadable::Malformed)
+        check_link_with_social(&Did(link.did.clone()), observed, social, resolve)
     } else {
         Ok(account_not_found(login_read))
     }
 }
 
-/// Re-check an active `link` over at most two reads (ADR-085 §4). The login
-/// read (`login_read`, the last login seen) answering the linked account
-/// decides on its bio. A login that is gone or now names another account
-/// (renamed, maybe re-registered) asks `read_by_account_number` — the second
-/// and last read: the account's current profile decides, under its new
-/// login; no account under that number is `account_not_found`. Any
-/// unreadable answer — a GitHub failure, or a profile naming no account —
-/// records nothing: the reason is returned.
+/// Re-check an active `link` over at most two account reads (ADR-085 §4)
+/// and the second source. The login read (`login_read`, the last login
+/// seen) answering the linked account decides on its two sources. A login
+/// that is gone or now names another account (renamed, maybe re-registered)
+/// asks `read_by_account_number` — the second and last account read: the
+/// account's current profile decides, under its new login; no account under
+/// that number is `account_not_found`. `read_social` is asked only once the
+/// account is in hand and only for the account that decides, and
+/// `resolve` only for the handles that account's links name. Any unreadable
+/// answer — a GitHub failure, a profile naming no account, an unreachable
+/// resolver — records nothing: the reason is returned.
 pub fn recheck_link<E>(
     link: &IdentityLink,
     login_read: &str,
     login_answer: GithubRead<E>,
     read_by_account_number: impl FnOnce(u64) -> GithubRead<E>,
+    read_social: impl FnOnce(&GithubObservation) -> SocialRead<E>,
+    resolve: impl FnMut(&str) -> HandleResolution,
 ) -> Result<ProofCheck, RecheckUnreadable<E>> {
+    let decide = |observed: GithubObservation| {
+        let social = read_social(&observed);
+        check_linked_account(link, login_read, &observed, social, resolve)
+    };
     match login_answer {
         GithubRead::Unreadable(failure) => Err(RecheckUnreadable::Failed(failure)),
-        GithubRead::Profile(observed) if observed.user_id == link.user_id => {
-            check_linked_account(link, login_read, &observed)
-        }
+        GithubRead::Profile(observed) if observed.user_id == link.user_id => decide(observed),
         GithubRead::Profile(observed)
             if account_named_by(observed.user_id, &observed.login).is_err() =>
         {
@@ -947,7 +1396,7 @@ pub fn recheck_link<E>(
         }
         GithubRead::Profile(_) | GithubRead::NotFound => {
             match read_by_account_number(link.user_id) {
-                GithubRead::Profile(current) => check_linked_account(link, login_read, &current),
+                GithubRead::Profile(current) => decide(current),
                 GithubRead::NotFound => Ok(account_not_found(login_read)),
                 GithubRead::Unreadable(failure) => Err(RecheckUnreadable::Failed(failure)),
             }
@@ -955,14 +1404,21 @@ pub fn recheck_link<E>(
     }
 }
 
-/// The check one profile already read decides for `link` (UC-8 / U-5): only
-/// a profile of the linked account decides, exactly as [`check_link`] does.
-/// A profile of any other account, or one naming no account, decides
-/// nothing — nothing is recorded and the link's standing is unchanged.
+/// The check one profile already read decides for `link` (UC-8 / U-5): a
+/// profile in hand can still PROVE the link through its bio, but can no
+/// longer DISPROVE it, because the second source was not read. Only a
+/// profile of the linked account decides at all; anything else — another
+/// account, a profile naming no account, a bio that does not name the DID —
+/// decides nothing, so nothing is recorded and the standing is unchanged.
 pub fn check_on_profile(link: &IdentityLink, profile: &GithubObservation) -> Option<ProofCheck> {
     (profile.user_id == link.user_id)
-        .then(|| check_link(&Did(link.did.clone()), profile).ok())
+        .then(|| {
+            proven_by_bio(&Did(link.did.clone()), profile)
+                .ok()
+                .flatten()
+        })
         .flatten()
+        .map(ProofCheck::Verified)
 }
 
 /// D-a: the proven account is already actively linked to the author's DID,
@@ -1015,8 +1471,13 @@ mod tests {
             observed("-priya", 4_210_001),
         ] {
             assert_eq!(
-                check_link(&Did(DID.to_string()), &malformed),
+                proven_by_bio(&Did(DID.to_string()), &malformed),
                 Err(MalformedObservation),
+                "{malformed:?}"
+            );
+            assert_eq!(
+                bio_only_check(&Did(DID.to_string()), &malformed),
+                Err(RecheckUnreadable::Malformed(MalformedObservation)),
                 "{malformed:?}"
             );
             assert_eq!(
@@ -1025,9 +1486,20 @@ mod tests {
             );
         }
         assert!(matches!(
-            check_link(&Did(DID.to_string()), &observed("priyaraman", 4_210_001)),
+            bio_only_check(&Did(DID.to_string()), &observed("priyaraman", 4_210_001)),
             Ok(ProofCheck::Verified(_))
         ));
+    }
+
+    /// The check a bio-only caller makes: no social-accounts answer is
+    /// offered and no handle may be resolved.
+    fn bio_only_check(
+        author: &Did,
+        observation: &GithubObservation,
+    ) -> Result<ProofCheck, RecheckUnreadable<()>> {
+        check_link_with_social(author, observation, SocialRead::NotNeeded, |handle| {
+            panic!("a bio-only check resolves no handle, asked for {handle}")
+        })
     }
 
     /// A re-check over an answer naming no account — by login or by number —
@@ -1035,19 +1507,28 @@ mod tests {
     #[test]
     fn a_recheck_over_an_answer_naming_no_account_records_nothing() {
         let link = linked(4_210_001);
+        let no_social = |_: &GithubObservation| SocialRead::<()>::Accounts(Vec::new());
+        let no_resolution = |handle: &str| panic!("no handle is resolved, asked for {handle}");
         let by_login = recheck_link::<()>(
             &link,
             "priyaraman",
             GithubRead::Profile(observed("priyaraman", 0)),
             |_| panic!("an unreadable login answer asks nothing more"),
+            no_social,
+            no_resolution,
         );
         assert_eq!(
             by_login,
             Err(RecheckUnreadable::Malformed(MalformedObservation))
         );
-        let by_number = recheck_link::<()>(&link, "priyaraman", GithubRead::NotFound, |_| {
-            GithubRead::Profile(observed("priyaraman", 0))
-        });
+        let by_number = recheck_link::<()>(
+            &link,
+            "priyaraman",
+            GithubRead::NotFound,
+            |_| GithubRead::Profile(observed("priyaraman", 0)),
+            no_social,
+            no_resolution,
+        );
         assert_eq!(
             by_number,
             Err(RecheckUnreadable::Malformed(MalformedObservation))
@@ -1057,6 +1538,8 @@ mod tests {
             "priyaraman",
             GithubRead::Profile(observed("not a login", 4_210_001)),
             |_| GithubRead::NotFound,
+            no_social,
+            no_resolution,
         );
         assert_eq!(
             bad_login,
@@ -1304,7 +1787,13 @@ mod tests {
             let whole_days = u64::try_from(elapsed_seconds.max(0) / 86_400).expect("non-negative");
             proptest::prop_assert_eq!(check_age_days(checked_at, now), whole_days);
             proptest::prop_assert_eq!(
-                suggests_recheck(&LinkStanding::Associated { checked_at }, now),
+                suggests_recheck(
+                    &LinkStanding::Associated {
+                        checked_at,
+                        proof_source: None
+                    },
+                    now
+                ),
                 whole_days > 30
             );
             let proof_gone = LinkStanding::ProofGone { verdict, checked_at };
@@ -1334,6 +1823,7 @@ mod tests {
                 user_id: 1,
                 login_seen: "priyaraman".to_string(),
                 verdict,
+                proof_source: None,
                 checked_at,
             };
             let view = link_view(
@@ -1343,7 +1833,7 @@ mod tests {
             );
             proptest::prop_assert_eq!(
                 &view[0].standing,
-                &LinkStanding::Associated { checked_at: verified_at }
+                &LinkStanding::Associated { checked_at: verified_at, proof_source: None }
             );
             proptest::prop_assert!(suggests_recheck(&view[0].standing, now));
             let only_future = link_view(
@@ -1454,6 +1944,7 @@ mod tests {
                     user_id: 1,
                     login_seen: "jeffbailey".to_string(),
                     verdict: CheckVerdict::Verified,
+                    proof_source: None,
                     checked_at: at,
                 })
                 .collect(),
@@ -1520,6 +2011,7 @@ mod tests {
                         user_id,
                         login_seen: login_seen.to_string(),
                         verdict,
+                        proof_source: None,
                         checked_at: now + chrono::Duration::days(days),
                     })
                     .collect(),
@@ -1555,6 +2047,7 @@ mod tests {
             user_id,
             login_seen: login.to_string(),
             verdict: CheckVerdict::Verified,
+            proof_source: None,
             checked_at: instant(&format!("2026-10-{day}T09:00:00Z")),
         };
         assert_eq!(login_to_read(&link, &[]), "priyaraman");
@@ -1665,12 +2158,16 @@ mod tests {
         /// Universe: an active link to account 1..=3 and one profile already
         /// read (by the person scrape's resolve) for an account 0..=3, under
         /// a valid or malformed login, with a bio naming the link's DID,
-        /// another DID, no DID, or none. U-5, literal expectations: a profile
-        /// of another account (account 0 included) decides nothing; a
-        /// malformed login decides nothing; the linked account's profile
+        /// another DID, no DID, or none. U-5, literal expectations: a
+        /// profile of another account (account 0 included) decides nothing;
+        /// a malformed login decides nothing; the linked account's profile
         /// with a valid login decides Verified (under that login, for that
-        /// DID and account) iff its bio names the DID, else the matching
-        /// failed verdict.
+        /// DID and account) exactly when its bio names the DID — and
+        /// decides NOTHING otherwise, because a profile already in hand can
+        /// prove a link but can no longer DISPROVE one: the second source,
+        /// the profile's social accounts, was not read (ADR-ADR-002, the
+        /// narrowed `check_on_profile`), so `scrape github` still asks
+        /// GitHub for nothing more and records only proofs.
         #[test]
         fn only_a_profile_of_the_linked_account_decides_a_check(
             link_id in 1u64..=3,
@@ -1690,12 +2187,7 @@ mod tests {
             };
             let decided = check_on_profile(&linked(link_id), &profile);
             let valid_login = login == "BurntSushi";
-            let disproved = |verdict| Some(ProofCheck::Disproved {
-                verdict,
-                login_seen: "BurntSushi".to_string(),
-            });
             match (profile_id == link_id, valid_login, bio) {
-                (false, _, _) | (true, false, _) => proptest::prop_assert_eq!(decided, None),
                 (true, true, Bio::NamingTheLinksDid) => {
                     let Some(ProofCheck::Verified(proven)) = decided else {
                         return Err(proptest::test_runner::TestCaseError::fail(format!(
@@ -1705,16 +2197,11 @@ mod tests {
                     proptest::prop_assert_eq!(proven.login(), "BurntSushi");
                     proptest::prop_assert_eq!(proven.did(), DID);
                     proptest::prop_assert_eq!(proven.user_id(), link_id);
+                    proptest::prop_assert_eq!(proven.source(), ProofSource::Bio);
                 }
-                (true, true, Bio::NamingAnotherDid) => {
-                    proptest::prop_assert_eq!(decided, disproved(CheckVerdict::DifferentDid));
-                }
-                (true, true, Bio::ProseWithoutADid) => {
-                    proptest::prop_assert_eq!(decided, disproved(CheckVerdict::DidMissing));
-                }
-                (true, true, Bio::Absent) => {
-                    proptest::prop_assert_eq!(decided, disproved(CheckVerdict::NoBio));
-                }
+                // Another account, a malformed login, or a bio that does not
+                // name the DID: nothing is decided and nothing is recorded.
+                _ => proptest::prop_assert_eq!(decided, None),
             }
         }
     }
@@ -1774,7 +2261,7 @@ mod tests {
                 bio: Some(format!("{words} {DID}")),
             };
             proptest::prop_assert_eq!(
-                check_link(&Did(DID.to_string()), &observation),
+                proven_by_bio(&Did(DID.to_string()), &observation),
                 Err(MalformedObservation)
             );
             proptest::prop_assert_eq!(
@@ -1899,5 +2386,744 @@ mod tests {
                 .collect();
             proptest::prop_assert_eq!(active_link_records(&stored, &referrers), expected);
         }
+    }
+}
+
+// =========================================================================
+// The Bluesky-link proof laws (github-proof-social-accounts, ADR-ADR-002).
+// These six laws are the executable cover of the admission and decision
+// rules. They carry the human waiver of 2026-11-30 for L2/L3/L4: no formal
+// proof of the admission claim is produced, so these properties are what
+// stands in its place — they do not replace it and must never be read as
+// one.
+// =========================================================================
+#[cfg(test)]
+mod bluesky_proof_laws {
+    use super::*;
+    use proptest::prelude::*;
+
+    const SIGNER: &str = "did:plc:test-jeff";
+    const STRANGER: &str = "did:plc:stranger-test";
+    /// A DID the signer's own is a strict prefix of (a prefix collision).
+    const LONGER: &str = "did:plc:test-jeffrey";
+    const MY_HANDLE: &str = "jeff.openlore.dev";
+    const STRANGER_HANDLE: &str = "someoneelse.bsky.social";
+    const UNHELD_HANDLE: &str = "nobody.bsky.social";
+
+    fn did(value: &str) -> Did {
+        Did(value.to_string())
+    }
+
+    fn observation(bio: Option<&str>) -> GithubObservation {
+        GithubObservation {
+            login: "jeffbailey".to_string(),
+            user_id: 1_234_567,
+            bio: bio.map(str::to_string),
+        }
+    }
+
+    fn entry(url: &str) -> SocialAccount {
+        SocialAccount {
+            provider: "generic".to_string(),
+            url: url.to_string(),
+        }
+    }
+
+    /// The check of one world, with the resolutions it spent.
+    fn decide(
+        bio: Option<&str>,
+        urls: &[String],
+        resolver: impl Fn(&str) -> HandleResolution,
+    ) -> (
+        Result<ProofCheck, RecheckUnreadable<&'static str>>,
+        Vec<String>,
+    ) {
+        let observed = observation(bio);
+        let accounts: Vec<SocialAccount> = urls.iter().map(|url| entry(url)).collect();
+        let mut asked: Vec<String> = Vec::new();
+        let decided = check_link_with_social(
+            &did(SIGNER),
+            &observed,
+            SocialRead::Accounts(accounts),
+            |handle| {
+                asked.push(handle.to_string());
+                resolver(handle)
+            },
+        );
+        (decided, asked)
+    }
+
+    /// The world's resolver: my handle and my custom domain answer my DID, a
+    /// stranger's answers theirs, and nobody holds the rest.
+    fn public_resolver(handle: &str) -> HandleResolution {
+        match handle {
+            MY_HANDLE | "alice.example.com" => HandleResolution::Did(SIGNER.to_string()),
+            STRANGER_HANDLE => HandleResolution::Did(STRANGER.to_string()),
+            _ => HandleResolution::NoAccount,
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // L2 — `bluesky_profile_ref` is canonical, total and idempotent, and
+    // the strip is ORDERED.
+    // ---------------------------------------------------------------------
+
+    /// The forms a user can paste: every scheme and host letter case the
+    /// rule admits × the subject forms × a trailing slash × the query and
+    /// fragment shapes a share button and a browser produce — including a
+    /// fragment that itself holds a question mark, which is what the
+    /// fragment-first order is for, and two hashes.
+    fn arb_pasted_link() -> impl Strategy<Value = (String, String)> {
+        let scheme = prop::sample::select(vec!["https://", "http://", "HTTPS://", "HtTp://"]);
+        let host =
+            prop::sample::select(vec!["bsky.app", "www.bsky.app", "BSKY.APP", "WwW.BsKy.ApP"]);
+        let subject = prop::sample::select(vec![
+            MY_HANDLE,
+            "Jeff.OpenLore.dev",
+            "alice.example.com",
+            SIGNER,
+            "did:plc:ABCdef",
+        ]);
+        let slash = prop::sample::select(vec!["", "/"]);
+        let query = prop::sample::select(vec!["", "?", "?ref=share", "?a=1&b=2"]);
+        let fragment = prop::sample::select(vec!["", "#bio", "#why?me", "#a#b"]);
+        (scheme, host, subject, slash, query, fragment).prop_map(
+            |(scheme, host, subject, slash, query, fragment)| {
+                (
+                    format!("{scheme}{host}/profile/{subject}{slash}{query}{fragment}"),
+                    format!("{scheme}{host}/profile/{subject}{slash}"),
+                )
+            },
+        )
+    }
+
+    proptest! {
+        /// L2. Universe: 2560 pasted forms (4 schemes × 4 host casings × 5
+        /// subjects × trailing slash × 4 query shapes × 4 fragment shapes),
+        /// 864 sampled. Stripping at the FIRST `#` and then at the first `?`
+        /// of what remains yields the same reference as the bare URL;
+        /// rendering an admitted reference back canonically and parsing it
+        /// again yields that same reference; and parsing is idempotent.
+        /// Falsifier: a parser that cut the query before the fragment would
+        /// read `#why?me` as a query and refuse, or admit a different
+        /// subject.
+        #[test]
+        fn l2_the_strip_is_ordered_and_the_canonical_form_round_trips(
+            (pasted, bare) in arb_pasted_link(),
+        ) {
+            let from_pasted = bluesky_profile_ref(&pasted);
+            let from_bare = bluesky_profile_ref(&bare);
+
+            prop_assert_eq!(&from_pasted, &from_bare,
+                "the query and the fragment are stripped, in that order: {} vs {}", pasted, bare);
+            let admitted = from_pasted.expect("every pasted form here is admitted");
+            let canonical = admitted.canonical_url();
+            let reparsed = bluesky_profile_ref(&canonical);
+            prop_assert_eq!(reparsed.as_ref(), Some(&admitted),
+                "the canonical form parses back to the same reference: {}", canonical);
+            prop_assert_eq!(
+                reparsed.map(|again| again.canonical_url()),
+                Some(canonical.clone()),
+                "canonicalising is idempotent");
+        }
+    }
+
+    /// L2, the must-include cases, by example: the fragment holding a
+    /// question mark, two hashes, a bare trailing question mark, and the
+    /// query-then-fragment order all strip to the same reference.
+    #[test]
+    fn l2_the_must_include_forms_all_name_the_same_subject() {
+        let plain = format!("https://bsky.app/profile/{MY_HANDLE}");
+        let expected = bluesky_profile_ref(&plain).expect("the plain link is admitted");
+        for form in [
+            format!("{plain}#why?me"),
+            format!("{plain}#a#b"),
+            format!("{plain}?"),
+            format!("{plain}?ref=share#bio"),
+            format!("{plain}/?ref=share"),
+            format!("HTTPS://BSKY.APP/profile/{MY_HANDLE}"),
+            format!("https://www.bsky.app/profile/{MY_HANDLE}"),
+        ] {
+            assert_eq!(
+                bluesky_profile_ref(&form).as_ref(),
+                Some(&expected),
+                "{form} names the same profile"
+            );
+        }
+        assert_eq!(expected.canonical_url(), plain);
+    }
+
+    // ---------------------------------------------------------------------
+    // L3 — admission is exact, and in order.
+    // ---------------------------------------------------------------------
+
+    /// What a URL can be wrong about, one way at a time. A DID segment in
+    /// CAPITALS is deliberately NOT here: it IS a DID-form link (the shape
+    /// is read case-insensitively, so a DID pasted in capitals is refused
+    /// for naming another DID, which is what it does — see L4 — and not
+    /// silently read as "no Bluesky link at all").
+    fn arb_refused_link() -> impl Strategy<Value = (&'static str, String)> {
+        let oversize_query = format!(
+            "https://bsky.app/profile/{MY_HANDLE}?x={}",
+            "a".repeat(2_100)
+        );
+        prop::sample::select(vec![
+            (
+                "a look-alike host",
+                format!("https://bsky.app.evil.example/profile/{MY_HANDLE}"),
+            ),
+            (
+                "the host inside another host's path",
+                format!("https://evil.example/bsky.app/profile/{MY_HANDLE}"),
+            ),
+            (
+                "a hyphenated look-alike host",
+                format!("https://bsky-app.com/profile/{MY_HANDLE}"),
+            ),
+            (
+                "another subdomain",
+                format!("https://cdn.bsky.app/profile/{MY_HANDLE}"),
+            ),
+            (
+                "a second path segment",
+                format!("https://bsky.app/profile/{MY_HANDLE}/posts"),
+            ),
+            ("an empty segment", "https://bsky.app/profile/".to_string()),
+            ("no profile path", format!("https://bsky.app/{MY_HANDLE}")),
+            (
+                "the path in capitals",
+                format!("https://bsky.app/PROFILE/{MY_HANDLE}"),
+            ),
+            (
+                "a percent-encoded traversal segment",
+                format!("https://bsky.app/profile/..%2f{MY_HANDLE}"),
+            ),
+            (
+                "percent-encoding in the segment",
+                "https://bsky.app/profile/jeff%2eopenlore%2edev".to_string(),
+            ),
+            (
+                "userinfo",
+                format!("https://someone@bsky.app/profile/{MY_HANDLE}"),
+            ),
+            (
+                "an explicit port",
+                format!("https://bsky.app:8443/profile/{MY_HANDLE}"),
+            ),
+            (
+                "another scheme",
+                format!("ftp://bsky.app/profile/{MY_HANDLE}"),
+            ),
+            (
+                "a scheme-relative URL",
+                format!("//bsky.app/profile/{MY_HANDLE}"),
+            ),
+            ("no scheme at all", format!("bsky.app/profile/{MY_HANDLE}")),
+            (
+                "two trailing slashes",
+                format!("https://bsky.app/profile/{MY_HANDLE}//"),
+            ),
+            ("over 2048 bytes only because of its query", oversize_query),
+            (
+                "a non-ASCII byte in the query",
+                format!("https://bsky.app/profile/{MY_HANDLE}?ref=caf\u{e9}"),
+            ),
+            (
+                "a non-ASCII byte in the fragment",
+                format!("https://bsky.app/profile/{MY_HANDLE}#caf\u{e9}"),
+            ),
+            (
+                "a non-ASCII byte in the segment",
+                "https://bsky.app/profile/caf\u{e9}.example.com".to_string(),
+            ),
+            (
+                "a one-label handle",
+                "https://bsky.app/profile/jeff".to_string(),
+            ),
+            (
+                "a label starting with a hyphen",
+                "https://bsky.app/profile/-jeff.example.com".to_string(),
+            ),
+            (
+                "a label ending with a hyphen",
+                "https://bsky.app/profile/jeff-.example.com".to_string(),
+            ),
+            (
+                "a final label starting with a digit",
+                "https://bsky.app/profile/jeff.example.4com".to_string(),
+            ),
+            (
+                "an empty label",
+                "https://bsky.app/profile/jeff..example.com".to_string(),
+            ),
+            (
+                "a handle over 253 bytes",
+                format!("https://bsky.app/profile/{}.example.com", "a".repeat(250)),
+            ),
+            (
+                "a label over 63 bytes",
+                format!("https://bsky.app/profile/{}.example.com", "a".repeat(64)),
+            ),
+            (
+                "an underscore in a label",
+                "https://bsky.app/profile/jeff_b.example.com".to_string(),
+            ),
+            (
+                "a DID with nothing after its method",
+                "https://bsky.app/profile/did:plc:".to_string(),
+            ),
+        ])
+    }
+
+    proptest! {
+        /// L3. Universe: 30 one-way-wrong URLs × the sampled cases (the
+        /// declared 2400 budget covers each many times over). None of them
+        /// is a profile reference at all: a wrong host, a wrong path, a
+        /// second segment, userinfo, a port, percent-encoding, a
+        /// non-admitted subject form — and, measured BEFORE any stripping,
+        /// an oversize or non-ASCII candidate, query and fragment included.
+        /// Falsifier: a parser checking only the retained parts would admit
+        /// the oversize-query and non-ASCII-query cases.
+        #[test]
+        fn l3_admission_is_exact_and_measured_before_stripping(
+            (case, url) in arb_refused_link(),
+        ) {
+            prop_assert_eq!(bluesky_profile_ref(&url), None, "[{}] {}", case, url);
+            prop_assert!(bluesky_links_of(&[entry(&url)]).is_empty(),
+                "[{}] a refused URL is no link of the profile", case);
+        }
+
+        /// L3, the size and ASCII measurement, on both sides of the bound:
+        /// a candidate of exactly 2048 bytes is admitted, one byte more is
+        /// refused, and a single non-ASCII byte anywhere refuses — even
+        /// where the retained part would have been fine.
+        #[test]
+        fn l3_the_candidate_is_measured_as_given(
+            over in 1usize..64, under in 1usize..64,
+        ) {
+            let plain = format!("https://bsky.app/profile/{MY_HANDLE}?x=");
+            let at_the_bound = format!("{plain}{}", "a".repeat(2_048 - plain.len()));
+            prop_assert_eq!(at_the_bound.len(), 2_048);
+            prop_assert!(bluesky_profile_ref(&at_the_bound).is_some(),
+                "2048 bytes is admitted, and the query is stripped");
+            let past_the_bound = format!("{at_the_bound}{}", "a".repeat(over));
+            prop_assert_eq!(bluesky_profile_ref(&past_the_bound), None,
+                "{} bytes is over the cap", past_the_bound.len());
+            let non_ascii = format!("{plain}{}\u{e9}", "a".repeat(under));
+            prop_assert_eq!(bluesky_profile_ref(&non_ascii), None,
+                "a non-ASCII byte in the query refuses the whole candidate");
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // L4 — the DID form never matches by prefix, extension or letter case.
+    // ---------------------------------------------------------------------
+
+    /// A DID that is NOT the signer's, each one a near miss.
+    fn arb_near_miss_did() -> impl Strategy<Value = String> {
+        prop::sample::select(vec![
+            format!("{SIGNER}x"),
+            SIGNER[..SIGNER.len() - 1].to_string(),
+            SIGNER.to_ascii_uppercase(),
+            format!("did:plc:{}", "TEST-JEFF"),
+            LONGER.to_string(),
+            STRANGER.to_string(),
+        ])
+    }
+
+    proptest! {
+        /// L4. Universe: the near-miss DIDs × the pasted forms. A DID-form
+        /// link verifies ONLY a byte-equal signer DID: one character more,
+        /// one less, another letter case, or a DID the signer's is a prefix
+        /// of proves nothing — and proves it at zero cost, because a
+        /// DID-form link is compared, never resolved. Falsifier: a
+        /// case-folding or prefix comparison would verify every row.
+        #[test]
+        fn l4_a_did_form_link_verifies_only_a_byte_equal_did(
+            near_miss in arb_near_miss_did(),
+            slash in prop::sample::select(vec!["", "/"]),
+            query in prop::sample::select(vec!["", "?ref=share"]),
+        ) {
+            let url = format!("https://bsky.app/profile/{near_miss}{slash}{query}");
+
+            let (decided, asked) = decide(None, std::slice::from_ref(&url), public_resolver);
+
+            prop_assert!(asked.is_empty(), "a DID-form link is compared, never resolved: {:?}", asked);
+            match decided {
+                Ok(ProofCheck::Disproved { verdict, .. }) => {
+                    prop_assert_eq!(verdict, CheckVerdict::LinkDifferentDid,
+                        "{} names another DID", url);
+                }
+                other => prop_assert!(false, "{} must prove nothing, got {:?}", url, other),
+            }
+        }
+
+        /// The other side of L4: the signer's own DID, byte-equal, verifies
+        /// from the social accounts in every pasted form, with no
+        /// resolution at all.
+        #[test]
+        fn l4_the_signers_own_did_verifies_in_every_pasted_form(
+            slash in prop::sample::select(vec!["", "/"]),
+            query in prop::sample::select(vec!["", "?ref=share", "#bio"]),
+            host in prop::sample::select(vec!["bsky.app", "www.bsky.app"]),
+        ) {
+            let url = format!("https://{host}/profile/{SIGNER}{slash}{query}");
+
+            let (decided, asked) = decide(None, std::slice::from_ref(&url), public_resolver);
+
+            prop_assert!(asked.is_empty(), "no handle is resolved: {:?}", asked);
+            match decided {
+                Ok(ProofCheck::Verified(proven)) => {
+                    prop_assert_eq!(proven.source(), ProofSource::SocialAccounts);
+                    prop_assert_eq!(proven.did(), SIGNER);
+                }
+                other => prop_assert!(false, "{} proves the link, got {:?}", url, other),
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // L1, L6, L7 — over the generated profile world.
+    // ---------------------------------------------------------------------
+
+    /// What one generated profile says about the signer: its bio, then the
+    /// links of its social accounts in the order GitHub serves them.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct World {
+        bio: Option<String>,
+        links: Vec<Link>,
+    }
+
+    /// One social-accounts entry, by what it is.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Link {
+        MyDid,
+        AnotherDid,
+        MyHandle,
+        AnotherHandle,
+        UnheldHandle,
+        NotBluesky,
+        LookAlikeHost,
+    }
+
+    impl Link {
+        fn url(self) -> String {
+            match self {
+                Link::MyDid => format!("https://bsky.app/profile/{SIGNER}"),
+                Link::AnotherDid => format!("https://bsky.app/profile/{STRANGER}"),
+                Link::MyHandle => format!("https://bsky.app/profile/{MY_HANDLE}"),
+                Link::AnotherHandle => format!("https://bsky.app/profile/{STRANGER_HANDLE}"),
+                Link::UnheldHandle => format!("https://bsky.app/profile/{UNHELD_HANDLE}"),
+                Link::NotBluesky => "https://mastodon.social/@jeffbailey".to_string(),
+                Link::LookAlikeHost => format!("https://bsky.app.evil.example/profile/{MY_HANDLE}"),
+            }
+        }
+
+        /// Does this link, read on this check, name the signer?
+        fn names_the_signer(self) -> bool {
+            matches!(self, Link::MyDid | Link::MyHandle)
+        }
+    }
+
+    fn arb_world() -> impl Strategy<Value = World> {
+        let bio = prop::sample::select(vec![
+            Some(format!("Builder of small tools. {SIGNER}")),
+            Some(format!("Builder of small tools. {STRANGER}")),
+            Some("Builder of small tools.".to_string()),
+            None,
+        ]);
+        let link = prop::sample::select(vec![
+            Link::MyDid,
+            Link::AnotherDid,
+            Link::MyHandle,
+            Link::AnotherHandle,
+            Link::UnheldHandle,
+            Link::NotBluesky,
+            Link::LookAlikeHost,
+        ]);
+        (bio, prop::collection::vec(link, 0..=8)).prop_map(|(bio, links)| World { bio, links })
+    }
+
+    /// The links one check looks at, as a reader would predict it from the
+    /// rule and not from the decision: the profile links, duplicates by
+    /// subject counted once, at most the limit.
+    fn links_looked_at(world: &World) -> Vec<Link> {
+        let mut seen: Vec<String> = Vec::new();
+        world
+            .links
+            .iter()
+            .copied()
+            .filter(|link| !matches!(link, Link::NotBluesky | Link::LookAlikeHost))
+            .filter(|link| {
+                let subject = link.url();
+                let fresh = !seen.contains(&subject);
+                if fresh {
+                    seen.push(subject);
+                }
+                fresh
+            })
+            .take(BLUESKY_LINK_LIMIT)
+            .collect()
+    }
+
+    fn urls_of(world: &World) -> Vec<String> {
+        world.links.iter().map(|link| link.url()).collect()
+    }
+
+    proptest! {
+        /// L1 and L6. Universe: four bio states × every multiset of up to
+        /// eight social-accounts entries over seven kinds (a DID naming me,
+        /// another DID, my handle, a stranger's handle, a handle nobody
+        /// holds, another platform, a look-alike host).
+        ///
+        /// L1: a verified verdict ALWAYS names a source that named the
+        /// signer DID on this very check, and the source it names is the
+        /// one that did — the bio when the bio names it, else the social
+        /// accounts. No source naming it, never Verified.
+        ///
+        /// L6: at most `BLUESKY_LINK_LIMIT` handle resolutions per check,
+        /// never a handle outside the links looked at, and NONE at all when
+        /// the bio or a DID-form link already proved it.
+        ///
+        /// Falsifier: a decider that trusted the provider slug, that looked
+        /// past the limit, or that resolved before comparing the DID forms.
+        #[test]
+        fn l1_and_l6_a_verified_verdict_names_the_source_that_proved_it_within_the_budget(
+            world in arb_world(),
+        ) {
+            let looked_at = links_looked_at(&world);
+            let bio_names_signer = world.bio.as_deref()
+                .is_some_and(|bio| did_tokens(bio).contains(&SIGNER));
+            let a_did_form_names_signer = looked_at.contains(&Link::MyDid);
+            let a_source_names_signer = bio_names_signer
+                || looked_at.iter().any(|link| link.names_the_signer());
+
+            let (decided, asked) = decide(world.bio.as_deref(), &urls_of(&world), public_resolver);
+
+            // L6: the budget, and nothing outside the plan.
+            prop_assert!(asked.len() <= BLUESKY_LINK_LIMIT,
+                "at most {} resolutions, saw {:?} for {:?}", BLUESKY_LINK_LIMIT, asked, world);
+            let plan = handles_to_resolve(&observation(world.bio.as_deref()),
+                &urls_of(&world).iter().map(|url| entry(url)).collect::<Vec<_>>(), SIGNER);
+            for handle in &asked {
+                prop_assert!(plan.contains(handle),
+                    "{} was asked but is not in the plan {:?}", handle, plan);
+            }
+            if bio_names_signer || a_did_form_names_signer {
+                prop_assert!(asked.is_empty(),
+                    "nothing is resolved once the bio or a DID-form link proved it: {:?}", asked);
+            }
+
+            // L1: verified iff a source read on this check named the signer.
+            match decided {
+                Ok(ProofCheck::Verified(proven)) => {
+                    prop_assert!(a_source_names_signer,
+                        "Verified with no source naming the signer, for {:?}", world);
+                    prop_assert_eq!(proven.did(), SIGNER);
+                    let expected = if bio_names_signer {
+                        ProofSource::Bio
+                    } else {
+                        ProofSource::SocialAccounts
+                    };
+                    prop_assert_eq!(proven.source(), expected,
+                        "the source named is the one that proved it, for {:?}", world);
+                }
+                Ok(ProofCheck::Disproved { verdict, .. }) => {
+                    prop_assert!(!a_source_names_signer,
+                        "a source named the signer, yet the check refused with {:?} for {:?}",
+                        verdict, world);
+                    prop_assert_ne!(verdict, CheckVerdict::Verified);
+                }
+                Err(unreadable) => prop_assert!(false,
+                    "every source was readable here, got {:?} for {:?}", unreadable, world),
+            }
+        }
+
+        /// L8's precedence, over the same universe: when no source names the
+        /// signer, the refusal names what WAS found — a link naming another
+        /// DID first, else a handle that resolves to no account, else no
+        /// Bluesky profile link at all.
+        #[test]
+        fn l8_the_refusal_names_what_was_found_by_its_precedence(world in arb_world()) {
+            let looked_at = links_looked_at(&world);
+            let bio_names_signer = world.bio.as_deref()
+                .is_some_and(|bio| did_tokens(bio).contains(&SIGNER));
+            prop_assume!(!bio_names_signer && !looked_at.iter().any(|l| l.names_the_signer()));
+            let saw_another_did = looked_at.iter()
+                .any(|link| matches!(link, Link::AnotherDid | Link::AnotherHandle));
+            let saw_unheld = looked_at.contains(&Link::UnheldHandle);
+            let expected = if saw_another_did {
+                CheckVerdict::LinkDifferentDid
+            } else if saw_unheld {
+                CheckVerdict::HandleUnresolved
+            } else {
+                CheckVerdict::LinkAbsent
+            };
+
+            let (decided, _) = decide(world.bio.as_deref(), &urls_of(&world), public_resolver);
+
+            prop_assert_eq!(decided.map(|check| check.verdict()), Ok(expected),
+                "the refusal names what was found, for {:?}", world);
+        }
+
+        /// L7. Fail closed: on the same worlds, an unreadable social read
+        /// and an unreachable resolver each record NOTHING — no ProofCheck
+        /// at all, so there is nothing to record and no permit to mint —
+        /// while a resolver answering that no account holds the handle is a
+        /// DECISION and still decides. The one exception is a bio that
+        /// already proved the link: the second source is then never read,
+        /// so an outage cannot touch it.
+        ///
+        /// Falsifier: a decider mapping an outage onto `link_absent` would
+        /// silently disprove a real link on a transient failure.
+        #[test]
+        fn l7_an_unreadable_source_records_nothing_while_no_account_decides(
+            world in arb_world(),
+        ) {
+            let bio_names_signer = world.bio.as_deref()
+                .is_some_and(|bio| did_tokens(bio).contains(&SIGNER));
+            let observed = observation(world.bio.as_deref());
+            let urls = urls_of(&world);
+            let accounts: Vec<SocialAccount> = urls.iter().map(|url| entry(url)).collect();
+
+            // The GitHub read of the second source failed.
+            let unreadable = check_link_with_social(
+                &did(SIGNER),
+                &observed,
+                SocialRead::Unreadable("GitHub could not be read"),
+                |_| HandleResolution::NoAccount,
+            );
+            if bio_names_signer {
+                prop_assert!(matches!(unreadable, Ok(ProofCheck::Verified(_))),
+                    "a bio that proves it never reads the second source: {:?}", unreadable);
+            } else {
+                prop_assert_eq!(unreadable, Err(RecheckUnreadable::Failed("GitHub could not be read")),
+                    "an unreadable source records nothing, for {:?}", world);
+            }
+
+            // The public resolution could not be reached.
+            let outage = check_link_with_social::<&str>(
+                &did(SIGNER),
+                &observed,
+                SocialRead::Accounts(accounts.clone()),
+                |_| HandleResolution::Unavailable("the directory could not be reached".to_string()),
+            );
+            let a_handle_had_to_be_resolved = !handles_to_resolve(&observed, &accounts, SIGNER).is_empty();
+            if a_handle_had_to_be_resolved {
+                prop_assert_eq!(
+                    outage,
+                    Err(RecheckUnreadable::ResolutionUnavailable(
+                        "the directory could not be reached".to_string())),
+                    "an unreachable resolver records nothing, for {:?}", world);
+            } else {
+                prop_assert!(outage.is_ok(),
+                    "no handle had to be resolved, so no outage could decide: {:?}", outage);
+            }
+
+            // And "no account holds that handle" is a decision, not an outage.
+            let decided = check_link_with_social::<&str>(
+                &did(SIGNER),
+                &observed,
+                SocialRead::Accounts(accounts),
+                |_| HandleResolution::NoAccount,
+            );
+            prop_assert!(decided.is_ok(),
+                "a resolver answering no account still decides: {:?}", decided);
+        }
+    }
+
+    /// L7, the second source not offered at all: a profile in hand can
+    /// still PROVE a link through its bio, but it can no longer disprove
+    /// one — nothing is decided and nothing is recorded.
+    #[test]
+    fn l7_a_profile_alone_proves_but_never_disproves() {
+        let proving = observation(Some(&format!("me: {SIGNER}")));
+        let silent = observation(Some("Builder of small tools."));
+        let link = IdentityLink {
+            did: SIGNER.to_string(),
+            login: "jeffbailey".to_string(),
+            user_id: 1_234_567,
+        };
+
+        assert!(matches!(
+            check_on_profile(&link, &proving),
+            Some(ProofCheck::Verified(_))
+        ));
+        assert_eq!(
+            check_on_profile(&link, &silent),
+            None,
+            "a profile alone never disproves a link: the second source was not read"
+        );
+        assert_eq!(
+            check_link_with_social::<&str>(&did(SIGNER), &silent, SocialRead::NotNeeded, |_| {
+                HandleResolution::NoAccount
+            }),
+            Err(RecheckUnreadable::SecondSourceNotRead)
+        );
+    }
+
+    /// The resolution budget, by example (the L6 must-include cases): eight
+    /// distinct unheld handles cost exactly the limit, the same handle eight
+    /// times costs ONE, and a DID naming the signer first costs none.
+    #[test]
+    fn l6_a_crowded_profile_costs_at_most_the_limit() {
+        let eight_unheld: Vec<String> = (1..=8)
+            .map(|i| format!("https://bsky.app/profile/nobody{i}.bsky.social"))
+            .collect();
+        let (decided, asked) = decide(None, &eight_unheld, public_resolver);
+        assert_eq!(asked.len(), BLUESKY_LINK_LIMIT, "asked: {asked:?}");
+        assert_eq!(
+            decided.map(|check| check.verdict()),
+            Ok(CheckVerdict::HandleUnresolved)
+        );
+
+        let same_eight: Vec<String> = (0..8)
+            .map(|_| format!("https://bsky.app/profile/{UNHELD_HANDLE}"))
+            .collect();
+        let (_, asked) = decide(None, &same_eight, public_resolver);
+        assert_eq!(
+            asked.len(),
+            1,
+            "one reference listed eight times: {asked:?}"
+        );
+
+        let mut did_first = vec![format!("https://bsky.app/profile/{SIGNER}")];
+        did_first.extend(eight_unheld);
+        let (decided, asked) = decide(None, &did_first, public_resolver);
+        assert!(asked.is_empty(), "asked: {asked:?}");
+        assert!(matches!(decided, Ok(ProofCheck::Verified(_))));
+    }
+
+    /// L9, extended: every recorded verdict round-trips through its stored
+    /// token, every RETIRED token still decodes to its verdict, and so does
+    /// every proof source — the insert-only history must stay readable.
+    #[test]
+    fn l9_every_token_and_source_round_trips_and_the_retired_ones_still_decode() {
+        for verdict in CheckVerdict::ALL {
+            assert_eq!(CheckVerdict::from_token(verdict.token()), Some(verdict));
+        }
+        for (token, verdict) in [
+            ("did_missing", CheckVerdict::DidMissing),
+            ("different_did", CheckVerdict::DifferentDid),
+            ("no_bio", CheckVerdict::NoBio),
+        ] {
+            assert_eq!(
+                CheckVerdict::from_token(token),
+                Some(verdict),
+                "a retired token still decodes: the history holds rows saying {token}"
+            );
+        }
+        for (token, verdict) in [
+            ("link_absent", CheckVerdict::LinkAbsent),
+            ("link_different_did", CheckVerdict::LinkDifferentDid),
+            ("handle_unresolved", CheckVerdict::HandleUnresolved),
+        ] {
+            assert_eq!(CheckVerdict::from_token(token), Some(verdict));
+        }
+        for source in ProofSource::ALL {
+            assert_eq!(ProofSource::from_token(source.token()), Some(source));
+        }
+        assert_eq!(CheckVerdict::from_token("identity_changed"), None);
+        assert_eq!(ProofSource::from_token("repo_authority"), None);
     }
 }

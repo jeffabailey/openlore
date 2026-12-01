@@ -253,7 +253,7 @@ mod tests {
 
     use super::{quote_now, AuthorityNow};
     use ports::claim_domain::authority::{
-        may_sign, OwnerBioRead, RepoRead, SigningPermit, SigningRefusal,
+        may_sign, OwnerProofRead, RepoRead, SigningPermit, SigningRefusal,
     };
     use ports::{RepoFacts, RepoOwnerKind};
     use review_domain::share::NOT_COUNTED;
@@ -294,10 +294,14 @@ mod tests {
                 fork: false,
                 archived: false,
             };
+            let owner_bio = OwnerProofRead::Proof {
+                bio: Some(OWNER),
+                social_accounts: &[],
+            };
             let (repo, bio) = match self.answers[subject] {
-                Answer::Holds => (RepoRead::Found(&facts), OwnerBioRead::Bio(Some(OWNER))),
-                Answer::RepoUnfinished => (RepoRead::Unfinished, OwnerBioRead::Bio(Some(OWNER))),
-                Answer::BioUnfinished => (RepoRead::Found(&facts), OwnerBioRead::Unfinished),
+                Answer::Holds => (RepoRead::Found(&facts), owner_bio),
+                Answer::RepoUnfinished => (RepoRead::Unfinished, owner_bio),
+                Answer::BioUnfinished => (RepoRead::Found(&facts), OwnerProofRead::Unfinished),
             };
             may_sign(OWNER, subject, &[OWNER_ACCOUNT], repo, bio)
         }

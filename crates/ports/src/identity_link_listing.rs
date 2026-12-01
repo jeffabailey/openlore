@@ -120,6 +120,7 @@ fn latest_of(check: LinkCheck) -> LatestCheck {
         user_id: check.github_user_id,
         login_seen: check.login_seen,
         verdict: check.verdict,
+        proof_source: check.proof_source,
         checked_at: check.checked_at,
     }
 }

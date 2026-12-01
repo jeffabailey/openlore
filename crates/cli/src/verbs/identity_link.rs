@@ -14,22 +14,23 @@ use anyhow::{anyhow, bail, Result};
 use chrono::{DateTime, Utc};
 use claim_domain::authority::{exempt_permit, SigningPermit};
 use claim_domain::identity_link::{
-    check_link, is_already_linked, is_github_login, CheckVerdict, GithubObservation, LinkDraft,
-    ProofCheck, ProvenLink,
+    check_link_with_social, is_already_linked, is_github_login, CheckVerdict, GithubObservation,
+    LinkDraft, ProofCheck, ProvenLink, RecheckUnreadable,
 };
-use claim_domain::SignedClaim;
+use claim_domain::{bare_did, SignedClaim};
 use ports::{GithubError, LinkCheck, StoredLinkLineage};
 
 use crate::io::prompt_line;
 use crate::render::{
     render_already_linked, render_github_unreadable, render_link_declined,
     render_link_kept_locally, render_link_preview, render_link_refused, render_not_a_github_login,
+    render_resolution_unavailable,
 };
 use crate::verbs::claim_publish::{
     build_tokio_runtime, publish_signed_claim, render_publish_error, render_publish_success,
     PublishError,
 };
-use crate::verbs::identity_reads::observation_of;
+use crate::verbs::identity_reads::{handle_resolver, observation_of, social_read_of};
 use crate::verbs::sign_permitted::{reference_types, shape_of, sign_permitted};
 use crate::wiring::Wiring;
 
@@ -41,13 +42,15 @@ pub struct IdentityLinkArgs {
     pub yes: bool,
 }
 
-/// The one check a confirmed, passing link records (ADR-085 §7).
+/// The one check a confirmed, passing link records (ADR-085 §7), naming the
+/// source that proved it on that very read (ADR-ADR-002).
 fn passing_check(proven: &ProvenLink, checked_at: DateTime<Utc>) -> LinkCheck {
     LinkCheck {
         subject_did: proven.did().to_string(),
         github_user_id: proven.user_id(),
         login_seen: proven.login().to_string(),
         verdict: CheckVerdict::Verified,
+        proof_source: Some(proven.source()),
         checked_at,
     }
 }
@@ -56,31 +59,47 @@ fn passing_check(proven: &ProvenLink, checked_at: DateTime<Utc>) -> LinkCheck {
 /// GitHub says it does not exist; any other failure — an answer naming no
 /// account included — fails closed. The error
 /// rendering never carries the token (`GithubError` never holds it).
-fn read_account(wiring: &Wiring, login: &str) -> Result<Option<GithubObservation>> {
-    match build_tokio_runtime().block_on(wiring.github.read_account(login)) {
+fn read_account(
+    wiring: &Wiring,
+    runtime: &tokio::runtime::Runtime,
+    login: &str,
+) -> Result<Option<GithubObservation>> {
+    match runtime.block_on(wiring.github.read_account(login)) {
         Ok(profile) => Ok(Some(observation_of(profile))),
         Err(GithubError::NotFound { .. }) => Ok(None),
         Err(err) => bail!("{}", render_github_unreadable(login, &err.to_string())),
     }
 }
 
-/// The proven link of a fresh read, or the refusal naming its verdict.
+/// The proven link of a fresh read of BOTH public sources, or the refusal
+/// naming what was found. The bio decides first because it arrives free in
+/// the account body; the social accounts are read only when it does not
+/// prove the link, and a handle is resolved only when no DID-form link
+/// already names the DID. Any source that could not be read decides nothing
+/// and records nothing (fail closed).
 fn prove(wiring: &Wiring, login: &str) -> Result<ProvenLink> {
     let author = wiring.identity.author_did().clone();
-    let Some(observation) = read_account(wiring, login)? else {
+    let did = bare_did(&author.0).to_string();
+    let runtime = build_tokio_runtime();
+    let Some(observation) = read_account(wiring, &runtime, login)? else {
         bail!(
             "{}",
-            render_link_refused(login, CheckVerdict::AccountNotFound)
+            render_link_refused(&did, login, CheckVerdict::AccountNotFound)
         );
     };
-    match check_link(&author, &observation) {
+    let social = social_read_of(wiring.github.as_ref(), &runtime, &did, &observation);
+    let resolve = handle_resolver(wiring.identity_lookup.as_ref(), &runtime);
+    match check_link_with_social(&author, &observation, social, resolve) {
         Ok(ProofCheck::Verified(proven)) => Ok(proven),
         Ok(ProofCheck::Disproved { verdict, .. }) => {
-            bail!("{}", render_link_refused(login, verdict))
+            bail!("{}", render_link_refused(&did, login, verdict))
         }
-        Err(malformed) => bail!(
+        Err(RecheckUnreadable::ResolutionUnavailable(detail)) => {
+            bail!("{}", render_resolution_unavailable(&did, login, &detail))
+        }
+        Err(unreadable) => bail!(
             "{}",
-            render_github_unreadable(login, &malformed.to_string())
+            render_github_unreadable(login, &unreadable.to_string())
         ),
     }
 }

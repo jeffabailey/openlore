@@ -1621,16 +1621,30 @@ impl ProofSource {
 }
 
 /// The Bluesky accounts the public atproto side holds for these scenarios:
-/// my handle and my custom-domain handle (both my DID), a stranger, and the
-/// two accounts whose documents cannot confirm a binding.
+/// my handle, a stranger, and the two accounts whose documents cannot
+/// confirm a binding.
+///
+/// My DID holds exactly ONE handle here, because a DID document names the
+/// one handle it claims back: giving one DID two handles would make the
+/// second one unprovable by the document's own back-check, which is the
+/// point of that check. The custom-domain spelling of my handle therefore
+/// has its own world, [`bluesky_world_of_my_custom_domain`].
 pub fn bluesky_world() -> Vec<BlueskyAccount> {
     vec![
         BlueskyAccount::new(MY_HANDLE, MY_DID, MY_PDS_HOST),
-        BlueskyAccount::new(MY_CUSTOM_HANDLE, MY_DID, MY_PDS_HOST),
         BlueskyAccount::new(STRANGER_HANDLE, STRANGER_DID, MY_PDS_HOST),
         BlueskyAccount::new(DISOWNED_HANDLE, DISOWNED_DID, MY_PDS_HOST),
         BlueskyAccount::new(NO_PDS_HANDLE, NO_PDS_DID, MY_PDS_HOST),
     ]
+}
+
+/// The same world, except that my one handle is the one on a domain of my
+/// own, which my DID document claims back exactly as it claims the
+/// bsky.social spelling.
+pub fn bluesky_world_of_my_custom_domain() -> Vec<BlueskyAccount> {
+    let mut accounts = bluesky_world();
+    accounts[0] = BlueskyAccount::new(MY_CUSTOM_HANDLE, MY_DID, MY_PDS_HOST);
+    accounts
 }
 
 /// The Bluesky profile link of a handle, as the app offers it for copying.
@@ -1656,12 +1670,13 @@ pub fn social_accounts_link_to(world: &LinkWorld, account: Account, handle: &str
 
 /// GIVEN: the account's social accounts hold exactly one entry whose URL is
 /// `url`, stored under the provider slug GitHub assigned it.
-pub fn social_accounts_hold_the_url(world: &LinkWorld, account: Account, provider: &str, url: &str) {
-    social_accounts_are(
-        world,
-        account,
-        vec![SocialAccountEntry::of(provider, url)],
-    );
+pub fn social_accounts_hold_the_url(
+    world: &LinkWorld,
+    account: Account,
+    provider: &str,
+    url: &str,
+) {
+    social_accounts_are(world, account, vec![SocialAccountEntry::of(provider, url)]);
 }
 
 /// GIVEN: the account lists other platforms, and no Bluesky profile link.
@@ -1724,7 +1739,6 @@ impl LinkWorld {
     pub fn forget_bluesky_requests(&self) {
         self.bluesky().clear_request_log();
     }
-
 }
 
 /// `openlore <args…>` through the production composition root with BOTH public
@@ -1825,13 +1839,7 @@ pub fn when_i_list_my_links(world: &LinkWorld) -> CliOutcome {
 /// WHEN: I read a GitHub person (`scrape github <login>`) — the path that has
 /// only the profile in hand.
 pub fn when_i_read_the_profile(world: &LinkWorld, account: Account) -> CliOutcome {
-    openlore_proving(
-        world,
-        &["scrape", "github", account.login],
-        "",
-        None,
-        false,
-    )
+    openlore_proving(world, &["scrape", "github", account.login], "", None, false)
 }
 
 /// THEN: the verified line carries every fact a reader needs to repeat the
@@ -1904,12 +1912,9 @@ pub fn assert_recheck_verified_by(outcome: &CliOutcome, account: Account, source
 pub fn assert_recheck_refused(outcome: &CliOutcome, account: Account, verdict: Verdict, row: &str) {
     let object = account.subject();
     assert!(
-        outcome
-            .stdout
-            .lines()
-            .any(|l| l.contains(&object)
-                && l.contains(verdict.token())
-                && l.contains(verdict.plainly())),
+        outcome.stdout.lines().any(|l| l.contains(&object)
+            && l.contains(verdict.token())
+            && l.contains(verdict.plainly())),
         "[{row}] `identity verify` must report `{object}: {}` with `{}` on that line;{}",
         verdict.token(),
         verdict.plainly(),
@@ -1929,8 +1934,10 @@ pub fn assert_remediation_names_the_social_accounts_field(outcome: &CliOutcome) 
         );
     }
     // The authority fixes the FACT (only the first four Bluesky links are
-    // read), not a spelling, so either the word or the digit satisfies it.
-    let says_the_limit = text.contains("four") || text.contains("4");
+    // read), not a spelling, so either the word or the digit satisfies it —
+    // but it must be stated as the limit, not merely be a digit the account
+    // number happens to carry.
+    let says_the_limit = text.contains("first four") || text.contains("first 4");
     assert!(
         says_the_limit,
         "the refusal must say that only the first four Bluesky links are read, \

@@ -444,7 +444,7 @@ pub fn plan_freshness(expires_at: i64, now: i64) -> PlanFreshness {
 /// where `did`'s listed account owns `subject`'s repo and its bio holds `did`.
 #[cfg(test)]
 pub(crate) fn test_permit(did: &str, subject: &str) -> SigningPermit {
-    use ports::claim_domain::authority::{may_sign, OwnerBioRead, RepoRead};
+    use ports::claim_domain::authority::{may_sign, OwnerProofRead, RepoRead};
     use ports::{RepoFacts, RepoOwnerKind};
     let owner_account = 4_210_001;
     let facts = RepoFacts {
@@ -461,7 +461,10 @@ pub(crate) fn test_permit(did: &str, subject: &str) -> SigningPermit {
         subject,
         &[owner_account],
         RepoRead::Found(&facts),
-        OwnerBioRead::Bio(Some(did)),
+        OwnerProofRead::Proof {
+            bio: Some(did),
+            social_accounts: &[],
+        },
     )
     .expect("a listed user owner whose bio holds the DID")
 }
@@ -760,9 +763,9 @@ mod tests {
             label in proptest::sample::select(PlanKind::ALL.to_vec()),
             look_alike in 0usize..4,
         ) {
-            use ports::claim_domain::identity_link::{check_link, link_predicate, GithubObservation, LinkDraft, ProofCheck};
+            use ports::claim_domain::identity_link::{link_predicate, proven_by_bio, GithubObservation, LinkDraft};
             let observation = GithubObservation { login, user_id, bio: Some(did.clone()) };
-            let Ok(ProofCheck::Verified(proven)) = check_link(&Did(did.clone()), &observation) else {
+            let Ok(Some(proven)) = proven_by_bio(&Did(did.clone()), &observation) else {
                 panic!("the bio names the DID");
             };
             let composed_at = "2026-10-17T09:30:00Z";

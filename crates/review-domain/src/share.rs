@@ -396,7 +396,7 @@ mod tests {
     mod quote_permitted_tests {
         use super::*;
         use ports::claim_domain::authority::{
-            may_sign, OwnerBioRead, RepoFacts, RepoOwnerKind, RepoRead,
+            may_sign, OwnerProofRead, RepoFacts, RepoOwnerKind, RepoRead,
         };
 
         const JEFF: &str = "did:plc:jeff";
@@ -429,7 +429,10 @@ mod tests {
                 subject,
                 &[1],
                 RepoRead::Found(&facts),
-                OwnerBioRead::Bio(Some(JEFF)),
+                OwnerProofRead::Proof {
+                    bio: Some(JEFF),
+                    social_accounts: &[],
+                },
             )
             .expect("Jeff owns his repo")
         }

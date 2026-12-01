@@ -94,7 +94,7 @@ pub enum KpiEvent {
     PublishRefusedNotOwned,
     /// KPI-RRA-4: a publish was refused because the owner account's bio,
     /// read in that request, no longer holds the signer's DID.
-    PublishRefusedBioFailed,
+    PublishRefusedProofFailed,
     /// KPI-RRA-4: a publish was refused because GitHub could not answer.
     PublishRefusedUnreachable,
     SharePosted,
@@ -145,7 +145,7 @@ impl KpiEvent {
         Self::ImportRefusedOverLimit,
         Self::ImportRefusedUnreachable,
         Self::PublishRefusedNotOwned,
-        Self::PublishRefusedBioFailed,
+        Self::PublishRefusedProofFailed,
         Self::PublishRefusedUnreachable,
         Self::SharePosted,
         Self::RetractPosted,
@@ -200,7 +200,7 @@ impl KpiEvent {
             Self::ImportRefusedOverLimit => "import.refused.over_limit",
             Self::ImportRefusedUnreachable => "import.refused.unreachable",
             Self::PublishRefusedNotOwned => "publish.refused.not_owned",
-            Self::PublishRefusedBioFailed => "publish.refused.bio_failed",
+            Self::PublishRefusedProofFailed => "publish.refused.proof_failed",
             Self::PublishRefusedUnreachable => "publish.refused.unreachable",
             Self::SharePosted => "share.posted",
             Self::RetractPosted => "retract.posted",
@@ -285,7 +285,7 @@ pub fn publish_refusal_events(refusal: &SigningRefusal) -> Vec<KpiEvent> {
         SigningRefusal::NotOwnedByListedAccount | SigningRefusal::OrgOwned => {
             vec![KpiEvent::PublishRefusedNotOwned]
         }
-        SigningRefusal::BioNoLongerHolds(_) => vec![KpiEvent::PublishRefusedBioFailed],
+        SigningRefusal::ProofNoLongerHolds(_) => vec![KpiEvent::PublishRefusedProofFailed],
         SigningRefusal::Unfinished => vec![KpiEvent::PublishRefusedUnreachable],
         SigningRefusal::RepoGone | SigningRefusal::RepoRenamed { .. } => Vec::new(),
     }
@@ -321,7 +321,7 @@ pub fn publish_refusal_label(refusal: &SigningRefusal) -> &'static str {
         SigningRefusal::OrgOwned => "org_owned",
         SigningRefusal::RepoGone => "repo_gone",
         SigningRefusal::RepoRenamed { .. } => "repo_renamed",
-        SigningRefusal::BioNoLongerHolds(_) => "bio_failed",
+        SigningRefusal::ProofNoLongerHolds(_) => "proof_failed",
         SigningRefusal::Unfinished => "unreachable",
     }
 }
@@ -583,7 +583,7 @@ mod tests {
                 },
                 "repo_renamed",
             ),
-            (SigningRefusal::BioNoLongerHolds(7), "bio_failed"),
+            (SigningRefusal::ProofNoLongerHolds(7), "proof_failed"),
             (SigningRefusal::Unfinished, "unreachable"),
         ];
         for (refusal, label) in labels {

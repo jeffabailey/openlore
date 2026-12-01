@@ -123,7 +123,7 @@ Tested
 tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:every\_bluesky\_profile\_link\_i\_can\_paste\_proves\_the\_same\_did
 
 ```text
-A build that admitted far too much, for example any URL whose host merely contains the Bluesky host, would still pass every row here; the companion refusal test pins the look-alike host, the traversal segment, the oversize query and the non-ASCII byte, and the three parser laws at their own locator pin the whole admitted set
+A build that admitted far too much, for example any URL whose host merely contains the Bluesky host, would still pass every shape here; the companion refusal test pins the look-alike host, the traversal segment, the oversize query and the non-ASCII byte, and the three parser laws at their own locator pin the whole admitted set. The custom-domain spelling is observed in its own world, because a DID document claims back one handle, so a second handle for the same DID could not be confirmed by it
 ```
 
 ###### Obligations
@@ -197,7 +197,7 @@ Tested
 tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:when\_my\_bluesky\_link\_is\_gone\_my\_published\_link\_stays\_published\_and\_i\_am\_told\_where\_to\_put\_it\_back
 
 ```text
-A build whose message named the social accounts but not the four-link limit would fail; a build that also silently retracted the published record would still pass the wording, so the same test counts the published records before and after
+The limit is asserted as the stated fact, in words or in digits, so an honest wording cannot read as a failure and a digit the account number happens to carry cannot satisfy it. A build whose message named the social accounts but not the limit would fail; a build that also silently retracted the published record would still pass the wording, so the same test counts the published records before and after
 ```
 
 ###### Obligations
@@ -446,7 +446,7 @@ Tested
 tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:reading\_my\_github\_profile\_alone\_never\_takes\_my\_verified\_standing\_away
 
 ```text
-A build that recorded a proof from the profile alone when the bio does prove it would still pass, which is intended; what the test refuses is a build that records a refusal from the profile alone, because the recorded history must be unchanged
+A build that recorded a proof from the profile alone when the bio does prove it would still pass, which is intended; what the test refuses is a build that records a refusal from the profile alone, because the recorded history must be unchanged. The sibling observation in the earlier identity-link readers oracle, reading_a_person_never_takes_a_published_links_proof_away_at_one_github_request, adds the exact-request guard: the one public profile read is the whole cost of a person read
 ```
 
 ###### Obligations
@@ -506,7 +506,7 @@ Tested
 tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:my\_bluesky\_link\_in\_my\_social\_accounts\_proves\_my\_did\_with\_nothing\_in\_my\_bio
 
 ```text
-A build that printed the account number but named the source only in a log would still pass a check that merely looked for the number somewhere in the output; the assertion requires the number and the source phrase on the one verified line, for both sources. The second surface, the viewer rendering of the same facts, is observed at its own declared locator
+A build that printed the account number but named the source only in a log would still pass a check that merely looked for the number somewhere in the output; the assertion requires the number and the source phrase on the one verified line, for both sources. The second surface, the viewer rendering of the same facts, now has its own row and its own executable locator
 ```
 
 ###### Obligations
@@ -581,11 +581,11 @@ P2
 P3
 
 ```text
-A publish request of the hosted review app whose fresh owner reads are generated over found, unlisted, organisation-owned, renamed, gone and unfinished repositories crossed with owner bio and social accounts naming the signer, another DID, nothing, or unfinished
+A publish request of the hosted review app whose fresh owner reads are generated over found, unlisted, organisation-owned, renamed, gone and unfinished repositories crossed with the owner bio naming the signer, another DID or nothing, beside nought to three social-accounts entries of which a Bluesky link may name the signer or another DID
 ```
 
 ```text
-A permit is minted exactly when the fresh owner is a listed user account and either the bio or the social accounts, read in the same request, name the signer DID; when neither names it the account is marked unverified with the proof-failed label and nothing is published or deleted; and reads that cannot finish change nothing at all
+A permit is minted exactly when the fresh owner is a listed user account and either the bio or the social accounts, read in the same request, name the signer DID; when neither names it the refusal says the proof no longer holds and nothing is published or deleted; and reads that cannot finish decide nothing at all
 ```
 
 ```text
@@ -599,7 +599,7 @@ Tested
 tests\/acceptance\/review\_app\_repos\_and\_accounts\_core\.rs\:\:core\_rra6\_only\_a\_listed\_user\_owner\_whose\_bio\_holds\_the\_did\_may\_publish
 
 ```text
-This is the existing exhaustive property over the real owner gate, and it passes today over bio-only owner reads. Completion obligation on that same file: the owner-profile generator gains the social-accounts axis beside the bio, the two declared must-include cases are added (a bio naming another DID while the social accounts name the signer, and both sources unfinished), and its closed refusal set carries the renamed refusal with the proof-failed label. Until then a build that read the owner social accounts but kept the bio-only gate would still pass, and the request-path side, that both sources are read in the same request, stays pinned by the review-app publish observation the design preserves
+The permit is predicted by a reference conjunction over the generated reads, so a build that read the social accounts and then ignored them would fail. What this property cannot see is that both sources are read in the SAME request and each account once per batch: that stays pinned by the review-app publish observation the design preserves. The named worlds - a proving link with no DID in the bio, a proving link while the bio names another DID, neither source naming it, and both reads unfinished - are explicit cases beside the generated ones
 ```
 
 ###### Obligations
@@ -649,11 +649,11 @@ P1
 P2
 
 ```text
-Generated worlds of link records and recorded checks over two DIDs and two accounts, each verified check carrying the bio source, the social-accounts source or no source at all, run once as generated and once with every source erased
+Generated worlds of link records and recorded checks over three DIDs and two accounts, each verified check recording the bio source, the social-accounts source or no source at all, each world read three times: as generated, with every source erased, and with the two sources swapped
 ```
 
 ```text
-Which DID is associated, when an account reads as contested, and what may be signed are identical in both runs; a verified row written before the source existed reads as associated with no source rather than defaulting to the bio
+Which DID is associated, which account reads contested, which rows show a gone proof and which were never checked are identical in all three readings; only the source printed on an associated line differs, and a verified row that recorded no source reads as associated naming none rather than defaulting to the bio
 ```
 
 ```text
@@ -664,10 +664,10 @@ Which place proved my DID is something I can read, and never something that chan
 
 Tested
 
-tests\/acceptance\/identity\_link\_core\.rs\:\:core5\_only\_this\_readers\_sole\_verified\_check\_associates\_an\_account
+tests\/acceptance\/identity\_link\_core\.rs\:\:l12\_erasing\_every\_recorded\_proof\_source\_changes\_no\_standing
 
 ```text
-This is the existing generative property over the same standing projection, and it passes today because it carries no source at all; it must be extended with the source-erased second run and the pre-change row. A build that let the source influence nothing but printed it from the wrong check would still pass, which the verified-line facts of the public oracle refuse
+The standing half is observed over the generated world, with the erased and swapped rereadings and the three named worlds as explicit cases. The permit half is carried by the type rather than by an assertion: the person-authority input holds no source field at all, so no permit decision can read one, and a source-blind comparison of permits would be vacuous. A build that printed a source taken from the wrong check would still pass here; the verified-line facts of the public oracle refuse that
 ```
 
 ###### Obligations
@@ -857,6 +857,39 @@ This is the unchanged guardrail over the one bio matcher, already satisfied, so 
 ###### Obligations
 
 None.
+
+##### Covers
+
+P4
+
+P1
+
+P2
+
+```text
+A verified link is rendered on a viewer person page, over generated logins, account numbers and check ages, with its deciding check having recorded the bio, the social accounts, or no source at all
+```
+
+```text
+The line names the DID and the account by its number, and names which source proved it in the one wording both the viewer and the command line read - exactly when a source was recorded, and no source phrase at all when none was
+```
+
+```text
+A reader looking at my page sees which GitHub account, which DID and which place proved it, and sees no invented source for a proof made before that was recorded
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/viewer\_linked\_identity\_invariants\.rs\:\:a\_verified\_viewer\_line\_names\_the\_account\_number\_and\_the\_source\_that\_proved\_it
+
+```text
+A build that printed a source taken from another check would still pass, since the property sets one standing at a time; the display-only law at the standing projection and the public oracle's own verified lines carry that. The parity property beside it reads the same three source states through both renderers, so the two wordings cannot drift apart
+```
+
+###### Obligations
+
 
 ## Expectations
 

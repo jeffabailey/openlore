@@ -274,23 +274,37 @@ fn every_bluesky_profile_link_i_can_paste_proves_the_same_did() {
     let rows: Vec<(&str, String)> = vec![
         ("plain handle link", handle_link.clone()),
         ("over http", format!("http://bsky.app/profile/{MY_HANDLE}")),
-        ("in capitals", format!("HTTPS://BSKY.APP/profile/{MY_HANDLE}")),
-        ("www host", format!("https://www.bsky.app/profile/{MY_HANDLE}")),
+        (
+            "in capitals",
+            format!("HTTPS://BSKY.APP/profile/{MY_HANDLE}"),
+        ),
+        (
+            "www host",
+            format!("https://www.bsky.app/profile/{MY_HANDLE}"),
+        ),
         ("one trailing slash", format!("{handle_link}/")),
         ("share query", format!("{handle_link}?ref=share")),
         ("two query pairs", format!("{handle_link}?a=1&b=2")),
         ("a fragment", format!("{handle_link}#bio")),
-        ("query then fragment", format!("{handle_link}?ref=share#bio")),
-        ("fragment holding a question mark", format!("{handle_link}#why?me")),
+        (
+            "query then fragment",
+            format!("{handle_link}?ref=share#bio"),
+        ),
+        (
+            "fragment holding a question mark",
+            format!("{handle_link}#why?me"),
+        ),
         ("two hashes", format!("{handle_link}#a#b")),
         ("bare trailing question mark", format!("{handle_link}?")),
         (
             "handle in mixed case",
             "https://bsky.app/profile/Jeff.OpenLore.dev".to_string(),
         ),
-        ("custom-domain handle", bluesky_link(MY_CUSTOM_HANDLE)),
         ("my DID instead of my handle", did_link.clone()),
-        ("my DID with a slash and a query", format!("{did_link}/?ref=share")),
+        (
+            "my DID with a slash and a query",
+            format!("{did_link}/?ref=share"),
+        ),
     ];
     let world = a_world_where_only_my_social_accounts_can_prove_it();
 
@@ -306,6 +320,27 @@ fn every_bluesky_profile_link_i_can_paste_proves_the_same_did() {
         );
         assert_recheck_verified_by(&rechecked, JEFF_GH, ProofSource::SocialAccounts);
     }
+
+    // My handle on a domain of my own, in the world where that spelling is
+    // the handle my DID document claims back (one DID claims one handle).
+    let own_domain = LinkWorld::with_bluesky(&[JEFF_GH], bluesky_world_of_my_custom_domain());
+    given_my_link_is_published_by_my_bio(&own_domain, JEFF_GH);
+    bio_drops_the_did(&own_domain, JEFF_GH);
+    social_accounts_hold_the_url(
+        &own_domain,
+        JEFF_GH,
+        "bluesky",
+        &bluesky_link(MY_CUSTOM_HANDLE),
+    );
+
+    let rechecked = when_i_recheck(&own_domain, &[]);
+
+    assert_eq!(
+        rechecked.status, 0,
+        "[custom-domain handle] re-checking must run;\n--- stdout ---\n{}\n--- stderr ---\n{}",
+        rechecked.stdout, rechecked.stderr
+    );
+    assert_recheck_verified_by(&rechecked, JEFF_GH, ProofSource::SocialAccounts);
 }
 
 // =============================================================================
@@ -425,8 +460,8 @@ fn nothing_is_linked_unless_a_source_names_my_did_and_the_refusal_names_what_was
 ///   And my published link is still published, shown as a claim whose proof is gone
 /// ```
 #[test]
-fn when_my_bluesky_link_is_gone_my_published_link_stays_published_and_i_am_told_where_to_put_it_back()
-{
+fn when_my_bluesky_link_is_gone_my_published_link_stays_published_and_i_am_told_where_to_put_it_back(
+) {
     let world = a_world_where_only_my_social_accounts_can_prove_it();
     social_accounts_hold_other_platforms(&world, JEFF_GH);
     let published_records = world.env.pds.records().len();

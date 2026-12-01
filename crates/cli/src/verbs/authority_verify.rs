@@ -354,6 +354,7 @@ fn recheck_needed_links(
             let _decided_or_unreadable = recheck_and_record(
                 links.github,
                 links.check_writes,
+                links.lookup,
                 runtime,
                 &to_recheck.link,
                 &to_recheck.login,

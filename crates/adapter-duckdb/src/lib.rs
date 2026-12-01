@@ -62,6 +62,7 @@ mod peer_storage;
 mod probe;
 mod repo_authority_checks;
 mod schema;
+mod schema_v10;
 mod schema_v3;
 mod schema_v4;
 mod schema_v5;
@@ -146,6 +147,10 @@ impl DuckDbStorageAdapter {
         // owner-only-signing migration v9 (OOS-D12 B, C-OOS-7): the
         // insert-only `imported_candidates` table. Idempotent forward-only.
         schema_v9::run_migration(&mut conn)?;
+        // github-proof-social-accounts migration v10 (ADR-ADR-002): the
+        // additive nullable `identity_link_checks.proof_source` column.
+        // Idempotent forward-only.
+        schema_v10::run_migration(&mut conn)?;
         drop(conn);
 
         // Colocate `claims/` next to the DB file. data-models.md

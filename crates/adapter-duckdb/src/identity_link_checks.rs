@@ -14,7 +14,7 @@ use crate::conn::{ConnGuard, SharedConn};
 
 use chrono::{DateTime, TimeZone, Utc};
 use claim_domain::authority::{LatestLinkCheck, LinkedAccountEvidence};
-use claim_domain::identity_link::{CheckVerdict, IdentityLink};
+use claim_domain::identity_link::{CheckVerdict, IdentityLink, ProofSource};
 use claim_domain::{bare_did, Cid, ClaimReference, Did, Provenance};
 use duckdb::Connection;
 use ports::{
@@ -25,15 +25,15 @@ use ports::{
 
 const INSERT_CHECK_SQL: &str = "
     INSERT INTO identity_link_checks (
-        subject_did, github_user_id, login_seen, verdict, checked_at
-    ) VALUES (?, ?, ?, ?, ?)";
+        subject_did, github_user_id, login_seen, verdict, proof_source, checked_at
+    ) VALUES (?, ?, ?, ?, ?, ?)";
 
 /// The latest non-future check per link; the subject filter is optional
 /// (`?` = NULL selects every subject).
 const LATEST_CHECKS_SQL: &str = "
-    SELECT subject_did, github_user_id, login_seen, verdict, checked_at
+    SELECT subject_did, github_user_id, login_seen, verdict, checked_at, proof_source
     FROM (
-        SELECT subject_did, github_user_id, login_seen, verdict, checked_at,
+        SELECT subject_did, github_user_id, login_seen, verdict, checked_at, proof_source,
                row_number() OVER (
                    PARTITION BY subject_did, github_user_id
                    ORDER BY checked_at DESC, check_id DESC
@@ -109,6 +109,7 @@ fn insert_check(conn: &Connection, check: &LinkCheck) -> Result<(), duckdb::Erro
             i64::try_from(check.github_user_id).unwrap_or(i64::MAX),
             check.login_seen,
             check.verdict.token(),
+            check.proof_source.map(ProofSource::token),
             check.checked_at,
         ],
     )
@@ -125,11 +126,27 @@ fn decode_check(row: &duckdb::Row<'_>) -> Result<LinkCheck, duckdb::Error> {
             format!("unknown check verdict `{token}`").into(),
         )
     })?;
+    // A pre-v10 row carries no source at all (NULL): that reads as `None`,
+    // and the verdict is unchanged. A source that IS recorded must be one
+    // this binary knows, so a sibling build's token is refused loudly here
+    // rather than read as "no source".
+    let source_token: Option<String> = row.get(5)?;
+    let proof_source = match source_token {
+        None => None,
+        Some(token) => Some(ProofSource::from_token(&token).ok_or_else(|| {
+            duckdb::Error::FromSqlConversionFailure(
+                5,
+                duckdb::types::Type::Text,
+                format!("unknown proof source `{token}`").into(),
+            )
+        })?),
+    };
     Ok(LinkCheck {
         subject_did: row.get(0)?,
         github_user_id: u64::try_from(user_id).unwrap_or_default(),
         login_seen: row.get(2)?,
         verdict,
+        proof_source,
         checked_at: row.get(4)?,
     })
 }
@@ -314,6 +331,7 @@ fn sentinel_check(day: u32, verdict: CheckVerdict) -> LinkCheck {
         github_user_id: 1,
         login_seen: "openlore-probe".to_string(),
         verdict,
+        proof_source: Some(ProofSource::SocialAccounts),
         checked_at,
     }
 }
@@ -406,6 +424,7 @@ mod tests {
             github_user_id: 1,
             login_seen: "jeff-b".to_string(),
             verdict: CheckVerdict::Verified,
+            proof_source: Some(ProofSource::Bio),
             checked_at: Utc.with_ymd_and_hms(2026, 10, 2, 9, 0, 0).unwrap(),
         };
         let another_did = LinkCheck {

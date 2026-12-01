@@ -137,7 +137,10 @@ enum PermitView {
     NotOwnedByListedAccount,
     OrgOwned,
     RepoGone,
-    BioNoLongerHolds(u64),
+    /// Neither the owner's bio nor their social accounts name the signer's
+    /// DID any more (ADR-ADR-002: the renamed refusal, counted as
+    /// `proof_failed`).
+    ProofNoLongerHolds(u64),
     Unfinished,
     /// Review F4 (U-RRA-D11): GitHub now serves the repo under another
     /// owner/name (renamed or transferred since the scan): never publish
@@ -160,8 +163,55 @@ enum RepoReadView {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ProfileReadView {
-    Bio(Option<String>),
+    /// The owner's bio now, beside the Bluesky-relevant social accounts the
+    /// profile lists in the order GitHub serves them (ADR-ADR-002: the owner
+    /// gate reads both sources in the same request).
+    Proof {
+        bio: Option<String>,
+        social: Vec<SocialLinkView>,
+    },
     Unreachable,
+}
+
+/// One social-accounts entry, as the owner would describe it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SocialLinkView {
+    /// A Bluesky profile link naming the signer's own DID.
+    BlueskyNamingSigner,
+    /// A Bluesky profile link naming somebody else's DID.
+    BlueskyNamingAnother,
+    /// A link that is no Bluesky profile link at all.
+    AnotherPlatform,
+}
+
+impl SocialLinkView {
+    /// The entry as GitHub serves it. The provider slug is a designation
+    /// GitHub assigns and is never a decision input, so a Bluesky link
+    /// stored as `generic` is listed here too.
+    fn entry(self) -> claim_domain::identity_link::SocialAccount {
+        let (provider, url) = match self {
+            SocialLinkView::BlueskyNamingSigner => {
+                ("bluesky", format!("https://bsky.app/profile/{SIGNER}"))
+            }
+            SocialLinkView::BlueskyNamingAnother => (
+                "generic",
+                "https://bsky.app/profile/did:plc:d3mv4lk8x2qp7ty5nw9rbcz6".to_string(),
+            ),
+            SocialLinkView::AnotherPlatform => {
+                ("mastodon", "https://mastodon.social/@someone".to_string())
+            }
+        };
+        claim_domain::identity_link::SocialAccount {
+            provider: provider.to_string(),
+            url,
+        }
+    }
+
+    /// Whether this entry, on its own, names the signer's DID. Stated from
+    /// the rule, independent of the production decision.
+    fn names_the_signer(self) -> bool {
+        self == SocialLinkView::BlueskyNamingSigner
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -419,7 +469,7 @@ fn sut_may_sign(
     owner_profile: &ProfileReadView,
 ) -> PermitView {
     use claim_domain::authority::{
-        may_sign, OwnerBioRead, PermitBasis, RepoFacts, RepoOwnerKind, RepoRead, SigningRefusal,
+        may_sign, OwnerProofRead, PermitBasis, RepoFacts, RepoOwnerKind, RepoRead, SigningRefusal,
     };
     let facts = match repo {
         RepoReadView::Found {
@@ -446,11 +496,18 @@ fn sut_may_sign(
         (RepoReadView::NotFound, None) => RepoRead::Gone,
         _ => RepoRead::Unfinished,
     };
-    let bio = match owner_profile {
-        ProfileReadView::Bio(bio) => OwnerBioRead::Bio(bio.as_deref()),
-        ProfileReadView::Unreachable => OwnerBioRead::Unfinished,
+    let listed_accounts: Vec<claim_domain::identity_link::SocialAccount> = match owner_profile {
+        ProfileReadView::Proof { social, .. } => social.iter().map(|e| e.entry()).collect(),
+        ProfileReadView::Unreachable => Vec::new(),
     };
-    match may_sign(signer, subject, listed, read, bio) {
+    let proof = match owner_profile {
+        ProfileReadView::Proof { bio, .. } => OwnerProofRead::Proof {
+            bio: bio.as_deref(),
+            social_accounts: &listed_accounts,
+        },
+        ProfileReadView::Unreachable => OwnerProofRead::Unfinished,
+    };
+    match may_sign(signer, subject, listed, read, proof) {
         Ok(permit) => PermitView::Permit {
             signer: permit.signer().to_string(),
             subject: permit.subject().to_string(),
@@ -462,7 +519,7 @@ fn sut_may_sign(
         Err(SigningRefusal::NotOwnedByListedAccount) => PermitView::NotOwnedByListedAccount,
         Err(SigningRefusal::OrgOwned) => PermitView::OrgOwned,
         Err(SigningRefusal::RepoGone) => PermitView::RepoGone,
-        Err(SigningRefusal::BioNoLongerHolds(id)) => PermitView::BioNoLongerHolds(id),
+        Err(SigningRefusal::ProofNoLongerHolds(id)) => PermitView::ProofNoLongerHolds(id),
         Err(SigningRefusal::Unfinished) => PermitView::Unfinished,
         Err(SigningRefusal::RepoRenamed { now }) => PermitView::RepoRenamed { now },
     }
@@ -743,14 +800,20 @@ fn oracle_may_sign(
         }
         RepoReadView::Found { owner_id, .. } => match profile {
             ProfileReadView::Unreachable => PermitView::Unfinished,
-            ProfileReadView::Bio(bio) if oracle_did_in_bio(bio.as_deref(), signer) => {
+            // ADR-ADR-002, stated from the rule: the DID is proven when the
+            // bio names it as an exact token OR a Bluesky profile link among
+            // the social accounts names it. No precedence between them.
+            ProfileReadView::Proof { bio, social }
+                if oracle_did_in_bio(bio.as_deref(), signer)
+                    || social.iter().any(|e| e.names_the_signer()) =>
+            {
                 PermitView::Permit {
                     signer: signer.to_string(),
                     subject: subject.to_string(),
                     basis: BasisView::Owner(*owner_id),
                 }
             }
-            ProfileReadView::Bio(_) => PermitView::BioNoLongerHolds(*owner_id),
+            ProfileReadView::Proof { .. } => PermitView::ProofNoLongerHolds(*owner_id),
         },
     }
 }
@@ -854,6 +917,22 @@ fn arb_listed() -> impl Strategy<Value = ListedView> {
 }
 
 const SIGNER: &str = "did:plc:7x3kq2mzv5rj4w6hbn2tqclp";
+
+/// The owner's proof read as the gate sees it in one request: the bio beside
+/// the social accounts the profile lists, or a read that could not finish
+/// (ADR-ADR-002, L10).
+fn arb_owner_proof_read() -> impl Strategy<Value = ProfileReadView> {
+    let entry = prop_oneof![
+        Just(SocialLinkView::BlueskyNamingSigner),
+        Just(SocialLinkView::BlueskyNamingAnother),
+        Just(SocialLinkView::AnotherPlatform),
+    ];
+    prop_oneof![
+        8 => (arb_bio(), proptest::collection::vec(entry, 0..3))
+            .prop_map(|(bio, social)| ProfileReadView::Proof { bio, social }),
+        1 => Just(ProfileReadView::Unreachable),
+    ]
+}
 
 fn arb_bio() -> impl Strategy<Value = Option<String>> {
     prop_oneof![
@@ -1113,10 +1192,8 @@ proptest! {
     fn core_rra6_only_a_listed_user_owner_whose_bio_holds_the_did_may_publish(
         listed in proptest::collection::vec(1u64..6, 0..3),
         repo in arb_repo_read(),
-        bio in arb_bio(),
-        profile_unreachable in any::<bool>()
+        profile in arb_owner_proof_read()
     ) {
-        let profile = if profile_unreachable { ProfileReadView::Unreachable } else { ProfileReadView::Bio(bio) };
         let subject = "github:owner1/repo";
         let got = sut_may_sign(SIGNER, subject, &listed, &repo, &profile);
         prop_assert_eq!(&got, &oracle_may_sign(SIGNER, subject, &listed, &repo, &profile));
@@ -1124,6 +1201,68 @@ proptest! {
             prop_assert_eq!(s, subject, "the permit names the repo it was minted for");
             prop_assert_eq!(signer, SIGNER, "and the DID it was minted for");
         }
+    }
+
+    /// L10 must-include worlds (@adr-adr-002): the two cases the law names,
+    /// as explicit cases beside the generated ones, plus the unfinished pair.
+    #[test]
+    fn l10_the_named_owner_proof_worlds_publish_as_the_law_says(
+        repo in Just(RepoReadView::Found {
+            full_name: "owner1/repo".to_string(),
+            owner_id: 3,
+            owner_is_user: true,
+        })
+    ) {
+        let subject = "github:owner1/repo";
+        let listed = [3u64];
+        let publishes = |profile: &ProfileReadView| {
+            matches!(
+                sut_may_sign(SIGNER, subject, &listed, &repo, profile),
+                PermitView::Permit { .. }
+            )
+        };
+
+        // The bio holds no DID at all, and the social accounts prove it.
+        let social_only = ProfileReadView::Proof {
+            bio: Some("Rust, tide models.".to_string()),
+            social: vec![SocialLinkView::BlueskyNamingSigner],
+        };
+        prop_assert!(
+            publishes(&social_only),
+            "a Bluesky link in the social accounts publishes with no DID in the bio"
+        );
+
+        // The bio names somebody else's DID while a link proves the signer:
+        // both fields are the owner's own assertions, so neither overrides.
+        let disagreeing = ProfileReadView::Proof {
+            bio: Some("did:plc:d3mv4lk8x2qp7ty5nw9rbcz6".to_string()),
+            social: vec![
+                SocialLinkView::AnotherPlatform,
+                SocialLinkView::BlueskyNamingSigner,
+            ],
+        };
+        prop_assert!(
+            publishes(&disagreeing),
+            "a proving link publishes even while the bio names another DID"
+        );
+
+        // Neither source names it: the renamed refusal, nothing published.
+        let neither = ProfileReadView::Proof {
+            bio: Some("Rust, tide models.".to_string()),
+            social: vec![SocialLinkView::BlueskyNamingAnother],
+        };
+        prop_assert_eq!(
+            sut_may_sign(SIGNER, subject, &listed, &repo, &neither),
+            PermitView::ProofNoLongerHolds(3),
+            "with neither source naming the DID the proof no longer holds"
+        );
+
+        // Both sources unfinished: nothing is decided and nothing changes.
+        prop_assert_eq!(
+            sut_may_sign(SIGNER, subject, &listed, &repo, &ProfileReadView::Unreachable),
+            PermitView::Unfinished,
+            "an owner read that could not finish decides nothing"
+        );
     }
 
     /// CORE-RRA-7 (@property @AC-004.3 @AC-004.4 @AC-002.6 @I-BRA-1 @contract-shape:pure-function)

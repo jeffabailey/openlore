@@ -9,8 +9,9 @@
 //! own key.
 
 use ports::claim_domain::identity_link::{
-    check_link, project, CheckVerdict, ClaimFields, GithubObservation, LinkDraft,
-    MalformedObservation, ProofCheck, ProvenLink,
+    check_link_with_social, project, CheckVerdict, ClaimFields, GithubObservation,
+    HandleResolution, LinkDraft, MalformedObservation, ProofCheck, ProvenLink, RecheckUnreadable,
+    SocialRead,
 };
 use ports::claim_domain::{
     bare_did, claim_record_json, Did, Provenance, RecordOrigin, SelfAttestedClaim, UnsignedClaim,
@@ -105,6 +106,12 @@ pub enum LinkPreviewRefusal {
     /// The fresh read does not prove the link, GitHub could not be read, or
     /// it was not asked: the GitHub step explains it as Verify does.
     Ownership(OwnershipRefusal),
+    /// The fresh reads of BOTH public sources name no link, and the second
+    /// source is what there is to say about it: a Bluesky profile link that
+    /// names another DID, or a handle that resolves to no usable account
+    /// (ADR-ADR-002). When the profile carries no Bluesky profile link at
+    /// all there is nothing new to name, so the bio refusal above stands.
+    ProofGone(CheckVerdict),
     /// The fresh read proved the link, but no plan could be built or kept
     /// for the confirm (U-37). Nothing was published; GitHub is not to blame.
     NotSaved,
@@ -116,23 +123,50 @@ impl From<OwnershipRefusal> for LinkPreviewRefusal {
     }
 }
 
+/// Does `refusal` say the BIO does not name the DID — the one refusal the
+/// second source may still overturn? An outage, a changed identity or an
+/// attempt limit says nothing about a source and is never retried here.
+fn is_bio_disproof(refusal: &OwnershipRefusal) -> bool {
+    matches!(
+        refusal,
+        OwnershipRefusal::DidMissing | OwnershipRefusal::DifferentDid(_) | OwnershipRefusal::NoBio
+    )
+}
+
 /// The link preview (RA-1a, RA-11): the plan publishing `owner_did`'s link
 /// to the account `observation` read just now, or why that read does not
 /// prove it. The proof is this fresh read, never a stored verification
 /// (C-GDL-10). Once `prove_ownership` passes, the link check and the plan
 /// cannot disagree with it; if they ever did, no plan is offered, as
 /// [`LinkPreviewRefusal::NotSaved`]. Pure: nothing is written.
-pub fn link_preview(
+pub fn link_preview<E>(
     owner_did: &str,
     observation: &GithubObservation,
+    social: SocialRead<E>,
+    resolve: impl FnMut(&str) -> HandleResolution,
     composed_at: &str,
 ) -> Result<LinkPlan, LinkPreviewRefusal> {
-    prove_ownership(owner_did, &account_observed(observation), None)?;
-    let Ok(ProofCheck::Verified(proven)) = check_link(&Did(owner_did.to_string()), observation)
-    else {
-        return Err(LinkPreviewRefusal::NotSaved);
+    let bio_refusal = match prove_ownership(owner_did, &account_observed(observation), None) {
+        Ok(_) => None,
+        Err(refusal) if is_bio_disproof(&refusal) => Some(refusal),
+        Err(refusal) => return Err(refusal.into()),
     };
-    link_plan(owner_did, &proven, composed_at).map_err(|_| LinkPreviewRefusal::NotSaved)
+    match check_link_with_social(&Did(owner_did.to_string()), observation, social, resolve) {
+        Ok(ProofCheck::Verified(proven)) => {
+            link_plan(owner_did, &proven, composed_at).map_err(|_| LinkPreviewRefusal::NotSaved)
+        }
+        // Neither source proves it: name the second source's finding, or
+        // fall back to what the bio said when there was no link to name.
+        Ok(ProofCheck::Disproved { verdict, .. }) => Err(match (verdict, bio_refusal) {
+            (CheckVerdict::LinkAbsent, Some(refusal)) => refusal.into(),
+            (verdict, _) => LinkPreviewRefusal::ProofGone(verdict),
+        }),
+        Err(RecheckUnreadable::SecondSourceNotRead) => match bio_refusal {
+            Some(refusal) => Err(refusal.into()),
+            None => Err(LinkPreviewRefusal::NotSaved),
+        },
+        Err(_) => Err(OwnershipRefusal::GithubUnavailable.into()),
+    }
 }
 
 /// Why a link confirm writes nothing.
@@ -296,8 +330,8 @@ mod tests {
     use super::*;
     use crate::plans::{publish_plan, restore_plan, retract_plan, test_permit, ClaimDraft};
     use ports::claim_domain::identity_link::{
-        check_link, link_predicate, self_attested_link_record, GithubObservation, LinkDraft,
-        ProofCheck,
+        bluesky_profile_url, link_predicate, proven_by_bio, self_attested_link_record,
+        GithubObservation, LinkDraft, ProofCheck, SocialAccount,
     };
     use ports::claim_domain::{claim_record_json, decode_claim_record, Did};
     use review_ports::PlanKind;
@@ -353,10 +387,35 @@ mod tests {
     }
 
     fn proven(did: &str, account: &(String, u64)) -> ProvenLink {
-        match check_link(&Did(did.to_string()), &proving_observation(did, account)) {
-            Ok(ProofCheck::Verified(proven)) => proven,
+        match proven_by_bio(&Did(did.to_string()), &proving_observation(did, account)) {
+            Ok(Some(proven)) => proven,
             other => panic!("the bio names the DID, so the link is proven: {other:?}"),
         }
+    }
+
+    /// One social-accounts entry holding the Bluesky profile link of
+    /// `subject` (a handle or a DID), under the slug GitHub assigns.
+    fn bsky_entry(subject: &str) -> SocialAccount {
+        SocialAccount {
+            provider: "bluesky".to_string(),
+            url: bluesky_profile_url(subject),
+        }
+    }
+
+    /// The check one request's two sources decide, with `entries` as the
+    /// social accounts and every handle resolving to no usable account.
+    fn fresh_check(
+        did: &str,
+        observation: &GithubObservation,
+        entries: Vec<SocialAccount>,
+    ) -> Result<ProofCheck, MalformedObservation> {
+        check_link_with_social::<()>(
+            &Did(did.to_string()),
+            observation,
+            SocialRead::Accounts(entries),
+            |_| HandleResolution::NoAccount,
+        )
+        .map_err(|_| MalformedObservation)
     }
 
     /// `record` stored under its own recomputed CID with `key`.
@@ -490,7 +549,13 @@ mod tests {
                 bio,
             };
 
-            let preview = link_preview(&did, &observation, COMPOSED_AT);
+            let preview = link_preview::<()>(
+                &did,
+                &observation,
+                SocialRead::Accounts(Vec::new()),
+                |_| HandleResolution::NoAccount,
+                COMPOSED_AT,
+            );
 
             prop_assert_eq!(preview.is_ok(), names_did && real_account, "{:?}", preview);
             match preview {
@@ -532,12 +597,12 @@ mod tests {
                 1 => Ok(ProofCheck::Verified(proven(&other, &account))),
                 2 => Ok(ProofCheck::Verified(proven(&did, &(other_account.0.clone(), user_id)))),
                 3 => Ok(ProofCheck::Verified(proven(&did, &(login.clone(), other_account.1)))),
-                4 => check_link(&Did(did.clone()), &GithubObservation {
+                4 => fresh_check(&did, &GithubObservation {
                     login: login.clone(), user_id, bio: Some("no DID here".into()),
-                }),
-                _ => check_link(&Did(did.clone()), &GithubObservation {
+                }, Vec::new()),
+                _ => fresh_check(&did, &GithubObservation {
                     login: login.clone(), user_id: 0, bio: Some(format!("my DID: {did}")),
-                }),
+                }, Vec::new()),
             };
 
             let confirmed = confirm_link(plan.clone(), fresh);
@@ -545,7 +610,7 @@ mod tests {
             match case {
                 0 => prop_assert_eq!(confirmed, Ok(plan)),
                 1..=3 => prop_assert_eq!(confirmed, Err(LinkConfirmRefusal::IdentityChanged)),
-                4 => prop_assert_eq!(confirmed, Err(LinkConfirmRefusal::ProofGone(CheckVerdict::DidMissing))),
+                4 => prop_assert_eq!(confirmed, Err(LinkConfirmRefusal::ProofGone(CheckVerdict::LinkAbsent))),
                 _ => prop_assert_eq!(confirmed, Err(LinkConfirmRefusal::Unreadable)),
             }
         }
@@ -594,25 +659,29 @@ mod tests {
         }
 
         /// Universe: owner DIDs × another DID × a GitHub account × the
-        /// disproving bios (literal oracles: a bio without the DID, a bio
-        /// naming another DID, no bio). A confirm whose fresh read disproves
-        /// the link is refused as ProofGone with that verdict, writes nothing
-        /// (no plan is admitted), keeps no plan for Retry, and its page says
-        /// the proof is gone and that nothing was published.
+        /// disproving worlds over BOTH sources (literal oracles: a bio
+        /// without the DID and no Bluesky link, a bio naming another DID and
+        /// no link, no bio and a link naming another DID, no bio and a link
+        /// whose handle resolves to no usable account). A confirm whose
+        /// fresh reads disprove the link is refused as ProofGone with the
+        /// verdict naming what WAS found, writes nothing (no plan is
+        /// admitted), keeps no plan for Retry, and its page says the proof
+        /// is gone and that nothing was published.
         #[test]
         fn a_disproved_link_confirm_writes_nothing_and_keeps_no_plan(
-            did in arb_did(), other in arb_did(), account in arb_account(), bio_kind in 0usize..3,
+            did in arb_did(), other in arb_did(), account in arb_account(), world in 0usize..4,
         ) {
             prop_assume!(did != other);
             let plan = link_plan(&did, &proven(&did, &account), COMPOSED_AT).expect("link plan");
             let (login, user_id) = account;
             let login_of_plan = login.clone();
-            let (bio, verdict) = match bio_kind {
-                0 => (Some("Builder. Rust, tide models".to_string()), CheckVerdict::DidMissing),
-                1 => (Some(format!("my DID: {other}")), CheckVerdict::DifferentDid),
-                _ => (None, CheckVerdict::NoBio),
+            let (bio, entries, verdict) = match world {
+                0 => (Some("Builder. Rust, tide models".to_string()), Vec::new(), CheckVerdict::LinkAbsent),
+                1 => (Some(format!("my DID: {other}")), Vec::new(), CheckVerdict::LinkAbsent),
+                2 => (None, vec![bsky_entry(&other)], CheckVerdict::LinkDifferentDid),
+                _ => (None, vec![bsky_entry("someone.bsky.social")], CheckVerdict::HandleUnresolved),
             };
-            let fresh = check_link(&Did(did.clone()), &GithubObservation { login, user_id, bio });
+            let fresh = fresh_check(&did, &GithubObservation { login, user_id, bio }, entries);
 
             let refusal = confirm_link(plan, fresh).expect_err("a disproved read admits no plan");
 
@@ -675,9 +744,9 @@ mod tests {
         ) {
             let plan = link_plan(&did, &proven(&did, &account), COMPOSED_AT).expect("link plan");
             let (login, _) = account;
-            let fresh = check_link(&Did(did.clone()), &GithubObservation {
+            let fresh = fresh_check(&did, &GithubObservation {
                 login: login.clone(), user_id: 0, bio: Some(format!("my DID: {did}")),
-            });
+            }, Vec::new());
 
             let refusal = confirm_link(plan, fresh).expect_err("an unreadable answer admits no plan");
 

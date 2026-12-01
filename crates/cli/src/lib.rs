@@ -875,6 +875,7 @@ pub fn dispatch(cli: Cli) -> i32 {
                     claims: wiring.link_candidates.as_ref(),
                     lineage: wiring.link_lineage.as_ref(),
                     github: wiring.github.as_ref(),
+                    lookup: wiring.identity_lookup.as_ref(),
                 },
                 &recheck_scope(did, github),
                 wiring.clock.now_utc(),

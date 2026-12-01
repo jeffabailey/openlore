@@ -11,12 +11,13 @@
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use claim_domain::identity_link::{
-    is_github_login, is_in_scope, login_to_read, GithubObservation, IdentityLink, ProofCheck,
-    RecheckScope,
+    bio_proves, is_github_login, is_in_scope, login_to_read, GithubObservation, HandleResolution,
+    IdentityLink, ProofCheck, RecheckScope, SocialRead,
 };
 use ports::{
-    read_latest_checks, GithubAccountProfile, IdentityLinkCheckReadPort, LinkCandidateReadPort,
-    LinkCheck, LinkLineageReadPort, StoredLinkLineage,
+    read_latest_checks, GithubAccountProfile, GithubError, GithubPort, IdentityLinkCheckReadPort,
+    IdentityLookupError, IdentityLookupPort, LinkCandidateReadPort, LinkCheck, LinkLineageReadPort,
+    StoredLinkLineage,
 };
 
 /// The observation a fresh strict account read makes — only a profile
@@ -27,6 +28,41 @@ pub(crate) fn observation_of(account: GithubAccountProfile) -> GithubObservation
         login: profile.login,
         user_id: profile.id,
         bio: profile.bio,
+    }
+}
+
+/// The SECOND source of one proof check: exactly one
+/// `GET /users/{login}/social_accounts`, under the login the account read
+/// just served, and ONLY when the bio does not already prove the link — so a
+/// check costs one extra GitHub request at most, and none at all when the
+/// bio proves it (L5). What the entries prove is decided in the pure core.
+pub(crate) fn social_read_of(
+    github: &dyn GithubPort,
+    runtime: &tokio::runtime::Runtime,
+    signer: &str,
+    observed: &GithubObservation,
+) -> SocialRead<GithubError> {
+    if bio_proves(observed, signer) {
+        return SocialRead::NotNeeded;
+    }
+    match runtime.block_on(github.read_social_accounts(&observed.login)) {
+        Ok(accounts) => SocialRead::Accounts(accounts),
+        Err(failure) => SocialRead::Unreadable(failure),
+    }
+}
+
+/// The public handle resolution one proof check spends, as the pure decider
+/// asks for it: handle → the DID its own document confirms. "No account
+/// answers to that handle" is a DECISION (any of the confirmation steps may
+/// be what failed); anything else is an outage that records nothing.
+pub(crate) fn handle_resolver<'a>(
+    lookup: &'a dyn IdentityLookupPort,
+    runtime: &'a tokio::runtime::Runtime,
+) -> impl FnMut(&str) -> HandleResolution + 'a {
+    move |handle| match runtime.block_on(lookup.resolve_identity(handle)) {
+        Ok(identity) => HandleResolution::Did(identity.did),
+        Err(IdentityLookupError::NotFound) => HandleResolution::NoAccount,
+        Err(IdentityLookupError::Unavailable { detail }) => HandleResolution::Unavailable(detail),
     }
 }
 
@@ -84,6 +120,7 @@ pub(crate) fn check_of(link: &IdentityLink, decided: &ProofCheck, now: DateTime<
         github_user_id: link.user_id,
         login_seen: decided.login_seen().to_string(),
         verdict: decided.verdict(),
+        proof_source: decided.proof_source(),
         checked_at: now,
     }
 }
