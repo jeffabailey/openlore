@@ -3,8 +3,8 @@
 "B": 9,
 "C": 3,
 "E": 15,
-"F": 510,
-"L": 11,
+"F": 538,
+"L": 12,
 "N": 5,
 "P": 4,
 "S": 1,
@@ -73,7 +73,7 @@
 "decision": "Migrated",
 "locator": "crates/claim-domain/src/identity_link.rs:445",
 "party": "Consumer",
-"reason": "F123"
+"reason": "F526"
 },
 {
 "contract": "identity_link_checks row: verdict token plus the new nullable proof_source column (migration v10)",
@@ -186,6 +186,20 @@
 "locator": "crates/adapter-duckdb/src/lib.rs:148",
 "party": "Producer",
 "reason": "F422"
+},
+{
+"contract": "identity_link_checks row: verdict token plus the new nullable proof_source column (migration v10)",
+"decision": "Migrated",
+"locator": "crates/adapter-duckdb/src/identity_link_checks.rs:33",
+"party": "Consumer",
+"reason": "F527"
+},
+{
+"contract": "identity_link_checks row: verdict token plus the new nullable proof_source column (migration v10)",
+"decision": "UnchangedCompatible",
+"locator": "crates/adapter-http-viewer/src/lib.rs:118",
+"party": "Consumer",
+"reason": "F528"
 }
 ],
 "architectural_tests": [
@@ -332,10 +346,10 @@
 },
 {
 "axis": "PublicReachability",
-"basis": "F309",
+"basis": "F538",
 "design": "Pass",
 "runtime": "DesignedNotBuilt",
-"subject": "F308"
+"subject": "F537"
 },
 {
 "axis": "Liveness",
@@ -360,7 +374,8 @@
 "F59",
 "F60",
 "F61",
-"F62"
+"F62",
+"F517"
 ],
 "constructors": [
 {
@@ -433,7 +448,11 @@
 "F51",
 "F493",
 "F53",
-"F494"
+"F494",
+"F514",
+"F515",
+"F516",
+"F522"
 ],
 "equality": [
 {
@@ -492,7 +511,7 @@
 "decision": "Migrated",
 "kind": "driven-adapter",
 "locator": "crates/adapter-duckdb/src/identity_link_checks.rs:104",
-"reason": "F408"
+"reason": "F523"
 },
 {
 "decision": "Changed",
@@ -649,6 +668,24 @@
 "kind": "acceptance-oracle",
 "locator": "tests/acceptance/review_app_repos_and_accounts_core.rs:1",
 "reason": "F418"
+},
+{
+"decision": "Changed",
+"kind": "renderer",
+"locator": "crates/viewer-domain/src/linked_identity.rs:152",
+"reason": "F519"
+},
+{
+"decision": "UnchangedCompatible",
+"kind": "composition-root",
+"locator": "crates/adapter-http-viewer/src/lib.rs:118",
+"reason": "F524"
+},
+{
+"decision": "Changed",
+"kind": "pure-core-module",
+"locator": "crates/claim-domain/src/identity_link.rs:491",
+"reason": "F525"
 }
 ],
 "laws": [
@@ -896,6 +933,30 @@
 "kind": "Finite",
 "reason": "F430"
 }
+},
+{
+"id": "L12",
+"kind": "Invariant",
+"layer": "Domain",
+"owner": "claim-domain::identity_link::link_view",
+"statement": "F529",
+"treatment": {
+"falsifier": "F536",
+"generator": {
+"depth_bound": "one link_view call, one may_sign call",
+"domain": "F530",
+"must_include": [
+"F531",
+"F532",
+"F533"
+],
+"seed_policy": "proptest default seed, regressions persisted",
+"shrinking": "F534",
+"size_bound": "12 records, 512 cases"
+},
+"independent_observation": "F535",
+"kind": "Broad"
+}
 }
 ],
 "models": [
@@ -1091,9 +1152,9 @@
 "result_type": "Option<ProofSource>"
 },
 {
-"cannot_distinguish": "F167",
-"description": "F166",
-"result_type": "LinkStanding"
+"cannot_distinguish": "F521",
+"description": "F520",
+"result_type": "LinkStanding + Option<ProofSource>"
 },
 {
 "cannot_distinguish": "F169",
@@ -1362,6 +1423,12 @@
 "locator": "crates/cli/Cargo.toml:133",
 "reason": "F406",
 "symbol": "harness"
+},
+{
+"decision": "Extend",
+"locator": "crates/viewer-domain/src/linked_identity.rs:152",
+"reason": "F518",
+"symbol": "render_standing"
 }
 ],
 "risks": [
@@ -1640,7 +1707,7 @@
 {
 "change": "Extend",
 "path": "crates/cli/src/wiring.rs",
-"reason": "F20"
+"reason": "F511"
 },
 {
 "change": "Extend",
@@ -1660,7 +1727,7 @@
 {
 "change": "Extend",
 "path": "crates/cli/src/render/identity.rs",
-"reason": "F24"
+"reason": "F512"
 },
 {
 "change": "Extend",
@@ -1721,6 +1788,11 @@
 "change": "Extend",
 "path": "crates/cli/Cargo.toml",
 "reason": "F395"
+},
+{
+"change": "Extend",
+"path": "crates/viewer-domain/src/linked_identity.rs",
+"reason": "F513"
 }
 ],
 "verification": [
@@ -1732,7 +1804,8 @@
 "cargo test --test identity_link --test identity_link_core --test identity_link_readers",
 "cargo xtask check-arch",
 "cargo test -p review-domain",
-"cargo test --test review_app_core --test review_app_repos_and_accounts_core"
+"cargo test --test review_app_core --test review_app_repos_and_accounts_core",
+"cargo test -p viewer-domain"
 ]
 }
 }
@@ -1908,7 +1981,6 @@
 "F12": "The link reference carrier and its admission rules, the two-source decision, the proof source, the three verdict tokens and the narrowed check_on_profile.",
 "F121": "decode_check reads the new column as Option and keeps refusing an unknown token loudly, naming it.",
 "F122": "LinkCheck is the shape both ports pass; it carries the optional source.",
-"F123": "LatestCheck and link_view accept the three new verdicts as non-Verified, so standing, association and Contested are unchanged.",
 "F124": "Person and owner authority test verdict equals Verified; a new non-Verified token grants nothing and needs no change.",
 "F125": "The renderer must say something plain for every token it can read, new and retired.",
 "F127": "A public anonymous endpoint we only start reading; GitHub serves a Bluesky link either as provider bluesky or as generic, and the decision reads the URL, not the slug.",
@@ -1949,8 +2021,6 @@
 "F162": "The recorded verdict token of one proof check, as identity list, identity verify and the reader rules read it",
 "F163": "which of several bsky.app links proved it, the handle behind a resolved DID, and how many resolutions the check cost",
 "F164": "The proof source of one recorded check",
-"F166": "The standing one link shows in identity list and on a viewer person page",
-"F167": "a social-accounts link that was removed from one that never existed; both read ProofGone(link_absent)",
 "F168": "The refusal line a CLI verb or a review-app route shows",
 "F169": "which non-matching link was found first beyond the named verdict, and whether a handle resolved slowly or quickly",
 "F17": "One request method for the social-accounts endpoint through the existing reshape and redirect path.",
@@ -1974,7 +2044,6 @@
 "F198": "At most one extra GitHub request per proof check, and none at all when the bio already proved the DID.",
 "F199": "the same worlds as the first law, driven through the real CLI binary against the loopback GitHub fake, whose recorded request paths are the observation",
 "F2": "A GitHub user proves their DID by adding their Bluesky profile link to GitHub social accounts, with no raw DID in the bio",
-"F20": "Wire IdentityLookupPort into the CLI root and hand it only to the verbs that prove.",
 "F200": "a world where the bio proves it; a world where the bio holds another DID; a world where the account has no bio",
 "F201": "proptest shrinking on the world description",
 "F202": "the fake HTTP boundary request-path list is counted, not any production counter",
@@ -2015,7 +2084,6 @@
 "F234": "the permit presence is predicted by a reference conjunction over the generated reads, and the number of create_claim_record calls is counted at the executor",
 "F235": "a permit is minted when the owner is unlisted, or refused when the social accounts name the signer",
 "F239": "a row whose token is unknown refuses the read loudly, naming the token",
-"F24": "Plain wording for the new verdicts, the source phrase, and the remediation naming the social-accounts field and the four-link limit.",
 "F241": "The social-accounts link is canonical, so a link resolving to another DID disproves a bio that names the signer.",
 "F242": "Law scope, not a carrier defect: both fields are owner-only editable, so both are owner assertions, and ADR-076 section 4 already admits several DIDs for one account with only the signed-in one counting. Making one field override the other invents a precedence the authority does not have.",
 "F243": "A user migrating adds https://bsky.app/profile/new.handle for a new DID while the bio still holds the old DID. Under the canonical rule neither DID verifies: the new one is refused by the stale bio under a bio-canonical reading and the old one by the new link under a link-canonical reading, breaking promise P2 exactly during the migration the fallback exists for.",
@@ -2087,8 +2155,6 @@
 "F305": "Quint 0.33.1, Apalache backend through quint verify, bound 12 steps: proofRequiresEvidence, failClosedRecordsNothing, githubBudget, resolutionBudget and recordedIffDecided each verified with no violation, and each refuted by its own mutant. Runtime is unbuilt: no production code exists yet.",
 "F306": "a verified link proved only by the social-accounts source, with no DID in the bio (P1)",
 "F307": "quint run found a trace reaching verdict verified with source social_accounts and a bio naming no DID (the counterexample to noBioVerificationIsImpossible); the bio fallback at zero extra cost (P2) and the link_different_did refusal (P3) have their own found traces.",
-"F308": "the proof reaching a public driving port",
-"F309": "Chain: the public GET /users/{login} and GET /users/{login}/social_accounts bodies plus resolve_identity answers reach bluesky_profile_ref and check_link_with_social (crates/claim-domain/src/identity_link.rs:254, extended), whose ProvenLink reaches LinkDraft::new (:295, existing) and the record_check port (crates/ports/src/identity_link_check.rs:30, migrated), observed at the openlore identity link and openlore identity verify stdout and at the published sameAs record on the PDS. Acyclic, every site named, none built yet.",
 "F31": "Through the real openlore binary against the loopback GitHub and atproto fakes: the profile of jeffbailey has NO DID anywhere in its bio and one social account https://bsky.app/profile/jeff.openlore.dev whose handle the resolver maps to did:plc:test-jeff with a DID document that names the handle back. Run: openlore identity link github jeffbailey --yes, then openlore identity list, then openlore identity verify --github jeffbailey.",
 "F310": "progress of one proof check",
 "F311": "No liveness claim: the whole check is one bounded synchronous request-response sequence inside one CLI invocation or one HTTP request, with at most one extra GitHub read and at most four resolutions, each under the existing 10-second lookup timeout and the adapter request timeout; there is no queue, no retry loop, no background step and no second actor to schedule, so no step waits on another process scheduling.",
@@ -2188,7 +2254,6 @@
 "F405": "The plan module builds a permit the same way for its own checks; it moves with the rename.",
 "F406": "Acceptance targets are explicit [[test]] entries here; the new oracle needs its own name, path and harness entry beside the existing hundred.",
 "F407": "LinkCheck gains the nullable proof source the v10 row carries; every producer and consumer of the row moves with it.",
-"F408": "Migration v10 adds the nullable proof_source column; insert and decode carry it, and the unknown-token refusal is unchanged.",
 "F409": "Acceptance targets in this workspace are explicit [[test]] entries in this manifest (100 of them today, each with name, path and harness), so the new oracle tests/acceptance/github_proof_social_accounts.rs needs its own entry before cargo test --test github_proof_social_accounts can run. The CLI already depends on adapter-atproto-did, so no dependency or lock change is needed.",
 "F41": "Carrier for which source proved a link: ProofSource = Bio | SocialAccounts, carried by ProvenLink and by the recorded check. CheckVerdict::Verified stays ONE token, so every existing verdict-equals-Verified authority site (claim_domain::authority person tier, link_view association and contest rules) keeps its meaning with no change.",
 "F410": "The new Proposed ADR, in the nwdes-owned series beside ADR-ADR-001.md, states the two-source proof, supersedes the bio-only proof of ADR-076 section 4 in prose and states the additive amendments to ADR-085, ADR-087 and ADR-089; their docs/adrs files stay unchanged. Cite it by this path: its bare key ADR-002 would collide with docs/adrs/ADR-002, the DID-derived-key ADR.",
@@ -2288,7 +2353,35 @@
 "F509": "the bsky.app profile URL admission rules, including the pre-strip size and ASCII measurement and the ordered strip",
 "F51": "check_on_profile (the scrape github user path, ADR-085 UC-8) narrows rather than grows: a profile already in hand can still PROVE a link through its bio but can no longer DISPROVE one, because the second source was not read. It returns a check only for Verified; otherwise nothing is recorded and the standing is unchanged, so scrape gains no request.",
 "F510": "The model abstracts the parser into its world description, so no checker has decided which strings are admitted, nor that measuring the candidate as given and then stripping at the first # and the first ? is canonical and total. The claim rests on the three Broad property laws (the ordered canonical round trip, exact admission including the pre-strip refusals, and no prefix or letter-case match of a DID) and stays BLOCKED under the recorded human waiver of 2026-11-30; a reviewer must not read it as checked.",
+"F511": "Wire IdentityLookupPort into the CLI root through IdentityLookup::guarded_for_cli, reading OPENLORE_ATPROTO_DIRECTORY_BASE for the resolver and directory base and OPENLORE_ALLOW_LOOPBACK_HTTP for debug-build loopback admission (a release build refuses it), defaulting to the production endpoints under TransportPolicy::HttpsPublicOnly; and keep handing each verb the narrowest set, so identity list and the offline readers gain nothing.",
+"F512": "Plain wording for the new verdicts and the remediation naming the social-accounts field and the four-link limit; and the E14 surface: every shown line names the DID, the account by login AND numeric GitHub id, and which source proved it (\"the bio names the DID\" or \"the Bluesky link in the social accounts proved it\"). The numeric id is new here: the line shows only the login today.",
+"F513": "The second public verification surface E14 is judged on: render_standing gains the numeric GitHub id beside the login and the source phrase on the verified line, from the same local check, read-only and with no GitHub or resolver request (ADR-085 section 6, unchanged).",
+"F514": "CLI configuration of the atproto side, adopting the two names the authored oracle pins. OPENLORE_ATPROTO_DIRECTORY_BASE is ONE base serving both com.atproto.identity.resolveHandle and the DID documents, so a single test double answers both; unset means the production resolver and PLC directory. OPENLORE_ALLOW_LOOPBACK_HTTP is a development-build seam: in a debug build the value 1 selects TransportPolicy::HttpsOrLoopbackHttp, and a RELEASE build REFUSES the variable loudly rather than ignoring it, exactly as OPENLORE_INDEXER_ALLOW_LOOPBACK_HTTP already does. Both are read in the CLI composition root at the point where IdentityLookup::guarded_for_cli is built, and nowhere else. Both names are adopted rather than invented: they follow the conventions already in this repository, OPENLORE_GITHUB_API_BASE for a driven-adapter base and the INDEXER/REVIEW_APP ALLOW_LOOPBACK_HTTP pair for loopback admission. The production default is unchanged: HTTPS-only, loopback admission off, every lookup SSRF-guarded through GuardedResolver (U-49), and there is no unguarded constructor to reach.",
+"F515": "The proof source stays OFF the wire; the public verification surfaces name it instead. Decided 2026-12-01 by the human (Jeff Bailey), resolving examiner expectation E14. ADR-084 claim contract is unchanged and no proof_source field is published. Rationale: a signer-asserted source field on the wire is a statement a reader must not trust, and readers re-check both public sources themselves, which is exactly what promise P4 guarantees. What this design states instead as an observable fact: the public verification surfaces name the account (its login AND its numeric GitHub id), the DID, and which source proved it - the CLI identity verify and identity list output and the viewer rendering of the link both say either \"the bio names the DID\" or \"the Bluesky link in the social accounts proved it\". E14 is judged on those surfaces. Consequence for the targets: both renderers gain the numeric id and the source phrase, since neither shows the id today.",
+"F516": "Who authors the three parser property laws. L2 (ordered canonical round trip with stripping), L3 (exact admission, including the pre-strip size and ASCII refusals) and L4 (no prefix, extension or letter-case match of a DID) are authored by CRAFT, in the pure core at the locator each law already declares, claim_domain::identity_link::bluesky_profile_ref, with the generator domain, size bound, seed policy, must-include cases, shrinking, independent observation and falsifier those rows state. They are not the acceptance oracle: the authored oracle pins only their user-visible consequences, by example, and says so. This records the authoring owner explicitly; it changes no law, no generator and no obligation.",
+"F517": "Test substrate of the atproto side, as the authored oracle pins it at tests/acceptance/support/identity_links.rs: the CLI learns the resolver and directory base from OPENLORE_ATPROTO_DIRECTORY_BASE (one base for resolveHandle and the DID documents) and admits plain http to a loopback address only from OPENLORE_ALLOW_LOOPBACK_HTTP=1 in a debug build. Bounds: an unset base means the production endpoints; a set-but-blank base is refused; a non-loopback or non-https base under the production policy is refused by url_admissible before any connection; the loopback variable is refused outright by a release build. Both are read only in the CLI composition root beside IdentityLookup::guarded_for_cli. Production carries neither variable and keeps TransportPolicy::HttpsPublicOnly. This mirrors OPENLORE_GITHUB_API_BASE, which the same acceptance harness already uses for the GitHub side.",
+"F518": "It is the one owner of the standing sentence a viewer person page shows; the E14 facts (numeric id, source phrase) belong in it rather than in a second renderer that could drift from the CLI wording.",
+"F519": "E14 surface: the shown line gains the numeric GitHub id and the proving source phrase; a pre-v10 check carries no source, so that line stays as it reads today.",
+"F520": "The standing one link shows in identity list, in identity verify and on a viewer person page: one line naming the DID, the account by login AND by numeric GitHub id, which source proved it, and the check age",
+"F521": "a social-accounts link that was removed from one that never existed (both read ProofGone(link_absent)); which of several Bluesky links proved it; and, on a pre-v10 row, which source proved it, since the line then carries no source phrase",
+"F522": "How the proof source REACHES the E14 renderers, end to end. The source is written on the v10 row, then: LATEST_CHECKS_SQL selects proof_source alongside verdict in both its inner and outer projection and decode_check reads it as Option<ProofSource>; LinkCheck carries it across IdentityLinkCheckReadPort::latest_checks; LatestCheck gains proof_source: Option<ProofSource>; and link_view carries it into LinkStanding::Associated { checked_at, proof_source }, from where the CLI renderer and the viewer renderer print the phrase. Carrier justification: only Associated names a passing check, so only Associated carries the source. ProofGone deliberately does NOT: its verdict token already names what was looked at and found missing, so a source there would be a second way to say the same thing. NotChecked and Contested carry none by construction. Adding a field to Associated also changes every exhaustive match on it - suggests_recheck in claim-domain and the two renderers - which is the intended compile-time push: a renderer cannot forget the source. The source is display-only and carries no authority: see the law below.",
+"F523": "Migration v10 adds the nullable proof_source column; INSERT_CHECK_SQL writes it, LATEST_CHECKS_SQL selects it in both projections, and decode_check reads it as Option<ProofSource>. The unknown-token refusal is unchanged.",
+"F524": "Holds the same IdentityLinkCheckReadPort as every other reader and constructs no LatestCheck, so the added optional field flows through unchanged; no separate viewer read adapter exists.",
+"F525": "suggests_recheck matches LinkStanding::Associated { checked_at }; the added field changes that arm. Behaviour is unchanged: the re-check hint still depends only on the age.",
+"F526": "CORRECTED: standing is NOT unchanged. LatestCheck gains proof_source: Option<ProofSource> and link_view carries it into LinkStanding::Associated { checked_at, proof_source }, because the E14 surfaces must print which source proved the link. What IS unchanged is the DECIDING logic: the three new verdicts are accepted as non-Verified, so which check decides, which link is associated and when an account reads Contested are exactly as before.",
+"F527": "LATEST_CHECKS_SQL selects no proof_source today, so without this the column would be written and never read: the source must appear in both the inner projection and the outer SELECT, beside verdict and inside the same recency window.",
+"F528": "The viewer reads checks through the SAME IdentityLinkCheckReadPort implemented by adapter-duckdb - there is no separate viewer read adapter. It threads the rows into link_view and constructs no LatestCheck, so the added field reaches it without a change here; the rendering change lives in viewer-domain.",
+"F529": "The proof source is display-only and complete: Associated carries Some(source) exactly when the deciding check recorded one and None for a pre-v10 row, while every authority and contest decision IGNORES it - which DID is associated, when an account reads Contested, and what may_sign and may_sign_from_checks permit are identical whatever the source says or whether it is absent.",
 "F53": "Oracle scope of this slice: the recorded public-oracle chain drives the CLI path end to end through the real openlore binary, because that is the slice thin vertical path. The review-app gate consumes the SAME shared contract at a second composition root; its observation is pinned by the ADR-089 property over every request path (the Refinement law here), by the existing tests/acceptance/review_app_publish_permit_alone.rs the prefactoring move preserves, and by the architectural and contract checks. This is one capability observed at two driving ports, not two values: the product slice is not re-sliced and no second oracle is invented.",
+"F530": "link records over two DIDs and two account ids x deciding checks in {verified with source bio, verified with source social_accounts, verified with NO source (a pre-v10 row), link_absent, link_different_did, handle_unresolved, no_bio, account_not_found} x 0 to 3 checks per link in any order, including two DIDs verified for one account",
+"F531": "a verified pre-v10 row with no source, which must read Associated with None rather than refuse or default to bio",
+"F532": "two DIDs verified for one account, one with each source and one with none, which must all read Contested with no source influence",
+"F533": "the same world run twice with the sources swapped, which must give identical standings apart from the printed source",
+"F534": "proptest shrinking on the record and check lists",
+"F535": "the standing and the permit are computed for the generated world and again for the same world with every source erased to None; the two must agree on everything except the source field itself",
+"F536": "erasing or swapping the sources changes any standing, any Contested verdict or any permit; or a pre-v10 verified row reads as anything other than Associated with None",
+"F537": "the proof, and the proof source, reaching a public driving port",
+"F538": "Verdict chain: the public GET /users/{login} and GET /users/{login}/social_accounts bodies plus resolve_identity answers reach bluesky_profile_ref and check_link_with_social (crates/claim-domain/src/identity_link.rs:254, extended), whose ProvenLink reaches LinkDraft::new (:295, existing) and the record_check port (crates/ports/src/identity_link_check.rs:30, migrated), observed at the openlore identity link and openlore identity verify stdout and at the published sameAs record on the PDS. Source chain, for E14: the recorded proof_source column (crates/adapter-duckdb/src/identity_link_checks.rs:104, migration v10) is selected by LATEST_CHECKS_SQL (:33) and decoded (:119) into LinkCheck (crates/ports/src/identity_link_check.rs:30), carried over IdentityLinkCheckReadPort::latest_checks into LatestCheck (crates/claim-domain/src/identity_link.rs:445) and by link_view (:571) into LinkStanding::Associated (:459), printed by the CLI renderer (crates/cli/src/render/identity.rs:85) and the viewer renderer (crates/viewer-domain/src/linked_identity.rs:152). Both chains are acyclic, every site is named, and none is built yet.",
 "F56": "Admitted handle form of the segment: at most 253 bytes, at least two labels separated by dots, each label 1 to 63 bytes of ASCII letters, digits or hyphen, neither starting nor ending with a hyphen, and the final label starting with an ASCII letter. The handle is ASCII-lowercased before resolution because DNS names are case-insensitive; no other normalization is applied.",
 "F57": "Admitted DID form of the segment: did:<lowercase method>:<non-empty rest>, the existing is_did_shaped rule. It is compared byte-equal to the signer DID with no case folding and no substring match, carrying ADR-076 section 4 exact-token matching to the link form: did:plc:abc never verifies against did:plc:abcd or did:plc:ABC.",
 "F58": "The authority states NO bound on how many social accounts a GitHub profile may carry, and the endpoint serves an unbounded array. DEVIATION (narrower by design): at most 64 entries are decoded, more is ApiShape (GitHub unavailable, nothing recorded); of the decoded entries at most the first 4 bsky.app profile links in server order are looked at, duplicates by normalized reference counted once. GitHub own UI cap is 4, so no real user is excluded.",

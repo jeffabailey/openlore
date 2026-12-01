@@ -83,7 +83,7 @@ crates\/cli\/src\/wiring\.rs
 Extend
 
 ```text
-Wire IdentityLookupPort into the CLI root and hand it only to the verbs that prove.
+Wire IdentityLookupPort into the CLI root through IdentityLookup::guarded_for_cli, reading OPENLORE_ATPROTO_DIRECTORY_BASE for the resolver and directory base and OPENLORE_ALLOW_LOOPBACK_HTTP for debug-build loopback admission (a release build refuses it), defaulting to the production endpoints under TransportPolicy::HttpsPublicOnly; and keep handing each verb the narrowest set, so identity list and the offline readers gain nothing.
 ```
 
 crates\/cli\/src\/verbs\/identity\_link\.rs
@@ -115,7 +115,7 @@ crates\/cli\/src\/render\/identity\.rs
 Extend
 
 ```text
-Plain wording for the new verdicts, the source phrase, and the remediation naming the social-accounts field and the four-link limit.
+Plain wording for the new verdicts and the remediation naming the social-accounts field and the four-link limit; and the E14 surface: every shown line names the DID, the account by login AND numeric GitHub id, and which source proved it ("the bio names the DID" or "the Bluesky link in the social accounts proved it"). The numeric id is new here: the line shows only the login today.
 ```
 
 crates\/openlore\-review\-app\/src\/routes\/github\_link\.rs
@@ -214,6 +214,14 @@ Extend
 Register the new acceptance oracle as a [[test]] entry so its cargo test --test target exists.
 ```
 
+crates\/viewer\-domain\/src\/linked\_identity\.rs
+
+Extend
+
+```text
+The second public verification surface E14 is judged on: render_standing gains the numeric GitHub id beside the login and the source phrase on the verified line, from the same local check, read-only and with no GitHub or resolver request (ADR-085 section 6, unchanged).
+```
+
 tests\/acceptance\/github\_proof\_social\_accounts\.rs
 
 #### Verification
@@ -228,6 +236,7 @@ cargo test --test identity_link --test identity_link_core --test identity_link_r
 cargo xtask check-arch
 cargo test -p review-domain
 cargo test --test review_app_core --test review_app_repos_and_accounts_core
+cargo test -p viewer-domain
 ```
 
 #### Supports
@@ -367,6 +376,22 @@ Oracle scope of this slice: the recorded public-oracle chain drives the CLI path
 Recorded human waiver, Jeff Bailey, 2026-11-30. Affected claim, as amended the same day by the E3 product-owner decision and ordered by the R14 repair: a URL that is not exactly a bsky.app profile URL can never become a BlueskyProfileRef, and the normalization is canonical and total in its stated order - measure the candidate as given for the 2048-byte cap and ASCII, then strip at the first # and then at the first ? of what remains, then admit the rest rigidly. The human waived installing Agda or the TLA+ tools for this Request, so no formal proof of that claim will be produced here. Reason given: the admission rules are rigid, and the claim is covered by the three executable property laws at DELIVER (the ordered canonical round trip including a fragment that contains a question mark, exact admission including the pre-strip size and ASCII refusals, bsky.app.evil.example and a percent-encoded traversal segment, and no prefix or letter-case match of a DID). Consequence, which neither the waiver, the E3 amendment nor this ordering repair changes: the proof stays INDETERMINATE and the claim DESIGN safety axis stays Blocked in its closure row. The property laws do not replace the proof and must never be read as one. The five protocol invariants verified with Quint and Apalache are unaffected. Re-open the proof if a URL-admission defect reaches a user or if the admission rules stop being rigid.
 ```
 
+```text
+CLI configuration of the atproto side, adopting the two names the authored oracle pins. OPENLORE_ATPROTO_DIRECTORY_BASE is ONE base serving both com.atproto.identity.resolveHandle and the DID documents, so a single test double answers both; unset means the production resolver and PLC directory. OPENLORE_ALLOW_LOOPBACK_HTTP is a development-build seam: in a debug build the value 1 selects TransportPolicy::HttpsOrLoopbackHttp, and a RELEASE build REFUSES the variable loudly rather than ignoring it, exactly as OPENLORE_INDEXER_ALLOW_LOOPBACK_HTTP already does. Both are read in the CLI composition root at the point where IdentityLookup::guarded_for_cli is built, and nowhere else. Both names are adopted rather than invented: they follow the conventions already in this repository, OPENLORE_GITHUB_API_BASE for a driven-adapter base and the INDEXER/REVIEW_APP ALLOW_LOOPBACK_HTTP pair for loopback admission. The production default is unchanged: HTTPS-only, loopback admission off, every lookup SSRF-guarded through GuardedResolver (U-49), and there is no unguarded constructor to reach.
+```
+
+```text
+The proof source stays OFF the wire; the public verification surfaces name it instead. Decided 2026-12-01 by the human (Jeff Bailey), resolving examiner expectation E14. ADR-084 claim contract is unchanged and no proof_source field is published. Rationale: a signer-asserted source field on the wire is a statement a reader must not trust, and readers re-check both public sources themselves, which is exactly what promise P4 guarantees. What this design states instead as an observable fact: the public verification surfaces name the account (its login AND its numeric GitHub id), the DID, and which source proved it - the CLI identity verify and identity list output and the viewer rendering of the link both say either "the bio names the DID" or "the Bluesky link in the social accounts proved it". E14 is judged on those surfaces. Consequence for the targets: both renderers gain the numeric id and the source phrase, since neither shows the id today.
+```
+
+```text
+Who authors the three parser property laws. L2 (ordered canonical round trip with stripping), L3 (exact admission, including the pre-strip size and ASCII refusals) and L4 (no prefix, extension or letter-case match of a DID) are authored by CRAFT, in the pure core at the locator each law already declares, claim_domain::identity_link::bluesky_profile_ref, with the generator domain, size bound, seed policy, must-include cases, shrinking, independent observation and falsifier those rows state. They are not the acceptance oracle: the authored oracle pins only their user-visible consequences, by example, and says so. This records the authoring owner explicitly; it changes no law, no generator and no obligation.
+```
+
+```text
+How the proof source REACHES the E14 renderers, end to end. The source is written on the v10 row, then: LATEST_CHECKS_SQL selects proof_source alongside verdict in both its inner and outer projection and decode_check reads it as Option<ProofSource>; LinkCheck carries it across IdentityLinkCheckReadPort::latest_checks; LatestCheck gains proof_source: Option<ProofSource>; and link_view carries it into LinkStanding::Associated { checked_at, proof_source }, from where the CLI renderer and the viewer renderer print the phrase. Carrier justification: only Associated names a passing check, so only Associated carries the source. ProofGone deliberately does NOT: its verdict token already names what was looked at and found missing, so a source there would be a second way to say the same thing. NotChecked and Contested carry none by construction. Adding a field to Associated also changes every exhaustive match on it - suggests_recheck in claim-domain and the two renderers - which is the intended compile-time push: a renderer cannot forget the source. The source is display-only and carries no authority: see the law below.
+```
+
 ##### Constraints
 
 ```text
@@ -399,6 +424,10 @@ Federation bound (ADR-087 context): every input of the proof is public and anony
 
 ```text
 Test-time bound: every law below runs in the default suite inside the project default budgets; no infrastructure suite and no derogation is requested, because the two reads and the resolution are faked at the HTTP boundary by the existing FakeGithubAccounts and fake atproto resolver, which the acceptance tests already drive over loopback.
+```
+
+```text
+Test substrate of the atproto side, as the authored oracle pins it at tests/acceptance/support/identity_links.rs: the CLI learns the resolver and directory base from OPENLORE_ATPROTO_DIRECTORY_BASE (one base for resolveHandle and the DID documents) and admits plain http to a loopback address only from OPENLORE_ALLOW_LOOPBACK_HTTP=1 in a debug build. Bounds: an unset base means the production endpoints; a set-but-blank base is refused; a non-loopback or non-https base under the production policy is refused by url_admissible before any connection; the loopback variable is refused outright by a release build. Both are read only in the CLI composition root beside IdentityLookup::guarded_for_cli. Production carries neither variable and keeps TransportPolicy::HttpsPublicOnly. This mirrors OPENLORE_GITHUB_API_BASE, which the same acceptance harness already uses for the GitHub side.
 ```
 
 ##### Reuse
@@ -793,6 +822,16 @@ Extend
 Acceptance targets are explicit [[test]] entries here; the new oracle needs its own name, path and harness entry beside the existing hundred.
 ```
 
+render\_standing
+
+crates\/viewer\-domain\/src\/linked\_identity\.rs\:152
+
+Extend
+
+```text
+It is the one owner of the standing sentence a viewer person page shows; the E14 facts (numeric id, source phrase) belong in it rather than in a second renderer that could drift from the CLI wording.
+```
+
 ##### Impact
 
 pure\-core\-module
@@ -872,7 +911,7 @@ crates\/adapter\-duckdb\/src\/identity\_link\_checks\.rs\:104
 Migrated
 
 ```text
-Migration v10 adds the nullable proof_source column; insert and decode carry it, and the unknown-token refusal is unchanged.
+Migration v10 adds the nullable proof_source column; INSERT_CHECK_SQL writes it, LATEST_CHECKS_SQL selects it in both projections, and decode_check reads it as Option<ProofSource>. The unknown-token refusal is unchanged.
 ```
 
 composition\-root
@@ -1135,6 +1174,36 @@ Migrated
 Rename site (6 lines) in an existing acceptance file owned by the acceptance designer; it must move with the refusal variant or the target does not compile.
 ```
 
+renderer
+
+crates\/viewer\-domain\/src\/linked\_identity\.rs\:152
+
+Changed
+
+```text
+E14 surface: the shown line gains the numeric GitHub id and the proving source phrase; a pre-v10 check carries no source, so that line stays as it reads today.
+```
+
+composition\-root
+
+crates\/adapter\-http\-viewer\/src\/lib\.rs\:118
+
+UnchangedCompatible
+
+```text
+Holds the same IdentityLinkCheckReadPort as every other reader and constructs no LatestCheck, so the added optional field flows through unchanged; no separate viewer read adapter exists.
+```
+
+pure\-core\-module
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:491
+
+Changed
+
+```text
+suggests_recheck matches LinkStanding::Associated { checked_at }; the added field changes that arm. Behaviour is unchanged: the re-check hint still depends only on the age.
+```
+
 ##### Agreement
 
 identity\_link\_checks row\: verdict token plus the new nullable proof\_source column \(migration v10\)
@@ -1182,7 +1251,7 @@ Consumer
 Migrated
 
 ```text
-LatestCheck and link_view accept the three new verdicts as non-Verified, so standing, association and Contested are unchanged.
+CORRECTED: standing is NOT unchanged. LatestCheck gains proof_source: Option<ProofSource> and link_view carries it into LinkStanding::Associated { checked_at, proof_source }, because the E14 surfaces must print which source proved the link. What IS unchanged is the DECIDING logic: the three new verdicts are accepted as non-Verified, so which check decides, which link is associated and when an account reads Contested are exactly as before.
 ```
 
 identity\_link\_checks row\: verdict token plus the new nullable proof\_source column \(migration v10\)
@@ -1377,6 +1446,30 @@ Migrated
 The migration chain runs each head in order; v10 is appended after schema_v9::run_migration, and the new module is declared beside schema_v9.
 ```
 
+identity\_link\_checks row\: verdict token plus the new nullable proof\_source column \(migration v10\)
+
+crates\/adapter\-duckdb\/src\/identity\_link\_checks\.rs\:33
+
+Consumer
+
+Migrated
+
+```text
+LATEST_CHECKS_SQL selects no proof_source today, so without this the column would be written and never read: the source must appear in both the inner projection and the outer SELECT, beside verdict and inside the same recency window.
+```
+
+identity\_link\_checks row\: verdict token plus the new nullable proof\_source column \(migration v10\)
+
+crates\/adapter\-http\-viewer\/src\/lib\.rs\:118
+
+Consumer
+
+UnchangedCompatible
+
+```text
+The viewer reads checks through the SAME IdentityLinkCheckReadPort implemented by adapter-duckdb - there is no separate viewer read adapter. It threads the rows into link_view and constructs no LatestCheck, so the added field reaches it without a change here; the rendering change lives in viewer-domain.
+```
+
 ##### Not applicable
 
 None.
@@ -1542,13 +1635,13 @@ a pre-v10 row whose source was never recorded from a row whose source is genuine
 ```
 
 ```text
-The standing one link shows in identity list and on a viewer person page
+The standing one link shows in identity list, in identity verify and on a viewer person page: one line naming the DID, the account by login AND by numeric GitHub id, which source proved it, and the check age
 ```
 
-LinkStanding
+LinkStanding \+ Option\<ProofSource\>
 
 ```text
-a social-accounts link that was removed from one that never existed; both read ProofGone(link_absent)
+a social-accounts link that was removed from one that never existed (both read ProofGone(link_absent)); which of several Bluesky links proved it; and, on a pre-v10 row, which source proved it, since the line then carries no source phrase
 ```
 
 ```text
@@ -2173,6 +2266,64 @@ a store whose recorded version exceeds supported_version is refused at open with
 
 ```text
 Four distinct stored shapes exist (a pre-v10 row, a v10 row with a source, a row with an unknown token at the same version, and a store whose version exceeds the binary); they are enumerated against the real store in the adapter probe test.
+```
+
+###### Evidence
+
+None.
+
+###### L12
+
+```text
+The proof source is display-only and complete: Associated carries Some(source) exactly when the deciding check recorded one and None for a pre-v10 row, while every authority and contest decision IGNORES it - which DID is associated, when an account reads Contested, and what may_sign and may_sign_from_checks permit are identical whatever the source says or whether it is absent.
+```
+
+Invariant
+
+Domain
+
+claim\-domain\:\:identity\_link\:\:link\_view
+
+###### Treatment
+
+Broad
+
+###### Generator
+
+```text
+link records over two DIDs and two account ids x deciding checks in {verified with source bio, verified with source social_accounts, verified with NO source (a pre-v10 row), link_absent, link_different_did, handle_unresolved, no_bio, account_not_found} x 0 to 3 checks per link in any order, including two DIDs verified for one account
+```
+
+12 records\, 512 cases
+
+proptest default seed\, regressions persisted
+
+###### Must include
+
+```text
+a verified pre-v10 row with no source, which must read Associated with None rather than refuse or default to bio
+```
+
+```text
+two DIDs verified for one account, one with each source and one with none, which must all read Contested with no source influence
+```
+
+```text
+the same world run twice with the sources swapped, which must give identical standings apart from the printed source
+```
+
+one link\_view call\, one may\_sign call
+
+```text
+proptest shrinking on the record and check lists
+```
+
+```text
+the standing and the permit are computed for the generated world and again for the same world with every source erased to None; the two must agree on everything except the source field itself
+```
+
+```text
+erasing or swapping the sources changes any standing, any Contested verdict or any permit; or a pre-v10 verified row reads as anything other than Associated with None
 ```
 
 ###### Evidence
@@ -2804,7 +2955,7 @@ quint run found a trace reaching verdict verified with source social_accounts an
 docs\/architecture\/models\/github\_social\_accounts\_proof\.qnt
 
 ```text
-the proof reaching a public driving port
+the proof, and the proof source, reaching a public driving port
 ```
 
 PublicReachability
@@ -2814,7 +2965,7 @@ Pass
 DesignedNotBuilt
 
 ```text
-Chain: the public GET /users/{login} and GET /users/{login}/social_accounts bodies plus resolve_identity answers reach bluesky_profile_ref and check_link_with_social (crates/claim-domain/src/identity_link.rs:254, extended), whose ProvenLink reaches LinkDraft::new (:295, existing) and the record_check port (crates/ports/src/identity_link_check.rs:30, migrated), observed at the openlore identity link and openlore identity verify stdout and at the published sameAs record on the PDS. Acyclic, every site named, none built yet.
+Verdict chain: the public GET /users/{login} and GET /users/{login}/social_accounts bodies plus resolve_identity answers reach bluesky_profile_ref and check_link_with_social (crates/claim-domain/src/identity_link.rs:254, extended), whose ProvenLink reaches LinkDraft::new (:295, existing) and the record_check port (crates/ports/src/identity_link_check.rs:30, migrated), observed at the openlore identity link and openlore identity verify stdout and at the published sameAs record on the PDS. Source chain, for E14: the recorded proof_source column (crates/adapter-duckdb/src/identity_link_checks.rs:104, migration v10) is selected by LATEST_CHECKS_SQL (:33) and decoded (:119) into LinkCheck (crates/ports/src/identity_link_check.rs:30), carried over IdentityLinkCheckReadPort::latest_checks into LatestCheck (crates/claim-domain/src/identity_link.rs:445) and by link_view (:571) into LinkStanding::Associated (:459), printed by the CLI renderer (crates/cli/src/render/identity.rs:85) and the viewer renderer (crates/viewer-domain/src/linked_identity.rs:152). Both chains are acyclic, every site is named, and none is built yet.
 ```
 
 ###### Evidence
