@@ -639,13 +639,14 @@ fn an_imported_repo_moves_to_the_owned_list_when_its_owner_account_is_verified()
 /// Scenario Outline: A moved suggestion is published only while its owner account's bio still holds her DID
 ///   Given tidal-sdk-notes moved to priya-tidal's list when Priya verified that account
 ///   And she is looking at the preview of "priya-tidal/tidal-sdk-notes embodies documentation-first"
+///   And that account lists no Bluesky profile link, so its bio is its only proof
 ///   And <change>
 ///   When she presses "Publish to my repo"
 ///   Then <outcome>
 ///   Examples:
 ///     | change                                               | outcome |
 ///     | nothing changed on GitHub                            | her Bluesky repo holds that one claim |
-///     | she removed her DID from the priya-tidal bio meanwhile | she sees "Your DID is no longer in the bio of github.com/priya-tidal, so nothing was published. Put your DID back, verify the account, then publish again." and nothing is written |
+///     | she removed her DID from the priya-tidal bio meanwhile | she sees "Nothing was published: github.com/priya-tidal neither names your DID in its bio nor lists a Bluesky link that resolves to it. Add your Bluesky profile link to the GitHub social accounts, or put the DID back in the bio while that fallback stands, verify the account, then publish again." and nothing is written |
 /// ```
 #[test]
 fn a_moved_suggestion_is_published_only_while_its_owner_accounts_bio_holds_her_did() {
@@ -662,7 +663,7 @@ fn a_moved_suggestion_is_published_only_while_its_owner_accounts_bio_holds_her_d
 
         if bio_removed {
             assert!(
-                browser.page.shows("Your DID is no longer in the bio of github.com/priya-tidal, so nothing was published. Put your DID back, verify the account, then publish again."),
+                browser.page.shows("Nothing was published: github.com/priya-tidal neither names your DID in its bio nor lists a Bluesky link that resolves to it. Add your Bluesky profile link to the GitHub social accounts, or put the DID back in the bio while that fallback stands, verify the account, then publish again."),
                 "{}",
                 browser.page.text()
             );

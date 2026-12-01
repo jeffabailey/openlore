@@ -290,10 +290,19 @@ pub fn listing_failure_message(failure: ListingFailure) -> &'static str {
     }
 }
 
-/// AC-001.7: the fix for an account whose proof no longer holds.
+/// AC-001.7: the fix for an account whose proof no longer holds. BOTH
+/// public sources are named (ADR-ADR-002), with the social-accounts link
+/// first, because that is the proof going forward and the bio is the
+/// fallback on its way out. It never asks the owner to tidy a link they
+/// pasted — a share query or a fragment is stripped before admission — and
+/// never says a Bluesky handle does not exist, since what a check can see
+/// is a document that does not confirm the handle.
 pub fn needs_reverifying_message(login: &str) -> String {
     format!(
-        "Your DID is no longer in the bio of github.com/{login}. Put it back, then verify on the GitHub step."
+        "github.com/{login} no longer proves your DID: its bio does not name it, and its \
+         social accounts list no Bluesky link that resolves to it. Add your Bluesky profile \
+         link to the GitHub social accounts, or put the DID back in the bio while that \
+         fallback stands, then verify on the GitHub step."
     )
 }
 

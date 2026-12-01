@@ -1,0 +1,108 @@
+//! `proof_sources` — the ONE owner, in this crate, of "read the owner's
+//! second public proof source and resolve the plan it names, in THIS
+//! request" (ADR-ADR-002).
+//!
+//! Three composition points need it — the publish gate's per-request memo
+//! (`routes::review`), the GitHub link route (`routes::github_link`) and the
+//! scan's re-verification gate (`scan`) — and they must spend the same
+//! requests in the same order, so the order lives here and nowhere else:
+//!
+//! 1. the bio decides first, free, from the body the caller already read, so
+//!    a bio that proves the link reads NOTHING more (L5);
+//! 2. otherwise exactly one `GET /users/{login}/social_accounts`;
+//! 3. then exactly the handles the pure plan names — at most
+//!    `BLUESKY_LINK_LIMIT`, deduped, none at all when a DID-form link
+//!    already proves it (L6) — through the app's wired lookup.
+//!
+//! Nothing here decides: every answer, outage included, is carried to the
+//! pure core as data, and the "a planned handle nobody answered is an
+//! outage" rule is the core's own `resolution_of`, not a copy of it.
+
+use ports::claim_domain::identity_link::{
+    bio_proves, handles_to_resolve, resolution_of, GithubObservation, HandleResolution,
+    SocialRead,
+};
+use ports::{GithubError, IdentityLookupError};
+
+use crate::http::App;
+
+/// The owner's second source as one request read it.
+pub(crate) struct ProofSources {
+    social: SocialRead<GithubError>,
+    resolutions: Vec<(String, HandleResolution)>,
+}
+
+impl ProofSources {
+    /// The second source and a resolver over the answers THIS request
+    /// collected, ready for the pure decider. The resolver answers from the
+    /// core's own rule, so an unanswered planned handle is an outage here
+    /// exactly as it is at the publish gate.
+    pub(crate) fn into_decider(
+        self,
+    ) -> (
+        SocialRead<GithubError>,
+        impl FnMut(&str) -> HandleResolution,
+    ) {
+        let resolutions = self.resolutions;
+        (self.social, move |handle: &str| {
+            resolution_of(&resolutions, handle)
+        })
+    }
+
+    /// The same two answers as the values the signing gate takes
+    /// (`OwnerProofRead::Proof`): the entries read and the resolution pairs.
+    /// `None` when a source could not be read at all — the gate is then
+    /// `Unfinished` and nothing is decided either way (fail closed).
+    pub(crate) fn as_gate_input(self) -> Option<(Vec<SocialAccountsRead>, ResolutionsRead)> {
+        match self.social {
+            SocialRead::NotNeeded => Some((Vec::new(), Vec::new())),
+            SocialRead::Accounts(accounts) => Some((accounts, self.resolutions)),
+            SocialRead::Unreadable(_) => None,
+        }
+    }
+}
+
+/// The entries one social-accounts read served.
+pub(crate) type SocialAccountsRead = ports::SocialAccount;
+
+/// The answers one request collected for the handles the plan named.
+pub(crate) type ResolutionsRead = Vec<(String, HandleResolution)>;
+
+/// Read the owner's second source for `observation` in this request, in the
+/// order above.
+pub(crate) async fn read_in_request(
+    app: &App,
+    owner_did: &str,
+    observation: &GithubObservation,
+) -> ProofSources {
+    if bio_proves(observation, owner_did) {
+        return ProofSources {
+            social: SocialRead::NotNeeded,
+            resolutions: Vec::new(),
+        };
+    }
+    let accounts = match app.github.read_social_accounts(&observation.login).await {
+        Ok(accounts) => accounts,
+        Err(failure) => {
+            return ProofSources {
+                social: SocialRead::Unreadable(failure),
+                resolutions: Vec::new(),
+            }
+        }
+    };
+    let mut resolutions = Vec::new();
+    for handle in handles_to_resolve(observation, &accounts, owner_did) {
+        let answer = match app.identity.resolve_identity(&handle).await {
+            Ok(identity) => HandleResolution::Did(identity.did),
+            Err(IdentityLookupError::NotFound) => HandleResolution::NoAccount,
+            Err(IdentityLookupError::Unavailable { detail }) => {
+                HandleResolution::Unavailable(detail)
+            }
+        };
+        resolutions.push((handle, answer));
+    }
+    ProofSources {
+        social: SocialRead::Accounts(accounts),
+        resolutions,
+    }
+}

@@ -168,7 +168,8 @@ fn priya_can_publish_her_link_in_the_minute_before_github_shows_her_bio_change()
 ///   Given Priya published her link in the minute before GitHub showed her bio change, and that minute has passed
 ///   And Maria pulled Priya's claims
 ///   When Maria re-checks her links
-///   Then she is told Priya's bio names no DID
+///   Then she is told no Bluesky profile link in Priya's social accounts names her DID,
+///     and her bio names none either
 ///   And her linked identities show Priya's claim on github:priyaraman as "proof gone"
 ///   And Priya's link is still in her repo, unretracted
 /// ```
@@ -189,13 +190,13 @@ fn maria_sees_that_a_link_published_before_github_showed_priyas_bio_change_has_l
 
     let checked = maria_identity(&env, &world.github, &["verify"]);
 
-    assert_verify_reported(&checked, priya_account(), Verdict::DidMissing);
+    assert_verify_reported(&checked, priya_account(), Verdict::LinkAbsent);
     let listed = maria_identity(&env, &world.github, &["list"]);
     assert_shown(
         &listed,
         Persona::Priya.did(),
         priya_account(),
-        Shown::ProofGone(Verdict::DidMissing),
+        Shown::ProofGone(Verdict::LinkAbsent),
     );
     assert_eq!(
         then_pds_holds_self_attested_link(&world, Persona::Priya),

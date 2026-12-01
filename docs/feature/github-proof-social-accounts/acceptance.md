@@ -506,7 +506,7 @@ Tested
 tests\/acceptance\/github\_proof\_social\_accounts\.rs\:\:my\_bluesky\_link\_in\_my\_social\_accounts\_proves\_my\_did\_with\_nothing\_in\_my\_bio
 
 ```text
-The source is asserted exclusively: the verified line must name the source that proved the check and must NOT name the other one beside it, which is what a containment check alone would let through. The account number and the source must sit on that one line, so a number or a phrase printed elsewhere in the output does not satisfy it. The viewer rendering of the same facts has its own row and its own locator, and it is the one that also observes a row with no recorded source naming none
+The source is asserted exclusively: the line must name the source that proved the check and must NOT name the other one, which is what containment alone would let through, and both facts must sit on that one line. The third state, a verified line whose check recorded NO source, has no command-line stimulus and is accepted as such: every passing check this binary records carries a source, so only a store row written before that column existed could produce it, and that row is pinned where it is written and read - at the store and at the standing projection - and the sourceless LINE is pinned at the viewer surface, which generates all three states. The command-line branch is one optional value away from the pinned ones; a dedicated pre-change store fixture for it would observe the fixture rather than the product
 ```
 
 ###### Obligations
@@ -957,6 +957,66 @@ This observes the publish side; the command-line side of the same world is the p
 ###### Obligations
 
 
+
+##### Covers
+
+P3
+
+```text
+An owner of the hosted review app confirms a publish after the DID left the bio of an account that lists no Bluesky profile link
+```
+
+```text
+The page says nothing was published, names the account, says that it neither names the DID in its bio nor lists a Bluesky link that resolves to it, and tells the owner to add the Bluesky profile link to the GitHub social accounts or to put the DID back while that fallback stands, verify, then publish again; and nothing is written
+```
+
+```text
+When my publish is refused I read which account failed and both ways I can fix it, not only the one that is on its way out
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_repos\_and\_accounts\_several\.rs\:\:a\_bio\_edited\_between\_preview\_and\_confirm\_stops\_the\_publish
+
+```text
+A page that named only the bio route would fail, and so would one that asked the owner to tidy a link they pasted. What this does not pin is the second page of the same family, the account card that asks for a re-verify, whose production wording is still the bio-only sentence and whose pin therefore passes while that text stands; it moves with that wording decision
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P3
+
+```text
+An owner of the hosted review app opens the repo list of an account whose proof no longer holds
+```
+
+```text
+The card says the account no longer proves the DID, naming both places that were checked - its bio does not name it and its social accounts list no Bluesky link that resolves to it - tells the owner to add the Bluesky profile link or put the DID back while that fallback stands, then verify, and shows no repo list until then
+```
+
+```text
+When my account stops proving my DID I read which of the two places failed and both ways to fix it, in the place where I would fix it
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_repos\_and\_accounts\.rs\:\:an\_account\_that\_needs\_re\_verifying\_shows\_no\_repo\_list
+
+```text
+A card naming only the bio route would fail, and so would one that asked the owner to tidy a link they pasted or claimed a Bluesky handle does not exist. What it does not pin is the refusal page of the publish path, which carries the same two-source promise in its own words and has its own row
+```
+
+###### Obligations
+
+None.
 
 ## Expectations
 

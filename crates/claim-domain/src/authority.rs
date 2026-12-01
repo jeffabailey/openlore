@@ -22,7 +22,7 @@ use std::cmp::Reverse;
 use chrono::{DateTime, Utc};
 
 use crate::identity_link::{
-    bio_verdict, check_link_with_social, is_did_shaped, link_predicate, BioVerdict, CheckVerdict,
+    check_link_with_social, is_did_shaped, link_predicate, resolution_of, CheckVerdict,
     GithubObservation, HandleResolution, ProofCheck, SocialAccount, SocialRead,
 };
 use crate::Did;
@@ -248,7 +248,7 @@ pub fn may_sign(
                 user_id: owner_id,
                 bio: bio.map(str::to_string),
             };
-            let answered = |handle: &str| answer_for(resolutions, handle);
+            let answered = |handle: &str| resolution_of(resolutions, handle);
             match check_link_with_social::<()>(
                 &Did(signer.to_string()),
                 &observed,
@@ -270,21 +270,6 @@ pub fn may_sign(
             }
         }
     }
-}
-
-/// What the shell's resolver answered for `handle`. A planned handle the
-/// shell supplied no answer for is an OUTAGE, never "no account holds it":
-/// the gate must not disprove a link on a resolution it never made.
-fn answer_for(resolutions: &[(String, HandleResolution)], handle: &str) -> HandleResolution {
-    resolutions
-        .iter()
-        .find(|(resolved, _)| resolved == handle)
-        .map(|(_, answer)| answer.clone())
-        .unwrap_or_else(|| {
-            HandleResolution::Unavailable(format!(
-                "{handle} was not resolved in this request"
-            ))
-        })
 }
 
 /// The refusal to explain to the signer: a rename is named (and a new scan

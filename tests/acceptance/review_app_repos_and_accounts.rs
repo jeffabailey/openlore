@@ -359,10 +359,10 @@ fn priya_chooses_and_saves_with_the_keyboard_only() {
 /// ```gherkin
 /// @US-RRA-001 @AC-001.7 @error @contract-shape:unbounded-preservation
 /// Scenario: An account that needs re-verifying shows no repo list
-///   Given Priya's DID is no longer in the bio of github.com/priyaraman, and a scan noticed
+///   Given neither the bio nor the social accounts of github.com/priyaraman names Priya's DID, and a scan noticed
 ///   When she opens "Choose repos"
 ///   Then she sees no repo list for priyaraman
-///   And she sees "Your DID is no longer in the bio of github.com/priyaraman. Put it back, then verify on the GitHub step." with a link to the GitHub step
+///   And she sees "github.com/priyaraman no longer proves your DID: its bio does not name it, and its social accounts list no Bluesky link that resolves to it. Add your Bluesky profile link to the GitHub social accounts, or put the DID back in the bio while that fallback stands, then verify on the GitHub step." with a link to the GitHub step
 /// ```
 #[test]
 fn an_account_that_needs_re_verifying_shows_no_repo_list() {
@@ -375,7 +375,7 @@ fn an_account_that_needs_re_verifying_shows_no_repo_list() {
 
     assert!(listed_repos(&page, Account::Priyaraman).is_empty());
     assert!(
-        page.shows("Your DID is no longer in the bio of github.com/priyaraman. Put it back, then verify on the GitHub step."),
+        page.shows("github.com/priyaraman no longer proves your DID: its bio does not name it, and its social accounts list no Bluesky link that resolves to it. Add your Bluesky profile link to the GitHub social accounts, or put the DID back in the bio while that fallback stands, then verify on the GitHub step."),
         "{}",
         page.text()
     );

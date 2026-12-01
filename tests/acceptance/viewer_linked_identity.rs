@@ -130,9 +130,9 @@ fn rachels_contributor_page_shows_her_github_account_as_verified() {
 ///     | did:plc:test-jeff   | none                                                               | 2026-11-01 09:00 | github:jeff-at-work is contested — did:plc:test-jeff claims it |
 ///     | did:plc:rachel-test | none                                                               | 2026-10-01 18:00 | did:plc:rachel-test claims github:rachelk — not checked (records R1, R2) |
 ///     | did:plc:rachel-test | none                                                               | 2026-10-01 18:00 | did:plc:rachel-test claims github:rachel-old — not checked (record R3) |
-///     | did:plc:rachel-test | 10:00, after its bio stopped naming a DID                          | 2026-10-01 18:00 | did:plc:rachel-test claims github:rachelk — proof gone (did_missing), checked today (records R1, R2) |
-///     | did:plc:rachel-test | 11:00, after its bio named a stranger's DID                        | 2026-10-01 18:00 | did:plc:rachel-test claims github:rachelk — proof gone (different_did), checked today (records R1, R2) |
-///     | did:plc:rachel-test | 12:00, after its bio was removed                                   | 2026-10-01 18:00 | did:plc:rachel-test claims github:rachelk — proof gone (no_bio), checked today (records R1, R2) |
+///     | did:plc:rachel-test | 10:00, after its bio stopped naming a DID                          | 2026-10-01 18:00 | did:plc:rachel-test claims github:rachelk — proof gone (link_absent), checked today (records R1, R2) |
+///     | did:plc:rachel-test | 11:00, after its bio named a stranger's DID                        | 2026-10-01 18:00 | did:plc:rachel-test claims github:rachelk — proof gone (link_absent), checked today (records R1, R2) |
+///     | did:plc:rachel-test | 12:00, after its bio was removed                                   | 2026-10-01 18:00 | did:plc:rachel-test claims github:rachelk — proof gone (link_absent), checked today (records R1, R2) |
 ///     | did:plc:rachel-test | 13:00, after the account was deleted                               | 2026-10-01 18:00 | did:plc:rachel-test claims github:rachelk — proof gone (account_not_found), checked today (records R1, R2) |
 /// ```
 /// "none" means Jeff never checked github "rachelk"; a timed entry means he
@@ -175,32 +175,32 @@ fn every_link_standing_reads_in_the_viewer_exactly_as_identity_list_prints_it() 
         ("jeff, 31 days later", MY_DID, THIRTY_ONE_DAYS_LATER, None),
         ("rachel, not checked", RACHEL_DID, SAME_DAY, None),
         (
-            "rachel, did_missing",
+            "rachel, bio dropped the DID",
             RACHEL_DID,
             SAME_DAY,
             Some((
                 |w| bio_drops_the_did(w, RACHEL_GH),
-                Verdict::DidMissing,
+                Verdict::LinkAbsent,
                 "2026-10-01T10:00:00Z",
             )),
         ),
         (
-            "rachel, different_did",
+            "rachel, bio named a stranger",
             RACHEL_DID,
             SAME_DAY,
             Some((
                 |w| bio_names(w, RACHEL_GH, STRANGER_DID),
-                Verdict::DifferentDid,
+                Verdict::LinkAbsent,
                 "2026-10-01T11:00:00Z",
             )),
         ),
         (
-            "rachel, no_bio",
+            "rachel, bio removed",
             RACHEL_DID,
             SAME_DAY,
             Some((
                 |w| bio_is(w, RACHEL_GH, None),
-                Verdict::NoBio,
+                Verdict::LinkAbsent,
                 "2026-10-01T12:00:00Z",
             )),
         ),

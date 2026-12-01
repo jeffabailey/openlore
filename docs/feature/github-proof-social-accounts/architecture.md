@@ -230,6 +230,22 @@ Extend
 MISSED rename and wording site: bio_no_longer_holds_page still tells the user "Your DID is no longer in the bio ... Put your DID back", though the refusal now means neither source proved it. Rename it to proof_no_longer_holds_page and correct the text.
 ```
 
+crates\/review\-domain\/src\/views\/repos\.rs
+
+Extend
+
+```text
+MISSED wording site, the second one under the two-source refusal rule: needs_reverifying_message says "Your DID is no longer in the bio ... Put it back", though its own doc comment already says "whose proof no longer holds". Its pin passes on the old sentence, so the surface is green and wrong.
+```
+
+crates\/openlore\-review\-app\/src\/proof\_sources\.rs
+
+Create
+
+```text
+The request shell the publish-gate repair needs: it owns the two-source read loop in one place - the owner profile, the social accounts when the bio does not prove, and the resolutions for exactly the handles handles_to_resolve planned - and hands the collected answers to the pure gate. Declared now because the gate repair gave the review app a resolving shell that the earlier closure did not name.
+```
+
 tests\/acceptance\/github\_proof\_social\_accounts\.rs
 
 #### Verification
@@ -245,6 +261,8 @@ cargo xtask check-arch
 cargo test -p review-domain
 cargo test --test review_app_core --test review_app_repos_and_accounts_core
 cargo test -p viewer-domain
+cargo test -p openlore-review-app
+cargo test --test review_app_identity_link_readers --test viewer_linked_identity
 ```
 
 #### Supports
@@ -462,6 +480,10 @@ Test-time bound: every law below runs in the default suite inside the project de
 Test substrate of the atproto side, as the authored oracle pins it at tests/acceptance/support/identity_links.rs: the CLI learns the resolver and directory base from OPENLORE_ATPROTO_DIRECTORY_BASE (one base for resolveHandle and the DID documents) and admits plain http to a loopback address only from OPENLORE_ALLOW_LOOPBACK_HTTP=1 in a debug build. Bounds: an unset base means the production endpoints; a set-but-blank base is refused; a non-loopback or non-https base under the production policy is refused by url_admissible before any connection; the loopback variable is refused outright by a release build. Both are read only in the CLI composition root beside IdentityLookup::guarded_for_cli. Production carries neither variable and keeps TransportPolicy::HttpsPublicOnly. This mirrors OPENLORE_GITHUB_API_BASE, which the same acceptance harness already uses for the GitHub side.
 ```
 
+```text
+Test-target selection fact, which the candidate reviewer F4 exposed as a hole: the acceptance targets of this workspace live in TWO manifests, not one - 101 [[test]] entries in crates/cli/Cargo.toml and 21 in crates/openlore-review-app/Cargo.toml - so no single package-level run reaches them all, and four retired-pin scenarios hid in the gap where the declared list named neither. Verified per target: review_app_repos_and_accounts, review_app_repos_and_accounts_imports and review_app_repos_and_accounts_several are registered in the review-app manifest, so cargo test -p openlore-review-app reaches them; review_app_identity_link_readers and viewer_linked_identity are registered in the cli manifest, so they need their own --test entry, since -p cli would run all 101. Both are now declared verification commands. The rule for anything added later: a new acceptance target is reachable only from the manifest that registers it, so declaring the oracle file is not declaring a way to run it.
+```
+
 ##### Reuse
 
 bio\_verdict
@@ -614,14 +636,14 @@ Extend
 The insert-only check table is the right home for the proof source: one nullable column carried by the v10 head, which rewrites the table to widen the v7 verdict CHECK while preserving every row and its check_id, rather than a second table that readers would have to join.
 ```
 
-verdict\_plainly
+check\_plainly
 
-crates\/cli\/src\/render\/identity\.rs\:85
+crates\/cli\/src\/render\/identity\.rs\:108
 
 Extend
 
 ```text
-It is the single plain-language owner of what a verdict means; it gains wording for the three new tokens, the source phrase and the remediation naming the social-accounts field, and keeps the retired tokens so historical rows still read.
+It is the single plain-language owner of what a verdict means; it gained wording for the three new tokens and takes the proof source beside the verdict, with source_phrase and remediation_for beside it for the E14 line and the social-accounts remediation, and it keeps the retired tokens so historical rows still read. The landed name is check_plainly, which replaced the bio-only verdict_plainly.
 ```
 
 bio\_verdict
@@ -894,14 +916,44 @@ Extend
 The port module gains the RE-EXPORT of claim_domain::identity_link::SocialAccount, beside the existing RepoFacts and RepoOwnerKind re-export, so the GithubPort trait can name the value in read_social_accounts without ports owning it and without claim-domain depending on ports. The type itself is created and owned in claim-domain, which authority::OwnerProofRead also names.
 ```
 
-bio\_no\_longer\_holds\_page
+proof\_no\_longer\_holds\_page
 
-crates\/review\-domain\/src\/views\/publish\.rs\:393
+crates\/review\-domain\/src\/views\/publish\.rs\:399
 
 Replace
 
 ```text
-The name and the sentence both state something false once the gate reads two sources, so the page builder is replaced by proof_no_longer_holds_page rather than patched around; it is the single owner of what this refusal says to the user.
+The old name and sentence, bio_no_longer_holds_page, both stated something false once the gate reads two sources, so the page builder was replaced rather than patched around; it is the single owner of what this refusal says to the user, and the replacement has landed under the declared name.
+```
+
+needs\_reverifying\_message
+
+crates\/review\-domain\/src\/views\/repos\.rs\:294
+
+Extend
+
+```text
+It is the single owner of the sentence the repos step shows an account whose proof no longer holds; the two-source wording belongs in it, exactly as it belongs in proof_no_longer_holds_page, rather than in a second message that could drift from it.
+```
+
+resolution\_of
+
+crates\/claim\-domain\/src\/identity\_link\.rs\:569
+
+CreateNew
+
+```text
+The craft dedupe round hoisted the missing-answer rule into one pure owner, which is better than the design had it: a planned handle nobody resolved yields Unavailable, never a refusal, so no caller can disprove a link on a resolution nobody made. It replaces the per-caller lookup the gate decision described, and serves the publish gate and every request shell that cannot resolve lazily.
+```
+
+read\_in\_request
+
+crates\/openlore\-review\-app\/src\/proof\_sources\.rs\:73
+
+CreateNew
+
+```text
+No existing symbol owned the request-scoped two-source read loop; leaving it inline in each route would have restated the plan and the budget in two shells, which is what handles_to_resolve exists to prevent.
 ```
 
 ##### Impact
@@ -1334,6 +1386,26 @@ Migrated
 
 ```text
 The page names BOTH sources and offers the social-accounts remediation first, consistent with the B6 and Y4 wording facts: it says the account neither names the DID in its bio nor lists a Bluesky link that resolves to it, and asks the user to add their Bluesky profile link to the GitHub social accounts (or to put the DID back in the bio while that fallback stands). It never asks the user to strip a share query or a fragment from the link they pasted, and it never says the handle does not exist when a handle merely failed to resolve.
+```
+
+renderer
+
+crates\/review\-domain\/src\/views\/repos\.rs\:294
+
+Migrated
+
+```text
+Same two-source wording rule as crates/review-domain/src/views/publish.rs: the message names BOTH sources - the account neither names the DID in its bio nor lists a Bluesky link that resolves to it - and offers the social-accounts remediation first, asking the user to add their Bluesky profile link to the GitHub social accounts, or to put the DID back in the bio while that fallback stands. It never asks the user to strip a share query or a fragment from the link they pasted, and it never says a handle does not exist when a handle merely failed to resolve. Its caller at line 362 renders it unchanged; the pin that passes on the old sentence migrates with it.
+```
+
+http\-route
+
+crates\/openlore\-review\-app\/src\/proof\_sources\.rs\:73
+
+Changed
+
+```text
+NEW module owning the request loop for the publish and share paths: it computes the handles_to_resolve plan, resolves each planned handle through the already-wired lookup, memoizes per request, and passes bio, social accounts and resolutions into OwnerProofRead, so an outage or a missing answer reaches the gate as Unfinished rather than as a refusal.
 ```
 
 ##### Agreement

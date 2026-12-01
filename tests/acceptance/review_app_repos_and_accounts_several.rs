@@ -940,10 +940,11 @@ fn github_failing_at_preview_shows_no_preview_and_publishes_nothing() {
 /// @US-RRA-010 @AC-010.2 @BR-RRA-2 @error @contract-shape:bounded-change
 /// Scenario: A bio edited between preview and confirm stops the publish
 ///   Given Priya previewed a claim about priya-tidal/ingest-bench
+///   And that account lists no Bluesky profile link
 ///   And she removed her DID from the bio of github.com/priya-tidal before confirming
 ///   When she presses "Publish to my repo"
 ///   Then nothing is written to her Bluesky repo
-///   And she sees "Your DID is no longer in the bio of github.com/priya-tidal, so nothing was published. Put your DID back, verify the account, then publish again."
+///   And she sees "Nothing was published: github.com/priya-tidal neither names your DID in its bio nor lists a Bluesky link that resolves to it. Add your Bluesky profile link to the GitHub social accounts, or put the DID back in the bio while that fallback stands, verify the account, then publish again."
 ///   And priya-tidal is marked as needing re-verify
 /// ```
 #[test]
@@ -959,7 +960,7 @@ fn a_bio_edited_between_preview_and_confirm_stops_the_publish() {
 
     assert!(world.atproto.write_attempts().is_empty(), "nothing written");
     assert!(
-        browser.page.shows("Your DID is no longer in the bio of github.com/priya-tidal, so nothing was published. Put your DID back, verify the account, then publish again."),
+        browser.page.shows("Nothing was published: github.com/priya-tidal neither names your DID in its bio nor lists a Bluesky link that resolves to it. Add your Bluesky profile link to the GitHub social accounts, or put the DID back in the bio while that fallback stands, verify the account, then publish again."),
         "{}",
         browser.page.text()
     );

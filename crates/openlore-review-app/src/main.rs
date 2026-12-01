@@ -39,6 +39,7 @@ mod routes {
     pub(crate) mod signin;
 }
 mod executor;
+mod proof_sources;
 mod scan;
 mod wiring;
 

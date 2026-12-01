@@ -17,15 +17,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use ports::claim_domain::identity_link::{
-    bio_proves, handles_to_resolve, GithubObservation, HandleResolution, SocialRead,
-};
-use ports::{AccountRepoListing, GithubError, IdentityLookupError, RepoFacts};
+use ports::claim_domain::identity_link::GithubObservation;
+use ports::{AccountRepoListing, GithubError, RepoFacts};
 use review_domain::budget::{auto_resume_wait, github_budget_allows, ScanAdmission};
 use review_domain::kpi::{utc_day, KpiEvent};
 use review_domain::lifecycle::suggestion_from_candidate;
 use review_domain::ownership::{
-    prove_ownership_from_sources, GithubAccount, OwnershipRefusal, VerifiedOwnership,
+    prove_ownership_from_sources, OwnershipRefusal, VerifiedOwnership,
 };
 use review_domain::reconcile::{add_counts, reconcile};
 use review_domain::repo_scope::{
@@ -338,7 +336,15 @@ async fn check_account(app: &App, owner_did: &str, account: &GithubLink) -> Chec
             // BOTH public sources, as the publish gate reads them: a user
             // whose bio no longer names the DID but whose social accounts
             // still hold the Bluesky link can still scan (ADR-ADR-002).
-            let (social, resolve) = second_proof_source(app, owner_did, &observed).await;
+            let observation = GithubObservation {
+                login: observed.login.to_string(),
+                user_id: observed.user_id,
+                bio: observed.bio.map(str::to_string),
+            };
+            let (social, resolve) =
+                crate::proof_sources::read_in_request(app, owner_did, &observation)
+                    .await
+                    .into_decider();
             prove_ownership_from_sources(
                 owner_did,
                 &observed,
@@ -357,54 +363,6 @@ async fn check_account(app: &App, owner_did: &str, account: &GithubLink) -> Chec
     };
     record_standing(app, owner_did, account, &checked);
     checked
-}
-
-/// The second proof source of one account check: the social accounts, read
-/// only when the bio does not already hold the DID (one extra request at
-/// most), and the handles the pure core's plan names, resolved through the
-/// app's wired lookup — at most `BLUESKY_LINK_LIMIT` of them. An unreadable
-/// read or an unreachable resolver is carried as such, and the proof then
-/// decides nothing either way.
-async fn second_proof_source(
-    app: &App,
-    owner_did: &str,
-    observed: &GithubAccount<'_>,
-) -> (
-    SocialRead<GithubError>,
-    impl FnMut(&str) -> HandleResolution,
-) {
-    let observation = GithubObservation {
-        login: observed.login.to_string(),
-        user_id: observed.user_id,
-        bio: observed.bio.map(str::to_string),
-    };
-    let mut resolved: BTreeMap<String, HandleResolution> = BTreeMap::new();
-    let social = if bio_proves(&observation, owner_did) {
-        SocialRead::NotNeeded
-    } else {
-        match app.github.read_social_accounts(&observation.login).await {
-            Ok(accounts) => {
-                for handle in handles_to_resolve(&observation, &accounts, owner_did) {
-                    let answer = match app.identity.resolve_identity(&handle).await {
-                        Ok(identity) => HandleResolution::Did(identity.did),
-                        Err(IdentityLookupError::NotFound) => HandleResolution::NoAccount,
-                        Err(IdentityLookupError::Unavailable { detail }) => {
-                            HandleResolution::Unavailable(detail)
-                        }
-                    };
-                    resolved.insert(handle, answer);
-                }
-                SocialRead::Accounts(accounts)
-            }
-            Err(failure) => SocialRead::Unreadable(failure),
-        }
-    };
-    let resolve = move |handle: &str| {
-        resolved.get(handle).cloned().unwrap_or_else(|| {
-            HandleResolution::Unavailable(format!("{handle} was not resolved in this check"))
-        })
-    };
-    (social, resolve)
 }
 
 /// Store what the check changed in the account's standing.

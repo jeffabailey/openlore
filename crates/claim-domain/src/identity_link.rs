@@ -558,6 +558,27 @@ pub enum HandleResolution {
     Unavailable(String),
 }
 
+/// The answer a request shell supplied for `handle`, from the answers it
+/// collected for exactly the handles [`handles_to_resolve`] planned.
+///
+/// A planned handle the shell supplied NO answer for is an OUTAGE, never
+/// "no account holds it": a check must not disprove a link on a resolution
+/// nobody made. One owner of that rule, for every caller that hands
+/// collected answers to [`check_link_with_social`] — the publish gate and
+/// every request shell that cannot resolve lazily.
+pub fn resolution_of(
+    resolutions: &[(String, HandleResolution)],
+    handle: &str,
+) -> HandleResolution {
+    resolutions
+        .iter()
+        .find(|(resolved, _)| resolved == handle)
+        .map(|(_, answer)| answer.clone())
+        .unwrap_or_else(|| {
+            HandleResolution::Unavailable(format!("{handle} was not resolved in this check"))
+        })
+}
+
 /// What the Bluesky links said about the signer, in the refusal precedence
 /// of L8: another DID first, else a handle resolving to no account, else no
 /// Bluesky profile link at all.

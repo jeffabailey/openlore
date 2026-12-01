@@ -13,14 +13,11 @@
 //! deadline (03-06); its Retry is a full confirm through this same route.
 
 use hyper::StatusCode;
-use std::collections::BTreeMap;
-
 use ports::claim_domain::identity_link::{
-    bio_proves, check_link_with_social, handles_to_resolve, GithubObservation, HandleResolution,
-    MalformedObservation, RecheckUnreadable, SocialRead,
+    check_link_with_social, GithubObservation, MalformedObservation, RecheckUnreadable,
 };
 use ports::claim_domain::Did;
-use ports::{GithubAccountProfile, GithubError, IdentityLookupError};
+use ports::GithubAccountProfile;
 use review_domain::failed_write::may_have_stored;
 use review_domain::link_plan::{
     confirm_link, keeps_plan_for_retry, link_preview, link_refusal_of, restore_link_plan, LinkPlan,
@@ -72,77 +69,6 @@ pub(crate) async fn preview_link(app: &App, request: &PageRequest) -> Reply {
     }
 }
 
-/// BOTH public proof sources of one request, read here and decided in the
-/// pure core: the social accounts only when the bio does not already prove
-/// the link (one extra GitHub request at most, L5), and the handles the
-/// core's own plan names — at most four, so a crowded profile cannot
-/// amplify one request (L6). An unreadable source or an unreachable
-/// resolver is carried as such: the core then decides and records nothing.
-struct SecondSource {
-    social: SocialRead<GithubError>,
-    resolved: BTreeMap<String, HandleResolution>,
-}
-
-impl SecondSource {
-    /// The second source as the pure decider consumes it: the entries read,
-    /// and a resolver over the answers this request collected. The decider
-    /// never asks for a handle outside the plan the read followed, so an
-    /// absent one would be a defect, not a decision: it answers unavailable,
-    /// which records nothing, rather than "no account holds it".
-    fn into_decider(
-        self,
-    ) -> (
-        SocialRead<GithubError>,
-        impl FnMut(&str) -> HandleResolution,
-    ) {
-        let resolved = self.resolved;
-        let resolve = move |handle: &str| {
-            resolved.get(handle).cloned().unwrap_or_else(|| {
-                HandleResolution::Unavailable(format!("{handle} was not resolved in this request"))
-            })
-        };
-        (self.social, resolve)
-    }
-}
-
-/// Read the second source for `observation`, in this request.
-async fn second_source(
-    app: &App,
-    owner_did: &str,
-    observation: &GithubObservation,
-) -> SecondSource {
-    if bio_proves(observation, owner_did) {
-        return SecondSource {
-            social: SocialRead::NotNeeded,
-            resolved: BTreeMap::new(),
-        };
-    }
-    let social = match app.github.read_social_accounts(&observation.login).await {
-        Ok(accounts) => accounts,
-        Err(failure) => {
-            return SecondSource {
-                social: SocialRead::Unreadable(failure),
-                resolved: BTreeMap::new(),
-            }
-        }
-    };
-    let mut resolved = BTreeMap::new();
-    for handle in handles_to_resolve(observation, &social, owner_did) {
-        let answer = match app.identity.resolve_identity(&handle).await {
-            Ok(identity) => HandleResolution::Did(identity.did),
-            Err(IdentityLookupError::NotFound) => HandleResolution::NoAccount,
-            Err(IdentityLookupError::Unavailable { detail }) => {
-                HandleResolution::Unavailable(detail)
-            }
-        };
-        resolved.insert(handle, answer);
-    }
-    SecondSource {
-        social: SocialRead::Accounts(social),
-        resolved,
-    }
-}
-
 /// A proven link whose preview could not be kept (U-37): nothing to
 /// confirm, nothing published, and GitHub is not blamed.
 fn preview_not_saved(login: &str) -> Reply {
@@ -174,9 +100,13 @@ async fn kept_link_plan(
         .map_err(|error| refusal_of(&error))?;
     let now = unix_now_secs();
     let observation = observation_of(&profile);
-    let (social, resolve) = second_source(app, &session.owner_did, &observation)
-        .await
-        .into_decider();
+    let (social, resolve) = crate::proof_sources::read_in_request(
+        app,
+        &session.owner_did,
+        &observation,
+    )
+    .await
+    .into_decider();
     let plan = link_preview(
         &session.owner_did,
         &observation,
@@ -250,9 +180,10 @@ async fn proven_again(
         .await
         .map_err(|error| refused(link_refusal_of(&error)))?;
     let observation = observation_of(&profile);
-    let (social, resolve) = second_source(app, plan.owner_did(), &observation)
-        .await
-        .into_decider();
+    let (social, resolve) =
+        crate::proof_sources::read_in_request(app, plan.owner_did(), &observation)
+            .await
+            .into_decider();
     // Fail closed: a source this request could not read decides nothing, so
     // the confirm writes nothing — exactly as an answer naming no account.
     let fresh = match check_link_with_social(

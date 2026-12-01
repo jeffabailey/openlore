@@ -9,10 +9,7 @@ use ports::claim_domain::authority::{
     may_sign, owner_to_read, refusal_to_explain, OwnerProofRead, PermitBasis, RepoRead,
     SigningPermit, SigningRefusal,
 };
-use ports::claim_domain::identity_link::{
-    bio_proves, handles_to_resolve, GithubObservation, HandleResolution, SocialAccount,
-};
-use ports::IdentityLookupError;
+use ports::claim_domain::identity_link::{GithubObservation, HandleResolution, SocialAccount};
 use ports::{GithubAccountProfile, RepoFacts};
 use review_domain::edits::{edit_claim, philosophy_choices};
 use review_domain::kpi::ActedOrigin;
@@ -716,35 +713,19 @@ impl<'a> PublishChecks<'a> {
             user_id: profile.id,
             bio: bio.clone(),
         };
-        if bio_proves(&observed, self.owner_did) {
-            return ProofAnswer::Proof {
+        // One owner of what this request reads and resolves
+        // (`crate::proof_sources`): a source it could not read decides
+        // nothing either way, so the gate finishes nothing.
+        match crate::proof_sources::read_in_request(self.app, self.owner_did, &observed)
+            .await
+            .as_gate_input()
+        {
+            Some((social_accounts, resolutions)) => ProofAnswer::Proof {
                 bio,
-                social_accounts: Vec::new(),
-                resolutions: Vec::new(),
-            };
-        }
-        let Ok(social_accounts) = self.app.github.read_social_accounts(&profile.login).await else {
-            return ProofAnswer::Unfinished;
-        };
-        // Exactly the handles the pure plan names — at most four, deduped,
-        // and none at all when a DID-form link already proves it. Every
-        // answer, outage included, is carried to the gate as data: the gate
-        // decides, this only reads.
-        let mut resolutions = Vec::new();
-        for handle in handles_to_resolve(&observed, &social_accounts, self.owner_did) {
-            let answer = match self.app.identity.resolve_identity(&handle).await {
-                Ok(identity) => HandleResolution::Did(identity.did),
-                Err(IdentityLookupError::NotFound) => HandleResolution::NoAccount,
-                Err(IdentityLookupError::Unavailable { detail }) => {
-                    HandleResolution::Unavailable(detail)
-                }
-            };
-            resolutions.push((handle, answer));
-        }
-        ProofAnswer::Proof {
-            bio,
-            social_accounts,
-            resolutions,
+                social_accounts,
+                resolutions,
+            },
+            None => ProofAnswer::Unfinished,
         }
     }
 }
