@@ -92,8 +92,7 @@ fn paging_claims_with_htmx_returns_only_the_table_fragment() {
     // 312" and the page-3 Prev/Next anchors, it carries NO full-page chrome
     // (`response.is_fragment()` / NOT `is_full_page()`), and it renders confidence
     // verbatim (0.90). DELIVER materializes this first (walking skeleton).
-    let env = TestEnv::initialized();
-    seed_own_claims_via_cli(&env, 312);
+    let env = TestEnv::with_own_claims(312);
     let viewer = ViewerServer::start(&env);
 
     let page = viewer.get_htmx("/claims?page=2");
@@ -163,8 +162,7 @@ fn paging_claims_without_htmx_returns_the_full_page() {
     // (carries `<!DOCTYPE html>` + `<html>` + the My Claims chrome) AND the same
     // table region ("51–100 of 312"). Byte-equivalence vs slice-06 is the
     // guardrail in viewer_htmx_invariants.rs; here we pin the SHAPE (full page).
-    let env = TestEnv::initialized();
-    seed_own_claims_via_cli(&env, 312);
+    let env = TestEnv::with_own_claims(312);
     let viewer = ViewerServer::start(&env);
 
     let page = viewer.get("/claims?page=2");
@@ -214,8 +212,7 @@ fn claims_fragment_equals_the_full_page_table_region() {
     // first row's subject/predicate/object, the verbatim 0.90 confidence) is also
     // present in the full page — the full page is chrome wrapped around the SAME
     // fragment. Parity asserted on the observable rendered text the operator sees.
-    let env = TestEnv::initialized();
-    seed_own_claims_via_cli(&env, 312);
+    let env = TestEnv::with_own_claims(312);
     let viewer = ViewerServer::start(&env);
 
     let frag = viewer.get_htmx("/claims?page=2");
@@ -281,8 +278,7 @@ fn over_the_end_page_clamps_in_both_shapes() {
     // THEN the fragment shows "301–312 of 312" (and is a fragment) AND the full page
     // shows "301–312 of 312" (and is a full page) — neither is blank. The clamp is
     // the slice-06 DV-5 behavior, preserved across both shapes (I-HX-4 / I-HX-5).
-    let env = TestEnv::initialized();
-    seed_own_claims_via_cli(&env, 312);
+    let env = TestEnv::with_own_claims(312);
     let viewer = ViewerServer::start(&env);
 
     let frag = viewer.get_htmx("/claims?page=99");

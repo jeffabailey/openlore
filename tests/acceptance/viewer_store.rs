@@ -493,8 +493,7 @@ fn peer_claim_with_unknown_origin_still_renders() {
 fn operator_pages_through_a_large_store() {
     // GIVEN Maria has 312 signed claims (seeded through the production write path;
     // a real-sized store, US-VIEW-004 scale).
-    let env = TestEnv::initialized();
-    seed_own_claims_via_cli(&env, 312);
+    let env = TestEnv::with_own_claims(312);
 
     // WHEN she opens My Claims and goes to page 2.
     let viewer = ViewerServer::start(&env);
@@ -529,8 +528,7 @@ fn operator_pages_through_a_large_store() {
 fn last_page_is_bounded_correctly() {
     // GIVEN Maria has 312 claims (page size 50 -> 7 pages; last page is page 7,
     // rows 301–312).
-    let env = TestEnv::initialized();
-    seed_own_claims_via_cli(&env, 312);
+    let env = TestEnv::with_own_claims(312);
 
     // WHEN she is on the last page (page 7).
     let viewer = ViewerServer::start(&env);

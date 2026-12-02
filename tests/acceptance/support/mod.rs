@@ -38,7 +38,7 @@
 #![allow(dead_code)]
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 // DD-FED-10: the universe-bound state-delta assertion module (DD-3
@@ -8225,6 +8225,82 @@ pub fn seed_own_claims_via_cli(env: &TestEnv, count: usize) {
             0.90,
             &[],
         );
+    }
+}
+
+impl TestEnv {
+    /// An initialized env holding `count` own claims seeded by
+    /// [`seed_own_claims_via_cli`], the production `claim add` path (BR-VIEW-4).
+    ///
+    /// Seeding 312 claims spawns `openlore` 312 times (~97 s on CI). The first
+    /// test that needs a given `count` seeds a template home once; every test
+    /// then gets its own copy, so tests still share no state. The template is
+    /// keyed by the `openlore` binary's size and mtime, so a rebuilt binary seeds
+    /// a new one. A file lock makes concurrent test processes seed it only once.
+    /// The identity is the fixed [`FakeIdentity::jeff`], and the home holds no
+    /// absolute path (home and PDS endpoint reach the binary as env vars), so a
+    /// copied home is the same store `initialized()` + seeding would give.
+    pub fn with_own_claims(count: usize) -> Self {
+        let bin = assert_cmd::cargo::cargo_bin("openlore");
+        let meta = std::fs::metadata(&bin)
+            .unwrap_or_else(|e| panic!("stat openlore at {}: {e}", bin.display()));
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_nanos());
+        let prefix = format!("own-claims-{count}-");
+        let key = format!("{prefix}{}-{mtime}", meta.len());
+        let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("seeded-homes");
+        std::fs::create_dir_all(&root).expect("create seeded-homes dir");
+        let template = root.join(&key);
+
+        let lock = std::fs::File::create(root.join(format!("{prefix}lock")))
+            .expect("create seed lock file");
+        lock.lock().expect("lock seeded home");
+        if !template.exists() {
+            prune_stale_templates(&root, &prefix);
+            let seeded = Self::initialized();
+            seed_own_claims_via_cli(&seeded, count);
+            let staging = root.join(format!("{key}.staging"));
+            let _ = std::fs::remove_dir_all(&staging);
+            copy_tree(&seeded.home, &staging);
+            std::fs::rename(&staging, &template).expect("publish seeded home");
+        }
+        let env = Self::fresh();
+        copy_tree(&template, &env.home);
+        drop(lock);
+        env
+    }
+}
+
+/// Remove older templates with `prefix` (from earlier binaries).
+fn prune_stale_templates(root: &Path, prefix: &str) {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with(prefix) && entry.path().is_dir() {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Copy the directory tree `from` into `to` (created if absent).
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap_or_else(|e| panic!("create {}: {e}", to.display()));
+    for entry in std::fs::read_dir(from).unwrap_or_else(|e| panic!("read {}: {e}", from.display()))
+    {
+        let entry = entry.expect("dir entry");
+        let target = to.join(entry.file_name());
+        if entry.file_type().expect("file type").is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), &target)
+                .unwrap_or_else(|e| panic!("copy {}: {e}", entry.path().display()));
+        }
     }
 }
 
