@@ -304,16 +304,20 @@ esac"#
         stubs.add(
             "date",
             &format!(
-                r#"case "$*" in *%M*) echo {} ;; *) exec /bin/date "$@" ;; esac"#,
-                posture.minute
+                r#"case "$*" in *%M*) echo {} ;; *) exec '{}' "$@" ;; esac"#,
+                posture.minute,
+                real_tool("date")
             ),
         );
         // `sleep 30` is a gate's wait: it does not wait, and a loop that never
         // gives up is ended here. Any other sleep is the flip poller's.
         stubs.add(
             "sleep",
-            r#"if [ "$1" = 30 ] && [ "$(grep -c '^sleep 30' "$CALLS")" -gt 40 ]; then kill "$PPID"; fi
-/bin/sleep 0.01"#,
+            &format!(
+                r#"if [ "$1" = 30 ] && [ "$(grep -c '^sleep 30' "$CALLS")" -gt 40 ]; then kill "$PPID"; fi
+'{}' 0.01"#,
+                real_tool("sleep")
+            ),
         );
         stubs.add("curl", &curl(posture));
         stubs.add("systemctl", "exit 0");
@@ -2494,6 +2498,18 @@ fn the_error_alarm_drill_waits_out_a_busy_probe() {
         calls.matches("cloudwatch describe-alarms").count() >= 2,
         "{calls}"
     );
+}
+
+/// The real `name` on this process's `PATH`, for a stub that hands work on to it.
+/// Not a fixed `/bin/name`: NixOS has no `/bin/date` or `/bin/sleep`.
+fn real_tool(name: &str) -> String {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .map(|dir| dir.join(name))
+        .find(|candidate| candidate.is_file())
+        .unwrap_or_else(|| panic!("no `{name}` on the PATH"))
+        .display()
+        .to_string()
 }
 
 /// Everything on the real `PATH` less `absent`, after the stubs (less `absent`).
