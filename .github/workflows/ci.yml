@@ -133,12 +133,17 @@ jobs:
           cargo check ${{ matrix.scope }} --lib --bins
 
   test:
-    name: test (acceptance stage)
+    name: test (acceptance stage, shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    # Single-threaded suite (3464 tests) plus build runs 68-72 minutes on a fast
-    # runner, but a slow one reached only 2309/3464 in 90 (run 46809679942).
-    # 180 is a hang guard, not a budget; sharding is the real fix.
-    timeout-minutes: 180
+    # The single-threaded suite (3464 tests) took 56 minutes on a fast runner and
+    # reached only 2309/3464 in 90 on a slow one (run 46809679942). Four shards, each
+    # on its own runner, run a quarter of the tests after the ~19-minute build.
+    # Jobs that `needs: test` wait for every shard. The limit is a hang guard.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     needs: [fmt, clippy, deny, check-arch, check-probes, msrv]
     steps:
       # The workspace's test binaries (each linking DuckDB) outgrew the ~14 GB free on
@@ -161,7 +166,10 @@ jobs:
           printf '[profile.dev.package."*"]\ndebug = "line-tables-only"\n' >> "$CARGO_HOME/config.toml"
         env:
           CARGO_HOME: /home/runner/.cargo
+      # Every shard builds the same target; one save is enough.
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ matrix.shard == 1 }}
       - uses: taiki-e/install-action@v2
         with:
           tool: nextest
@@ -176,12 +184,16 @@ jobs:
         # target/debug with NO cli dev-dependency on the app (check-arch keeps the
         # roots disjoint), so it is built here too.
         run: cargo build --bin openlore --bin openlore-indexer --bin openlore-review-app
-      - name: cargo nextest run --workspace
+      - name: cargo nextest run --workspace (shard ${{ matrix.shard }}/4)
         # --test-threads=1 works around the OPENLORE_TEST_NOW env-var race in
-        # adapter-system-clock tests. See file header comment.
+        # adapter-system-clock tests. See file header comment. Shards run on
+        # separate runners, so the race cannot cross them.
+        # --partition count:N/4 deals each binary's tests round-robin over the
+        # shards, so the slow binaries spread evenly; the four shards together run
+        # every test exactly once.
         # --no-fail-fast: surface EVERY failing test in one run (dev feedback),
         # rather than stopping at the first — the run still fails if any test does.
-        run: cargo nextest run --workspace --test-threads=1 --no-fail-fast
+        run: cargo nextest run --workspace --test-threads=1 --no-fail-fast --partition count:${{ matrix.shard }}/4
 
   # ------------------------------------------------------------------------------------------
   # Real-I/O home of the S3 and SSM adapter (scale-to-zero-hosting D-STZ-47): RIO-1..9 and the
