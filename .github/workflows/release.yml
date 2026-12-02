@@ -8,7 +8,8 @@
 # GitHub-Release tarball names + .sha256 produced here).
 #
 # Job DAG:
-#   verify ──▶ build-release (matrix ×4) ──▶ release (sign + sbom + provenance + publish)
+#   ci-gate ─▶ [verify-gates + verify-tests ×4, only if CI did not cover the commit]
+#     ──▶ build-release (matrix ×4) ──▶ release (sign + sbom + provenance + publish)
 #                                                │
 #     # EXTENSION POINT — reserved (do NOT build here):
 #     # bump-formula  needs: [release]   ← homebrew-binary-distribution OD-HB-2
@@ -53,14 +54,110 @@ env:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # verify — re-run ci.yml's commit + acceptance gates on the tagged ref.
-  # Mirrors .github/workflows/ci.yml conventions (checkout@v4,
-  # rust-toolchain@stable, rust-cache@v2, install-action@v2, nextest
-  # --test-threads=1). No NEW gates are introduced here.
+  # ci-gate — reuse CI's verdict for the tagged commit instead of re-running it.
+  # The tag usually points at a commit main's CI already tests (often in
+  # progress when the tag lands). Wait for that CI run, then:
+  #   every required job green  -> covered=true, the verify-* jobs are skipped
+  #   any required job failed   -> fail: never release a commit CI rejected
+  #   no run / cancelled / gone -> covered=false, verify-* run every gate here
+  # Required jobs = ci.yml's commit stage + all four test shards. ci.yml's image
+  # jobs are not release gates for the CLI binaries and are ignored.
   # ---------------------------------------------------------------------------
-  verify:
-    name: verify (commit + acceptance gates)
+  ci-gate:
+    name: ci-gate (reuse CI's result for this commit)
     runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      covered: ${{ steps.gate.outputs.covered }}
+    steps:
+      - name: Wait for CI on this commit and read its verdict
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Matched against "<conclusion>\t<job name>" lines below (grep -E).
+          required=$'\t''(fmt|clippy|cargo-deny|check-arch|check-probes|msrv \(.*\)|test \(acceptance stage, shard [1-4]/4\))$'
+          deadline=$((SECONDS + 170 * 60))
+          covered=false
+          while :; do
+            run=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&per_page=1" \
+              --jq '.workflow_runs[0] | select(. != null) | "\(.id) \(.status)"')
+            if [ -z "$run" ]; then echo "No CI run for $SHA: verifying here."; break; fi
+            read -r id status <<<"$run"
+            if [ "$status" != completed ]; then
+              if [ "$SECONDS" -ge "$deadline" ]; then echo "CI run $id still $status: verifying here."; break; fi
+              echo "CI run $id is $status; waiting."; sleep 60; continue
+            fi
+            jobs=$(gh api --paginate "repos/$REPO/actions/runs/$id/jobs?per_page=100" \
+              --jq '.jobs[] | "\(.conclusion)\t\(.name)"' | grep -E "$required" || true)
+            printf '%s\n' "$jobs"
+            if grep -q '^failure' <<<"$jobs"; then
+              echo "::error::CI run $id failed a required job on $SHA; refusing to release it."; exit 1
+            fi
+            green=$(grep -c '^success' <<<"$jobs" || true)
+            shards=$(grep -cE '^success.*shard [1-4]/4' <<<"$jobs" || true)
+            if [ "$shards" -eq 4 ] && [ "$green" -ge 11 ] && ! grep -qv '^success' <<<"$jobs"; then
+              echo "CI run $id passed every required job on $SHA: verify is covered."; covered=true
+            else
+              echo "CI run $id did not finish every required job (cancelled or skipped): verifying here."
+            fi
+            break
+          done
+          echo "covered=$covered" >> "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------
+  # verify-gates / verify-tests — ci.yml's commit + acceptance gates on the tagged
+  # ref, run only when ci-gate could not reuse CI's result. Mirrors ci.yml
+  # (checkout@v4, rust-toolchain@stable, rust-cache@v2, install-action@v2,
+  # nextest --test-threads=1, 4 shards). No NEW gates are introduced here.
+  # Release jobs never save a rust cache: GitHub caps the repo at 10 GB, and
+  # rarely reused release caches evicted CI's.
+  # ---------------------------------------------------------------------------
+  verify-gates:
+    name: verify gates (fmt, clippy, deny, xtask)
+    needs: ci-gate
+    if: needs.ci-gate.outputs.covered != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - name: cargo fmt --check
+        run: cargo fmt --all -- --check
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: cargo deny check
+        run: cargo deny check
+      - name: cargo test -p xtask (arch-rule unit + integration tests)
+        run: cargo test -p xtask
+      - name: cargo xtask check-arch
+        run: cargo run -p xtask -- check-arch
+      - name: cargo xtask check-probes
+        run: cargo run -p xtask -- check-probes
+
+  verify-tests:
+    name: verify tests (shard ${{ matrix.shard }}/4)
+    needs: ci-gate
+    if: needs.ci-gate.outputs.covered != 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       # Same as ci.yml's acceptance job: the workspace's test binaries (each linking
       # DuckDB) outgrow the ~14 GB free on ubuntu-latest and ld dies with SIGBUS
@@ -74,8 +171,6 @@ jobs:
           df -h /
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
       # CI-only: dependency debuginfo drops to line tables (as in ci.yml).
       - name: Slim dependency debuginfo (CI only)
         run: |
@@ -84,39 +179,20 @@ jobs:
         env:
           CARGO_HOME: /home/runner/.cargo
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny,nextest
-      - name: cargo fmt --check
-        run: cargo fmt --all -- --check
-      - name: cargo clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: cargo deny check
-        run: cargo deny check
-      - name: cargo test -p xtask (arch-rule unit + integration tests)
-        run: cargo test -p xtask
-      - name: cargo xtask check-arch
-        run: cargo run -p xtask -- check-arch
-      - name: cargo xtask check-probes
-        run: cargo run -p xtask -- check-probes
+          tool: nextest
       - name: Build binaries the acceptance tests spawn (openlore + openlore-indexer + openlore-review-app)
-        # Several acceptance suites (appview_search, indexer_ingest,
-        # viewer_network_search, search_hide_retracted, …) spawn the `openlore`
-        # and the CROSS-package `openlore-indexer` executables via the test-support
-        # resolver, which locates them in target/debug. `nextest` builds test
-        # harnesses, NOT these `[[bin]]` targets, and cli has no dependency of any
-        # kind on openlore-indexer, dev edges included (D-STZ-45, enforced by XS-7
-        # and XS-8 in xtask) — so build them explicitly first.
-        # The test files themselves document this "Build-before-run" requirement.
-        # bluesky-claim-review-app (DWD-3): the cli review_app_walking_skeleton +
-        # review_app_self_attested_readers suites spawn `openlore-review-app` from
-        # target/debug with NO cli dev-dependency on the app (check-arch keeps the
-        # roots disjoint), so it is built here too.
+        # The acceptance suites spawn these from target/debug via the test-support
+        # resolver; nextest builds test harnesses, not `[[bin]]` targets, and cli has
+        # no dependency on openlore-indexer or the review app (D-STZ-45, DWD-3).
         run: cargo build --bin openlore --bin openlore-indexer --bin openlore-review-app
-      - name: cargo nextest run --workspace
+      - name: cargo nextest run --workspace (shard ${{ matrix.shard }}/4)
         # --test-threads=1 works around the adapter-system-clock OPENLORE_TEST_NOW
         # env-var race (see ci.yml header). Keep in lock-step with ci.yml.
-        run: cargo nextest run --workspace --test-threads=1
+        run: cargo nextest run --workspace --test-threads=1 --no-fail-fast --partition count:${{ matrix.shard }}/4
 
   # ---------------------------------------------------------------------------
   # build-release — 4 NATIVE builds (ADR-011; no cross-compile). Each runner is
@@ -127,7 +203,12 @@ jobs:
   # ---------------------------------------------------------------------------
   build-release:
     name: build ${{ matrix.triple }}
-    needs: verify
+    # Runs when CI covered the commit (verify-* skipped) or verify-* passed here.
+    needs: [ci-gate, verify-gates, verify-tests]
+    if: >-
+      !cancelled() && needs.ci-gate.result == 'success' &&
+      (needs.ci-gate.outputs.covered == 'true' ||
+       (needs.verify-gates.result == 'success' && needs.verify-tests.result == 'success'))
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -158,6 +239,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: release-${{ matrix.triple }}
+          save-if: false
 
       - name: Assert tag version == cli Cargo version (DA-5)
         shell: bash
@@ -215,6 +297,9 @@ jobs:
   release:
     name: sign + sbom + provenance + publish
     needs: build-release
+    # Explicit: a skipped verify-* upstream (CI covered the commit) would otherwise
+    # skip this job under the implicit success() check.
+    if: ${{ !cancelled() && needs.build-release.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write       # create the Release + upload assets
@@ -224,6 +309,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
 
       - name: Download all build artifacts
         uses: actions/download-artifact@v4
@@ -325,7 +412,7 @@ jobs:
     needs: release
     runs-on: ubuntu-latest
     # GA only: skip any tag containing '-' (rc / alpha / beta / …).
-    if: ${{ !contains(github.ref_name, '-') }}
+    if: ${{ !cancelled() && needs.release.result == 'success' && !contains(github.ref_name, '-') }}
     permissions:
       contents: write   # commit the bumped formula back to main
       actions: write    # dispatch formula-smoke.yml (a GITHUB_TOKEN push fires no workflows)
