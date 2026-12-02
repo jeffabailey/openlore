@@ -2502,6 +2502,289 @@ mod tests {
             proptest::prop_assert_eq!(active_link_records(&stored, &referrers), expected);
         }
     }
+
+    // -----------------------------------------------------------------------
+    // The boundaries and identity checks these rules turn on, pinned on BOTH
+    // sides so no off-by-one or flipped comparison survives (mutation gate).
+    // -----------------------------------------------------------------------
+
+    /// A handle of exactly `bytes` bytes, every label admitted: labels of 63
+    /// bytes until the last, which takes the remainder and starts with a
+    /// letter.
+    fn handle_of(bytes: usize) -> String {
+        let mut labels: Vec<String> = Vec::new();
+        let mut left = bytes;
+        while left > HANDLE_LABEL_MAX_BYTES + 1 {
+            labels.push("a".repeat(HANDLE_LABEL_MAX_BYTES));
+            // the label and the dot that follows it
+            left -= HANDLE_LABEL_MAX_BYTES + 1;
+        }
+        labels.push("b".repeat(left));
+        let handle = labels.join(".");
+        assert_eq!(handle.len(), bytes, "the generated handle is {bytes} bytes");
+        handle
+    }
+
+    /// The handle length rule is `at most 253 bytes`: exactly 253 is
+    /// admitted, 254 is not. Both sides are asserted, so neither `>=` nor
+    /// `==` can stand in for the `>` the rule uses.
+    #[test]
+    fn a_handle_of_exactly_the_maximum_length_is_admitted_and_one_byte_more_is_not() {
+        let at_the_bound = handle_of(HANDLE_MAX_BYTES);
+        let past_the_bound = handle_of(HANDLE_MAX_BYTES + 1);
+
+        assert_eq!(
+            bluesky_profile_ref(&bluesky_profile_url(&at_the_bound))
+                .as_ref()
+                .map(BlueskyProfileRef::subject),
+            Some(at_the_bound.as_str()),
+            "{HANDLE_MAX_BYTES} bytes is the longest admitted handle"
+        );
+        assert_eq!(
+            bluesky_profile_ref(&bluesky_profile_url(&past_the_bound)),
+            None,
+            "one byte over the handle bound proves nothing"
+        );
+    }
+
+    /// The same rule for ONE label, `1 to 63 bytes`: exactly 63 is admitted
+    /// and 64 is not, on a handle well inside the overall length bound, so
+    /// the two bounds cannot cover for each other. The empty label (0 bytes)
+    /// is the other side of the same rule.
+    #[test]
+    fn a_label_of_exactly_the_maximum_length_is_admitted_and_one_byte_more_is_not() {
+        let admitted = format!("{}.example.com", "a".repeat(HANDLE_LABEL_MAX_BYTES));
+        let refused = format!("{}.example.com", "a".repeat(HANDLE_LABEL_MAX_BYTES + 1));
+        assert!(admitted.len() < HANDLE_MAX_BYTES && refused.len() < HANDLE_MAX_BYTES);
+
+        assert_eq!(
+            bluesky_profile_ref(&bluesky_profile_url(&admitted))
+                .as_ref()
+                .map(BlueskyProfileRef::subject),
+            Some(admitted.as_str()),
+            "{HANDLE_LABEL_MAX_BYTES} bytes is the longest admitted label"
+        );
+        assert_eq!(
+            bluesky_profile_ref(&bluesky_profile_url(&refused)),
+            None,
+            "one byte over the label bound proves nothing"
+        );
+        assert_eq!(
+            bluesky_profile_ref(&bluesky_profile_url("jeff..example.com")),
+            None,
+            "an empty label is under the one-byte minimum"
+        );
+    }
+
+    /// ADR-085 §4: a re-check decides on the profile of THE LINKED ACCOUNT,
+    /// by its stable number, and on no other. The three cases pin every
+    /// comparison the walk makes:
+    ///
+    /// * the login answered the linked account, so it decides and the second
+    ///   read is never made (the closure panics if it is);
+    /// * the login answered ANOTHER account (the login changed hands), so it
+    ///   decides nothing: the account-number read does, under its own login;
+    /// * the account-number read answered another account too, so nothing is
+    ///   proven and the link reads as not found.
+    ///
+    /// Each case gives the stranger a bio that does NOT name the DID and the
+    /// linked account one that does, so a flipped or forced identity check
+    /// shows up as the wrong verdict rather than passing silently.
+    #[test]
+    fn only_the_linked_accounts_own_profile_decides_a_recheck() {
+        let link = linked(4_210_001);
+        let proving = |login: &str, user_id: u64| GithubObservation {
+            login: login.to_string(),
+            user_id,
+            bio: Some(format!("me: {DID}")),
+        };
+        let stranger = |login: &str, user_id: u64| GithubObservation {
+            login: login.to_string(),
+            user_id,
+            bio: Some("Not Jeff.".to_string()),
+        };
+        let bio_only = |_: &GithubObservation| SocialRead::<()>::Accounts(Vec::new());
+        let no_resolution = |handle: &str| panic!("no handle is resolved, asked for {handle}");
+
+        // The login answered the linked account: it decides, and nothing
+        // more is read.
+        let decided = recheck_link::<()>(
+            &link,
+            "priyaraman",
+            GithubRead::Profile(proving("priyaraman", 4_210_001)),
+            |_| panic!("the linked account answered its own login: no second read is made"),
+            bio_only,
+            no_resolution,
+        );
+        assert!(
+            matches!(decided, Ok(ProofCheck::Verified(_))),
+            "the linked account's own profile proves it: {decided:?}"
+        );
+
+        // The login now answers ANOTHER account: that profile decides
+        // nothing, and the account-number read decides instead.
+        let renamed = recheck_link::<()>(
+            &link,
+            "priyaraman",
+            GithubRead::Profile(stranger("priyaraman", 9_999_999)),
+            |user_id| {
+                assert_eq!(user_id, 4_210_001, "the second read asks for the LINKED number");
+                GithubRead::Profile(proving("priya-r", 4_210_001))
+            },
+            bio_only,
+            no_resolution,
+        );
+        let Ok(ProofCheck::Verified(proven)) = &renamed else {
+            panic!("the linked account, read by its number, proves it: {renamed:?}")
+        };
+        assert_eq!(
+            proven.login(),
+            "priya-r",
+            "it is proven under the login the linked account answers now"
+        );
+
+        // Even the account-number read can answer another account: then
+        // nothing is proven and the link reads as not found.
+        let gone = recheck_link::<()>(
+            &link,
+            "priyaraman",
+            GithubRead::NotFound,
+            |_| GithubRead::Profile(proving("someone-else", 9_999_999)),
+            bio_only,
+            no_resolution,
+        );
+        assert_eq!(
+            gone,
+            Ok(ProofCheck::Disproved {
+                verdict: CheckVerdict::AccountNotFound,
+                login_seen: "priyaraman".to_string(),
+                findings: RefusalFindings::default(),
+            }),
+            "a profile of another account proves nothing, whichever read served it"
+        );
+    }
+
+    /// The phrase owners are a contract with both renderers and with the
+    /// oracle: every verdict and every source says something, no two say the
+    /// same thing, and the words the surfaces are pinned on are there.
+    #[test]
+    fn every_verdict_and_source_says_something_of_its_own() {
+        let mut phrases: Vec<&str> = Vec::new();
+        for verdict in CheckVerdict::ALL {
+            let phrase = verdict.plainly();
+            assert!(!phrase.is_empty(), "{} says something", verdict.token());
+            assert!(
+                !phrases.contains(&phrase),
+                "{} says something of its own: {phrase:?}",
+                verdict.token()
+            );
+            phrases.push(phrase);
+        }
+        assert!(CheckVerdict::LinkAbsent.plainly().contains("social accounts"));
+        assert!(CheckVerdict::LinkDifferentDid.plainly().contains("Bluesky"));
+        assert!(CheckVerdict::HandleUnresolved.plainly().contains("handle"));
+        assert!(CheckVerdict::DidMissing.plainly().contains("bio"));
+
+        assert_ne!(ProofSource::Bio.plainly(), ProofSource::SocialAccounts.plainly());
+        assert!(ProofSource::Bio.plainly().contains("bio"));
+        assert!(ProofSource::SocialAccounts
+            .plainly()
+            .contains("social accounts"));
+    }
+
+    /// E11: a refusal says what EACH place held. The findings clause names
+    /// the DID a link held and the bio's own state, a passing check has
+    /// nothing to explain, and a check that read no profile at all says
+    /// nothing rather than guessing.
+    #[test]
+    fn a_refusal_carries_what_each_place_held_and_a_pass_carries_nothing() {
+        let world = |bio: Option<&str>, urls: &[String]| {
+            let accounts: Vec<SocialAccount> = urls
+                .iter()
+                .map(|url| SocialAccount {
+                    provider: "generic".to_string(),
+                    url: url.clone(),
+                })
+                .collect();
+            check_link_with_social::<()>(
+                &Did(DID.to_string()),
+                &GithubObservation {
+                    login: "priyaraman".to_string(),
+                    user_id: 4_210_001,
+                    bio: bio.map(str::to_string),
+                },
+                SocialRead::Accounts(accounts),
+                |_| HandleResolution::NoAccount,
+            )
+        };
+        let other = "did:plc:stranger-test";
+
+        // A link holding another DID, and a bio holding a third: both named.
+        let both = world(
+            Some("me: did:plc:somebody-else"),
+            &[bluesky_profile_url(other)],
+        )
+        .expect("the sources were readable");
+        let findings = both.findings();
+        assert_eq!(findings.link_did(), Some(other));
+        let clause = findings.plainly();
+        assert!(
+            clause.contains(other) && clause.contains("did:plc:somebody-else"),
+            "each place is named: {clause:?}"
+        );
+        assert_eq!(both.verdict(), CheckVerdict::LinkDifferentDid);
+
+        // No link at all, and a bio naming no DID: the bio is still named.
+        let absent = world(Some("Builder of small tools."), &[]).expect("readable");
+        assert_eq!(absent.verdict(), CheckVerdict::LinkAbsent);
+        assert_eq!(absent.findings().link_did(), None);
+        assert!(
+            absent.findings().plainly().contains("names no DID"),
+            "the bio was read, so its finding is never silent: {:?}",
+            absent.findings().plainly()
+        );
+
+        // No bio at all: said as such, and still as naming no DID.
+        let no_bio = world(None, &[]).expect("readable");
+        let clause = no_bio.findings().plainly();
+        assert!(
+            clause.contains("no public bio") && clause.contains("names no DID"),
+            "an absent bio is named for what it is: {clause:?}"
+        );
+
+        // A passing check, and a check that read no profile, say nothing.
+        let proven = world(Some(&format!("me: {DID}")), &[]).expect("readable");
+        assert!(matches!(proven, ProofCheck::Verified(_)));
+        assert_eq!(proven.findings(), RefusalFindings::default());
+        assert_eq!(proven.findings().plainly(), "");
+        assert_eq!(RefusalFindings::default().link_did(), None);
+        assert_eq!(RefusalFindings::default().plainly(), "");
+
+        // The other side of the same pair: a PASSING check names the source
+        // that proved it, which the recorded row carries and both renderers
+        // read, while a refusal names none.
+        assert_eq!(proven.proof_source(), Some(ProofSource::Bio));
+        let by_link = world(None, &[bluesky_profile_url(DID)]).expect("readable");
+        assert_eq!(by_link.proof_source(), Some(ProofSource::SocialAccounts));
+        assert_eq!(absent.proof_source(), None, "a refusal names no source");
+    }
+
+    /// The review app's create-only write composes a record exactly when the
+    /// bio proves the link, and the record it writes is the link's own
+    /// (ADR-084 §2): a path that never composed one would publish nothing.
+    #[test]
+    fn a_proving_observation_composes_the_self_attested_record() {
+        let record = self_attested_link_record(
+            DID,
+            &observed("priyaraman", 4_210_001),
+            "2026-10-01T09:00:00Z",
+        )
+        .expect("the bio names the DID, so the record composes");
+
+        assert_eq!(record["subject"], DID);
+        assert_eq!(record["predicate"], link_predicate());
+        assert_eq!(record["object"], "github:priyaraman");
+    }
 }
 
 // =========================================================================
