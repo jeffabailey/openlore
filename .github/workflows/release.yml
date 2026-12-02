@@ -116,7 +116,7 @@ jobs:
   # verify-gates / verify-tests — ci.yml's commit + acceptance gates on the tagged
   # ref, run only when ci-gate could not reuse CI's result. Mirrors ci.yml
   # (checkout@v4, rust-toolchain@stable, rust-cache@v2, install-action@v2,
-  # nextest --test-threads=1, 4 shards). No NEW gates are introduced here.
+  # parallel nextest, 4 shards). No NEW gates are introduced here.
   # Release jobs never save a rust cache: GitHub caps the repo at 10 GB, and
   # rarely reused release caches evicted CI's.
   # ---------------------------------------------------------------------------
@@ -190,9 +190,8 @@ jobs:
         # no dependency on openlore-indexer or the review app (D-STZ-45, DWD-3).
         run: cargo build --bin openlore --bin openlore-indexer --bin openlore-review-app
       - name: cargo nextest run --workspace (shard ${{ matrix.shard }}/4)
-        # --test-threads=1 works around the adapter-system-clock OPENLORE_TEST_NOW
-        # env-var race (see ci.yml header). Keep in lock-step with ci.yml.
-        run: cargo nextest run --workspace --test-threads=1 --no-fail-fast --partition count:${{ matrix.shard }}/4
+        # Tests run in parallel (see ci.yml header). Keep in lock-step with ci.yml.
+        run: cargo nextest run --workspace --no-fail-fast --partition count:${{ matrix.shard }}/4
 
   # ---------------------------------------------------------------------------
   # build-release — 4 NATIVE builds (ADR-011; no cross-compile). Each runner is

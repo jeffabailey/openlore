@@ -8,9 +8,9 @@
 # Wall-clock targets: ~5 min commit, ~10 min acceptance (ci-cd-pipeline.md §3.8).
 # Cache via Swatinem/rust-cache@v2 keyed on Cargo.lock (§8).
 #
-# Known flake workaround: adapter-system-clock tests race on the OPENLORE_TEST_NOW
-# env var when run in parallel; --test-threads=1 serializes them. Revisit if/when
-# the env-var injection is refactored to a per-test fixture.
+# Tests run in parallel. nextest gives each test its own process, so a test that
+# sets a process-global env var (adapter-system-clock's OPENLORE_TEST_NOW) cannot
+# race another test; inside one binary those tests also share a lock.
 
 name: CI
 
@@ -135,9 +135,9 @@ jobs:
   test:
     name: test (acceptance stage, shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    # The single-threaded suite (3464 tests) took 56 minutes on a fast runner and
-    # reached only 2309/3464 in 90 on a slow one (run 46809679942). Four shards, each
-    # on its own runner, run a quarter of the tests after the ~19-minute build.
+    # Serially the suite (3464 tests) summed to 84 minutes of test time (run
+    # 46858696764). Four shards, each on its own runner, run a quarter of the tests
+    # in parallel after the ~19-minute build.
     # Jobs that `needs: test` wait for every shard. The limit is a hang guard.
     timeout-minutes: 90
     strategy:
@@ -185,15 +185,13 @@ jobs:
         # roots disjoint), so it is built here too.
         run: cargo build --bin openlore --bin openlore-indexer --bin openlore-review-app
       - name: cargo nextest run --workspace (shard ${{ matrix.shard }}/4)
-        # --test-threads=1 works around the OPENLORE_TEST_NOW env-var race in
-        # adapter-system-clock tests. See file header comment. Shards run on
-        # separate runners, so the race cannot cross them.
+        # Tests run in parallel on the runner's CPUs (see the file header).
         # --partition count:N/4 deals each binary's tests round-robin over the
         # shards, so the slow binaries spread evenly; the four shards together run
         # every test exactly once.
         # --no-fail-fast: surface EVERY failing test in one run (dev feedback),
         # rather than stopping at the first — the run still fails if any test does.
-        run: cargo nextest run --workspace --test-threads=1 --no-fail-fast --partition count:${{ matrix.shard }}/4
+        run: cargo nextest run --workspace --no-fail-fast --partition count:${{ matrix.shard }}/4
 
   # ------------------------------------------------------------------------------------------
   # Real-I/O home of the S3 and SSM adapter (scale-to-zero-hosting D-STZ-47): RIO-1..9 and the
