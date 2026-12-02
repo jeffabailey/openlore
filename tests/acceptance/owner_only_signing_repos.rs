@@ -1137,10 +1137,17 @@ fn jeffs_identity_link_checks_carry_over_when_his_store_gains_owner_only_signing
     let world = frozen_v7_store_world();
     let listed = when_i_list(&world, Some(V7_LISTED_AT));
     assert_eq!(listed.status, 0, "{}\n{}", listed.stdout, listed.stderr);
+    // github-proof-social-accounts E14 adds the numeric account id to every
+    // verified line; a pre-v10 row records no proving source, so nothing else
+    // may differ from what v7 printed.
     assert_eq!(
         listed.stdout,
-        v7_golden_identity_list(),
-        "his linked identities read exactly as the v7 version printed them"
+        v7_golden_identity_list().replacen(
+            "github:jeffbailey —",
+            "github:jeffbailey (account 1234567) —",
+            1
+        ),
+        "his linked identities read as the v7 version printed them, plus the E14 account id"
     );
 
     // Rows 2-3 — the first command on the new version signs offline.

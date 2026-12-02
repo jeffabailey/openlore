@@ -2608,24 +2608,29 @@ fn graph_query_traverse_depth_override_reveals_previously_omitted_real_edges() {
     //    so the resolution probe widens to the same scope with `--federated` (the
     //    bare own-only `--subject` would honestly return empty for peer claims —
     //    GQE-3 default-off).
-    let subject_lookup = run_openlore(
-        &env,
-        &["graph", "query", "--subject", shared_subject, "--federated"],
-    );
-    assert_eq!(
-        subject_lookup.status, 0,
-        "graph query --subject {shared_subject} --federated (Gate-5 resolution probe) must exit 0;\n\
-         --- stdout ---\n{}\n--- stderr ---\n{}",
-        subject_lookup.stdout, subject_lookup.stderr
-    );
+    // The depth-3 layer reaches Tobias's rustup claim through his cargo claim,
+    // so the probe resolves cids under both projects the walk touched.
+    let mut resolved = String::new();
+    for subject in [shared_subject, "github:rust-lang/rustup"] {
+        let subject_lookup = run_openlore(
+            &env,
+            &["graph", "query", "--subject", subject, "--federated"],
+        );
+        assert_eq!(
+            subject_lookup.status, 0,
+            "graph query --subject {subject} --federated (Gate-5 resolution probe) must exit 0;\n\
+             --- stdout ---\n{}\n--- stderr ---\n{}",
+            subject_lookup.stdout, subject_lookup.stderr
+        );
+        resolved.push_str(&subject_lookup.stdout);
+    }
     for cid in &three_rows {
         assert!(
-            subject_lookup.stdout.contains(cid.as_str()),
+            resolved.contains(cid.as_str()),
             "Gate 5 (traversal invents no edges): the depth-3 edge cid {cid} must resolve to a real \
-             signed claim via `graph query --subject {shared_subject} --federated` — the deeper edge \
-             is genuine, not a fabrication;\n--- subject-lookup stdout ---\n{}\n\
-             --- depth-3 stdout ---\n{three_out}",
-            subject_lookup.stdout
+             signed claim via `graph query --subject <project> --federated` — the deeper edge \
+             is genuine, not a fabrication;\n--- subject-lookup stdout ---\n{resolved}\n\
+             --- depth-3 stdout ---\n{three_out}"
         );
     }
 

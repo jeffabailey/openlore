@@ -422,12 +422,12 @@ fn scoring_filter_to_dimension(filter: &ScoringFilter) -> DimensionFilter {
 ///
 /// `edges_base` UNION-ALLs both stores (projecting `author_did` + `cid AS
 /// claim_cid` — `xtask check-arch::no_cross_table_join_elides_author` enforces
-/// the projection). The recursive `walk` carries a 1-based `depth` column AND a
-/// delimited `visited` path string of the claim CIDs already traversed; the
-/// recursive arm joins only edges whose `claim_cid` is NOT already in `visited`
-/// (`visited NOT LIKE '%|' || claim_cid || '|%'`) AND whose new depth is within
-/// `max_depth`. DuckDB recursive CTEs do NOT auto-detect cycles, so the visited
-/// guard is what makes a cyclic claim graph terminate (the probe times this).
+/// the projection). The recursive `walk` carries a 1-based `depth` column; the
+/// recursive arm steps from an edge to every other edge that shares its
+/// project (`subject`) OR its contributor (bare `author_did`) — the
+/// project↔contributor legs of the lattice — while the new depth is within
+/// `max_depth`. `UNION` set semantics plus the depth bound make a cyclic claim
+/// graph terminate; each edge is reported once, at its minimum depth.
 pub(crate) fn traverse_graph(
     conn: &SharedConn,
     start: &GraphNode,
@@ -500,7 +500,8 @@ pub(crate) fn traverse_graph(
            SELECT eb.object, eb.subject, eb.author_did, eb.claim_cid, eb.confidence, \
                   w.depth + 1 AS depth \
            FROM edges_base eb \
-           JOIN walk w ON eb.subject = w.subject \
+           JOIN walk w ON (eb.subject = w.subject \
+                OR split_part(eb.author_did, '#', 1) = split_part(w.author_did, '#', 1)) \
            WHERE w.depth + 1 <= ? \
              AND eb.claim_cid != w.claim_cid \
          ) \
@@ -510,8 +511,8 @@ pub(crate) fn traverse_graph(
          ORDER BY depth, confidence DESC, subject, claim_cid"
     );
 
-    // The omitted-edge count: distinct edges reachable at depth max_depth+1
-    // that the bound excludes.
+    // The omitted-edge count: distinct edges first reachable at depth
+    // max_depth+1 — an edge already shown at a shallower depth is not omitted.
     let omitted_sql = format!(
         "WITH RECURSIVE edges_base AS ( \
            SELECT c.object AS object, c.subject AS subject, c.author_did AS author_did, \
@@ -522,18 +523,20 @@ pub(crate) fn traverse_graph(
                   pc.cid AS claim_cid \
            FROM peer_claims pc \
          ), \
-         walk(subject, claim_cid, depth) AS ( \
-           SELECT subject, claim_cid, 1 AS depth \
+         walk(subject, author_did, claim_cid, depth) AS ( \
+           SELECT subject, author_did, claim_cid, 1 AS depth \
            FROM edges_base \
            WHERE {seed_where_own} \
            UNION \
-           SELECT eb.subject, eb.claim_cid, w.depth + 1 AS depth \
+           SELECT eb.subject, eb.author_did, eb.claim_cid, w.depth + 1 AS depth \
            FROM edges_base eb \
-           JOIN walk w ON eb.subject = w.subject \
+           JOIN walk w ON (eb.subject = w.subject \
+                OR split_part(eb.author_did, '#', 1) = split_part(w.author_did, '#', 1)) \
            WHERE w.depth + 1 <= ? \
              AND eb.claim_cid != w.claim_cid \
          ) \
-         SELECT count(DISTINCT claim_cid) FROM walk WHERE depth = ?"
+         SELECT count(DISTINCT claim_cid) FROM walk WHERE depth = ? \
+           AND claim_cid NOT IN (SELECT claim_cid FROM walk WHERE depth < ?)"
     );
 
     let edges: Vec<GraphEdge> = {
@@ -575,7 +578,7 @@ pub(crate) fn traverse_graph(
             })?;
         let count: i64 = stmt
             .query_row(
-                duckdb::params![seed_param, beyond_depth, beyond_depth],
+                duckdb::params![seed_param, beyond_depth, beyond_depth, beyond_depth],
                 |row| row.get(0),
             )
             .map_err(|err| StorageError::QueryFailed {

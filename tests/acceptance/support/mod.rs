@@ -3317,11 +3317,15 @@ pub fn seed_federated_graph(env: &TestEnv, fixture: FederatedGraphFixture) -> Se
             // --traverse` walk anchored on Rachel's edge (depth 1) steps to the
             // co-claimants (depth 2) and again (depth 3) — the depth-2 default
             // bound cuts the depth-3 edges and reports them as omitted (WD-76).
+            // The walk lists each claim once, so the depth-3 layer is real:
+            // Tobias also claims github:rust-lang/rustup, reached only through
+            // his cargo claim (Rachel -> cargo -> Tobias -> rustup).
             // All PEER claims (the local user makes none here), each with REAL
             // Ed25519 crypto + CID recompute so every edge maps to a real signed
             // claim (Gate 5).
             let dep = "org.openlore.philosophy.dependency-pinning";
             let cargo = "github:rust-lang/cargo";
+            let rustup = "github:rust-lang/rustup";
             seed_peer_authored_graph(
                 env,
                 &[
@@ -3333,7 +3337,7 @@ pub fn seed_federated_graph(env: &TestEnv, fixture: FederatedGraphFixture) -> Se
                     SeedPeer {
                         peer_did: "did:plc:tobias-test",
                         seed: [9u8; 32],
-                        triples: &[(cargo, dep, 0.80)],
+                        triples: &[(cargo, dep, 0.80), (rustup, dep, 0.75)],
                     },
                     SeedPeer {
                         peer_did: "did:plc:maria-test",
@@ -8955,45 +8959,36 @@ pub fn seed_contributor_rich_and_sparse_trails(env: &TestEnv, rich_did: &str, sp
     );
 }
 
-/// Seed a trail where TWO DISTINCT authors assert the SAME (subject, object) at
-/// DIFFERENT confidences, so the contributor's feed for that pairing decomposes
-/// into TWO separate `Contribution` rows under their OWN author DIDs — never
-/// averaged/merged into one faceless consensus row (the anti-merging guarantee,
-/// US-CS-002 Example 4 / I-CS-2 / I-CS-10). Returns the two author DIDs (in seeded
-/// order) so the scenario can assert both rows are present + attributed.
-///
-/// SCAFFOLD: true (slice-09) — DELIVER materializes it via `seed_own_plus_peer_
-/// graph` (the GQE-2 identical-content-two-authors fixture shape): the local user
-/// (`You`) + a pulled peer both assert the same (subject, reproducible-builds) at
-/// different confidences, landing two attributed rows on one pairing.
+/// Seed the contributor's two conflicting claims on ONE (subject, object) pairing
+/// — two separate `Contribution` rows, never averaged (US-CS-002 Example 4 /
+/// I-CS-2 / I-CS-10) — plus a collaborator whose DID shares the contributor's
+/// prefix, whose claim on the pairing must never be scored as the contributor's.
 pub fn seed_contributor_conflicting_authors(env: &TestEnv) -> (String, String) {
-    // Mirror the GQE-2 `DenoIdenticalContentTwoAuthors` identical-content shape via
-    // the PRODUCTION federation write path: the LOCAL user's OWN claim (via the real
-    // `claim add` verb → `You`, author `did:plc:test-jeff`) AND a pulled PEER claim
-    // (via the real `peer add` + `peer pull` verbs → `SubscribedPeer`) by a SECOND,
-    // DISTINCT author both assert the SAME (subject, reproducible-builds) at DISTINCT
-    // confidences (0.40 own + 0.55 peer). The own row lands in `claims`, the peer row
-    // in `peer_claims`; BOTH fall under the scored contributor's author scope, so the
-    // production `query_contributor_scoring_feed` read returns both and the pure
-    // scorer decomposes the ONE pairing into TWO attributed `Contribution` rows under
-    // their own author DIDs — never averaged/merged (anti-merging; I-CS-2 / I-CS-10).
-    // NO hand-inserted store rows. Returns the two distinct author DIDs in seeded
-    // order (own, peer) so the scenario can assert both rows are present + attributed.
+    // Through the PRODUCTION write paths (no hand-inserted rows): the LOCAL user's
+    // TWO own claims (real `claim add` → `You`, author `did:plc:test-jeff`) on the
+    // SAME (subject, reproducible-builds) at 0.40 and 0.55, and a pulled PEER claim
+    // (real `peer add` + `peer pull`) on that pairing by a collaborator whose DID
+    // merely STARTS WITH the user's. The contributor feed matches the author DID
+    // exactly, so it returns the two own claims — decomposed into TWO rows, never
+    // averaged (I-CS-2 / I-CS-10) — and never the collaborator's. Returns (own,
+    // collaborator) so the scenario can assert the rows and the exclusion.
     let repro = SCORE_OBJECT_REPRODUCIBLE_BUILDS;
     let subject = "github:denoland/deno";
-    // A second, distinct PLC identity. It shares the local user's contributor scope
-    // (so the contributor-feed read returns BOTH authors' claims on the shared
-    // pairing) yet is a SEPARATE author DID — the row renders under its own DID, so
-    // the anti-merging guarantee (two distinct authors → two rows, no average) is
-    // genuinely exercised through the production peer path.
     let peer_did = "did:plc:test-jeff-collaborator";
     seed_own_plus_peer_graph(
         env,
-        &[OwnClaim {
-            subject,
-            object: repro,
-            confidence: 0.40,
-        }],
+        &[
+            OwnClaim {
+                subject,
+                object: repro,
+                confidence: 0.40,
+            },
+            OwnClaim {
+                subject,
+                object: repro,
+                confidence: 0.55,
+            },
+        ],
         &[SeedPeer {
             peer_did,
             seed: [37u8; 32],
@@ -9031,12 +9026,20 @@ pub fn seed_contributor_rich_sparse_and_conflicting(
     let collaborator_did = "did:plc:test-jeff-collaborator";
     seed_own_plus_peer_graph(
         env,
-        // The LOCAL user's own claim on the conflicting pairing (deno @ 0.40 → `You`).
-        &[OwnClaim {
-            subject: conflict_subject,
-            object: repro,
-            confidence: 0.40,
-        }],
+        // The LOCAL user's two conflicting claims on one pairing (deno @ 0.40 and
+        // 0.55 → `You`); the collaborator's deno claim is NOT the user's.
+        &[
+            OwnClaim {
+                subject: conflict_subject,
+                object: repro,
+                confidence: 0.40,
+            },
+            OwnClaim {
+                subject: conflict_subject,
+                object: repro,
+                confidence: 0.55,
+            },
+        ],
         // ALL peers pulled in ONE invocation: the collaborator (deno @ 0.55, the
         // SECOND author on the conflicting pairing) + the rich trail + the sparse
         // trail. The rich/sparse SeedPeer shapes are the SAME single-source-of-truth

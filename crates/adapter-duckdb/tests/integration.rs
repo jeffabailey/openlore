@@ -576,27 +576,29 @@ fn traverse_graph_is_depth_bounded_and_reports_omitted_edges() {
     let (adapter, _tmp) = fresh_adapter();
     let phil = "org.openlore.philosophy.chain-test";
 
-    // A chain where each successive claim shares the PRIOR claim's subject so
-    // the walk hops project-to-project: seed -> hop1 -> hop2. With max_depth 2,
-    // the third hop (depth 3) is omitted.
-    //
-    // The recursive join is `eb.subject = w.subject`, so to chain we need each
-    // hop to share a subject with the prior frontier. Two claims on subject S1
-    // (the seed pair) let the walk step S1->S1 once (depth 2), and a deeper pair
-    // would step again (depth 3). Seed three claims on one shared subject so the
-    // walk can reach depth 3 — the bound must cut it at 2.
-    let shared = "github:test/chain";
-    for (i, cid) in ["bafychain1", "bafychain2", "bafychain3", "bafychain4"]
-        .iter()
-        .enumerate()
-    {
+    // A real three-hop chain over the project and contributor legs:
+    //   depth 1: seed claim (github:test/chain-a, did:plc:chain-a, phil);
+    //   depth 2: did:plc:chain-b's claim on the SAME project (other object);
+    //   depth 3: did:plc:chain-b's claim on ANOTHER project — reachable only
+    //            through chain-b, so the depth-2 bound omits exactly it.
+    let other = "org.openlore.philosophy.chain-other";
+    for (cid, subject, object, did) in [
+        ("bafychain1", "github:test/chain-a", phil, "did:plc:chain-a"),
+        (
+            "bafychain2",
+            "github:test/chain-a",
+            other,
+            "did:plc:chain-b",
+        ),
+        (
+            "bafychain3",
+            "github:test/chain-b",
+            other,
+            "did:plc:chain-b",
+        ),
+    ] {
         adapter
-            .write_signed_claim(&traversal_claim(
-                cid,
-                shared,
-                phil,
-                &format!("did:plc:chain{i}"),
-            ))
+            .write_signed_claim(&traversal_claim(cid, subject, object, did))
             .expect("seed chain claim");
     }
 
@@ -613,13 +615,17 @@ fn traverse_graph_is_depth_bounded_and_reports_omitted_edges() {
         "all returned edges must be within max_depth=2; got depths {:?}",
         result.edges.iter().map(|e| e.depth).collect::<Vec<_>>()
     );
-    // Deeper edges exist (depth 3 reachable on the shared subject), so the bound
-    // omitted some — the omitted count is reported (WD-76).
-    assert!(
-        result.omitted_edge_count > 0,
-        "expected the depth-2 bound to omit deeper (depth-3) edges on the shared-subject chain; \
-         got omitted_edge_count={}",
-        result.omitted_edge_count
+    // The depth-3 claim exists, so the bound omitted it (WD-76).
+    assert_eq!(
+        result.edges.len(),
+        2,
+        "the seed and its same-project hop are in bound; got {:?}",
+        result.edges
+    );
+    assert_eq!(
+        result.omitted_edge_count, 1,
+        "exactly the depth-3 claim (first reachable past the bound) is omitted; an edge \
+         already shown is never counted as omitted"
     );
     assert!(
         result.reached_bound,

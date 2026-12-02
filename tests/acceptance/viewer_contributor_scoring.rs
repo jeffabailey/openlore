@@ -38,8 +38,9 @@
 //!                    one claim / one author / one subject → `[SPARSE]` regardless
 //!                    of confidence magnitude.
 //!   - EMPTY        → no seeding for `CONTRIBUTOR_EMPTY_DID` → guided `NoClaims`.
-//!   - CONFLICTING  → `seed_contributor_conflicting_authors(env)`: two authors on
-//!                    the SAME (subject, object) → two attributed rows (no merge).
+//!   - CONFLICTING  → `seed_contributor_conflicting_authors(env)`: two own claims
+//!                    on the SAME (subject, object) → two rows (no merge), plus a
+//!                    prefix-sharing collaborator whose claim never shows.
 //!
 //! Layer placement (nw-tdd-methodology Layered Test Discipline matrix): every
 //! `/score` scenario is a layer-3/layer-5 subprocess + real-I/O test — EXAMPLE-only
@@ -470,34 +471,34 @@ fn the_rendered_breakdown_subtotals_sum_to_the_displayed_weight() {
 }
 
 /// C-6 (US-CS-002 Example 4 / AC-002.5 — conflicting claims both contribute,
-/// attribution preserved): two DIFFERENT authors who claim the SAME subject embodies
-/// the philosophy at DIFFERENT confidences both appear in the breakdown under their
-/// OWN author DIDs — neither averaged nor merged into one faceless consensus row
-/// (the anti-merging guarantee made VISIBLE; I-CS-2 / I-CS-10).
+/// attribution preserved): the contributor's two claims that the SAME subject
+/// embodies the philosophy at DIFFERENT confidences both appear in the breakdown
+/// as separate rows under the contributor's DID — neither averaged nor merged
+/// (I-CS-2 / I-CS-10). A different author whose DID merely STARTS WITH the
+/// contributor's (`did:plc:test-jeff-collaborator`) is a different person: the
+/// contributor score matches the author DID exactly, so that claim never shows.
 ///
-/// Given two different authors claim the same subject embodies the philosophy at
-///   different confidences;
+/// Given the contributor claims the same subject embodies the philosophy at two
+///   different confidences, and a collaborator with a prefix-sharing DID claims it too;
 /// When Maria scores the contributor and the breakdown renders;
-/// Then both claims appear as separate contributions under their own author DIDs,
-///   neither averaged nor merged.
+/// Then both of the contributor's claims appear as separate rows, neither averaged
+///   nor merged, and the collaborator's claim is not attributed to the contributor.
 ///
 /// @us-cs-002 @driving_port @real-io @score-state-scored @anti-merging @i-cs-2
 /// @i-cs-10 @kpi-graph-2 @boundary
 #[test]
-fn conflicting_claims_by_different_authors_render_as_two_attributed_rows() {
-    // GIVEN a store seeded so two distinct authors assert the SAME (subject, object)
-    // at different confidences (seed_contributor_conflicting_authors). WHEN `get`
-    // for that contributor. THEN BOTH authors' contributions render as SEPARATE rows
-    // under their own DIDs (assert_score_html_breakdown_attributed_and_verbatim with
-    // both DIDs + both verbatim confidences) and NO merged/averaged consensus row.
+fn conflicting_claims_render_as_two_rows_and_a_prefix_sharing_author_stays_out() {
+    // GIVEN the contributor's two claims on the SAME (subject, object) at different
+    // confidences, plus a prefix-sharing collaborator's claim on it
+    // (seed_contributor_conflicting_authors). WHEN `get` for the contributor. THEN
+    // both of the contributor's claims render as SEPARATE rows with verbatim
+    // confidences, NO merged/averaged consensus row, and no collaborator row.
     let env = TestEnv::initialized();
     let (own_did, peer_did) = seed_contributor_conflicting_authors(&env);
     let viewer = ViewerServer::start(&env);
 
-    // Score the contributor whose feed holds BOTH the own claim AND the pulled peer
-    // claim on the SAME (subject, reproducible-builds) — the contributor-scope feed
-    // read returns both, and the pure scorer decomposes the one pairing into TWO
-    // attributed rows.
+    // The contributor-scope feed returns both own claims on the one pairing (and
+    // not the collaborator's), and the pure scorer decomposes it into TWO rows.
     let response = viewer.get(&format!("/score?contributor={own_did}"));
 
     assert_eq!(
@@ -511,15 +512,19 @@ fn conflicting_claims_by_different_authors_render_as_two_attributed_rows() {
         "C-6: the response must carry the `#score-results` region; body was:\n{}",
         response.body
     );
-    // BOTH authors' contributions render as SEPARATE rows under their OWN author DIDs,
-    // each carrying its verbatim base confidence (0.40 own + 0.55 peer) — neither
-    // averaged nor merged into one faceless consensus row (anti-merging; the helper
-    // also bans the merged-consensus phrasings). The two rows sit within the SAME
-    // subject pairing (I-CS-2 / I-CS-10).
+    // Both claims render as SEPARATE rows under the contributor's DID, each with its
+    // verbatim base confidence (0.40 + 0.55) — neither averaged nor merged (the
+    // helper also bans the merged-consensus phrasings; I-CS-2 / I-CS-10).
     assert_score_html_breakdown_attributed_and_verbatim(
         &response.body,
-        &[&own_did, &peer_did],
+        &[&own_did],
         &["0.40", "0.55"],
+    );
+    assert!(
+        !response.body_contains(&peer_did),
+        "exact DID match: {peer_did} only shares a prefix with {own_did} and must not be \
+         scored as them; body was:\n{}",
+        response.body
     );
 }
 
