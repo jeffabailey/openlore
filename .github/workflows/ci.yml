@@ -135,7 +135,9 @@ jobs:
   test:
     name: test (acceptance stage)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The full workspace suite's last green run took 68 minutes on this runner;
+    # 45 cancelled every run since it was set.
+    timeout-minutes: 90
     needs: [fmt, clippy, deny, check-arch, check-probes, msrv]
     steps:
       # The workspace's test binaries (each linking DuckDB) outgrew the ~14 GB free on
