@@ -183,9 +183,9 @@ pub(crate) async fn verify(app: &App, request: &PageRequest) -> Reply {
     // and the decision under the scope prove the account from the same
     // answers, so onboarding verify and the publish gate cannot disagree.
     let sources = match &read {
-        Ok(profile) => {
-            Some(proof_sources::read_in_request(app, &session.owner_did, &observation_of(profile)).await)
-        }
+        Ok(profile) => Some(
+            proof_sources::read_in_request(app, &session.owner_did, &observation_of(profile)).await,
+        ),
         Err(_) => None,
     };
     let move_listings = match (&read, &sources) {

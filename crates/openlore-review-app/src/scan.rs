@@ -22,9 +22,7 @@ use ports::{AccountRepoListing, GithubError, RepoFacts};
 use review_domain::budget::{auto_resume_wait, github_budget_allows, ScanAdmission};
 use review_domain::kpi::{utc_day, KpiEvent};
 use review_domain::lifecycle::suggestion_from_candidate;
-use review_domain::ownership::{
-    prove_ownership_from_sources, OwnershipRefusal, VerifiedOwnership,
-};
+use review_domain::ownership::{prove_ownership_from_sources, OwnershipRefusal, VerifiedOwnership};
 use review_domain::reconcile::{add_counts, reconcile};
 use review_domain::repo_scope::{
     carried_repo, eligible_count, listing_with_reads, named_skips, resume_plan,

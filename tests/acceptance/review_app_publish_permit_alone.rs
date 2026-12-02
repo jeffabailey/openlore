@@ -114,7 +114,11 @@ fn a_repo_publishes_from_the_owners_bluesky_link_alone_with_no_did_in_the_bio() 
     given_scanned(&world, &mut browser);
     when_previews_approval(&mut browser, INGEST_BENCH.embodies(Philosophy::TestDriven));
     let preview = publish_form(&browser);
-    owners_social_accounts_hold_a_bluesky_link(&world, Account::PriyaTidal, Persona::Priya.handle());
+    owners_social_accounts_hold_a_bluesky_link(
+        &world,
+        Account::PriyaTidal,
+        Persona::Priya.handle(),
+    );
     removes_did_from_account_bio(&world, Account::PriyaTidal);
 
     browser.submit(&preview, Some(PUBLISH));
@@ -142,7 +146,11 @@ fn a_bluesky_resolution_that_could_not_be_reached_writes_nothing_and_unverifies_
     given_scanned(&world, &mut browser);
     when_previews_approval(&mut browser, INGEST_BENCH.embodies(Philosophy::TestDriven));
     let preview = publish_form(&browser);
-    owners_social_accounts_hold_a_bluesky_link(&world, Account::PriyaTidal, Persona::Priya.handle());
+    owners_social_accounts_hold_a_bluesky_link(
+        &world,
+        Account::PriyaTidal,
+        Persona::Priya.handle(),
+    );
     removes_did_from_account_bio(&world, Account::PriyaTidal);
     world.atproto.set_directory_reachable(false);
 
@@ -171,7 +179,11 @@ fn a_proof_that_no_longer_holds_writes_nothing_and_marks_the_account_unverified(
     given_scanned(&world, &mut browser);
     when_previews_approval(&mut browser, INGEST_BENCH.embodies(Philosophy::TestDriven));
     let preview = publish_form(&browser);
-    owners_social_accounts_hold_a_bluesky_link(&world, Account::PriyaTidal, "someone-else.bsky.social");
+    owners_social_accounts_hold_a_bluesky_link(
+        &world,
+        Account::PriyaTidal,
+        "someone-else.bsky.social",
+    );
     removes_did_from_account_bio(&world, Account::PriyaTidal);
 
     browser.submit(&preview, Some(PUBLISH));
@@ -189,15 +201,13 @@ fn a_proof_that_no_longer_holds_writes_nothing_and_marks_the_account_unverified(
 
 /// GIVEN (outside the app): the account's owner lists one Bluesky profile
 /// link for `handle` in the social accounts of their GitHub profile.
-fn owners_social_accounts_hold_a_bluesky_link(
-    world: &ReviewWorld,
-    account: Account,
-    handle: &str,
-) {
+fn owners_social_accounts_hold_a_bluesky_link(world: &ReviewWorld, account: Account, handle: &str) {
     world.github.set_social_accounts(
         account.login(),
-        vec![openlore_test_support::fake_github_accounts::SocialAccountEntry::bluesky(
-            &format!("https://bsky.app/profile/{handle}"),
-        )],
+        vec![
+            openlore_test_support::fake_github_accounts::SocialAccountEntry::bluesky(&format!(
+                "https://bsky.app/profile/{handle}"
+            )),
+        ],
     );
 }

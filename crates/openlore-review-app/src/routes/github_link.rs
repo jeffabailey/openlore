@@ -12,8 +12,8 @@
 //! A failed write puts the plan back under its id with its unchanged
 //! deadline (03-06); its Retry is a full confirm through this same route.
 
-use hyper::StatusCode;
 use crate::proof_sources::observation_of;
+use hyper::StatusCode;
 use ports::claim_domain::identity_link::{
     check_link_with_social, MalformedObservation, RecheckUnreadable,
 };
@@ -100,13 +100,10 @@ async fn kept_link_plan(
         .map_err(|error| refusal_of(&error))?;
     let now = unix_now_secs();
     let observation = observation_of(&profile);
-    let (social, resolve) = crate::proof_sources::read_in_request(
-        app,
-        &session.owner_did,
-        &observation,
-    )
-    .await
-    .into_decider();
+    let (social, resolve) =
+        crate::proof_sources::read_in_request(app, &session.owner_did, &observation)
+            .await
+            .into_decider();
     let plan = link_preview(
         &session.owner_did,
         &observation,

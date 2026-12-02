@@ -166,11 +166,7 @@ fn no_link_is_made_unless_a_source_names_jeffs_exact_did() {
             Some(MY_DID_PREFIX_COLLIDER),
             Verdict::LinkAbsent,
         ),
-        (
-            "capitalised DID",
-            Some(upper.as_str()),
-            Verdict::LinkAbsent,
-        ),
+        ("capitalised DID", Some(upper.as_str()), Verdict::LinkAbsent),
     ];
     for (row, bio, verdict) in rows {
         let world = LinkWorld::with(&[JEFF_GH]);

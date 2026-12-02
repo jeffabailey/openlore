@@ -625,12 +625,10 @@ impl<'a> PublishChecks<'a> {
             ),
             SigningRefusal::ProofNoLongerHolds(github_user_id) => {
                 match self.login_of(github_user_id) {
-                    Some(login) => {
-                        Reply::page(
-                            StatusCode::CONFLICT,
-                            views::proof_no_longer_holds_page(login),
-                        )
-                    }
+                    Some(login) => Reply::page(
+                        StatusCode::CONFLICT,
+                        views::proof_no_longer_holds_page(login),
+                    ),
                     None => not_found(),
                 }
             }
@@ -718,7 +716,7 @@ impl<'a> PublishChecks<'a> {
         // nothing either way, so the gate finishes nothing.
         match crate::proof_sources::read_in_request(self.app, self.owner_did, &observed)
             .await
-            .as_gate_input()
+            .into_gate_input()
         {
             Some((social_accounts, resolutions)) => ProofAnswer::Proof {
                 bio,

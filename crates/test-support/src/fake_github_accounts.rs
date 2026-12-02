@@ -612,11 +612,7 @@ impl FakeGithubAccounts {
 
     /// `GET /users/{login}/social_accounts` breaks with `trouble` (every read,
     /// until cleared with `None`).
-    pub fn set_social_accounts_trouble(
-        &self,
-        login: &str,
-        trouble: Option<SocialAccountsTrouble>,
-    ) {
+    pub fn set_social_accounts_trouble(&self, login: &str, trouble: Option<SocialAccountsTrouble>) {
         let mut troubles = self.state.social_trouble.lock().unwrap();
         match trouble {
             Some(t) => {
@@ -1354,9 +1350,7 @@ fn route(state: &GhState, req: HttpRequest) -> HttpResponse {
                     &serde_json::Value::Array(
                         a.social_accounts
                             .iter()
-                            .map(|e| {
-                                serde_json::json!({"provider": e.provider, "url": e.url})
-                            })
+                            .map(|e| serde_json::json!({"provider": e.provider, "url": e.url}))
                             .collect(),
                     ),
                     &headers,

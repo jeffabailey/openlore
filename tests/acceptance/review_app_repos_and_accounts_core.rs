@@ -541,13 +541,13 @@ fn sut_may_sign(
         ProfileReadView::Proof { social, .. } => social.iter().map(|e| e.entry()).collect(),
         ProfileReadView::Unreachable => Vec::new(),
     };
-    let answers: Vec<(String, claim_domain::identity_link::HandleResolution)> =
-        match owner_profile {
-            ProfileReadView::Proof { social, .. } => {
-                social.iter().filter_map(|e| e.resolution()).collect()
-            }
-            ProfileReadView::Unreachable => Vec::new(),
-        };
+    let answers: Vec<(String, claim_domain::identity_link::HandleResolution)> = match owner_profile
+    {
+        ProfileReadView::Proof { social, .. } => {
+            social.iter().filter_map(|e| e.resolution()).collect()
+        }
+        ProfileReadView::Unreachable => Vec::new(),
+    };
     let proof = match owner_profile {
         ProfileReadView::Proof { bio, .. } => OwnerProofRead::Proof {
             bio: bio.as_deref(),

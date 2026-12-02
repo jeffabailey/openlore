@@ -101,10 +101,7 @@ fn prove(wiring: &Wiring, login: &str) -> Result<ProvenLink> {
         Ok(ProofCheck::Disproved {
             verdict, findings, ..
         }) => {
-            bail!(
-                "{}",
-                render_link_refused(&did, login, verdict, &findings)
-            )
+            bail!("{}", render_link_refused(&did, login, verdict, &findings))
         }
         Err(RecheckUnreadable::ResolutionUnavailable(detail)) => {
             bail!("{}", render_resolution_unavailable(&did, login, &detail))

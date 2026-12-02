@@ -650,10 +650,7 @@ pub enum HandleResolution {
 /// nobody made. One owner of that rule, for every caller that hands
 /// collected answers to [`check_link_with_social`] — the publish gate and
 /// every request shell that cannot resolve lazily.
-pub fn resolution_of(
-    resolutions: &[(String, HandleResolution)],
-    handle: &str,
-) -> HandleResolution {
+pub fn resolution_of(resolutions: &[(String, HandleResolution)], handle: &str) -> HandleResolution {
     resolutions
         .iter()
         .find(|(resolved, _)| resolved == handle)
@@ -2628,7 +2625,10 @@ mod tests {
             "priyaraman",
             GithubRead::Profile(stranger("priyaraman", 9_999_999)),
             |user_id| {
-                assert_eq!(user_id, 4_210_001, "the second read asks for the LINKED number");
+                assert_eq!(
+                    user_id, 4_210_001,
+                    "the second read asks for the LINKED number"
+                );
                 GithubRead::Profile(proving("priya-r", 4_210_001))
             },
             bio_only,
@@ -2680,12 +2680,17 @@ mod tests {
             );
             phrases.push(phrase);
         }
-        assert!(CheckVerdict::LinkAbsent.plainly().contains("social accounts"));
+        assert!(CheckVerdict::LinkAbsent
+            .plainly()
+            .contains("social accounts"));
         assert!(CheckVerdict::LinkDifferentDid.plainly().contains("Bluesky"));
         assert!(CheckVerdict::HandleUnresolved.plainly().contains("handle"));
         assert!(CheckVerdict::DidMissing.plainly().contains("bio"));
 
-        assert_ne!(ProofSource::Bio.plainly(), ProofSource::SocialAccounts.plainly());
+        assert_ne!(
+            ProofSource::Bio.plainly(),
+            ProofSource::SocialAccounts.plainly()
+        );
         assert!(ProofSource::Bio.plainly().contains("bio"));
         assert!(ProofSource::SocialAccounts
             .plainly()
@@ -3197,7 +3202,10 @@ mod bluesky_proof_laws {
                 "a percent-encoded traversal segment",
                 format!("https://bsky.app/profile/..%2f{MY_HANDLE}"),
             ),
-            ("a one-label handle", "https://bsky.app/profile/jeff".to_string()),
+            (
+                "a one-label handle",
+                "https://bsky.app/profile/jeff".to_string(),
+            ),
             (
                 "a label starting with a hyphen",
                 "https://bsky.app/profile/-jeff.example.com".to_string(),

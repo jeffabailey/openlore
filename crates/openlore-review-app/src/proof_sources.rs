@@ -38,6 +38,9 @@ pub(crate) fn observation_of(profile: &GithubAccountProfile) -> GithubObservatio
 }
 
 /// The owner's second source as one request read it.
+/// The signing gate's two answers: the entries read and the resolution pairs.
+pub(crate) type GateInput = (Vec<SocialAccount>, Vec<(String, HandleResolution)>);
+
 pub(crate) struct ProofSources {
     social: SocialRead<GithubError>,
     resolutions: Vec<(String, HandleResolution)>,
@@ -64,9 +67,7 @@ impl ProofSources {
     /// (`OwnerProofRead::Proof`): the entries read and the resolution pairs.
     /// `None` when a source could not be read at all — the gate is then
     /// `Unfinished` and nothing is decided either way (fail closed).
-    pub(crate) fn as_gate_input(
-        self,
-    ) -> Option<(Vec<SocialAccount>, Vec<(String, HandleResolution)>)> {
+    pub(crate) fn into_gate_input(self) -> Option<GateInput> {
         match self.social {
             SocialRead::NotNeeded => Some((Vec::new(), Vec::new())),
             SocialRead::Accounts(accounts) => Some((accounts, self.resolutions)),

@@ -25,8 +25,8 @@ use crate::identity_link::{
     check_link_with_social, is_did_shaped, link_predicate, resolution_of, CheckVerdict,
     GithubObservation, HandleResolution, ProofCheck, SocialAccount, SocialRead,
 };
-use crate::Did;
 use crate::references::ReferenceStance;
+use crate::Did;
 use crate::{Cid, ClaimReference, ReferenceType};
 
 /// Who owns a repo, as GitHub's `owner.type` says.
@@ -2252,9 +2252,9 @@ mod authority_file_tests {
                     Answer::Signer => Some(HandleResolution::Did(SIGNER.to_string())),
                     Answer::Another => Some(HandleResolution::Did(STRANGER.to_string())),
                     Answer::NoAccount => Some(HandleResolution::NoAccount),
-                    Answer::Unavailable => {
-                        Some(HandleResolution::Unavailable("directory unreachable".to_string()))
-                    }
+                    Answer::Unavailable => Some(HandleResolution::Unavailable(
+                        "directory unreachable".to_string(),
+                    )),
                     Answer::NoAnswerSupplied => None,
                 }
             }
