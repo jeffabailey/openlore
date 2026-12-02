@@ -1419,26 +1419,6 @@ yes
 An unauthenticated run against live public GitHub and atproto endpoints, from a session holding no signer token, against a public fixture account.
 ```
 
-#### E14
-
-##### Promises
-
-P4
-
-```text
-The published proof a reader can read states the public facts needed to repeat it: which GitHub account, which source proved it (the social-accounts link or the bio token), and which DID.
-```
-
-```text
-The oracle does not see whether the published record is actually reachable by an outside reader, nor whether real public endpoints impose authentication or rate limits that stop a reader from repeating the check at all.
-```
-
-yes
-
-None.
-
-None.
-
 #### E15
 
 ##### Promises
@@ -1459,10 +1439,253 @@ None.
 
 None.
 
+#### E16
+
+##### Promises
+
+P4
+
+```text
+A reader is told the facts needed to repeat the proof, and which source proved it, on the surface they actually read: the verdict a user reads from `openlore identity verify` and `openlore identity list` names the GitHub login, the account number, the DID and which source proved it - the Bluesky link in the social accounts, or the bio token - and the published record carries the GitHub account, the DID and the public evidence URLs an outside reader needs to redo the check against both places.
+```
+
+```text
+P4 promises that a reader can re-check, not that a source marker travels on the wire, and the recorded product decision keeps the proving source off the published record; so no oracle of P4 is obliged to see a source field there. The oracle does not see whether the published record is reachable by an outside reader at all, nor whether real public endpoints impose authentication or rate limits that stop a reader from repeating the check. It also does not see the localhost read-only viewer, which is not a surface an outside reader can reach and which this row therefore does not require: observed on the current build, its claims table shows the DID, github:<login> and the record CID, but neither the account number nor the proving source, and it serves no identity page.
+```
+
+yes
+
+no
+
+None.
+
 ## Charter
 
 None.
 
 ## Examination
 
-None.
+### E1
+
+met
+
+#### Observations
+
+```text
+Real GitHub account over live endpoints on the current build (openlore 0.2.0 built from tree 1144ce5; no GitHub API base or atproto base override, no GitHub token, no PDS credential, throwaway store in examiner scratch, signed-in DID did:plc:ragtjsm2j2vknwkz3zp4oxrd which is the DID that account's own Bluesky link resolves to). `openlore identity link github pfrazee --yes` -> "github:pfrazee is linked and verified locally, but your repo host could not be reached (PDS unreachable: ... https://placeholder.invalid/...); nothing published. The signed link is kept: retry with `openlore claim publish bafyreifopr2nrrjlunngkdmeayq3wvkjlhdsqzkuw4plvyh2rzv733zfru` once it is reachable". `openlore identity list` -> "did:plc:ragtjsm2j2vknwkz3zp4oxrd is github:pfrazee (account 1270099) - verified today; the Bluesky link in the social accounts proved it (record bafyreifopr...)". `openlore identity verify --github pfrazee` -> "github:pfrazee (did:plc:ragtjsm2j2vknwkz3zp4oxrd, account 1270099): verified - the Bluesky link in the social accounts proved it". That account's bio holds no DID anywhere, so only the social-accounts section can have proved it.
+
+```
+
+```text
+Live public GitHub read by an unauthenticated stranger (plain curl, generic User-Agent, no GitHub token, no account in the product): GET https://api.github.com/users/pfrazee -> HTTP 200 with bio "Developer at Bluesky" (no DID text) and id 1270099; GET https://api.github.com/users/pfrazee/social_accounts -> HTTP 200 [{"provider":"bluesky","url":"https://bsky.app/profile/pfrazee.com"}]. The real social-accounts section is a JSON array of {"provider","url"} and GitHub stores the Bluesky link in canonical https://bsky.app/profile/<handle> form. GET /users/devinivy/social_accounts -> [{"provider":"twitter",...},{"provider":"bluesky","url":"https://bsky.app/profile/divy.zone"}], so on a real profile the Bluesky link is not necessarily first. GET /rate_limit reports core limit 60 per hour for an unauthenticated reader (remaining 50 at the time of the run).
+
+```
+
+```text
+Link-form matrix on the current build, examiner-owned loopback GitHub fixtures (my own profiles on 127.0.0.1) with LIVE public atproto resolution, signed-in DID did:plc:ragtjsm2j2vknwkz3zp4oxrd and a bio holding no DID in every case. All seven forms verified, each reading "verified today; the Bluesky link in the social accounts proved it": https://bsky.app/profile/pfrazee.com; the same with a trailing slash; the same with ?utm_source=app; http:// instead of https://; https://BSKY.APP/profile/PFRAZEE.com (upper-case host and handle); https://www.bsky.app/profile/pfrazee.com; and the DID form https://bsky.app/profile/did:plc:ragtjsm2j2vknwkz3zp4oxrd. pfrazee.com is itself a custom-domain handle, not a *.bsky.social one. Each run read exactly /users/<login> and /users/<login>/social_accounts.
+
+```
+
+### E2
+
+met
+
+#### Observations
+
+```text
+Verbatim refusal wording on the current build (tree 1144ce5), every refusal class, each naming what EACH checked place held and offering both routes to pass. Nothing proved, bio has text but no DID: "openlore identity link: github:f17 is not linked (link_absent): no Bluesky profile link in the social accounts, and the bio names no DID; put your Bluesky profile link in the social accounts of your GitHub profile (only the first 4 Bluesky links there are read), or put your DID in the bio while that fallback stands; nothing published, nothing recorded". Account with no public bio at all (bio null): the same with "and the bio names no DID (the account has no public bio)". Bio naming another DID: "and the bio names a different DID (did:plc:ragtjsm2j2vknwkz3zp4oxrdrey)" - the exact string that was read is shown. Social link resolving elsewhere: "github:f18 is not linked (link_different_did): the Bluesky link names someone else's DID (did:plc:l3rouwludahu3ui3bt66mfvj), and the bio names no DID; the Bluesky link in your social accounts must name this DID (only the first 4 Bluesky links there are read), and the DID form needs no resolver at all: https://bsky.app/profile/did:plc:ragtjsm2j2vknwkz3zp4oxrd - or put your DID in the bio while that fallback stands; nothing published, nothing recorded". Unresolvable handle: "github:f19 is not linked (handle_unresolved): the Bluesky handle does not resolve to a usable Bluesky account, and the bio names no DID; ..." with the same two arms. Each refusal exits 1, says "nothing published, nothing recorded", and leaves `identity list` at "No linked identities." The named places match what a user can find in GitHub's own settings: the profile bio and the social accounts of the GitHub profile.
+
+```
+
+```text
+Live public atproto resolution by an unauthenticated stranger: GET https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=pfrazee.com -> HTTP 200 {"did":"did:plc:ragtjsm2j2vknwkz3zp4oxrd"}; GET https://plc.directory/did:plc:ragtjsm2j2vknwkz3zp4oxrd -> HTTP 200 with alsoKnownAs ["at://pfrazee.com"], so the DID document names the handle back. Also resolved divy.zone -> did:plc:l3rouwludahu3ui3bt66mfvj, used as the "someone else's DID" case. No token of any kind was presented.
+
+```
+
+### E3
+
+met
+
+#### Observations
+
+```text
+Link-form matrix on the current build, examiner-owned loopback GitHub fixtures (my own profiles on 127.0.0.1) with LIVE public atproto resolution, signed-in DID did:plc:ragtjsm2j2vknwkz3zp4oxrd and a bio holding no DID in every case. All seven forms verified, each reading "verified today; the Bluesky link in the social accounts proved it": https://bsky.app/profile/pfrazee.com; the same with a trailing slash; the same with ?utm_source=app; http:// instead of https://; https://BSKY.APP/profile/PFRAZEE.com (upper-case host and handle); https://www.bsky.app/profile/pfrazee.com; and the DID form https://bsky.app/profile/did:plc:ragtjsm2j2vknwkz3zp4oxrd. pfrazee.com is itself a custom-domain handle, not a *.bsky.social one. Each run read exactly /users/<login> and /users/<login>/social_accounts.
+
+```
+
+### E4
+
+met
+
+#### Observations
+
+```text
+Several social accounts with the Bluesky link last: fixture returning [twitter, linkedin, bluesky https://bsky.app/profile/pfrazee.com] with a bio holding no DID verified on the current build - "verified today; the Bluesky link in the social accounts proved it". Nothing had to be removed or reordered. Live GitHub itself returns the Bluesky link in second position for the real account devinivy, so this ordering is real and not only a fixture. The product's own refusal text states "only the first 4 Bluesky links there are read"; GitHub's profile form admits at most four social accounts in total.
+
+```
+
+```text
+Live public GitHub read by an unauthenticated stranger (plain curl, generic User-Agent, no GitHub token, no account in the product): GET https://api.github.com/users/pfrazee -> HTTP 200 with bio "Developer at Bluesky" (no DID text) and id 1270099; GET https://api.github.com/users/pfrazee/social_accounts -> HTTP 200 [{"provider":"bluesky","url":"https://bsky.app/profile/pfrazee.com"}]. The real social-accounts section is a JSON array of {"provider","url"} and GitHub stores the Bluesky link in canonical https://bsky.app/profile/<handle> form. GET /users/devinivy/social_accounts -> [{"provider":"twitter",...},{"provider":"bluesky","url":"https://bsky.app/profile/divy.zone"}], so on a real profile the Bluesky link is not necessarily first. GET /rate_limit reports core limit 60 per hour for an unauthenticated reader (remaining 50 at the time of the run).
+
+```
+
+### E5
+
+met
+
+#### Observations
+
+```text
+Bio-only proof (the migration fallback) on the current build: fixture with bio "philosopher. did:plc:ragtjsm2j2vknwkz3zp4oxrd" and social accounts [] verified - "did:plc:ragtjsm2j2vknwkz3zp4oxrd is github:f9 (account 4242) - verified today; the bio names the DID". A bio written the way users write it also verified: markdown bold, the DID inside backticks, a newline, a URL, and a non-breaking space, an em dash and an emoji after it. The fixture request log for both shows ONLY GET /users/<login>; the social-accounts endpoint was never called. `openlore identity verify --github f9` made a second, fresh GET /users/f9 and re-reported "verified - the bio names the DID", so the re-check reads GitHub again instead of trusting stored state.
+
+```
+
+### E6
+
+met
+
+#### Observations
+
+```text
+Social accounts do not prove it but the bio does - three variants on the current build, every one verified with "verified today; the bio names the DID" and nothing refused: (a) a profile whose only social link is a twitter one, with the DID in the bio; (b) a profile whose Bluesky link names a handle that genuinely does not resolve against live atproto (nope-xyz-9k.openlore-test.invalid), with the DID in the bio; (c) the same profile with the atproto base pointed at an unreachable https host, so the resolver call fails outright, with the DID in the bio. In each case the fixture log shows only GET /users/<login>: the bio is read first, so a failing or absent social-accounts proof never blocks a user whose bio proves the DID.
+
+```
+
+### E7
+
+met
+
+#### Observations
+
+```text
+Bio DID not a standalone token, and a case difference - both refused on the current build with nothing recorded: (a) bio "philosopher did:plc:ragtjsm2j2vknwkz3zp4oxrdrey the second" with no social accounts -> "github:f15 is not linked (link_absent): no Bluesky profile link in the social accounts, and the bio names a different DID (did:plc:ragtjsm2j2vknwkz3zp4oxrdrey); ... nothing published, nothing recorded", `identity list` -> "No linked identities."; (b) bio holding the DID in upper case -> "... and the bio names no DID; ... nothing published, nothing recorded", again nothing recorded. Neither verified.
+
+```
+
+### E8
+
+met
+
+#### Observations
+
+```text
+Both sources present and agreeing, current build: fixture with bio "philosopher did:plc:ragtjsm2j2vknwkz3zp4oxrd" and social accounts [bluesky https://bsky.app/profile/pfrazee.com] resolving to that same DID. `identity link` verified; `identity list` -> "did:plc:ragtjsm2j2vknwkz3zp4oxrd is github:f13 (account 4242) - verified today; the bio names the DID"; `identity verify --github f13` -> "verified - the bio names the DID". No conflict, duplicate-proof or double-source message of any kind, and the log shows one GET /users/f13 per command with no social-accounts call.
+
+```
+
+### E9
+
+met
+
+#### Observations
+
+```text
+Conflicting sources, current build: fixture with bio "philosopher did:plc:ragtjsm2j2vknwkz3zp4oxrd" (the signed-in DID) and a social-accounts Bluesky link https://bsky.app/profile/divy.zone, which live atproto resolves to the different DID did:plc:l3rouwludahu3ui3bt66mfvj. Result: verified, with `identity list` reading "did:plc:ragtjsm2j2vknwkz3zp4oxrd is github:f14 (account 4242) - verified today; the bio names the DID (record bafyreib6k5wjv6etjbiw643tnne25e7uvg5dea5zs2yz7dotzpe2d5rduq)". The DID stated is exactly the one the bio proved and the verdict names its source; no DID the user did not prove was ever verified. The user is not told that the social-accounts link points at another DID.
+
+```
+
+### E10
+
+met
+
+#### Observations
+
+```text
+Verbatim refusal wording on the current build (tree 1144ce5), every refusal class, each naming what EACH checked place held and offering both routes to pass. Nothing proved, bio has text but no DID: "openlore identity link: github:f17 is not linked (link_absent): no Bluesky profile link in the social accounts, and the bio names no DID; put your Bluesky profile link in the social accounts of your GitHub profile (only the first 4 Bluesky links there are read), or put your DID in the bio while that fallback stands; nothing published, nothing recorded". Account with no public bio at all (bio null): the same with "and the bio names no DID (the account has no public bio)". Bio naming another DID: "and the bio names a different DID (did:plc:ragtjsm2j2vknwkz3zp4oxrdrey)" - the exact string that was read is shown. Social link resolving elsewhere: "github:f18 is not linked (link_different_did): the Bluesky link names someone else's DID (did:plc:l3rouwludahu3ui3bt66mfvj), and the bio names no DID; the Bluesky link in your social accounts must name this DID (only the first 4 Bluesky links there are read), and the DID form needs no resolver at all: https://bsky.app/profile/did:plc:ragtjsm2j2vknwkz3zp4oxrd - or put your DID in the bio while that fallback stands; nothing published, nothing recorded". Unresolvable handle: "github:f19 is not linked (handle_unresolved): the Bluesky handle does not resolve to a usable Bluesky account, and the bio names no DID; ..." with the same two arms. Each refusal exits 1, says "nothing published, nothing recorded", and leaves `identity list` at "No linked identities." The named places match what a user can find in GitHub's own settings: the profile bio and the social accounts of the GitHub profile.
+
+```
+
+```text
+Outage reported as an outage rather than as a failed proof, current build: with the atproto base pointed at an unreachable https host and a profile whose only proof is its social-accounts Bluesky link, `identity link github f1 --yes` printed "openlore identity link: Bluesky handle resolution could not be reached for github:f1 (error sending request for url (https://atproto-unreachable-9k.openlore-test.invalid/xrpc/com.atproto.identity.resolveHandle?handle=pfrazee.com)); nothing recorded, your link is unchanged. The DID form of your profile link needs no resolver: https://bsky.app/profile/did:plc:ragtjsm2j2vknwkz3zp4oxrd", and `identity list` stayed "No linked identities." No run of any case hung; every command returned inside its 60-90 s timeout.
+
+```
+
+### E11
+
+met
+
+#### Observations
+
+```text
+Verbatim refusal wording on the current build (tree 1144ce5), every refusal class, each naming what EACH checked place held and offering both routes to pass. Nothing proved, bio has text but no DID: "openlore identity link: github:f17 is not linked (link_absent): no Bluesky profile link in the social accounts, and the bio names no DID; put your Bluesky profile link in the social accounts of your GitHub profile (only the first 4 Bluesky links there are read), or put your DID in the bio while that fallback stands; nothing published, nothing recorded". Account with no public bio at all (bio null): the same with "and the bio names no DID (the account has no public bio)". Bio naming another DID: "and the bio names a different DID (did:plc:ragtjsm2j2vknwkz3zp4oxrdrey)" - the exact string that was read is shown. Social link resolving elsewhere: "github:f18 is not linked (link_different_did): the Bluesky link names someone else's DID (did:plc:l3rouwludahu3ui3bt66mfvj), and the bio names no DID; the Bluesky link in your social accounts must name this DID (only the first 4 Bluesky links there are read), and the DID form needs no resolver at all: https://bsky.app/profile/did:plc:ragtjsm2j2vknwkz3zp4oxrd - or put your DID in the bio while that fallback stands; nothing published, nothing recorded". Unresolvable handle: "github:f19 is not linked (handle_unresolved): the Bluesky handle does not resolve to a usable Bluesky account, and the bio names no DID; ..." with the same two arms. Each refusal exits 1, says "nothing published, nothing recorded", and leaves `identity list` at "No linked identities." The named places match what a user can find in GitHub's own settings: the profile bio and the social accounts of the GitHub profile.
+
+```
+
+### E12
+
+met
+
+#### Observations
+
+```text
+Secret-leak scan of every link, list and verify output across the whole current-build run (about 30 invocations, success and refusal): zero occurrences of the 64-hex signing seed supplied in the environment and zero occurrences of the app-password string passed to `openlore init`. The output carries only the GitHub login, the signed-in DID, the GitHub account number, a public bsky.app profile URL, the local store/config path, the resolver or PDS URL that was called, and a record CID - facts the user had already made public or the user's own local paths. No session, cookie, header echo or account data beyond the public profile appeared.
+
+```
+
+```text
+Verbatim refusal wording on the current build (tree 1144ce5), every refusal class, each naming what EACH checked place held and offering both routes to pass. Nothing proved, bio has text but no DID: "openlore identity link: github:f17 is not linked (link_absent): no Bluesky profile link in the social accounts, and the bio names no DID; put your Bluesky profile link in the social accounts of your GitHub profile (only the first 4 Bluesky links there are read), or put your DID in the bio while that fallback stands; nothing published, nothing recorded". Account with no public bio at all (bio null): the same with "and the bio names no DID (the account has no public bio)". Bio naming another DID: "and the bio names a different DID (did:plc:ragtjsm2j2vknwkz3zp4oxrdrey)" - the exact string that was read is shown. Social link resolving elsewhere: "github:f18 is not linked (link_different_did): the Bluesky link names someone else's DID (did:plc:l3rouwludahu3ui3bt66mfvj), and the bio names no DID; the Bluesky link in your social accounts must name this DID (only the first 4 Bluesky links there are read), and the DID form needs no resolver at all: https://bsky.app/profile/did:plc:ragtjsm2j2vknwkz3zp4oxrd - or put your DID in the bio while that fallback stands; nothing published, nothing recorded". Unresolvable handle: "github:f19 is not linked (handle_unresolved): the Bluesky handle does not resolve to a usable Bluesky account, and the bio names no DID; ..." with the same two arms. Each refusal exits 1, says "nothing published, nothing recorded", and leaves `identity list` at "No linked identities." The named places match what a user can find in GitHub's own settings: the profile bio and the social accounts of the GitHub profile.
+
+```
+
+### E13
+
+met
+
+#### Observations
+
+```text
+Independent outside-party re-check on the current build, done by the examiner with plain curl from a session holding no signer token, no GitHub token and no account in the product: /users/pfrazee shows a bio with no DID, /users/pfrazee/social_accounts shows https://bsky.app/profile/pfrazee.com, public atproto resolveHandle maps pfrazee.com to did:plc:ragtjsm2j2vknwkz3zp4oxrd, and the public DID document names at://pfrazee.com back. That is the same verdict the product reached for the same account in the same run - verified, proved by the Bluesky link in the social accounts - reached from public data alone, and the public endpoints answered an unauthenticated stranger. Limitation observed on the product's own re-check verb: in a store whose local signing identity is not available, `openlore identity verify --github pfrazee` refuses to start with "failed to construct adapter wiring: loading identity from keychain: keychain unreachable: No matching entry found in secure storage", so a stranger must either use the public endpoints directly, as above, or hold a local identity of their own; neither needs the signer's token. The unauthenticated reader is capped at 60 GitHub requests per hour.
+
+```
+
+```text
+Live public GitHub read by an unauthenticated stranger (plain curl, generic User-Agent, no GitHub token, no account in the product): GET https://api.github.com/users/pfrazee -> HTTP 200 with bio "Developer at Bluesky" (no DID text) and id 1270099; GET https://api.github.com/users/pfrazee/social_accounts -> HTTP 200 [{"provider":"bluesky","url":"https://bsky.app/profile/pfrazee.com"}]. The real social-accounts section is a JSON array of {"provider","url"} and GitHub stores the Bluesky link in canonical https://bsky.app/profile/<handle> form. GET /users/devinivy/social_accounts -> [{"provider":"twitter",...},{"provider":"bluesky","url":"https://bsky.app/profile/divy.zone"}], so on a real profile the Bluesky link is not necessarily first. GET /rate_limit reports core limit 60 per hour for an unauthenticated reader (remaining 50 at the time of the run).
+
+```
+
+```text
+Live public atproto resolution by an unauthenticated stranger: GET https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=pfrazee.com -> HTTP 200 {"did":"did:plc:ragtjsm2j2vknwkz3zp4oxrd"}; GET https://plc.directory/did:plc:ragtjsm2j2vknwkz3zp4oxrd -> HTTP 200 with alsoKnownAs ["at://pfrazee.com"], so the DID document names the handle back. Also resolved divy.zone -> did:plc:l3rouwludahu3ui3bt66mfvj, used as the "someone else's DID" case. No token of any kind was presented.
+
+```
+
+```text
+Real GitHub account over live endpoints on the current build (openlore 0.2.0 built from tree 1144ce5; no GitHub API base or atproto base override, no GitHub token, no PDS credential, throwaway store in examiner scratch, signed-in DID did:plc:ragtjsm2j2vknwkz3zp4oxrd which is the DID that account's own Bluesky link resolves to). `openlore identity link github pfrazee --yes` -> "github:pfrazee is linked and verified locally, but your repo host could not be reached (PDS unreachable: ... https://placeholder.invalid/...); nothing published. The signed link is kept: retry with `openlore claim publish bafyreifopr2nrrjlunngkdmeayq3wvkjlhdsqzkuw4plvyh2rzv733zfru` once it is reachable". `openlore identity list` -> "did:plc:ragtjsm2j2vknwkz3zp4oxrd is github:pfrazee (account 1270099) - verified today; the Bluesky link in the social accounts proved it (record bafyreifopr...)". `openlore identity verify --github pfrazee` -> "github:pfrazee (did:plc:ragtjsm2j2vknwkz3zp4oxrd, account 1270099): verified - the Bluesky link in the social accounts proved it". That account's bio holds no DID anywhere, so only the social-accounts section can have proved it.
+
+```
+
+### E15
+
+met
+
+#### Observations
+
+```text
+Time qualification of the proof on the current build, the same live-account store read at three clock settings: "verified today" on the day of the check; "did:plc:ragtjsm2j2vknwkz3zp4oxrd is github:pfrazee (account 1270099) - verified 2 days ago; the Bluesky link in the social accounts proved it (record bafyreifopr...)" two days later; and "verified 89 days ago; the Bluesky link in the social accounts proved it; re-check with `openlore identity verify` (record bafyreifopr...)" after 89 days. Every reading is stated as of the time the proof was made, and a stale proof adds the re-check instruction instead of asserting a current fact. The clock was moved with the product's own clock variable, not over real elapsed time.
+
+```
+
+### E16
+
+met
+
+#### Observations
+
+```text
+Both proof sources in one store, read on the surfaces a user actually reads, current build (tree 1144ce5). A single store holds two links made against examiner-owned loopback GitHub profiles with live atproto resolution: socialacct (bio with no DID, social accounts [bluesky https://bsky.app/profile/pfrazee.com], GitHub id 9001) and bioacct (bio "philosopher did:plc:ragtjsm2j2vknwkz3zp4oxrd", no social accounts, GitHub id 9002). `openlore identity list` printed two lines: "did:plc:ragtjsm2j2vknwkz3zp4oxrd is github:socialacct (account 9001) - verified today; the Bluesky link in the social accounts proved it (record bafyreibqzqq5fnqpq7mobmuwfiln37h27bbqzopu3klzmko4vmvpcy76ie)" and "did:plc:ragtjsm2j2vknwkz3zp4oxrd is github:bioacct (account 9002) - verified today; the bio names the DID (record bafyreib23edgdq6p6jcrcssoyu6jyfz337x3fho6pnbnmt3wink6qe2edu)". `openlore identity verify` printed "github:socialacct (did:plc:ragtjsm2j2vknwkz3zp4oxrd, account 9001): verified - the Bluesky link in the social accounts proved it" and "github:bioacct (did:plc:ragtjsm2j2vknwkz3zp4oxrd, account 9002): verified - the bio names the DID". Both surfaces name the GitHub login, the account number, the DID and which of the two sources proved it, and the two sources are named distinguishably. The localhost read-only viewer of the same store was also read, from a browser-equivalent GET: `openlore ui --port 8791` serves 200 at / ("2 own claims") and at /claims, whose table shows Subject, Predicate, Object, Confidence and CID - "did:plc:ragtjsm2j2vknwkz3zp4oxrd sameAs github:socialacct 1.00 bafyreibqzq..." and the same for github:bioacct - so the viewer names the DID and the GitHub login but NOT the account number and NOT which source proved it; /identity and /identities answer 404 and the navigation offers no identity page. The viewer binds 127.0.0.1 only and renders the operator's own store, so it is not reachable by an outside reader.
+
+```
+
+```text
+The published proof itself, captured on the current build (tree 1144ce5) by pointing the PDS endpoint at an examiner-owned loopback receiver, for BOTH proof sources. Social-accounts-proved: POST /xrpc/com.atproto.repo.createRecord with record {"$type":"org.openlore.claim","author":"did:plc:ragtjsm2j2vknwkz3zp4oxrd","subject":"did:plc:ragtjsm2j2vknwkz3zp4oxrd","predicate":"sameAs","object":"github:f1","evidence":["https://github.com/f1","https://api.github.com/user/4242"],"composedAt":"2026-12-01T23:53:48.856475+00:00","confidence":10000,"signature":{"alg":"EdDSA",...}} and rkey bafyreifzm2l6carjqqeodceb3tjfunji5o2ud7vpom3zgbvnqna2sljhly; the CLI printed "Published claim bafyreifzm2l6... at-uri: at://did:plc:ragtjsm2j2vknwkz3zp4oxrd/dev.openlore.claim/abc123". Bio-proved: the identical record shape with object github:f9 and evidence ["https://github.com/f9","https://api.github.com/user/4242"]. The published record states the DID (author and subject), the GitHub account (object plus the profile URL and the account-number URI as evidence) and the time it was composed - the public facts an outside reader needs to repeat the check against both places. It carries no field stating which source proved it: the two records differ in nothing that distinguishes a social-accounts proof from a bio proof, and the evidence list holds no bsky.app link, which is the recorded product decision to keep the proving source off the wire. Separately, with the default configuration the publication step fails ("PDS unreachable: https://placeholder.invalid ...; nothing published. The signed link is kept"), so in the default setup there is no published record for an outside reader at all.
+
+```
+
+```text
+Real GitHub account over live endpoints on the current build (openlore 0.2.0 built from tree 1144ce5; no GitHub API base or atproto base override, no GitHub token, no PDS credential, throwaway store in examiner scratch, signed-in DID did:plc:ragtjsm2j2vknwkz3zp4oxrd which is the DID that account's own Bluesky link resolves to). `openlore identity link github pfrazee --yes` -> "github:pfrazee is linked and verified locally, but your repo host could not be reached (PDS unreachable: ... https://placeholder.invalid/...); nothing published. The signed link is kept: retry with `openlore claim publish bafyreifopr2nrrjlunngkdmeayq3wvkjlhdsqzkuw4plvyh2rzv733zfru` once it is reachable". `openlore identity list` -> "did:plc:ragtjsm2j2vknwkz3zp4oxrd is github:pfrazee (account 1270099) - verified today; the Bluesky link in the social accounts proved it (record bafyreifopr...)". `openlore identity verify --github pfrazee` -> "github:pfrazee (did:plc:ragtjsm2j2vknwkz3zp4oxrd, account 1270099): verified - the Bluesky link in the social accounts proved it". That account's bio holds no DID anywhere, so only the social-accounts section can have proved it.
+
+```
+
+```text
+Bio-only proof (the migration fallback) on the current build: fixture with bio "philosopher. did:plc:ragtjsm2j2vknwkz3zp4oxrd" and social accounts [] verified - "did:plc:ragtjsm2j2vknwkz3zp4oxrd is github:f9 (account 4242) - verified today; the bio names the DID". A bio written the way users write it also verified: markdown bold, the DID inside backticks, a newline, a URL, and a non-breaking space, an em dash and an emoji after it. The fixture request log for both shows ONLY GET /users/<login>; the social-accounts endpoint was never called. `openlore identity verify --github f9` made a second, fresh GET /users/f9 and re-reported "verified - the bio names the DID", so the re-check reads GitHub again instead of trusting stored state.
+
+```
