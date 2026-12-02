@@ -86,6 +86,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 const DEPLOY: &str = "deploy/indexer/deploy.sh";
 const SHA: &str = "4f2c1ab9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3";
@@ -314,7 +315,7 @@ esac"#
         stubs.add(
             "sleep",
             &format!(
-                r#"if [ "$1" = 30 ] && [ "$(grep -c '^sleep 30' "$CALLS")" -gt 40 ]; then kill "$PPID"; fi
+                r#"if [ "$1" = 30 ] && [ "$(read_calls | grep -c '^sleep 30')" -gt 40 ]; then kill "$PPID"; fi
 '{}' 0.01"#,
                 real_tool("sleep")
             ),
@@ -341,8 +342,22 @@ esac"#
             .expect("chmod stub");
     }
 
+    /// The log, read under the stubs' lock (`support/record_call.sh`): the edge
+    /// poller's last stub can still be appending after `deploy.sh` returns.
     fn calls(&self) -> String {
-        std::fs::read_to_string(self.dir.path().join("calls.log")).unwrap_or_default()
+        let lock = self.dir.path().join("calls.log.lock");
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while std::fs::create_dir(&lock).is_err() {
+            assert!(
+                Instant::now() < deadline,
+                "{} held for 30 s",
+                lock.display()
+            );
+            std::thread::yield_now();
+        }
+        let calls = std::fs::read_to_string(self.dir.path().join("calls.log")).unwrap_or_default();
+        std::fs::remove_dir(&lock).expect("release the calls lock");
+        calls
     }
 
     /// Run `deploy.sh <args>` with `input` on stdin.
@@ -417,7 +432,7 @@ esac
 case "$url" in
   *candidate.lambda-url*) [ {candidate} = 200 ] || status={candidate} ;;
   *)
-    if grep -q 'update-alias.*openlore-indexer-search.*live' "$CALLS"; then
+    if read_calls | grep -q 'update-alias.*openlore-indexer-search.*live'; then
       [ {edge} = 200 ] || status={edge}
     fi ;;
 esac
@@ -435,7 +450,7 @@ esac
 /// The shell test of a throttled gate: `$CALLS` already holds this call.
 fn throttled_shell(function: &str, throttled: u32) -> String {
     format!(
-        r#"attempt=$(grep -c 'lambda invoke.*{function}' "$CALLS")
+        r#"attempt=$(read_calls | grep -c 'lambda invoke.*{function}')
     if [ "$attempt" -le {throttled} ]; then
       echo 'An error occurred (TooManyRequestsException)' >&2; exit 254
     fi"#
@@ -567,7 +582,7 @@ fn aws(posture: Posture, digest: &str) -> String {
         .index_head_fails
         .map_or_else(String::new, |(from, text)| {
             format!(
-                r#"if [ "$(grep -c 's3api head-object' "$CALLS")" -ge {from} ]; then
+                r#"if [ "$(read_calls | grep -c 's3api head-object')" -ge {from} ]; then
       echo '{text}' >&2; exit 254
     fi"#
             )
@@ -627,7 +642,7 @@ case "$*" in
   *"s3api delete-object"*) echo '{{"VersionId":"v2","DeleteMarker":true}}' ;;
   *"s3api copy-object"*) echo '{{"VersionId":"v3"}}' ;;
   *"cloudwatch describe-alarms"*)
-    seen=$(grep -c 'cloudwatch describe-alarms' "$CALLS")
+    seen=$(read_calls | grep -c 'cloudwatch describe-alarms')
     if [ "$seen" -le 1 ]; then state=ALARM; else state=OK; fi
     case "$*" in
       *--query*) echo "$state" ;;
@@ -2620,7 +2635,7 @@ case "$url" in
   *cloudfront*) path=edge; host=cloudfront ;;
   *) path=raw; host=lambda-url ;;
 esac
-call=$(grep -c "^curl .*$host.*searchClaims" "$CALLS")
+call=$(read_calls | grep -c "^curl .*$host.*searchClaims")
 if [ "$path" = {slow_path} ] && [ "$call" = {slow_call} ]; then
   printf '%s %s' {status} {seconds}
 else
