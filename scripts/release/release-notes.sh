@@ -31,7 +31,7 @@ git tag --list --format='%(contents)' "$tag" | sed '/^-----BEGIN PGP SIGNATURE--
 sed "s|@REPO@|$repo|g" <<'EOF'
 
 The `x86_64-apple-darwin` (Intel Mac) binary is cross-compiled on Apple Silicon; the other three
-are built natively (ADR-011).
+are built natively (ADR-011). Supply-chain policy: ADR-012.
 
 ## Verify a download (optional, recommended)
 ```sh

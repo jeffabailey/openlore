@@ -309,7 +309,6 @@ jobs:
             dist/openlore-*.tar.gz.sig
             dist/openlore-*.tar.gz.cert
             dist/sbom.cdx.json
-            Supply-chain policy: ADR-012. Release matrix: ADR-011.
 
   # ---------------------------------------------------------------------------
   # bump-formula — homebrew-binary-distribution OD-HB-2 (the reserved extension
