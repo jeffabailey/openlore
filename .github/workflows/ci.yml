@@ -135,9 +135,10 @@ jobs:
   test:
     name: test (acceptance stage)
     runs-on: ubuntu-latest
-    # The full workspace suite's last green run took 68 minutes on this runner;
-    # 45 cancelled every run since it was set.
-    timeout-minutes: 90
+    # Single-threaded suite (3464 tests) plus build runs 68-72 minutes on a fast
+    # runner, but a slow one reached only 2309/3464 in 90 (run 46809679942).
+    # 180 is a hang guard, not a budget; sharding is the real fix.
+    timeout-minutes: 180
     needs: [fmt, clippy, deny, check-arch, check-probes, msrv]
     steps:
       # The workspace's test binaries (each linking DuckDB) outgrew the ~14 GB free on
