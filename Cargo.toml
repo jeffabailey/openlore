@@ -131,10 +131,14 @@ debug = 2
 # Optimize the bundled DuckDB C++ in dev and test builds. At opt-level 0 every
 # DuckDB-backed test spent its time in unoptimized C++ (perf: std:: accessors,
 # shared_ptr refcounts, malloc). With opt-level 3 the adapter-review-store test
-# binary drops from 222 s to 52 s (local-dev VM, 2 runs each). The cost is one
-# slower DuckDB build, which the build cache then keeps.
+# binary drops from 222 s to 57 s (local-dev VM, 2 runs each).
+# `debug = false` builds the C++ without -g: with it, the optimized library was
+# 3.1 GB and every test binary that links it ~1.2 GB, which filled the CI runners'
+# disk (run 46935739306). Without it the library is 104 MB and a test binary
+# ~220 MB. Rust code keeps its line tables for backtraces.
 [profile.dev.package.libduckdb-sys]
 opt-level = 3
+debug = false
 
 [workspace.lints.clippy]
 # `doc_lazy_continuation` began firing on ~135 pre-existing doc-comment list
