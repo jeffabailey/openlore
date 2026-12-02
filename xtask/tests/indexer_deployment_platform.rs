@@ -1578,6 +1578,13 @@ fn host_run(
     );
     stubs.add("systemctl", "exit 0");
     stubs.add("curl", &answers.curl);
+    // Host mode sleeps only in wait_ready's bounded retry loop. A real `sleep 2`
+    // there cost minutes per run and proves nothing, so this stub returns at once.
+    // It records no call: the calls log stays what each test asserts on.
+    let sleep = files.join("sleep");
+    std::fs::write(&sleep, "#!/usr/bin/env bash\nexit 0\n").expect("sleep stub");
+    std::fs::set_permissions(&sleep, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+        .expect("sleep stub mode");
 
     std::fs::create_dir_all(base.join("bin")).expect("bin");
     std::fs::create_dir_all(base.join("state")).expect("state");
