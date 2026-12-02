@@ -134,16 +134,16 @@ jobs:
       matrix:
         include:
           - triple: aarch64-apple-darwin
-            runner: macos-14              # native (Apple Silicon)
+            runner: macos-15              # native (Apple Silicon); macos-14 retired 2026-12
           - triple: x86_64-apple-darwin
-            # CROSS-COMPILED from the Apple-Silicon macos-14 runner rather than a
+            # CROSS-COMPILED from the Apple-Silicon macos-15 runner rather than a
             # native macos-13 Intel runner. GitHub's Intel-macOS runners are scarce
             # and deprecation-tracked (ADR-011 flagged macos-13 as "the last Intel
             # image"); depending on one left this cell QUEUED indefinitely. macOS
             # arm64→x86_64 cross-compile is well-supported (universal SDK + clang
             # multi-arch). RELAXES ADR-011's "native build per target" for this one
             # cell — noted here + in the release. All cells build via `--target`.
-            runner: macos-14
+            runner: macos-15
           - triple: x86_64-unknown-linux-gnu
             runner: ubuntu-latest         # native
           - triple: aarch64-unknown-linux-gnu

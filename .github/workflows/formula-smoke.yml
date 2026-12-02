@@ -8,7 +8,7 @@
 # workflows, so that job dispatches this workflow explicitly after it pushes.
 #
 # macOS only (ADR-061 D-6 amendment, 2026-09-27): the per-triple, release-blocking
-# probe is relaxed to a post-bump macos-14 (aarch64-apple-darwin) smoke test.
+# probe is relaxed to a post-bump macos-15 (aarch64-apple-darwin) smoke test.
 name: Formula smoke test
 
 on:
@@ -34,9 +34,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-14 = Apple Silicon (aarch64-apple-darwin). Linux and Intel-mac installs
+        # macos-15 = Apple Silicon (aarch64-apple-darwin). Linux and Intel-mac installs
         # are deliberately not smoke-tested for now (ADR-061 D-6 amendment).
-        os: [macos-14]
+        os: [macos-15]
     steps:
       - uses: actions/checkout@v4
       - name: brew tap → trust → install → version
