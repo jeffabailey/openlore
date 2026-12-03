@@ -14,13 +14,9 @@
 //! any pass. All share `journey::given_authors_publish_on_their_own_pdses`.
 #![cfg(unix)]
 
-mod support;
+use crate::indexer_network;
 
-#[path = "support/indexer_network.rs"]
-mod indexer_network;
-
-#[path = "support/indexer_live.rs"]
-mod indexer_live;
+use crate::indexer_live;
 
 use std::collections::BTreeSet;
 

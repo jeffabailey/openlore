@@ -44,7 +44,7 @@
 //!   committed CHANGELOG; a repo with both yields the semantic-versioning
 //!   candidate end-to-end, a repo missing EITHER half does not.
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::*;

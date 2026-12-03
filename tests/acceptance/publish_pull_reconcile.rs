@@ -12,7 +12,7 @@
 //! local store does the reconcile. Layer 3; example-only (Mandate 11 — the
 //! conflict sad path is a named example).
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::*;

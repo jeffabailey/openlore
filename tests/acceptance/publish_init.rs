@@ -17,7 +17,7 @@
 //! same "wire then probe then use" gate ADR-062 §6 mandates for the publish
 //! adapter's `probe()`.
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::*;

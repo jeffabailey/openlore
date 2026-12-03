@@ -14,10 +14,7 @@
 //
 // SCAFFOLD: true
 
-mod support;
-
-#[path = "support/indexer_network.rs"]
-mod indexer_network;
+use crate::indexer_network;
 
 use indexer_network::claims::*;
 use indexer_network::*;

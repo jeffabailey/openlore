@@ -16,7 +16,7 @@
 //! banner/resolve beats of an unlinked user when SP-3 went green (see
 //! `distill/acceptance-review.md`).
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::people::*;

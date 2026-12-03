@@ -35,7 +35,7 @@
 //!   Cargo.lock; a repo whose `contents/Cargo.lock` → 200 yields the
 //!   dependency-pinning candidate end-to-end, a repo whose probe → 404 does not.
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::*;

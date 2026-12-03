@@ -14,7 +14,7 @@
 //! only the `live_*` production-data check stays `#[ignore]`d
 //! (network-dependent; run with `OPENLORE_LIVE_GITHUB=1 ... --ignored live`).
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::identity_links::*;

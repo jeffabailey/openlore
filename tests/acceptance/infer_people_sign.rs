@@ -19,7 +19,7 @@
 //! (provenance in the signed payload), KPI-CPI-3 (nothing written without
 //! `--sign`).
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::people::*;

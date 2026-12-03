@@ -57,7 +57,7 @@
 //!   (H-6a) + no-JS full page per URL (H-6b) + bookmark/reload re-enters full page
 //!   (H-6c) + parity (H-6d)
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::*;

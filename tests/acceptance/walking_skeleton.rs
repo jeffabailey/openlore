@@ -23,7 +23,7 @@
 //
 // SCAFFOLD: true
 
-mod support;
+use crate::support;
 
 use support::*;
 

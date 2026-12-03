@@ -6,7 +6,7 @@
 //! Layer: subprocess acceptance — the REAL `openlore` binary over a REAL
 //! DuckDB store, with `FakeGithub` as the only double.
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::*;

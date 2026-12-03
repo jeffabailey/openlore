@@ -17,7 +17,7 @@
 //! examples, never PBT). The J-003 verify machinery itself is already shipped
 //! and unit-tested; these scenarios assert the TRANSPORT DELTA only.
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::*;

@@ -29,7 +29,7 @@
 //!   regression guard against the REJECTED re-encode `putRecord` transport
 //!   (ADR-062 Alternatives; DESIGN handoff).
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::*;

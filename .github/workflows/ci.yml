@@ -291,7 +291,7 @@ jobs:
       - name: IPF-30 — the release binary refuses the loopback test seam
         env:
           OPENLORE_INDEXER_RELEASE_BIN: ${{ github.workspace }}/target/release/openlore-indexer
-        run: cargo test -p cli --test indexer_per_did_config -- --ignored a_release_build_refuses_the_loopback_test_seam
+        run: cargo test -p cli --test acceptance -- --ignored indexer_per_did_config::a_release_build_refuses_the_loopback_test_seam
 
   # ------------------------------------------------------------------------------------------
   # Review app image (bluesky-claim-review-app; devops/ci-cd-pipeline.md §3). main pushes only,

@@ -36,7 +36,7 @@
 //! | linked, renamed since (login_seen ≠ subject login) | sign about the old login | refused (login not current) |
 //! | any | counter / retract | permitted (exempt, KPI-OOS-3) |
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::authority::*;

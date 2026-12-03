@@ -30,7 +30,7 @@
 //!   the real `language` field; a Rust repo yields the memory-safety
 //!   candidate end-to-end, a C++ repo does not.
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::*;

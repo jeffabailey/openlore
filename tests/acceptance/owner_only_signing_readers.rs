@@ -23,7 +23,7 @@
 //! driving port (reader output, viewer pages, PDS wire); the store universe
 //! is only a labelled SECONDARY guardrail (ruling R1).
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::authority::*;

@@ -46,7 +46,7 @@
 //!   README OR a docs/ dir; a repo with either yields the documentation-first
 //!   candidate end-to-end, a repo with neither does not.
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::*;

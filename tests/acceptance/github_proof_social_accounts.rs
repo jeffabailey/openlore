@@ -35,7 +35,7 @@
 //! where the promise says verified, and the three new verdict tokens are never
 //! printed. No scenario is `#[ignore]`d, skipped or bridged.
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::identity_links::*;

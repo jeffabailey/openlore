@@ -82,7 +82,7 @@
 // `SCORE_COUNTER_LEGEND` are separate additive markup, and the presence read is the
 // single flattened `score_counter_presence` call across all pairings.
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::*;

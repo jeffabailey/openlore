@@ -12,13 +12,11 @@
 //! properties at layer 2 in `indexer_deployment_core.rs`.
 #![cfg(unix)]
 
-mod support;
+use crate::support;
 
-#[path = "support/indexer_network.rs"]
-mod indexer_network;
+use crate::indexer_network;
 
-#[path = "support/indexer_live.rs"]
-mod indexer_live;
+use crate::indexer_live;
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;

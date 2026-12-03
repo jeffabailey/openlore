@@ -9,7 +9,7 @@
 //! `openlore` CLI children over ONE real DuckDB file; GitHub is the
 //! `FakeGithub` double.
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::*;

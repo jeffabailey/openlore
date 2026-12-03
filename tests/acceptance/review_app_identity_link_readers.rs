@@ -15,10 +15,9 @@
 // `support` and `review_app` both pull in tests/common/state_delta.rs.
 #![allow(clippy::duplicate_mod)]
 
-mod support;
+use crate::support;
 
-#[path = "support/review_app/mod.rs"]
-mod review_app;
+use crate::review_app;
 
 use openlore_test_support::{FakeAtprotoNetwork, FakeGithubAccounts, StoredRecord};
 use review_app::*;

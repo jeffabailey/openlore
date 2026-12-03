@@ -15,7 +15,7 @@
 //! Only the CLI↔Worker seam is faked (`FakeInstance`). Layer 3; example-only
 //! (Mandate 11 — the interrupted-resume sad path is a named example, not PBT).
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::*;

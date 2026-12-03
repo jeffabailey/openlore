@@ -39,7 +39,7 @@
 //
 // SCAFFOLD: true
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::*;

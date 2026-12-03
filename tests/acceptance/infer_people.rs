@@ -19,7 +19,7 @@
 //! non-retracted, non-countered, non-superseded, active-peer support);
 //! local-first KPI-5; D-8 vocabulary; UC-6.
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::people::*;

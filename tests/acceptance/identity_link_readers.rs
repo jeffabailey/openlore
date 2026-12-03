@@ -20,7 +20,7 @@
 //! scenarios IR-8c, IR-8d (B2) and IR-18b (B1) were RED and pass since the
 //! review fixes; IR-12b and IR-12c (H2) held already and run as regression guards.
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::identity_links::*;

@@ -30,7 +30,7 @@
 //!   any --identity forget --did---------> Active+NotChecked (local history erased)
 //! ```
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::identity_links::*;

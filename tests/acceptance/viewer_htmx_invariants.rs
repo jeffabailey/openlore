@@ -49,7 +49,7 @@
 //!
 //! Covers: US-HX-005 (H-5a/b/c) + I-HX-2/3/4 cross-cutting guardrails.
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::*;

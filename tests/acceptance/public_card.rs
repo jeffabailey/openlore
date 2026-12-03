@@ -20,7 +20,7 @@
 //!
 //! Layer 3; example-only.
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::*;

@@ -20,7 +20,7 @@
 //! Every scenario is `#[ignore]`d until DELIVER enables it; each fails today
 //! for a business reason (`distill/red-classification.md` § Slice 4).
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::identity_links::*;

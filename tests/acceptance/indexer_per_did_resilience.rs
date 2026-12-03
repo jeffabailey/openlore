@@ -30,10 +30,7 @@
 //
 // SCAFFOLD: true
 
-mod support;
-
-#[path = "support/indexer_network.rs"]
-mod indexer_network;
+use crate::indexer_network;
 
 use std::time::Duration;
 

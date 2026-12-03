@@ -127,86 +127,36 @@ reqwest = { version = "0.12", default-features = false, features = ["blocking", 
 # the viewer core.
 viewer-domain = { path = "../viewer-domain" }
 
-[[test]]
-name = "walking_skeleton"
-path = "../../tests/acceptance/walking_skeleton.rs"
-harness = true
-
-[[test]]
-name = "lexicon_conformance"
-path = "../../tests/acceptance/lexicon_conformance.rs"
-harness = true
-
-[[test]]
-name = "federation_roundtrip"
-path = "../../tests/acceptance/federation_roundtrip.rs"
-harness = true
-
 # Slice-03 layer-2 lexicon-conformance acceptance (counter-claim). Like
 # `lexicon_conformance` above it exercises the pure core (`lexicon` +
 # `claim_domain`) DIRECTLY — no CLI subprocess — so it lives under the
 # cli package's test targets purely for workspace co-location. Step 02-01
 # activates the LCC-1 scenario; sibling scenarios stay RED (`todo!()`).
-[[test]]
-name = "lexicon_counter_claim"
-path = "../../tests/acceptance/lexicon_counter_claim.rs"
-harness = true
-
 # Slice-03 subprocess acceptance (peer subscribe — US-FED-001 + US-FED-005).
 # Drives the real `openlore` binary via `assert_cmd` + `FakePeerPds`. Step
 # 03-01 activates the PS-1 scenario; PS-2..PS-8 stay RED (`todo!()`).
-[[test]]
-name = "peer_subscribe"
-path = "../../tests/acceptance/peer_subscribe.rs"
-harness = true
-
 # Slice-03 subprocess acceptance (peer pull — US-FED-002). Drives the real
 # `openlore` binary via `assert_cmd` + `FakePeerPds`. Step 04-01 activates
 # the PP-1 scenario (LOAD-BEARING J-003 walking-skeleton beat); PP-2..PP-8
 # stay RED (`todo!()`).
-[[test]]
-name = "peer_pull"
-path = "../../tests/acceptance/peer_pull.rs"
-harness = true
-
 # Slice-03 subprocess acceptance (counter-claim authoring — US-FED-004).
 # Drives the real `openlore` binary via `assert_cmd` + `FakePeerPds` +
 # `FakePds`. Step 05-01 activates the CC-1 scenario (LOAD-BEARING J-003b
 # authoring beat; KPI-FED-3 north star); CC-2..CC-6 stay RED (`todo!()`).
-[[test]]
-name = "counter_claim"
-path = "../../tests/acceptance/counter_claim.rs"
-harness = true
-
 # Slice-03 subprocess acceptance (federated read — US-FED-003). Drives the
 # real `openlore` binary via `assert_cmd` + `FakePeerPds`. Step 05-06
 # activates the FQ-1 scenario (LOAD-BEARING J-003a anti-merging reader beat;
 # integration gate 1 `federation_attribution_preserved` + KPI-FED-1/2
 # release-blocking); FQ-2..8 stay RED (`todo!()`).
-[[test]]
-name = "federated_query"
-path = "../../tests/acceptance/federated_query.rs"
-harness = true
-
 # Slice-02 subprocess acceptance (scrape github harvest + walking skeleton —
 # US-SCR-001/002). Drives the real `openlore` binary via `assert_cmd` +
 # `FakeGithub` (the public-GitHub double) + the slice-01 `FakePds`/`FakeIdentity`.
 # Step 01-05 registers the target + materializes FakeGithub/fixtures so the
 # 34 slice-02 scenarios classify RED (panic at `todo!()`); SG-1..SG-* stay
 # RED until DELIVER's per-scenario phases 02-05.
-[[test]]
-name = "scrape_github"
-path = "../../tests/acceptance/scrape_github.rs"
-harness = true
-
 # Slice-02 subprocess acceptance (candidate derivation render — US-SCR-002).
 # Same FakeGithub-driven shape as `scrape_github`. Step 01-05 registers +
 # RED gate; SC-* scenarios stay RED (`todo!()`).
-[[test]]
-name = "scrape_candidates"
-path = "../../tests/acceptance/scrape_candidates.rs"
-harness = true
-
 # RGSD-1 subprocess acceptance (real-GitHub signal detection walking
 # skeleton — feature `real-github-signal-detection`). Drives the real binary
 # via `FakeGithub::for_public_repo_with_language` (a realistic `/repos` body
@@ -214,11 +164,6 @@ harness = true
 # happy scenario stays RED (memory-safety candidate absent) until DELIVER
 # lands `detect_signals`'s language arm; the negative is a GREEN-today
 # over-firing guardrail.
-[[test]]
-name = "scrape_real_signal_detection"
-path = "../../tests/acceptance/scrape_real_signal_detection.rs"
-harness = true
-
 # RGSD-2 subprocess acceptance (real-GitHub signal detection —
 # DependencyManifestPinned from a committed Cargo.lock; feature
 # `real-github-signal-detection`). Drives the real binary via
@@ -229,11 +174,6 @@ harness = true
 # `content_exists` effect + `RepoFacts.cargo_lock_url` + the
 # `DependencyManifestPinned` arm; the negative is a GREEN-today over-firing
 # guardrail (no Cargo.lock → no candidate).
-[[test]]
-name = "scrape_dependency_pinning"
-path = "../../tests/acceptance/scrape_dependency_pinning.rs"
-harness = true
-
 # RGSD-3 subprocess acceptance (real-GitHub signal detection —
 # SemverAndChangelog from semver tags + a committed CHANGELOG; feature
 # `real-github-signal-detection`). Drives the real binary via
@@ -246,11 +186,6 @@ harness = true
 # predicate + `RepoFacts.{semver_tag,changelog_url}` + the `SemverAndChangelog`
 # arm; both negatives are GREEN-today conjunction-guardrails (semver tags alone
 # → no candidate; a CHANGELOG alone → no candidate).
-[[test]]
-name = "scrape_semver_changelog"
-path = "../../tests/acceptance/scrape_semver_changelog.rs"
-harness = true
-
 # RGSD-4 subprocess acceptance (real-GitHub signal detection —
 # DocsPresentAndSubstantial from a substantial README OR a docs/ dir; feature
 # `real-github-signal-detection`). Drives the real binary via
@@ -263,11 +198,6 @@ harness = true
 # the `README_SUBSTANTIAL_BYTES` threshold + `RepoFacts.{readme_bytes,readme_url,
 # docs_url}` + the `DocsPresentAndSubstantial` arm; the negative is a GREEN-today
 # disjunction-guardrail (tiny README + no docs → no candidate).
-[[test]]
-name = "scrape_docs_substantial"
-path = "../../tests/acceptance/scrape_docs_substantial.rs"
-harness = true
-
 # RGSD-5 subprocess acceptance (real-GitHub signal detection —
 # TestRatioOrCiMatrix from CI workflows OR a tests/ dir; feature
 # `real-github-signal-detection`). The FIFTH and last detector. Drives the real
@@ -281,40 +211,20 @@ harness = true
 # `TestRatioOrCiMatrix` arm firing on `ci_workflows_url.is_some() ||
 # tests_dir_url.is_some()`; the negative is a GREEN-today disjunction-guardrail
 # (neither CI workflows nor tests dir → no candidate; mirrors octocat/Hello-World).
-[[test]]
-name = "scrape_test_ci"
-path = "../../tests/acceptance/scrape_test_ci.rs"
-harness = true
-
 # Slice-02 subprocess acceptance (scrape -> propose -> sign — US-SCR-003).
 # Drives the real binary via `assert_cmd` + `FakeGithub` + the slice-01
 # `FakePds`/`FakeIdentity` sign/publish path. Step 01-05 registers + RED
 # gate; SS-* scenarios stay RED (`todo!()`).
-[[test]]
-name = "scrape_sign"
-path = "../../tests/acceptance/scrape_sign.rs"
-harness = true
-
 # Slice-02 subprocess acceptance (optional PAT for higher rate limits —
 # US-SCR-004). FakeGithub authenticated/rate-limited/token-rejected postures
 # + the no-token-leak gate. Step 01-05 registers + RED gate; SA-* scenarios
 # stay RED (`todo!()`).
-[[test]]
-name = "scrape_auth"
-path = "../../tests/acceptance/scrape_auth.rs"
-harness = true
-
 # Slice-02 layer-2 acceptance (pure `scraper-domain` derivation properties +
 # mapping-SSOT conformance — US-SCR-002/006). Exercises the PURE core
 # DIRECTLY (no CLI subprocess), so it lives under the cli package's test
 # targets purely for workspace co-location (symmetric with
 # `lexicon_counter_claim`). `@property` proptest scenarios (SD-1..SD-3) plus
 # example-pinned (SD-4..SD-6). Step 01-05 registers + RED gate; SD-* stay RED.
-[[test]]
-name = "scraper_domain"
-path = "../../tests/acceptance/scraper_domain.rs"
-harness = true
-
 # Slice-04 subprocess acceptance (graph query explorer flags — US-GRAPH-001..006;
 # ADR-020). Drives the real `openlore` binary via `assert_cmd` over a REAL
 # DuckDB seeded with own + peer claims (slice-03 `claim add` / `peer add` /
@@ -322,22 +232,12 @@ harness = true
 # lands the 6 explorer flags (todo!() handler bodies) so the 27 GQE scenarios
 # classify RED (panic at `todo!()`); GQE-1..27 stay RED until DELIVER's
 # per-scenario phases.
-[[test]]
-name = "graph_query_explore"
-path = "../../tests/acceptance/graph_query_explore.rs"
-harness = true
-
 # Slice-04 layer-2 acceptance (pure `scoring` core transparency + anti-merging
 # properties — US-GRAPH-003/005/006). Exercises the PURE core DIRECTLY (no CLI
 # subprocess), so it lives under the cli package's test targets purely for
 # workspace co-location (symmetric with `scraper_domain` / `lexicon_counter_claim`).
 # `@property` proptest scenarios (SC-1..SC-4) plus example-pinned (SC-5..SC-6).
 # Step 01-04 registers + RED gate; the 6 SC scenarios stay RED (`todo!()`).
-[[test]]
-name = "scoring_core"
-path = "../../tests/acceptance/scoring_core.rs"
-harness = true
-
 # Slice-05 subprocess acceptance (the `openlore-indexer` verified attributed
 # ingest pipeline — US-AV-001). Drives the REAL `openlore-indexer` binary via
 # `assert_cmd::cargo_bin` against a `FakeIngestSource` (the adversarial + valid
@@ -345,21 +245,11 @@ harness = true
 # `index.duckdb`. Step 01-05 registers the target + materializes the harness +
 # fixtures so the 7 AV-1..AV-7 scenarios classify RED (panic at `todo!()`);
 # they stay RED until DELIVER's per-scenario Phase 02+ steps.
-[[test]]
-name = "indexer_ingest"
-path = "../../tests/acceptance/indexer_ingest.rs"
-harness = true
-
 # Slice-05 subprocess acceptance (the `openlore search` network-discovery verb —
 # US-AV-002..006; ADR-027). Drives the REAL `openlore` binary via `assert_cmd`
 # against a REAL `openlore-indexer serve` over an ephemeral localhost port (B1
 # transport; DEVOPS open-q 8 parallel-safe) over a seeded `index.duckdb`. Step
 # 01-05 registers + RED gate; the 22 AV-8..AV-29 scenarios stay RED (`todo!()`).
-[[test]]
-name = "appview_search"
-path = "../../tests/acceptance/appview_search.rs"
-harness = true
-
 # Feature `retraction-aware-search-filter` slice-01 (DISTILL) subprocess + real-I/O
 # acceptance: the `openlore search … --hide-retracted` opt-in retraction filter
 # (US-RF-001; ADR-060). Drives the REAL `openlore` binary via `assert_cmd` against a
@@ -372,11 +262,6 @@ harness = true
 # MISSING_FUNCTIONALITY); RF-2 is a default-unchanged GOLD guard (green-by-design,
 # I-RF-1). The `appview_domain::partition_retracted` scaffold panics until DELIVER.
 # Build-before-run: `cargo build --bin openlore --bin openlore-indexer`. No new crate.
-[[test]]
-name = "search_hide_retracted"
-path = "../../tests/acceptance/search_hide_retracted.rs"
-harness = true
-
 # Feature `retraction-aware-search-filter` slice-02 (DISTILL) subprocess + real-I/O
 # acceptance: the read-only `openlore ui` `GET /search?hide_retracted=1` retraction
 # toggle (US-RF-002; ADR-060). Drives the REAL `openlore ui` viewer via `ViewerServer`
@@ -386,11 +271,6 @@ harness = true
 # no control = MISSING_FUNCTIONALITY); RF-V2 is a default-unchanged GOLD guard
 # (green-by-design, I-RF-1). Same pure `partition_retracted` decision as slice-01.
 # Build-before-run: `cargo build --bin openlore --bin openlore-indexer`. No new crate.
-[[test]]
-name = "viewer_search_hide_retracted"
-path = "../../tests/acceptance/viewer_search_hide_retracted.rs"
-harness = true
-
 # Slice-05 layer-2 acceptance (pure `appview-domain` core — the verify-before-
 # index gate + anti-merging search composition; US-AV-001/002/004). Exercises the
 # PURE core DIRECTLY (no indexer subprocess), so it lives under the cli package's
@@ -398,11 +278,6 @@ harness = true
 # `scraper_domain` / `lexicon_counter_claim`). `@property` proptest scenarios
 # (AVC-1/2/3a/3b/4) plus example-pinned (AVC-5/6/7/8). Step 01-05 registers +
 # RED gate; the AVC scenarios stay RED (`todo!()`).
-[[test]]
-name = "appview_core"
-path = "../../tests/acceptance/appview_core.rs"
-harness = true
-
 # Slice-06 subprocess + real-I/O acceptance (the `openlore ui` read-only htmx
 # viewer — store views US-VIEW-001/002/003/004; ADR-028/029/030). Drives the REAL
 # `openlore ui` verb via the `ViewerServer` spawn helper (long-running localhost
@@ -411,22 +286,12 @@ harness = true
 # external fake (GitHub is only on `/scrape`). DISTILL registers the target +
 # materializes the harness so the V-* scenarios classify RED (panic at `todo!()`);
 # V-1..V-* stay RED until DELIVER's per-scenario phases.
-[[test]]
-name = "viewer_store"
-path = "../../tests/acceptance/viewer_store.rs"
-harness = true
-
 # Slice-06 subprocess + real-I/O acceptance (the `openlore ui` live-scrape view —
 # US-VIEW-005; ADR-028). Drives the REAL `openlore ui` verb via `ViewerServer` +
 # in-test HTTP POST /scrape, REUSING the slice-02 `FakeGithub` double (the ONLY
 # mocked boundary) for the live ephemeral harvest; persists NOTHING (BR-VIEW-2),
 # renders NO sign control (BR-VIEW-1 / I-SCR-1), and surfaces derived-from ONLY
 # here (I-VIEW-5 / WD-62). DISTILL registers + RED gate; V-S* stay RED (`todo!()`).
-[[test]]
-name = "viewer_scrape"
-path = "../../tests/acceptance/viewer_scrape.rs"
-harness = true
-
 # Slice-06 subprocess + real-I/O acceptance (the `openlore ui` viewer GOLD /
 # guardrail invariants — I-VIEW-1/2/4/5/6). The `@property` guardrail gold tests
 # from DESIGN §7 / ADR-030 §Earned-Trust: viewer_is_read_only (store row counts
@@ -435,11 +300,6 @@ harness = true
 # `openlore ui` verb via `ViewerServer` over a REAL store. Per Mandate 11 the sad
 # paths are example-based, never PBT-generated at this layer. DISTILL registers +
 # RED gate; V-INV* stay RED (`todo!()`).
-[[test]]
-name = "viewer_invariants"
-path = "../../tests/acceptance/viewer_invariants.rs"
-harness = true
-
 # Slice-07 (viewer-htmx-swaps; DISTILL) subprocess + real-I/O acceptance: htmx
 # partial-swaps as a PROGRESSIVE ENHANCEMENT over the slice-06 read-only viewer
 # (US-HX-001..004 + US-HX-006; ADR-031/032/033/034/035). Drives the REAL `openlore
@@ -450,11 +310,6 @@ harness = true
 # slice-02 `FakeGithub`; DuckDB is REAL (BR-VIEW-4). DISTILL registers + materializes
 # the harness so the H-* scenarios classify RED (panic at `todo!()`); H-* stay RED
 # until DELIVER's per-scenario phases.
-[[test]]
-name = "viewer_htmx"
-path = "../../tests/acceptance/viewer_htmx.rs"
-harness = true
-
 # Slice-07 (viewer-htmx-swaps; DISTILL) GOLD / guardrail invariants: the htmx asset
 # served locally (US-HX-005 — `GET /static/htmx.min.js` 200 + no-CDN offline
 # guarantee, I-HX-2/FR-HX-6/BR-HX-6), the no-regression byte-equivalence of non-htmx
@@ -464,11 +319,6 @@ harness = true
 # control on any fragment). Drives the REAL `openlore ui` via `ViewerServer`. Per
 # Mandate 11 the sad/property paths are example-based, never PBT-generated at this
 # layer. DISTILL registers + RED gate; H-5*/H-INV-* stay RED (`todo!()`).
-[[test]]
-name = "viewer_htmx_invariants"
-path = "../../tests/acceptance/viewer_htmx_invariants.rs"
-harness = true
-
 # Slice-08 (viewer-network-search; DISTILL) subprocess + real-I/O acceptance: the
 # `openlore ui` NETWORK-SEARCH view (US-NS-001..004; ADR-036/037/038). A new
 # `GET /search` route forks by `Shape` (slice-07 HX-Request fork) and queries the
@@ -486,11 +336,6 @@ harness = true
 # Build-before-run: `cargo build` BOTH the `openlore` and `openlore-indexer` bins.
 # DISTILL registers + materializes the harness so the N-* scenarios classify RED
 # (panic at `todo!()`); N-* stay RED until DELIVER's per-scenario phases.
-[[test]]
-name = "viewer_network_search"
-path = "../../tests/acceptance/viewer_network_search.rs"
-harness = true
-
 # Slice-08 (viewer-network-search; DISTILL) GOLD / guardrail invariants over the
 # whole `/search` surface (cross-cutting I-NS-1/4/7/8): every_search_route_leaves_
 # the_store_read_only (read-only state-delta, Mandate 8 — results computed per
@@ -503,11 +348,6 @@ harness = true
 # `ViewerServer` over a REAL store with the REUSED slice-05 indexer serve as the only
 # mocked boundary. Per Mandate 9/11 example-based, never PBT-generated at this layer.
 # DISTILL registers + RED gate; N-INV-* stay RED (`todo!()`).
-[[test]]
-name = "viewer_network_search_invariants"
-path = "../../tests/acceptance/viewer_network_search_invariants.rs"
-harness = true
-
 # Slice-09 (viewer-contributor-scoring; DISTILL): the `openlore ui` CONTRIBUTOR-SCORE
 # view (US-CS-001..003; ADR-039/040/041). The NEW `GET /score?contributor=<did>` route
 # reads the contributor's LOCAL attributed feed over the read-only DuckDB store
@@ -529,11 +369,6 @@ harness = true
 # `cargo build` the `openlore` bin (the viewer) before running. DISTILL registers +
 # materializes the harness so the C-* scenarios classify RED (panic at `todo!()`); C-*
 # stay RED until DELIVER's per-scenario RED→GREEN→COMMIT phases.
-[[test]]
-name = "viewer_contributor_scoring"
-path = "../../tests/acceptance/viewer_contributor_scoring.rs"
-harness = true
-
 # Slice-09 (viewer-contributor-scoring; DISTILL) GOLD / guardrail invariants over the
 # whole `/score` surface (cross-cutting I-CS-1/2/4/5/8): every_score_route_leaves_the_
 # store_read_only (read-only state-delta, Mandate 8 — score computed per query, nothing
@@ -547,11 +382,6 @@ harness = true
 # boundary (the score is a LOCAL read + PURE compute). Per Mandate 9/11 example-based,
 # never PBT-generated at this layer. DISTILL registers + RED gate; C-INV-* stay RED
 # (`todo!()`).
-[[test]]
-name = "viewer_contributor_scoring_invariants"
-path = "../../tests/acceptance/viewer_contributor_scoring_invariants.rs"
-harness = true
-
 # Slice-10 (viewer-graph-traversal; DISTILL): the `openlore ui` GRAPH-TRAVERSAL views
 # (US-GT-002/003/004; ADR-042/043/044/045). Two NEW LOCAL read-only routes —
 # `GET /project?subject=<uri>` (project survey) and `GET /philosophy?object=<uri>`
@@ -578,11 +408,6 @@ harness = true
 # layer. Build-before-run: `cargo build` the `openlore` bin (the viewer) before
 # running. DISTILL registers + materializes the harness so the GT-* scenarios classify
 # RED (panic at `todo!()`); GT-* stay RED until DELIVER's per-scenario phases.
-[[test]]
-name = "viewer_graph_traversal"
-path = "../../tests/acceptance/viewer_graph_traversal.rs"
-harness = true
-
 # Slice-10 (viewer-graph-traversal; DISTILL) GOLD / guardrail invariants over the
 # whole `/project` + `/philosophy` surface (cross-cutting I-GT-1/2/3/4/7):
 # every_traversal_route_leaves_the_store_read_only (read-only state-delta, Mandate 8 —
@@ -597,11 +422,6 @@ harness = true
 # mocked boundary (both routes are a LOCAL read + PURE group/render). Per Mandate 9/11
 # example-based, never PBT-generated at this layer. DISTILL registers + RED gate;
 # GT-INV-* stay RED (`todo!()`).
-[[test]]
-name = "viewer_graph_traversal_invariants"
-path = "../../tests/acceptance/viewer_graph_traversal_invariants.rs"
-harness = true
-
 # Slice-11 (viewer-counter-claim-threads; DISTILL) — the counter-claim THREAD on the
 # EXISTING read-only `GET /claims/{cid}` detail route (US-CT-002/003; ADR-046/047).
 # BENEATH the claim + evidence, ALL counters targeting that CID render as a thread —
@@ -622,11 +442,6 @@ harness = true
 # run: `cargo build` the `openlore` bin (the viewer) before running. DISTILL registers +
 # materializes the harness so the CT-* scenarios classify RED (panic at `todo!()`); CT-*
 # stay RED until DELIVER's per-scenario phases.
-[[test]]
-name = "viewer_counter_claim_threads"
-path = "../../tests/acceptance/viewer_counter_claim_threads.rs"
-harness = true
-
 # Slice-11 (viewer-counter-claim-threads; DISTILL) GOLD / guardrail invariants over the
 # whole countered-detail surface (cross-cutting I-CT-1/2/3/5/6):
 # every_detail_route_with_counters_leaves_the_store_read_only (read-only state-delta,
@@ -643,11 +458,6 @@ harness = true
 # mocked boundary (the route is a LOCAL 2-step read + PURE projection/render). Per Mandate
 # 9/11 example-based, never PBT-generated at this layer. DISTILL registers + RED gate;
 # CT-INV-* stay RED (`todo!()`).
-[[test]]
-name = "viewer_counter_claim_threads_invariants"
-path = "../../tests/acceptance/viewer_counter_claim_threads_invariants.rs"
-harness = true
-
 # Slice-12 (viewer-counter-claim-list-flags; DISTILL) — the at-a-glance "Countered"
 # PRESENCE FLAG on the `GET /claims` LIST rows (US-LF-001/002/003; ADR-048). Extends the
 # slice-06 own-claims list so each row whose claim has ≥1 counter carries the neutral
@@ -665,11 +475,6 @@ harness = true
 # NO mocked boundary (LOCAL read). Per Mandate 9/11 example-based, never PBT-generated at
 # this layer (the strict 1-query bound is a DELIVER adapter-duckdb unit/property test).
 # DISTILL registers + RED gate; LF-* stay RED (`todo!()`).
-[[test]]
-name = "viewer_counter_claim_list_flags"
-path = "../../tests/acceptance/viewer_counter_claim_list_flags.rs"
-harness = true
-
 # Slice-12 (viewer-counter-claim-list-flags; DISTILL) GOLD / guardrail invariants over the
 # whole flagged-list surface (cross-cutting I-LF-1/2/5/6/8):
 # every_claims_list_render_with_flags_leaves_the_store_read_only (read-only state-delta,
@@ -686,11 +491,6 @@ harness = true
 # boundary (the route is a LOCAL batch read + PURE projection/render). Per Mandate 9/11
 # example-based, never PBT-generated at this layer. DISTILL registers + RED gate; LF-INV-*
 # stay RED (`todo!()`).
-[[test]]
-name = "viewer_counter_claim_list_flags_invariants"
-path = "../../tests/acceptance/viewer_counter_claim_list_flags_invariants.rs"
-harness = true
-
 # Slice-13 (viewer-counter-flags-graph-surfaces; DISTILL) subprocess + real-I/O
 # acceptance: the SAME neutral "Countered" presence flag (slice-11/12
 # COUNTERED_PRESENCE_FLAG, REUSED verbatim) extended to the FEDERATED GET /peer-claims
@@ -709,11 +509,6 @@ harness = true
 # example-based, never PBT-generated at this layer (the strict 1-query bound is a DELIVER
 # adapter-duckdb unit/property test). Build-before-run: `cargo build` the `openlore` bin.
 # DISTILL registers + RED gate; CF-* stay RED (`todo!()`).
-[[test]]
-name = "viewer_counter_flags_graph_surfaces"
-path = "../../tests/acceptance/viewer_counter_flags_graph_surfaces.rs"
-harness = true
-
 # Slice-13 (viewer-counter-flags-graph-surfaces; DISTILL) GOLD / guardrail invariants
 # over the whole flagged /peer-claims + /project + /philosophy surface (cross-cutting
 # I-CF-1/2/5/8/9): every_flagged_graph_surface_render_leaves_the_store_read_only
@@ -732,11 +527,6 @@ harness = true
 # the REAL `openlore ui` via `ViewerServer` over a REAL seeded local store; NO mocked
 # boundary. Per Mandate 9/11 example-based, never PBT-generated at this layer. DISTILL
 # registers + RED gate; CF-INV-* stay RED (`todo!()`).
-[[test]]
-name = "viewer_counter_flags_graph_surfaces_invariants"
-path = "../../tests/acceptance/viewer_counter_flags_graph_surfaces_invariants.rs"
-harness = true
-
 # Slice-14 (viewer-counter-flags-score-surface; DISTILL) — the SAME neutral "Countered"
 # presence flag (slice-11/12/13 COUNTERED_PRESENCE_FLAG, REUSED verbatim) extended to the
 # LAST LOCAL surface: the SCORING-BEARING GET /score?contributor=<did> per-contribution
@@ -758,11 +548,6 @@ harness = true
 # PBT-generated at this layer (the strict 1-query bound is a DELIVER adapter-duckdb
 # unit/property test). Build-before-run: `cargo build` the `openlore` bin. DISTILL
 # registers + RED gate; SF-* stay RED (`todo!()`).
-[[test]]
-name = "viewer_counter_flags_score_surface"
-path = "../../tests/acceptance/viewer_counter_flags_score_surface.rs"
-harness = true
-
 # Slice-14 (viewer-counter-flags-score-surface; DISTILL) GOLD / guardrail invariants over
 # the whole flagged /score surface (cross-cutting I-CF-1/5/8/9 + the slice-14 CARDINAL):
 # every_flagged_score_render_leaves_the_store_read_only (read-only state-delta, Mandate 8 —
@@ -780,11 +565,6 @@ harness = true
 # the REAL `openlore ui` via ViewerServer over a REAL seeded local store; NO mocked boundary.
 # Per Mandate 9/11 example-based, never PBT-generated at this layer. DISTILL registers + RED
 # gate; SF-INV-* stay RED (`todo!()`).
-[[test]]
-name = "viewer_counter_flags_score_surface_invariants"
-path = "../../tests/acceptance/viewer_counter_flags_score_surface_invariants.rs"
-harness = true
-
 # Slice-15 (viewer-peer-subscriptions; DISTILL) subprocess + real-I/O acceptance: the
 # `openlore ui` PEER-SUBSCRIPTIONS view (US-PS-002/003; ADR-052). A NEW net-new read-only
 # `GET /peers` route forks by `Shape` (slice-07 HX-Request fork) and reads the operator's
@@ -805,11 +585,6 @@ harness = true
 # example-based, never PBT-generated at this layer (the strict 1-query bound is a DELIVER
 # adapter-duckdb unit/property test). Build-before-run: `cargo build` the `openlore` bin.
 # DISTILL registers + RED gate; PS-* stay RED (the /peers route 404s until DELIVER).
-[[test]]
-name = "viewer_peer_subscriptions"
-path = "../../tests/acceptance/viewer_peer_subscriptions.rs"
-harness = true
-
 # Slice-15 (viewer-peer-subscriptions; DISTILL) GOLD / guardrail invariants over the whole
 # `GET /peers` surface (cross-cutting I-PS-1/2/4/5/8): every_peers_render_leaves_the_store_
 # read_only (read-only state-delta, Mandate 8 — the subscription list computed per request
@@ -824,11 +599,6 @@ harness = true
 # adapter-duckdb unit/property test). Drives the REAL `openlore ui` via `ViewerServer` over a
 # REAL seeded local store; NO mocked boundary. Per Mandate 9/11 example-based, never
 # PBT-generated at this layer. DISTILL registers + RED gate; PS-INV-* stay RED (`todo!()`).
-[[test]]
-name = "viewer_peer_subscriptions_invariants"
-path = "../../tests/acceptance/viewer_peer_subscriptions_invariants.rs"
-harness = true
-
 # Slice-16 (viewer-search-follow-state; DISTILL) subprocess + real-I/O acceptance: the
 # `openlore ui` `/search` FOLLOW-STATE accuracy (US-SF-001/002; ADR-053). A thin DELTA on the
 # EXISTING read-only `GET /search` view (slice-08): the EFFECT shell (`resolve_search_state`)
@@ -859,11 +629,6 @@ harness = true
 # `assert_search_row_following` FAILS for the RIGHT reason (MISSING_FUNCTIONALITY). The
 # graceful-degrade SF-8 panics at the `todo!()` fault-injection seam
 # (`start_viewer_with_failing_active_set_read`, also MISSING_FUNCTIONALITY).
-[[test]]
-name = "viewer_search_follow_state"
-path = "../../tests/acceptance/viewer_search_follow_state.rs"
-harness = true
-
 # Slice-16 (viewer-search-follow-state; DISTILL) GOLD / guardrail invariants over the whole
 # `/search` follow-state surface (cross-cutting C-1/-3/-4/-5):
 # no_search_follow_state_render_adds_an_executable_control (C-1 CARDINAL — over a render
@@ -884,11 +649,6 @@ harness = true
 # viewer_network_search_invariants.rs (slice-16 adds no new route/CDN/store-write/sign-control).
 # DISTILL registers + RED gate; SF-INV-* stay RED (the SubscribedPeer resolution + render arm
 # are MISSING, so the "Following"-where-seeded assertions fail for the RIGHT reason).
-[[test]]
-name = "viewer_search_follow_state_invariants"
-path = "../../tests/acceptance/viewer_search_follow_state_invariants.rs"
-harness = true
-
 # Slice-17 (viewer-landing-dashboard; DISTILL) subprocess + real-I/O acceptance: the
 # `openlore ui` LANDING DASHBOARD (US-LD-000/001; ADR-054). Turns the storeless `GET /` front
 # door into a read-only navigation hub + at-a-glance LOCAL store summary. The EFFECT shell
@@ -923,11 +683,6 @@ harness = true
 # `OPENLORE_VIEWER_FAIL_PEER_CLAIMS_COUNT` effect-shell fault seam (slice-16 SF-8 precedent),
 # panicking at the `start_inner` `todo!()` body until DELIVER materializes it — also
 # MISSING_FUNCTIONALITY.
-[[test]]
-name = "viewer_landing_dashboard"
-path = "../../tests/acceptance/viewer_landing_dashboard.rs"
-harness = true
-
 # Slice-17 (viewer-landing-dashboard; DISTILL) GOLD / guardrail invariants over the whole
 # `GET /` front-door surface (cross-cutting C-1/-2/-3/-4 + WD-LD-8 missing≠zero):
 # every_landing_render_leaves_the_store_read_only (C-1 / Mandate 8 — the LandingSummary computed
@@ -950,11 +705,6 @@ harness = true
 # mocked boundary. Per Mandate 9/11 example-based, never PBT-generated. DISTILL registers + RED
 # gate; LD-INV-* stay RED (the storeless `/` route + missing seams; the missing≠zero gold panics
 # at the `start_inner` `todo!()` fault seam — both MISSING_FUNCTIONALITY).
-[[test]]
-name = "viewer_landing_dashboard_invariants"
-path = "../../tests/acceptance/viewer_landing_dashboard_invariants.rs"
-harness = true
-
 # Slice-18 (viewer-counter-aware-counts; DISTILL) subprocess + real-I/O acceptance: the
 # COUNTERED-OWN-CLAIMS count rendered beside the own-claims count on the `GET /` landing
 # summary AND in the `GET /claims` list header — "12 own claims (3 countered)" (US-CC-000/
@@ -995,11 +745,6 @@ harness = true
 # missing≠zero failed-read scenario drives the test-only OPENLORE_VIEWER_FAIL_COUNTERED_COUNT
 # effect-shell fault seam (slice-17 LD-DEGRADE precedent), panicking at the `start_inner`
 # `todo!()` body until DELIVER materializes it — also MISSING_FUNCTIONALITY.
-[[test]]
-name = "viewer_counter_aware_counts"
-path = "../../tests/acceptance/viewer_counter_aware_counts.rs"
-harness = true
-
 # Slice-18 (viewer-counter-aware-counts; DISTILL) GOLD / guardrail invariants over the whole
 # countered-own-claims count surface on `GET /` + `GET /claims` (cross-cutting C-1/-2/-3/-4/-5/
 # -6 + WD-CC-6/8/9): every_counter_aware_render_leaves_the_store_read_only (C-1 / Mandate 8 —
@@ -1030,11 +775,6 @@ harness = true
 # DISTILL registers + RED gate; CC-INV-* stay RED (the routes don't render the count + the
 # missing seams; the missing≠zero gold panics at the `start_inner` `todo!()` fault seam — both
 # MISSING_FUNCTIONALITY).
-[[test]]
-name = "viewer_counter_aware_counts_invariants"
-path = "../../tests/acceptance/viewer_counter_aware_counts_invariants.rs"
-harness = true
-
 # Slice-19 (viewer-peer-counter-aware-counts; DISTILL) — the COUNTERED-PEER-CLAIMS count
 # rendered beside the peer-claims count on the `GET /` landing PEER line AND in the
 # `GET /peer-claims` list header: "4 peer claims (1 countered)" (US-PC-000/001/002; ADR-056).
@@ -1079,11 +819,6 @@ harness = true
 # OPENLORE_VIEWER_FAIL_COUNTERED_PEER_COUNT effect-shell fault seam (slice-18 precedent — so the
 # PEER count fails INDEPENDENTLY of the own count), panicking at the `start_inner` `todo!()`
 # body until DELIVER materializes it — also MISSING_FUNCTIONALITY.
-[[test]]
-name = "viewer_peer_counter_aware_counts"
-path = "../../tests/acceptance/viewer_peer_counter_aware_counts.rs"
-harness = true
-
 # Slice-19 (viewer-peer-counter-aware-counts; DISTILL) GOLD / guardrail invariants over the
 # whole countered-PEER-claims count surface on `GET /` + `GET /peer-claims` (cross-cutting
 # C-1/-2/-3/-4/-5/-6 + WD-PC-6/7/8/9): every_peer_counter_aware_render_leaves_the_store_read_
@@ -1115,11 +850,6 @@ harness = true
 # PBT-generated. DISTILL registers + RED gate; PC-INV-* stay RED (the routes don't render the
 # peer count + the 4th distinct missing seam; the missing≠zero gold panics at the `start_inner`
 # `todo!()` fault seam — both MISSING_FUNCTIONALITY).
-[[test]]
-name = "viewer_peer_counter_aware_counts_invariants"
-path = "../../tests/acceptance/viewer_peer_counter_aware_counts_invariants.rs"
-harness = true
-
 # Slice-20 subprocess acceptance (viewer-search-full-follow-state — US-FS-001/002;
 # ADR-057). Drives the REAL `openlore ui` viewer over HTTP (`ViewerServer`) + a REAL
 # `openlore-indexer serve` (the ONLY mocked boundary); the LOCAL store is seeded via
@@ -1131,21 +861,11 @@ harness = true
 # render arms + the two missing presence reads = MISSING_FUNCTIONALITY; FF-9
 # graceful-degrade panics at the `start_viewer_with_failing_cached_peer_read`
 # `todo!()` per-read fault seam — OQ-1 escalation, also MISSING_FUNCTIONALITY).
-[[test]]
-name = "viewer_search_full_follow_state"
-path = "../../tests/acceptance/viewer_search_full_follow_state.rs"
-harness = true
-
 # Slice-20 GOLD / guardrail invariants (the cross-cutting C-1/-3/-5/-8/-9 + the
 # own-vs-cache-distinctness guardrails over the WHOLE four-arm `/search` surface).
 # DISTILL registers + RED gate; the four-arm-specific assertions (self + residue
 # indicators present where seeded; the residue author NOT a fresh add candidate)
 # stay RED until DELIVER.
-[[test]]
-name = "viewer_search_full_follow_state_invariants"
-path = "../../tests/acceptance/viewer_search_full_follow_state_invariants.rs"
-harness = true
-
 # Slice-21 subprocess acceptance (viewer-persistent-left-nav — US-NAV-001/002;
 # ADR-058). Drives the REAL `openlore ui` viewer over HTTP (`ViewerServer`) — full
 # page (`get`), htmx fragment (`get_htmx`), and the NEW boosted shape (`get_boosted`,
@@ -1160,21 +880,11 @@ harness = true
 # NAV-1 is the thick walking skeleton (nav on all 8 routes, current marked active);
 # NAV-2..NAV-9 stay RED (the nav / `#viewer-main` / `aria-current` / `hx-boost` /
 # `HX-Boosted` fork / OOB nav-items do not exist yet = MISSING_FUNCTIONALITY).
-[[test]]
-name = "viewer_persistent_left_nav"
-path = "../../tests/acceptance/viewer_persistent_left_nav.rs"
-harness = true
-
 # Slice-21 GOLD / guardrail invariants (the cross-cutting I-VIEW-1/3/4 + I-HX-1/2/4/5
 # guardrails over the WHOLE persistent-nav surface). DISTILL registers + RED gate; the
 # nav-present guardrails (no-control, no-JS-on-every-route, single-source, landing-via-
 # nav) stay RED until DELIVER; the offline (no-CDN + vendored asset) + landing-links-
 # all-8 no-regression golds are intentional GREEN-today guardrails that must not regress.
-[[test]]
-name = "viewer_persistent_left_nav_invariants"
-path = "../../tests/acceptance/viewer_persistent_left_nav_invariants.rs"
-harness = true
-
 # Slice-22 (philosophy-vocabulary-registry-seed-and-list; DISTILL) subprocess +
 # real-I/O acceptance: `openlore philosophy list` — DISCOVER the shared philosophy
 # vocabulary (US-PV-001 / AC-001.1..4; ADR-059). Drives the REAL `openlore` bin via
@@ -1187,11 +897,6 @@ harness = true
 # registers + RED gate; ALL PV-* classify RED (no `philosophy` verb + no seeds =
 # MISSING_FUNCTIONALITY) until DELIVER. The `validate_philosophy_json` accept/reject
 # arms are pinned in-crate at `crates/lexicon/src/lib.rs` (layer 2).
-[[test]]
-name = "philosophy_vocabulary"
-path = "../../tests/acceptance/philosophy_vocabulary.rs"
-harness = true
-
 # real-I/O acceptance: `openlore philosophy show <name-or-object>` — INSPECT one
 # philosophy (US-PV-002 / AC-002.1..2; ADR-059 §5 slice-23). Drives the REAL
 # `openlore` bin via the `run_openlore` / `run_openlore_network_disabled` support
@@ -1204,11 +909,6 @@ harness = true
 # DISTILL registers + RED gate; ALL PS-* classify RED (`philosophy` verb exists
 # from slice-22 but has no `show` subcommand → clap exit 2 = MISSING_FUNCTIONALITY)
 # until DELIVER.
-[[test]]
-name = "philosophy_show"
-path = "../../tests/acceptance/philosophy_show.rs"
-harness = true
-
 # real-I/O acceptance: `openlore philosophy add` — MINT (compose → SIGN → persist)
 # a new philosophy (US-PV-003 / AC-003.1..4; ADR-059 §5 slice-24). The FIRST
 # philosophy slice that WRITES and SIGNS. Drives the REAL `openlore` bin via the
@@ -1223,11 +923,6 @@ harness = true
 # this layer. Build-before-run: `cargo build --bin openlore`. DISTILL RED gate:
 # ALL PA-* classify RED (`philosophy` verb exists from slice-22 but has no `add`
 # subcommand → clap exit 2 = MISSING_FUNCTIONALITY) until DELIVER.
-[[test]]
-name = "philosophy_add"
-path = "../../tests/acceptance/philosophy_add.rs"
-harness = true
-
 # real-I/O acceptance: `openlore claim add` COMPOSE ADVISORY — one display-only
 # advisory line for `--object` (US-PV-004 / AC-004.1..3; ADR-059 §5 row 25). The
 # advisory resolves a known/alias philosophy object to its canonical (or warns
@@ -1247,11 +942,6 @@ harness = true
 # today's `render_compose_preview` prints no advisory line → the advisory
 # substrings are absent = MISSING_FUNCTIONALITY); CA-5 is GREEN-today (no advisory
 # fires on a non-philosophy object — the over-firing guard) until DELIVER.
-[[test]]
-name = "claim_compose_advisory"
-path = "../../tests/acceptance/claim_compose_advisory.rs"
-harness = true
-
 # Slice-26 (philosophy-alias-triangulation; DISTILL) real-I/O acceptance: ALIAS
 # TRIANGULATION in `graph query` — claims authored against a philosophy's ALIAS
 # aggregate under its CANONICAL object at READ time (US-PV-005 / AC-005.1..2;
@@ -1280,11 +970,6 @@ harness = true
 # excluded from a canonical query = MISSING_FUNCTIONALITY); AT-4 (immutability) +
 # AT-5 (no-regression) are GREEN-today guardrails until DELIVER lands
 # `equivalence_class` + the widened read.
-[[test]]
-name = "philosophy_alias_triangulation"
-path = "../../tests/acceptance/philosophy_alias_triangulation.rs"
-harness = true
-
 # Slice-27 (philosophy-vocabulary-registry — the LAST slice; DISTILL) subprocess +
 # real-I/O acceptance: the read-only `GET /philosophies` VIEWER VOCABULARY surface
 # (US-PV-006 / AC-006.1..2, job_id J-002; ADR-059 §5 row 27). Drives the REAL `openlore
@@ -1306,56 +991,16 @@ harness = true
 # `cargo build --bin openlore`. DISTILL registers + RED gate; ALL VP-* classify RED (no
 # `/philosophies` route → terse 404, and `LANDING_HUB_SURFACES` carries no Philosophies
 # entry = MISSING_FUNCTIONALITY) until DELIVER. No new crate; the workspace stays 21.
-[[test]]
-name = "viewer_philosophies"
-path = "../../tests/acceptance/viewer_philosophies.rs"
-harness = true
-
 # Slice-27 GOLD / guardrail invariants (the cross-cutting I-VIEW-1/3 read-only + offline
 # guardrails + the slice-21 single-source nav invariant over the WHOLE `/philosophies`
 # surface). DISTILL registers + RED gate; the NoControl (CARDINAL) + Offline golds stay RED
 # until DELIVER (the surface is a 404 today — MISSING_FUNCTIONALITY); the SingleSource gold
 # stays RED (no route's nav links `/philosophies` until the SSOT entry is minted).
-[[test]]
-name = "viewer_philosophies_invariants"
-path = "../../tests/acceptance/viewer_philosophies_invariants.rs"
-harness = true
-
 # serverless-philosophy-federation subprocess acceptance (J-007/J-008, ADR-062).
 # Drives the real `openlore` binary; the ONLY fake is the CLI<->Worker opaque seam
 # (`FakeInstance`, minted in DELIVER). DISTILL registers + RED gate: WS-1
 # (`publish_roundtrip`) is the one un-ignored RED scenario (`todo!()`); the other
 # 29 are `#[ignore]` for one-at-a-time DELIVER unskip.
-[[test]]
-name = "publish_init"
-path = "../../tests/acceptance/publish_init.rs"
-harness = true
-
-[[test]]
-name = "publish_push"
-path = "../../tests/acceptance/publish_push.rs"
-harness = true
-
-[[test]]
-name = "publish_pull_reconcile"
-path = "../../tests/acceptance/publish_pull_reconcile.rs"
-harness = true
-
-[[test]]
-name = "publish_roundtrip"
-path = "../../tests/acceptance/publish_roundtrip.rs"
-harness = true
-
-[[test]]
-name = "public_card"
-path = "../../tests/acceptance/public_card.rs"
-harness = true
-
-[[test]]
-name = "cross_instance_pull"
-path = "../../tests/acceptance/cross_instance_pull.rs"
-harness = true
-
 # contributor-philosophy-inference (DISTILL 2026-09-27): subprocess acceptance
 # for recording contributors on scrape (slice-01), `infer people` (slice-02),
 # signing an inferred adherence + the feature WALKING SKELETON (slice-03),
@@ -1363,43 +1008,8 @@ harness = true
 # the real binary via `FakeGithub` (now serving `/contributors`) + `PeerPds` +
 # `FakePds`/`FakeIdentity`. The WS in `infer_people_sign` is NOT ignored (RED at
 # handoff); every other scenario is `#[ignore]`d for one-at-a-time unskip.
-[[test]]
-name = "contributor_links"
-path = "../../tests/acceptance/contributor_links.rs"
-harness = true
-
-[[test]]
-name = "infer_people"
-path = "../../tests/acceptance/infer_people.rs"
-harness = true
-
-[[test]]
-name = "infer_people_sign"
-path = "../../tests/acceptance/infer_people_sign.rs"
-harness = true
-
-[[test]]
-name = "infer_people_evidence_grows"
-path = "../../tests/acceptance/infer_people_evidence_grows.rs"
-harness = true
-
-[[test]]
-name = "scrape_person"
-path = "../../tests/acceptance/scrape_person.rs"
-harness = true
-
 [lints]
 workspace = true
-
-[[test]]
-name = "viewer_cli_concurrent"
-path = "../../tests/acceptance/viewer_cli_concurrent.rs"
-harness = true
-
-[[test]]
-name = "scrape_person_command"
-path = "../../tests/acceptance/scrape_person_command.rs"
-harness = true
 
 # bluesky-claim-review-app (DISTILL 2026-10-04; DELIVER 01-01 / DWD-3): the
 # app-only review suites (sign_in_and_ownership, queue_and_publish,
@@ -1410,16 +1020,6 @@ harness = true
 # app crate (cli must not link the third root, check-arch): build it first —
 # locally `cargo build -p openlore-review-app`; CI builds it in "Build binaries
 # the acceptance tests spawn".
-[[test]]
-name = "review_app_walking_skeleton"
-path = "../../tests/acceptance/review_app_walking_skeleton.rs"
-harness = true
-
-[[test]]
-name = "review_app_self_attested_readers"
-path = "../../tests/acceptance/review_app_self_attested_readers.rs"
-harness = true
-
 # indexer-per-did-pds-fetch (DISTILL 2026-10-05; ADR-077/078/079). Layer-3
 # subprocess suites drive the REAL `openlore-indexer ingest`/`serve` and the REAL
 # `openlore search` against ONE `FakeAtprotoNetwork` (PLC directory + one loopback
@@ -1427,31 +1027,6 @@ harness = true
 # `tests/acceptance/support/indexer_network.rs`. `indexer_pass_core` holds the
 # layer-2 proptest contracts of the pure pass core (RED `sut_*` bindings).
 # Every scenario is `#[ignore]`d at hand-off; DELIVER enables them one at a time.
-[[test]]
-name = "indexer_per_did_fetch"
-path = "../../tests/acceptance/indexer_per_did_fetch.rs"
-harness = true
-
-[[test]]
-name = "indexer_per_did_resilience"
-path = "../../tests/acceptance/indexer_per_did_resilience.rs"
-harness = true
-
-[[test]]
-name = "indexer_per_did_config"
-path = "../../tests/acceptance/indexer_per_did_config.rs"
-harness = true
-
-[[test]]
-name = "search_self_attested_label"
-path = "../../tests/acceptance/search_self_attested_label.rs"
-harness = true
-
-[[test]]
-name = "indexer_pass_core"
-path = "../../tests/acceptance/indexer_pass_core.rs"
-harness = true
-
 # indexer-deployment (DISTILL 2026-10-06; ADR-080..083). The long-running
 # production-posture `serve` harness `tests/acceptance/support/indexer_live.rs`
 # (on top of `indexer_network.rs`) drives the REAL `openlore-indexer serve`, the
@@ -1459,31 +1034,6 @@ harness = true
 # REAL `openlore search`; PLC + PDSes are `FakeAtprotoNetwork`.
 # `indexer_deployment_core` holds the layer-2 proptest contracts of the new pure
 # cores (RED `sut_*` bindings). Every scenario is `#[ignore]`d at hand-off.
-[[test]]
-name = "indexer_deployment_walking_skeleton"
-path = "../../tests/acceptance/indexer_deployment_walking_skeleton.rs"
-harness = true
-
-[[test]]
-name = "indexer_deployment_passes"
-path = "../../tests/acceptance/indexer_deployment_passes.rs"
-harness = true
-
-[[test]]
-name = "indexer_deployment_did_list"
-path = "../../tests/acceptance/indexer_deployment_did_list.rs"
-harness = true
-
-[[test]]
-name = "indexer_deployment_public_surface"
-path = "../../tests/acceptance/indexer_deployment_public_surface.rs"
-harness = true
-
-[[test]]
-name = "indexer_deployment_core"
-path = "../../tests/acceptance/indexer_deployment_core.rs"
-harness = true
-
 # github-did-identity-link (DISTILL 2026-10-14; ADR-084/085). Layer-3/4 subprocess
 # suites drive the REAL `openlore` binary (`identity link/verify/list/forget`, the
 # readers, `graph query --weighted`, the viewer `/score`) against
@@ -1493,45 +1043,15 @@ harness = true
 # `claim_domain::identity_link` core (RED `sut_*` bindings) and the scoring
 # preservation property (bound to the REAL `scoring::score`). Only the walking
 # skeleton (`identity_link`) is un-ignored; DELIVER enables the rest one at a time.
-[[test]]
-name = "identity_link"
-path = "../../tests/acceptance/identity_link.rs"
-harness = true
-
-[[test]]
-name = "identity_link_readers"
-path = "../../tests/acceptance/identity_link_readers.rs"
-harness = true
-
-[[test]]
-name = "identity_link_core"
-path = "../../tests/acceptance/identity_link_core.rs"
-harness = true
-
 # github-did-identity-link slice 3 readers: drive BOTH the review app (from
 # target/debug, no dev-dependency — check-arch) and the `openlore` read path.
 # Build the app first: `cargo build -p openlore-review-app`.
-[[test]]
-name = "review_app_identity_link_readers"
-path = "../../tests/acceptance/review_app_identity_link_readers.rs"
-harness = true
-
 # github-did-identity-link slice 4 (DISTILL 2026-10-19): the viewer's
 # linked-identity region on /score, /project, /claims/{cid} and /search
 # (VL-1..19) and its guardrails + the layer-2 parity property (VL-2p, RED
 # `sut_render_region` binding). All `#[ignore = "DELIVER 04-NN: …"]`; vocabulary
 # `tests/acceptance/support/viewer_identities.rs`. Build `openlore` (and
 # `openlore-indexer` for the /search rows) first.
-[[test]]
-name = "viewer_linked_identity"
-path = "../../tests/acceptance/viewer_linked_identity.rs"
-harness = true
-
-[[test]]
-name = "viewer_linked_identity_invariants"
-path = "../../tests/acceptance/viewer_linked_identity_invariants.rs"
-harness = true
-
 # owner-only-signing (DISTILL 2026-10-20; ADR-086/087). Layer-3/4 subprocess
 # suites drive the REAL `openlore` binary (`claim add/counter/retract/publish`,
 # `infer people [--sign]`, `scrape github|person [--sign]`, `authority verify`,
@@ -1543,26 +1063,6 @@ harness = true
 # `claim_domain::authority` derivations (RED `sut_*` bindings) and the
 # KPI-OOS-2 weight invariant. Every scenario is `#[ignore]`d; DELIVER enables
 # WS-OOS-1 (in `owner_only_signing`) first, then the rest one at a time.
-[[test]]
-name = "owner_only_signing"
-path = "../../tests/acceptance/owner_only_signing.rs"
-harness = true
-
-[[test]]
-name = "owner_only_signing_repos"
-path = "../../tests/acceptance/owner_only_signing_repos.rs"
-harness = true
-
-[[test]]
-name = "owner_only_signing_readers"
-path = "../../tests/acceptance/owner_only_signing_readers.rs"
-harness = true
-
-[[test]]
-name = "owner_only_signing_core"
-path = "../../tests/acceptance/owner_only_signing_core.rs"
-harness = true
-
 # github-proof-social-accounts (DISTILL 2026-11-30; ADR-ADR-002). The two-source
 # GitHub-DID proof: the Bluesky profile link in the GitHub profile's social
 # accounts, resolved to the DID through the public atproto side, with the DID in
@@ -1570,7 +1070,9 @@ harness = true
 # `FakeGithubAccounts` (now serving `/users/{login}/social_accounts`) and
 # `FakeAtprotoNetwork` (handle resolution + DID documents), both on loopback;
 # vocabulary `tests/acceptance/support/identity_links.rs`.
+
+# Every acceptance suite in one binary: tests/acceptance/cli_all.rs says why.
 [[test]]
-name = "github_proof_social_accounts"
-path = "../../tests/acceptance/github_proof_social_accounts.rs"
+name = "acceptance"
+path = "../../tests/acceptance/cli_all.rs"
 harness = true

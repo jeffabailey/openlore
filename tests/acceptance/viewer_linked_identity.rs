@@ -41,7 +41,7 @@
 //! Build-before-run: `cargo build -p cli --bin openlore` (and
 //! `-p openlore-indexer` for the `/search` scenario).
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::identity_links::*;

@@ -22,7 +22,7 @@
 //
 // SCAFFOLD: true
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)] // proptest is used by LC-3 only; DELIVER may swap to direct use
 use support::*;

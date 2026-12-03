@@ -17,7 +17,7 @@
 //! `--contributors 0`, 100% bot exclusion); UC-1/UC-2/UC-3; the DDD-15
 //! contributor-lie gold fixtures.
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::people::*;

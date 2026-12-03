@@ -40,7 +40,7 @@
 //! as an exact token) ∧ the older of the checks used ≤ 7 days old ∧ none in
 //! the future. Everything else is refused with the hand-off.
 
-mod support;
+use crate::support;
 
 #[allow(unused_imports)]
 use support::authority::*;
