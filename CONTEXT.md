@@ -1,14 +1,14 @@
 # OpenLore — Resume Context
 
 ## Current Task
-scale-to-zero-hosting (indexer on Lambda, ADR-090): DELIVER finalized 2026-10-31, 49 of 49 steps, green locally. Not pushed, so CI has not seen it. Nothing deployed, and nothing has run against real AWS. Record: `docs/evolution/scale-to-zero-hosting-evolution.md`.
+CI compile time: `cli`'s 101 acceptance `[[test]]` targets merged into one binary, `tests/acceptance/cli_all.rs` (`405f154`, committed, NOT pushed). cli test build ~58 s → ~11 s (local-dev VM); 941 tests pass. v0.3.0 is released; CI runs 4 nextest shards (`796cf9d`); release reuses CI's verdict (`f90beab`).
 
 ## Key Decisions
-- Native Lambda root plus S3/SSM adapter; self-host binary stays AWS-free; one signed image; us-east-1; no-publish pre-flip gate; global cap, alarms and a kill switch replace per-client 429s (ADR-090, still Proposed).
-- Design estimate about $0.72/month recurring; host bill unchanged until the PDS and review app move.
-- Push only when told, over SSH (`git push git@github.com:jeffabailey/openlore.git HEAD:main`); deploy with `deploy/ops.sh review-app|indexer deploy <40-hex sha>`.
+- Do not merge review-app (21) or lambda (6) acceptance targets: measured 34 s vs 35 s, no gain (tried and reverted 2026-12-03).
+- Run one cli suite with `cargo test -p cli --test acceptance <suite>::`; the old `--test <suite>` lines in `docs/feature/*/roadmap.json` are history, left as is.
+- `cli_all.rs` allows `clippy::duplicate_mod`: `support` and `review_app` both load `common/state_delta.rs`.
 
 ## Next Steps
-- User decisions: 05-01 probe not_live, 08-08 cold through the edge, the x-amzn refused-header path, how to produce a 140 MB index.
-- After a push, the first CI run is the final proof. Then the operator stages in `deploy/indexer/README.md`; evidence goes in `docs/evolution/scale-to-zero-hosting-evidence.md`.
-- Fix-later list is in the evolution doc. `RUSTSEC-2026-0387` and `RUSTSEC-2026-0543` recheck 2026-12-24 (in `deny.toml`). Flake `indexer_verifies_against_real_decoded_plc_z6mk_key_not_the_test_seam` fixed (`05e229c`).
+- Push `405f154` when the user says so; the first CI run gives the real per-shard saving.
+- Check `scripts/examine/review-app-oracle`: it looks for suite binaries only in `target/debug/deps`; newer cargo puts them under `target/debug/build/<pkg>/<hash>/out/`.
+- `act -j clippy` crashed three times (exit 139) in the rust-toolchain setup step on this Mac; `act -j fmt` passed on retry. Not caused by the repo.
