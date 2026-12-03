@@ -1,0 +1,9 @@
+# cargo-nextest settings (https://nexte.st/docs/configuration/).
+#
+# `--profile quiet` prints only failing tests (the summary line with counts and
+# time still prints). Use it for local and agent runs, where thousands of PASS
+# lines overflow the output. The default profile stays verbose on purpose: the
+# CI job `rio-object-store` greps each test's PASS line.
+[profile.quiet]
+status-level = "fail"
+final-status-level = "fail"
