@@ -6,6 +6,25 @@
 > Per-feature detail lives under `docs/feature/{feature-id}/design/` during
 > active waves and migrates to `docs/evolution/` at finalize.
 
+## Contents
+
+Read one section, not the whole file: `grep -n '^## ' docs/product/architecture/brief.md`, then read that line range.
+
+- [Style](#style)
+- [Component Inventory](#component-inventory)
+- [Application Architecture (per-feature design decisions, in-place extensions)](#application-architecture-per-feature-design-decisions-in-place-extensions)
+  - Per-feature entries (find one with `grep -n "^- \*\*<feature>:"`): `scale-to-zero-hosting`, `indexer-deployment`, `indexer-per-did-pds-fetch`, `bluesky-claim-review-app`, `review-app-repos-and-accounts`, `contributor-philosophy-inference`, `github-did-identity-link`, `owner-only-signing`, `serverless-philosophy-federation`, `homebrew-binary-distribution`, `retraction-aware-search-filter`, `slice-20 (viewer-search-full-follow-state)`, `slice-08 (viewer-network-search)`, `slice-07 (viewer-htmx-swaps)`, `slice-06 (htmx-scraper-viewer)`, `slice-05 (openlore-appview-search)`, `slice-02 (openlore-github-scraper)`, `slice-04 (openlore-scoring-graph)`, `slice-03 (openlore-federated-read)`
+- [For Acceptance Designer](#for-acceptance-designer)
+- [For Software Crafter](#for-software-crafter)
+- [CLI surface (cumulative)](#cli-surface-cumulative)
+- [C4 reference](#c4-reference)
+- [Cross-feature invariants (enforced)](#cross-feature-invariants-enforced)
+- [Production dependencies (notable additions)](#production-dependencies-notable-additions)
+- [Release pipeline (deployment topology)](#release-pipeline-deployment-topology)
+- [Platform Architecture (PDS hosting)](#platform-architecture-pds-hosting)
+- [SSOT discipline](#ssot-discipline)
+- [Pointers](#pointers)
+
 ## Style
 
 - **Architectural style**: Hexagonal (Ports + Adapters), Modular Monolith,

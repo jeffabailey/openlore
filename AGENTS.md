@@ -9,3 +9,9 @@
   place across all active copies, then record them in `CONTEXT.md`.
 - After a slice ships through the nWave pipeline, follow `docs/agents/slice-cadence.md`
   without being asked.
+- Large docs (`docs/feature/*/feature-delta.md`, `deliver/roadmap.json`,
+  `docs/product/architecture/brief.md`): find your section with `grep -n '^#'` (or the
+  step id) and read only that line range. When a feature doc passes ~500 lines, start a
+  new file per wave and leave a short index in `feature-delta.md`.
+- Run tests with `cargo nextest run --profile quiet ...` (prints failures and the summary
+  only); pipe long builds to a log file and print the tail.
