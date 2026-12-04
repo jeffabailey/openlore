@@ -58,13 +58,18 @@ fn page(title: &str, body: Markup) -> String {
             head {
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";
+                meta name="color-scheme" content="light dark";
                 title { (title) " · " (APP_NAME) }
+                link rel="icon" href=(APP_ICON_URL) type="image/svg+xml";
                 link rel="stylesheet" href="/assets/app.css";
                 meta name="htmx-config" content="includeIndicatorCSS:false";
                 script src="/assets/htmx.js" defer {}
             }
             body {
-                header { strong { (APP_NAME) } }
+                header {
+                    img src=(APP_ICON_URL) alt="" width="32" height="32";
+                    strong { (APP_NAME) }
+                }
                 main { (body) }
             }
         }
@@ -185,6 +190,14 @@ pub const HTMX_SCRIPT: &str = include_str!("htmx.min.js");
 /// The one stylesheet every page links (`/assets/app.css`). Design tokens
 /// are custom properties on `:root`, with a dark-mode set.
 pub const APP_STYLESHEET: &str = include_str!("app.css");
+
+/// Where the app serves [`APP_ICON`]: the header mark and the favicon.
+pub const APP_ICON_URL: &str = "/assets/icon.svg";
+
+/// The Canzan OpenLore app icon, copied unchanged from the brand kit
+/// (`canzan-core/brand/logos/07-product-icons/canzan-openlore-app-icon.svg`).
+/// Replace the file to change it; never edit the mark.
+pub const APP_ICON: &str = include_str!("openlore-icon.svg");
 
 /// The queue's keyboard triage (A approve, E edit, N not me, J/K move).
 pub const TRIAGE_SCRIPT: &str = "(function () {\n\

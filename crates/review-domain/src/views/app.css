@@ -4,164 +4,235 @@
  * so everything here is element- or role-based. Restyle the app by changing
  * the tokens first; add classes to the views only where elements cannot say
  * what something is.
+ *
+ * The look is the Canzan brand (canzan-core/brand/DESIGN.md). The brand
+ * tokens below are the only literal colours in this file; they keep the
+ * token names, so a brand change is a change to this block alone. Everything
+ * after it uses the semantic roles, which pick a brand token per scheme.
  */
 
-/* ---- Tokens ---------------------------------------------------------- */
+/* ---- Brand tokens (Canzan DESIGN.md) ----------------------------------- */
+
+:root {
+  --color-primary: #000000;
+  --color-white: #ffffff;
+  --color-graphite: #1d1d1f;
+  --color-paper: #f5f5f7;
+  --color-silver: #86868b;
+  --color-slate: #6e6e73;
+  --color-hairline: #d2d2d7;
+  --color-hairline-dark: #424245;
+  --color-partner-blue: #0066cc;
+  --color-partner-blue-light: #2997ff;
+  --color-alert-red: #c42b23;
+  --color-alert-red-light: #ff6b61;
+
+  --font-primary: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Type scale: display-md, tagline, body, caption, code. */
+  --text-display-md: 2rem;
+  --text-tagline: 1.25rem;
+  --text-body: 1.0625rem;
+  --text-caption: 0.875rem;
+
+  /* Spacing: xxs to xxl (8 px base). */
+  --space-xxs: 0.25rem;
+  --space-xs: 0.5rem;
+  --space-sm: 0.75rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2rem;
+  --space-xxl: 3rem;
+
+  /* Corners: sm utility, md inputs, lg cards, pill actions. */
+  --rounded-sm: 8px;
+  --rounded-md: 12px;
+  --rounded-lg: 18px;
+  --rounded-pill: 9999px;
+
+  --nav-height: 48px;
+  --measure: 42rem;
+}
+
+/* ---- Semantic roles: light, then dark ---------------------------------- */
 
 :root {
   color-scheme: light dark;
 
-  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --text-sm: 0.875rem;
-  --text-base: 1rem;
-  --text-lg: 1.25rem;
-  --text-xl: 1.75rem;
-  --leading: 1.55;
-
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-6: 1.5rem;
-  --space-8: 2rem;
-
-  --radius: 0.5rem;
-  --radius-pill: 999px;
-  --measure: 42rem;
-
-  --bg: #f7f8fa;
-  --surface: #ffffff;
-  --text: #16181d;
-  --muted: #5b6372;
-  --border: #d9dde4;
-  --accent: #1667d9;
-  --accent-text: #ffffff;
-  --accent-soft: #e6effc;
-  --alert-bg: #fdecec;
-  --alert-text: #8a1c1c;
-  --status-bg: #e9f6ee;
-  --status-text: #1d5e36;
-  --focus: #1667d9;
-  --shadow: 0 6px 24px rgb(16 24 40 / 0.12);
+  --canvas: var(--color-paper);
+  --surface: var(--color-white);
+  --text: var(--color-graphite);
+  --muted: var(--color-slate);
+  --border: var(--color-hairline);
+  --accent: var(--color-partner-blue);
+  --accent-text: var(--color-white);
+  --alert: var(--color-alert-red);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #111317;
-    --surface: #1a1d23;
-    --text: #e8eaee;
-    --muted: #9aa3b2;
-    --border: #2e333c;
-    --accent: #5b9dff;
-    --accent-text: #0b1220;
-    --accent-soft: #1d2b42;
-    --alert-bg: #3a1a1c;
-    --alert-text: #ffb4b4;
-    --status-bg: #16301f;
-    --status-text: #9ee0b4;
-    --focus: #5b9dff;
-    --shadow: 0 6px 24px rgb(0 0 0 / 0.5);
+    --canvas: var(--color-primary);
+    --surface: var(--color-graphite);
+    --text: var(--color-white);
+    --muted: var(--color-silver);
+    --border: var(--color-hairline-dark);
+    --accent: var(--color-partner-blue-light);
+    --accent-text: var(--color-primary);
+    --alert: var(--color-alert-red-light);
   }
+}
+
+/* Tints are derived from the roles, so they follow a token change. */
+:root {
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  --alert-soft: color-mix(in srgb, var(--alert) 10%, var(--surface));
+  --accent-press: color-mix(in srgb, var(--accent) 85%, var(--text));
 }
 
 /* ---- Base ------------------------------------------------------------ */
 
 *, *::before, *::after { box-sizing: border-box; }
 
+html { accent-color: var(--accent); }
+
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--canvas);
   color: var(--text);
-  font: var(--text-base) / var(--leading) var(--font-body);
+  font-family: var(--font-primary);
+  font-size: var(--text-body);
+  line-height: 1.44;
+  letter-spacing: -0.2px;
+  -webkit-font-smoothing: antialiased;
 }
 
+/* global-nav: always Canzan Black, whatever the scheme. */
 header {
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: var(--nav-height);
+  padding: var(--space-xs) var(--space-md);
+  background: var(--color-primary);
+  color: var(--color-white);
+  font-size: var(--text-caption);
+  letter-spacing: -0.1px;
 }
-
-header strong { font-size: var(--text-base); letter-spacing: 0.01em; }
+header img { display: block; width: 32px; height: 32px; }
+header strong { font-weight: 600; }
 
 main {
   max-width: var(--measure);
   margin: 0 auto;
-  padding: var(--space-8) var(--space-4);
+  padding: var(--space-xxl) var(--space-md);
 }
 
-h1 { font-size: var(--text-xl); line-height: 1.2; margin: 0 0 var(--space-4); }
-h2 { font-size: var(--text-lg); margin: var(--space-8) 0 var(--space-3); }
-p, ul, dl { margin: 0 0 var(--space-4); }
-ul { padding-left: var(--space-6); }
-li + li { margin-top: var(--space-1); }
+h1 {
+  font-size: var(--text-display-md);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.32px;
+  margin: 0 0 var(--space-md);
+  text-wrap: balance;
+}
+h2 {
+  font-size: var(--text-tagline);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
+  margin: var(--space-xl) 0 var(--space-sm);
+}
+p, ul, dl { margin: 0 0 var(--space-md); }
+ul { padding-left: var(--space-lg); }
+li + li { margin-top: var(--space-xxs); }
 
 a { color: var(--accent); text-underline-offset: 0.15em; }
 a:hover { text-decoration-thickness: 2px; }
 
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-code { font-family: var(--font-mono); font-size: 0.9em; overflow-wrap: anywhere; }
+code {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
 dd { overflow-wrap: anywhere; }
 
-dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-4); }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-xxs) var(--space-md); }
 dt { color: var(--muted); }
 dd { margin: 0; }
 
 /* ---- Notices --------------------------------------------------------- */
 
 [role="alert"], [role="status"] {
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--rounded-md);
 }
-[role="alert"] { background: var(--alert-bg); color: var(--alert-text); }
-[role="status"] { background: var(--status-bg); color: var(--status-text); }
+/* Errors: alert-red with an icon and words, never colour alone. */
+[role="alert"] { background: var(--alert-soft); color: var(--alert); }
+[role="alert"]::before { content: "\26A0\FE0E\00A0"; content: "\26A0\FE0E\00A0" / ""; }
+[role="status"] { background: var(--accent-soft); color: var(--text); }
 
 /* ---- Cards (queue suggestions) --------------------------------------- */
 
 article {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--space-4);
-  margin: 0 0 var(--space-4);
+  border-radius: var(--rounded-lg);
+  padding: var(--space-lg);
+  margin: 0 0 var(--space-md);
 }
 article:focus-within { border-color: var(--accent); }
-article form { display: inline-block; margin: var(--space-2) var(--space-2) 0 0; }
+article form { display: inline-block; margin: var(--space-xs) var(--space-xs) 0 0; }
 
 /* ---- Forms ----------------------------------------------------------- */
 
-form { margin: 0 0 var(--space-4); }
-label { display: block; font-weight: 600; margin-bottom: var(--space-1); }
+form { margin: 0 0 var(--space-md); }
+label {
+  display: block;
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: 1.29;
+  letter-spacing: -0.1px;
+  margin-bottom: var(--space-xs);
+}
 
 input[type="text"], select, textarea {
   width: 100%;
+  min-height: 44px;
   font: inherit;
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--space-2) var(--space-3);
+  border-radius: var(--rounded-md);
+  padding: var(--space-sm) var(--space-md);
 }
 textarea { resize: vertical; }
-input[type="text"]:focus, select:focus, textarea:focus {
+input[type="text"]:focus-visible, select:focus-visible, textarea:focus-visible {
   border-color: var(--accent);
-  outline: 2px solid var(--accent-soft);
-  outline-offset: 0;
 }
 
+/* button-primary: the pill means "this does something". */
 button {
+  min-height: 44px;
   font: inherit;
-  font-weight: 600;
+  font-weight: 400;
   cursor: pointer;
   color: var(--accent-text);
   background: var(--accent);
   border: 1px solid var(--accent);
-  border-radius: var(--radius-pill);
-  padding: var(--space-2) var(--space-4);
+  border-radius: var(--rounded-pill);
+  padding: 11px 22px;
 }
-button:hover { filter: brightness(1.08); }
-form > button { margin-top: var(--space-3); }
+button:hover { background: var(--accent-press); border-color: var(--accent-press); }
+button:active { transform: scale(0.97); }
+form > button { margin-top: var(--space-sm); }
+
+@media (prefers-reduced-motion: reduce) {
+  button:active { transform: none; }
+}
 
 /* ---- Handle typeahead (landing page) ---------------------------------- */
 
@@ -170,26 +241,25 @@ form > button { margin-top: var(--space-3); }
 .typeahead-list {
   position: absolute;
   z-index: 10;
-  inset: calc(100% + var(--space-1)) 0 auto 0;
+  inset: calc(100% + var(--space-xxs)) 0 auto 0;
   max-height: 22rem;
   overflow-y: auto;
   margin: 0;
-  padding: var(--space-1);
+  padding: var(--space-xxs);
   list-style: none;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  border-radius: var(--rounded-md);
 }
 .typeahead-list[hidden] { display: none; }
 
 .typeahead-option {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-sm);
   margin: 0;
-  padding: var(--space-2);
-  border-radius: calc(var(--radius) - 2px);
+  padding: var(--space-xs);
+  border-radius: var(--rounded-sm);
   cursor: pointer;
 }
 .typeahead-option:hover, .typeahead-option[aria-selected="true"] { background: var(--accent-soft); }
@@ -210,19 +280,18 @@ form > button { margin-top: var(--space-3); }
 .typeahead-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .typeahead-name, .typeahead-handle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .typeahead-name { font-weight: 600; }
-.typeahead-handle { color: var(--muted); font-size: var(--text-sm); }
+.typeahead-handle { color: var(--muted); font-size: var(--text-caption); }
 
 /* ---- Queue selection and in-card outcomes ------------------------------ */
 
 label.select {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-xs);
   font-weight: 400;
   color: var(--muted);
-  font-size: var(--text-sm);
 }
-label.select input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+label.select input { width: 1.1rem; height: 1.1rem; }
 
-article .outcome h1 { font-size: var(--text-lg); margin-bottom: var(--space-3); }
-article .outcome dl { font-size: var(--text-sm); }
+article .outcome h1 { font-size: var(--text-tagline); line-height: 1.2; letter-spacing: 0; margin-bottom: var(--space-sm); }
+article .outcome dl { font-size: var(--text-caption); }

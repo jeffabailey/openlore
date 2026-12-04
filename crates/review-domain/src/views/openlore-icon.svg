@@ -1,0 +1,31 @@
+<!-- The Canzan OpenLore app icon (product app icon rule in DESIGN.md, the same
+     shape as the Canzan Lift icon). Three parts, in this order:
+
+     1. THE TILE. Lore Forest #0B2E23 (brand token `lore-forest`) at the brand
+        app-icon corner, rx 115.2 of 512. A deep green is what separates this
+        icon from the black company icon and from Lift's aubergine at a glance;
+        every seat keeps 2.5:1 or more against it (blue 2.64, red 3.39,
+        yellow 9.45).
+     2. THE BRAND MARK GROUP, COPIED UNCHANGED from the brand kit's own app icon
+        (`04-app-icon/app-icon-web.svg`): the ring path, then the three seats,
+        Signal Red at the greatest cy. The group is seated by an even scale and
+        a move and nothing else: no recolour, no stretch, no rotation, no
+        re-seat. It is identical to the group in the Lift icon.
+     3. THE OPEN BOOK, white, in the ring's open centre: two pages with a 10-unit
+        spine gap, 116 x 92 around the ring centre (255.992, 248.61). Its
+        furthest point sits 70.5 from that centre against the opening's 84.893,
+        and it keeps 15.2 or more from every seat. Its wide, low, split shape is
+        what tells it apart from Lift's tall single chevron.
+
+     The PNG is derived from THIS file with
+     `rsvg-convert -w 512 -h 512 canzan-openlore-app-icon.svg -o canzan-openlore-app-icon-512.png`. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="115.2" fill="#0B2E23"/>
+  <g transform="translate(71.442 64.06) scale(3.691)">
+    <path d="M34.634 88.012A41 41 0 0 1 9.398 44.301A16.5 16.5 0 0 0 27.001 49.812A23 23 0 0 0 38.663 70.012A16.5 16.5 0 0 0 34.634 88.012ZM24.764 17.687A41 41 0 0 1 75.236 17.687A16.5 16.5 0 0 0 61.662 30.176A23 23 0 0 0 38.338 30.176A16.5 16.5 0 0 0 24.764 17.687ZM90.602 44.301A41 41 0 0 1 65.366 88.012A16.5 16.5 0 0 0 61.337 70.012A23 23 0 0 0 72.999 49.812A16.5 16.5 0 0 0 90.602 44.301Z" fill="#FFFFFF"/>
+    <circle cx="50" cy="82" r="13" fill="#E5332A"/>
+    <circle cx="22.287" cy="34" r="13" fill="#FFC800"/>
+    <circle cx="77.713" cy="34" r="13" fill="#0066CC"/>
+  </g>
+  <path d="M250.992 208.61Q225.992 204.61 197.992 234.61L197.992 288.61Q225.992 282.61 250.992 300.61ZM260.992 208.61Q285.992 204.61 313.992 234.61L313.992 288.61Q285.992 282.61 260.992 300.61Z" fill="#FFFFFF"/>
+</svg>

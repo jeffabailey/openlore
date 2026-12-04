@@ -125,6 +125,7 @@ pub(crate) enum Route {
     HandleScript,
     Stylesheet,
     HtmxScript,
+    AppIcon,
     NotFound,
 }
 
@@ -144,6 +145,7 @@ pub(crate) fn route(method: &Method, path: &str) -> Route {
         "/assets/handle.js" => Route::HandleScript,
         "/assets/app.css" => Route::Stylesheet,
         "/assets/htmx.js" => Route::HtmxScript,
+        review_domain::views::APP_ICON_URL => Route::AppIcon,
         _ => Route::NotFound,
     }
 }
@@ -242,6 +244,11 @@ pub(crate) fn respond(surface: &Surface, route: Route) -> Response<Full<Bytes>> 
             StatusCode::OK,
             "text/css; charset=utf-8",
             review_domain::views::APP_STYLESHEET.to_string(),
+        ),
+        Route::AppIcon => (
+            StatusCode::OK,
+            "image/svg+xml",
+            review_domain::views::APP_ICON.to_string(),
         ),
         Route::NotFound => (StatusCode::NOT_FOUND, text, "not found".to_string()),
     };
@@ -603,6 +610,18 @@ mod tests {
         assert_eq!(
             response.headers().get(CONTENT_TYPE).unwrap(),
             "text/css; charset=utf-8"
+        );
+    }
+
+    #[test]
+    fn the_app_icon_is_served_as_svg() {
+        assert_eq!(route(&Method::GET, "/assets/icon.svg"), Route::AppIcon);
+        assert_eq!(route(&Method::POST, "/assets/icon.svg"), Route::NotFound);
+        let response = respond(&surface(), Route::AppIcon);
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(CONTENT_TYPE).unwrap(),
+            "image/svg+xml"
         );
     }
 
