@@ -188,10 +188,14 @@ fn a_mistyped_handle_gets_a_helpful_message_and_starts_nothing() {
     let mut browser = world.browser();
     when_signs_in_with_handle(&mut browser, MISTYPED_HANDLE);
     assert!(
-        browser
-            .page
-            .shows("We couldn't find that Bluesky handle. Check the spelling."),
-        "{}",
+        shows_a_refusal(&browser.page) && offers_atproto_sign_in(&browser.page),
+        "WHAT: a handle nobody answers for was not refused in a way she can \
+         see: the page carries no message marked as an alert, or does not ask \
+         her for a handle again.\n\
+         WHY: a mistyped handle must tell her it did not work and leave her \
+         able to try again, instead of failing silently or stranding her.\n\
+         HOW: answer such a sign-in with the start page, its handle field and \
+         a message that says what went wrong.\n--- page ---\n{}",
         browser.page.text()
     );
     assert!(world.atproto.authorizations().is_empty());
@@ -225,7 +229,7 @@ fn cancelling_authorization_at_her_pds_changes_nothing() {
         browser.page.text()
     );
     assert!(
-        browser.page.offers("Sign in with Bluesky"),
+        offers_atproto_sign_in(&browser.page),
         "back on the start page"
     );
     assert_eq!(world.atproto.token_exchanges(), 0);

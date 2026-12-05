@@ -371,7 +371,7 @@ fn an_ended_session_at_confirmation_publishes_nothing_and_asks_priya_to_sign_in_
                 let world = world.restart_app_later(THIRTY_ONE_DAYS);
                 browser.submit(&confirm, Some(CONFIRM_LINK));
                 assert!(
-                    browser.page.offers("Sign in with Bluesky"),
+                    offers_atproto_sign_in(&browser.page),
                     "[{row}] {}",
                     browser.page.text()
                 );
@@ -381,7 +381,7 @@ fn an_ended_session_at_confirmation_publishes_nothing_and_asks_priya_to_sign_in_
                 browser.clear_cookies();
                 browser.submit(&confirm, Some(CONFIRM_LINK));
                 assert!(
-                    browser.page.offers("Sign in with Bluesky"),
+                    offers_atproto_sign_in(&browser.page),
                     "[{row}] {}",
                     browser.page.text()
                 );

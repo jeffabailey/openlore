@@ -81,7 +81,7 @@ fn only_priya_can_see_her_queue_not_dmitri_not_an_anonymous_visitor() {
                 browser.submit(&replay, Some(label));
                 let page = browser.page.clone();
                 assert!(
-                    page.status == 404 || page.status == 403 || page.offers("Sign in with Bluesky"),
+                    page.status == 404 || page.status == 403 || offers_atproto_sign_in(&page),
                     "{who} replaying {label:?} on {} must be refused (got {})",
                     replay.action,
                     page.status

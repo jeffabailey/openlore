@@ -1233,7 +1233,7 @@ A person who is not on Bluesky can see, from the page itself, that the app is fo
 NotTested
 
 ```text
-It is wording, and no test of this feature may pin user-facing wording: a phrase or regex assertion over the sign-in copy is forbidden, so the behaviour is read by a scenario and the words by a reader. The evidence needed is a reading of the first page and of each refusal message it can show.
+It is wording, and no test of this app may pin user-facing wording: a phrase assertion over the sign-in copy is forbidden, so the behaviour is read by a scenario and the words by a reader. The evidence needed is a reading of the first page and of each refusal message it can show. So that the words can be changed without breaking a test, the suite no longer holds any of them: every step that presses or reads the ATProto sign-in now takes that label from the app itself, and the refused handle is read by the mark the app puts on a message it means as an alert, together with no session and the handle field offered again. The whole review-app suite was run that way with only the behaviour this feature still owes left failing.
 ```
 
 source\-blind EXAMINE as the reader of the page and its messages\, with nw\-solution\-architect as the design owner of the provider\-neutral copy\.

@@ -466,7 +466,7 @@ fn a_failed_publish_leaves_the_suggestion_pending_with_no_partial_record() {
             "{}",
             browser.page.text()
         );
-        assert!(browser.page.offers("Retry") || browser.page.offers("Sign in with Bluesky"));
+        assert!(browser.page.offers("Retry") || offers_atproto_sign_in(&browser.page));
         world.atproto.set_host_reachable(PdsHost::BSKY, true);
         assert!(
             claims_in_pds(&world, Persona::Priya).is_empty(),
@@ -1067,7 +1067,7 @@ fn a_batch_that_meets_an_ended_session_writes_nothing_and_asks_to_sign_in() {
         browser.page.text()
     );
     assert!(
-        browser.page.offers("Sign in with Bluesky"),
+        offers_atproto_sign_in(&browser.page),
         "{}",
         browser.page.text()
     );

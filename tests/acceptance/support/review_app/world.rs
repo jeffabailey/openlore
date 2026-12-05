@@ -18,6 +18,23 @@ use super::app::{AppSettings, ReviewApp, Startup};
 use super::browser::{Browser, Page};
 use super::domain::*;
 
+/// The ATProto sign-in a person is offered, named by production itself: no
+/// test of this app pins the words she reads, so the one place a step looks
+/// for that door takes its label from the app it drives. A change of wording
+/// moves this with it and breaks nothing.
+pub use review_domain::views::SIGN_IN_LABEL as ATPROTO_SIGN_IN;
+
+/// `true` when the page offers her the ATProto sign-in.
+pub fn offers_atproto_sign_in(page: &Page) -> bool {
+    page.offers(ATPROTO_SIGN_IN)
+}
+
+/// `true` when the page tells her something did not work: the app marks such
+/// a message as an alert, and that mark — not its words — is what a step reads.
+pub fn shows_a_refusal(page: &Page) -> bool {
+    page.html.contains(r#"role="alert""#)
+}
+
 // =============================================================================
 // The world: the doubles + the real app
 // =============================================================================
@@ -198,11 +215,12 @@ pub fn when_signs_in(browser: &mut Browser, persona: Persona) -> &Page {
     when_signs_in_with_handle(browser, persona.handle())
 }
 
-/// WHEN someone types `handle` and presses "Sign in with Bluesky".
+/// WHEN someone types `handle` and presses the ATProto sign-in the app
+/// offers (whatever it calls it).
 pub fn when_signs_in_with_handle<'b>(browser: &'b mut Browser, handle: &str) -> &'b Page {
     browser.open("/");
     browser.fill("handle", handle);
-    browser.press("Sign in with Bluesky")
+    browser.press(ATPROTO_SIGN_IN)
 }
 
 /// GIVEN `persona` is signed in (WS-1's Given + When).
@@ -228,7 +246,7 @@ pub fn then_sees_signed_in_as(page: &Page, persona: Persona) {
 /// asking to sign in).
 pub fn has_session(browser: &mut Browser) -> bool {
     let page = browser.open("/review");
-    page.status == 200 && !page.offers("Sign in with Bluesky")
+    page.status == 200 && !offers_atproto_sign_in(page)
 }
 
 /// The CSRF token carried by the current page's forms (empty when none).
