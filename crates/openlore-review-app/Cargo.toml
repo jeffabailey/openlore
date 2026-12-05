@@ -216,5 +216,12 @@ name = "review_app_repos_read_across_resume"
 path = "../../tests/acceptance/review_app_repos_read_across_resume.rs"
 harness = true
 
+# github-and-atproto-sign-in S4: a handle a second ATProto provider answers
+# for signs in to his own account, with Bluesky down and never asked.
+[[test]]
+name = "review_app_any_atproto_server"
+path = "../../tests/acceptance/review_app_any_atproto_server.rs"
+harness = true
+
 [lints]
 workspace = true
