@@ -2369,6 +2369,10 @@ mod authority_file_tests {
             entries: Vec<Entry>,
             answers: Vec<Answer>,
             repo: Repo,
+            /// The connection the owner's account carries in the store
+            /// (ADR-002 §1): the THIRD source of L3, which no profile read
+            /// can observe and no profile edit can take away.
+            oauth: OauthProof,
         }
 
         impl World {
@@ -2451,38 +2455,54 @@ mod authority_file_tests {
                 Repo::Gone,
                 Repo::Unfinished,
             ]);
+            let oauth = prop::sample::select(vec![OauthProof::Proven, OauthProof::Absent]);
             (
                 bio,
                 prop::collection::vec(entry, 0..=5),
                 prop::collection::vec(answer, 0..=5),
                 repo,
+                oauth,
             )
-                .prop_map(|(bio, entries, answers, repo)| World {
+                .prop_map(|(bio, entries, answers, repo, oauth)| World {
                     bio,
                     entries,
                     answers,
                     repo,
+                    oauth,
                 })
         }
 
         /// The gate's decision for one world, with the listed owner account.
         fn gate(world: &World) -> Result<SigningPermit, SigningRefusal> {
+            gate_with_listed(world, &[OWNER_ID])
+        }
+
+        /// The same gate over an explicit `listed` set, so a world can be
+        /// asked what it decides when the repo's owner is NOT one of the
+        /// signer's accounts.
+        fn gate_with_listed(
+            world: &World,
+            listed: &[u64],
+        ) -> Result<SigningPermit, SigningRefusal> {
             let found = repo_facts(world.repo);
             let resolutions = world.resolutions();
             let accounts = world.accounts();
             may_sign(
                 SIGNER,
                 SUBJECT,
-                &[OWNER_ID],
+                listed,
                 repo_read(world.repo, found.as_ref()),
                 OwnerProofRead::Proof {
                     bio: world.bio.text().as_deref(),
                     social_accounts: &accounts,
                     resolutions: &resolutions,
-                    oauth: OauthProof::Absent,
+                    oauth: world.oauth,
                 },
             )
         }
+
+        /// A GitHub account of hers that owns no repo of this subject.
+        const ANOTHER_OWNER_ID: u64 = OWNER_ID + 7;
 
         proptest! {
             #![proptest_config(ProptestConfig::with_cases(1_024))]
@@ -2516,6 +2536,21 @@ mod authority_file_tests {
                     prop_assert!(permit.is_err(), "{:?}", world);
                     return Ok(());
                 }
+                // The CLI check reads the PROFILE only, so it cannot see a
+                // recorded connection: where one proves the account, the
+                // gate permits whatever the profile says, and the two are
+                // compared on the profile-only worlds (L3's third source is
+                // `a_recorded_connection_proves_the_account_and_crosses_no_tier`).
+                if world.oauth.proves() {
+                    prop_assert_eq!(
+                        permit.as_ref().map(|minted| minted.basis()),
+                        Ok(PermitBasis::Owner(OWNER_ID)),
+                        "a recorded connection proves the account whatever the CLI \
+                         read in the profile ({:?}): {:?}",
+                        cli, world
+                    );
+                    return Ok(());
+                }
                 match &cli {
                     Ok(ProofCheck::Verified(proven)) => {
                         prop_assert_eq!(
@@ -2545,6 +2580,134 @@ mod authority_file_tests {
             }
         }
 
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(512))]
+
+            /// L3 (github-and-atproto-sign-in, ADR-002 §1). Universe: the
+            /// same generated worlds, read with the owner account's
+            /// recorded GitHub connection as the third source, and with the
+            /// signer's listed accounts either holding the repo's owner or
+            /// not.
+            ///
+            /// Two halves, which is the whole of what a connection may do:
+            ///
+            /// 1. It PROVES the account. Once the repo read admits the
+            ///    owner tier, a recorded connection permits whatever the
+            ///    profile says now — a blank bio, no Bluesky link, a bio
+            ///    naming somebody else's DID, a resolver outage — because
+            ///    she proved the account at GitHub itself and no later
+            ///    profile edit can take that away. With no connection, the
+            ///    same world is decided by the profile alone, so the two
+            ///    differ EXACTLY where a profile-only proof would fail.
+            /// 2. It crosses NO tier. A repo whose owner is not one of her
+            ///    listed accounts is refused all the same: the connection
+            ///    proves ITS account, never another account's repo.
+            #[test]
+            fn a_recorded_connection_proves_the_account_and_crosses_no_tier(
+                world in arb_world(),
+            ) {
+                let proven = World { oauth: OauthProof::Proven, ..world.clone() };
+                let absent = World { oauth: OauthProof::Absent, ..world.clone() };
+                let admitted = matches!(world.repo, Repo::FoundListedUser);
+
+                // 1. The proof half.
+                if admitted {
+                    prop_assert_eq!(
+                        gate(&proven).map(|minted| minted.basis()),
+                        Ok(PermitBasis::Owner(OWNER_ID)),
+                        "a recorded connection proves the account: {:?}", proven
+                    );
+                } else {
+                    prop_assert!(
+                        gate(&proven).is_err(),
+                        "the repo read decides the tier first: {:?}", proven
+                    );
+                }
+                // The connection is the ONLY difference between the two
+                // worlds, so wherever they disagree the profile alone did
+                // not prove it — and the disagreement is always this way
+                // round: a connection never turns a permit into a refusal.
+                if gate(&absent) != gate(&proven) {
+                    prop_assert!(
+                        gate(&absent).is_err() && gate(&proven).is_ok(),
+                        "a connection only ever adds a proof: {:?}", world
+                    );
+                }
+
+                // 2. The tier half: her connected account owns no repo of
+                //    this subject's owner, so nothing is permitted.
+                if admitted {
+                    prop_assert_eq!(
+                        gate_with_listed(&proven, &[ANOTHER_OWNER_ID]).unwrap_err(),
+                        SigningRefusal::NotOwnedByListedAccount,
+                        "a connection of one account never signs about a repo of an \
+                         account she does not list: {:?}", proven
+                    );
+                }
+                // And it changes nothing about the tier in ANY world: a
+                // repo nobody listed, or no listed account at all, is
+                // refused for exactly the reason it is refused with no
+                // connection at all.
+                for listed in [&[ANOTHER_OWNER_ID][..], &[][..]] {
+                    prop_assert_eq!(
+                        gate_with_listed(&proven, listed).unwrap_err(),
+                        gate_with_listed(&absent, listed).unwrap_err(),
+                        "the connection decides no tier ({:?}): {:?}", listed, world
+                    );
+                }
+            }
+        }
+
+        /// L3's must-include world, by name: the scenario this feature
+        /// exists for — she proved the account at GitHub and her profile
+        /// names nothing at all.
+        #[test]
+        fn a_connected_account_publishes_with_a_blank_bio_and_no_profile_links() {
+            let bare = World {
+                bio: Bio::Absent,
+                entries: Vec::new(),
+                answers: Vec::new(),
+                repo: Repo::FoundListedUser,
+                oauth: OauthProof::Proven,
+            };
+            assert!(
+                matches!(bare.cli_check(), Ok(ProofCheck::Disproved { .. })),
+                "nothing in the profile proves it, and the CLI says so"
+            );
+            assert_eq!(
+                gate(&bare).map(|minted| minted.basis()),
+                Ok(PermitBasis::Owner(OWNER_ID)),
+                "and the connection she made at GitHub proves it anyway"
+            );
+            assert_eq!(
+                gate(&World {
+                    oauth: OauthProof::Absent,
+                    ..bare.clone()
+                })
+                .unwrap_err(),
+                SigningRefusal::ProofNoLongerHolds(OWNER_ID),
+                "without that connection the very same world is refused"
+            );
+            // A bio naming SOMEBODY ELSE's DID is still her account: the
+            // connection is not a reading of the profile.
+            assert_eq!(
+                gate(&World {
+                    bio: Bio::NamesAnother,
+                    ..bare.clone()
+                })
+                .map(|minted| minted.basis()),
+                Ok(PermitBasis::Owner(OWNER_ID)),
+                "a profile naming another DID does not un-prove the connection"
+            );
+            // And it proves THAT account only: a repo of an account she
+            // does not list stays refused.
+            assert_eq!(
+                gate_with_listed(&bare, &[ANOTHER_OWNER_ID]).unwrap_err(),
+                SigningRefusal::NotOwnedByListedAccount,
+                "the connection proves its own account, not another's repo"
+            );
+        }
+
         /// L13's must-include worlds, by name, each one a divergence this law
         /// exists to forbid.
         #[test]
@@ -2557,6 +2720,7 @@ mod authority_file_tests {
                 entries: vec![handle],
                 answers: vec![Answer::Signer],
                 repo: Repo::FoundListedUser,
+                oauth: OauthProof::Absent,
             };
             assert!(
                 matches!(proving.cli_check(), Ok(ProofCheck::Verified(_))),
@@ -2596,6 +2760,7 @@ mod authority_file_tests {
                 ],
                 answers: vec![Answer::Another, Answer::Unavailable],
                 repo: Repo::FoundListedUser,
+                oauth: OauthProof::Absent,
             };
             assert_eq!(
                 gate(&outage_after_one).unwrap_err(),
@@ -2610,6 +2775,7 @@ mod authority_file_tests {
                 entries: vec![handle],
                 answers: vec![Answer::NoAnswerSupplied],
                 repo: Repo::FoundListedUser,
+                oauth: OauthProof::Absent,
             };
             assert!(
                 bio_proves.resolutions().is_empty(),
