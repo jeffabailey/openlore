@@ -1554,4 +1554,122 @@ None.
 
 ## Examination
 
-None.
+### E1
+
+not_examined
+
+```text
+No public surface shows an ATProto session, a GitHub connect start, a return from GitHub or any connected-account display; the review app exposes only serve, probe --self-test and gen-client-jwk (O3), probe --self-test emits one health event (O4), and no oracle entrypoint names connect or GitHub (O5). Evidence capture owed by the acceptance designer.
+```
+
+### E2
+
+not_examined
+
+```text
+The GitHub consent screen belongs to GitHub; the packet supplies no real or recorded capture of it, and nothing in the admitted surface can present one (O1, O2, O5). Only a real or recorded GitHub consent screen can show the requested access.
+```
+
+### E3
+
+not_examined
+
+```text
+No publish gate could be exercised: no probe opens a session, connects an account or presses publish, and no oracle entrypoint covers the S1 gate observation (O3, O5). The bio-replacement claim stays unobserved.
+```
+
+### E4
+
+not_examined
+
+```text
+Nothing in the admitted surface performs a later GitHub action, so no repeated-approval proxy could be observed (O3, O5); token absence is an internal storage fact no public observation can settle. Advisory row, still unproven.
+```
+
+### E5
+
+not_examined
+
+```text
+GitHub sign-in cannot be driven: the app has no sign-in command and serve could not be reached as a page (O3, O6), and no oracle entrypoint covers the S2 landing observation (O5).
+```
+
+### E6
+
+not_examined
+
+```text
+The refusal message for an unlinked GitHub account appears on no readable document and on no probe output; the public projection is empty (O1) and the oracle entrypoints cover scan accounting only (O5).
+```
+
+### E7
+
+not_examined
+
+```text
+The after-refusal state could not be re-checked, because the refusal itself could not be caused (O3, O5, O6); no account, link or session surface is readable.
+```
+
+### E8
+
+not_examined
+
+```text
+None of view, scan, review, decline, edit or choose repos could be exercised inside a GitHub-opened session, because no session of any kind can be opened through the admitted surface (O3, O6).
+```
+
+### E9
+
+not_examined
+
+```text
+The seven step-up actions could not be attempted; no probe reaches publish, retract, share, identity link, add, remove or forget, and no oracle entrypoint names them (O3, O5).
+```
+
+### E10
+
+not_examined
+
+```text
+The cancel path and the PDS before and after it are both unreachable: no probe opens a step-up prompt and the packet supplies no outside view of a person PDS records (O1, O3, O5).
+```
+
+### E11
+
+not_examined
+
+```text
+Session ending after a removal needs at least two client sessions; no session could be opened at all through the admitted surface (O3, O6), and no oracle entrypoint covers the S3 observation (O5).
+```
+
+### E12
+
+not_examined
+
+```text
+The post-removal GitHub sign-in refusal could not be caused, because neither removal nor GitHub sign-in is reachable (O3, O5, O6).
+```
+
+### E13
+
+not_examined
+
+```text
+The forget path is unreachable for the same reason as the remove path; no probe or document distinguishes them (O3, O5, O6).
+```
+
+### E14
+
+not_examined
+
+```text
+No sign-in could be run against any ATProto server, real or stand-in: serve takes no configuration in its arguments and could not be started or fetched (O3, O6), and the packet declares no stand-in capture (O1).
+```
+
+### E15
+
+not_examined
+
+```text
+The sign-in page and its messages are on no readable document and reachable by no probe (O1, O6). The command help tagline does name Bluesky as the repo (O3), but that surface is outside the sign-in flow this row scopes, so it neither proves nor disproves the row; it is referred to candidate review.
+```

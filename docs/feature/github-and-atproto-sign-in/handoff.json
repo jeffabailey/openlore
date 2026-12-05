@@ -692,7 +692,7 @@
 "C": 4,
 "D": 19,
 "E": 15,
-"F": 715,
+"F": 730,
 "K": 19,
 "L": 11,
 "N": 8,
@@ -3391,6 +3391,68 @@
 }
 }
 },
+"examination": {
+"E1": {
+"reason": "F716",
+"verdict": "not_examined"
+},
+"E10": {
+"reason": "F725",
+"verdict": "not_examined"
+},
+"E11": {
+"reason": "F726",
+"verdict": "not_examined"
+},
+"E12": {
+"reason": "F727",
+"verdict": "not_examined"
+},
+"E13": {
+"reason": "F728",
+"verdict": "not_examined"
+},
+"E14": {
+"reason": "F729",
+"verdict": "not_examined"
+},
+"E15": {
+"reason": "F730",
+"verdict": "not_examined"
+},
+"E2": {
+"reason": "F717",
+"verdict": "not_examined"
+},
+"E3": {
+"reason": "F718",
+"verdict": "not_examined"
+},
+"E4": {
+"reason": "F719",
+"verdict": "not_examined"
+},
+"E5": {
+"reason": "F720",
+"verdict": "not_examined"
+},
+"E6": {
+"reason": "F721",
+"verdict": "not_examined"
+},
+"E7": {
+"reason": "F722",
+"verdict": "not_examined"
+},
+"E8": {
+"reason": "F723",
+"verdict": "not_examined"
+},
+"E9": {
+"reason": "F724",
+"verdict": "not_examined"
+}
+},
 "expectations": {
 "rows": [
 {
@@ -4155,8 +4217,23 @@
 "F711": "Taking a GitHub account's access away shuts out every browser it let in, at once, and costs her nothing beyond that account: the work waiting from the account she keeps is still hers to review.",
 "F712": "Both sessions it ends here were opened with the same GitHub account of the same person, so a build that also ended what another of her accounts had opened would pass; one owner's rows against another's are read by the store's own removal test. An app that ended these sessions by signing out every session in the app would fail, because her ATProto browser is read back as still hers. What the row reads back of her queue is what the accepted removal rule already promises: the removed account's waiting suggestions go with it and her other account's stay. It does not read that her declined and published records survive, which the store's own removal test reads, and the work account's own sign-in is not exercised: the second account is proved by its profile, not through GitHub's screen.",
 "F715": "It is wording, and no test of this app may pin user-facing wording: a phrase assertion over the sign-in copy is forbidden, so the behaviour is read by a scenario and the words by a reader. The evidence needed is a reading of the first page and of each refusal message it can show. So that the words can be changed without breaking a test, the suite holds none of them: a step that presses or reads the ATProto sign-in takes that label from the app itself, and a scenario about one refusal expects the message the app chose for that case, looked up by the case and not by its words. Two test binaries include that step vocabulary, the review app's and the command line's, so the command-line package names the view crate among its test-only dependencies to read the same values; the layering check passes with it and no production path reaches it. Read that way, the whole workspace passes its lint gate with warnings denied, the layering check, and both suites.",
+"F716": "No public surface shows an ATProto session, a GitHub connect start, a return from GitHub or any connected-account display; the review app exposes only serve, probe --self-test and gen-client-jwk (O3), probe --self-test emits one health event (O4), and no oracle entrypoint names connect or GitHub (O5). Evidence capture owed by the acceptance designer.",
+"F717": "The GitHub consent screen belongs to GitHub; the packet supplies no real or recorded capture of it, and nothing in the admitted surface can present one (O1, O2, O5). Only a real or recorded GitHub consent screen can show the requested access.",
+"F718": "No publish gate could be exercised: no probe opens a session, connects an account or presses publish, and no oracle entrypoint covers the S1 gate observation (O3, O5). The bio-replacement claim stays unobserved.",
+"F719": "Nothing in the admitted surface performs a later GitHub action, so no repeated-approval proxy could be observed (O3, O5); token absence is an internal storage fact no public observation can settle. Advisory row, still unproven.",
 "F72": "Sets and clears the new host-only state cookie, with the same Secure, HttpOnly and SameSite posture.",
+"F720": "GitHub sign-in cannot be driven: the app has no sign-in command and serve could not be reached as a page (O3, O6), and no oracle entrypoint covers the S2 landing observation (O5).",
+"F721": "The refusal message for an unlinked GitHub account appears on no readable document and on no probe output; the public projection is empty (O1) and the oracle entrypoints cover scan accounting only (O5).",
+"F722": "The after-refusal state could not be re-checked, because the refusal itself could not be caused (O3, O5, O6); no account, link or session surface is readable.",
+"F723": "None of view, scan, review, decline, edit or choose repos could be exercised inside a GitHub-opened session, because no session of any kind can be opened through the admitted surface (O3, O6).",
+"F724": "The seven step-up actions could not be attempted; no probe reaches publish, retract, share, identity link, add, remove or forget, and no oracle entrypoint names them (O3, O5).",
+"F725": "The cancel path and the PDS before and after it are both unreachable: no probe opens a step-up prompt and the packet supplies no outside view of a person PDS records (O1, O3, O5).",
+"F726": "Session ending after a removal needs at least two client sessions; no session could be opened at all through the admitted surface (O3, O6), and no oracle entrypoint covers the S3 observation (O5).",
+"F727": "The post-removal GitHub sign-in refusal could not be caused, because neither removal nor GitHub sign-in is reachable (O3, O5, O6).",
+"F728": "The forget path is unreachable for the same reason as the remove path; no probe or document distinguishes them (O3, O5, O6).",
+"F729": "No sign-in could be run against any ATProto server, real or stand-in: serve takes no configuration in its arguments and could not be started or fetched (O3, O6), and the packet declares no stand-in capture (O1).",
 "F73": "The real openlore-review-app binary served over HTTP at its public origin (hand-rolled hyper, crates/openlore-review-app/src/http.rs), reached as the repository acceptance harness reaches it (tests/acceptance/support/review_app/app.rs). Its page surface is routes::signin::page_route.",
+"F730": "The sign-in page and its messages are on no readable document and reachable by no probe (O1, O6). The command help tagline does name Bluesky as the repo (O3), but that surface is outside the sign-in flow this row scopes, so it neither proves nor disproves the row; it is referred to candidate review.",
 "F74": "review_ports::SessionPort — browser sessions, now carrying an authority and the GitHub account that opened them",
 "F75": "review_ports::GithubAccountsRead / GithubAccountsWrite / AccountStatusWrite — the DID GitHub accounts and their proofs",
 "F76": "review_ports::ScopeRemovalPort and review_ports::ForgetPort — removal and purge, which now also end the sessions an account opened",
