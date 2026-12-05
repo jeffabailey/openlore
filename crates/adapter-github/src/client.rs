@@ -699,6 +699,273 @@ fn rel_next(link_header: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
+
+    /// What a generated body says its account number is.
+    #[derive(Debug, Clone)]
+    enum IdField {
+        /// A positive number, as GitHub serves it.
+        Positive(u64),
+        /// Zero: a number GitHub never issues.
+        Zero,
+        /// A negative number.
+        Negative(i64),
+        /// The number as a string.
+        AsText(u64),
+        /// No `id` key at all.
+        Absent,
+    }
+
+    /// What a generated body says its login is.
+    #[derive(Debug, Clone)]
+    enum LoginField {
+        /// A non-blank string.
+        Named(String),
+        /// Whitespace only.
+        Blank,
+        /// A number where a string belongs.
+        NotText,
+        /// No `login` key at all.
+        Absent,
+    }
+
+    /// The shape of one generated answer.
+    #[derive(Debug, Clone)]
+    struct Body {
+        id: IdField,
+        login: LoginField,
+        /// An `access_token` the answer carries (a body that should never
+        /// have one, and whose value must never reach a decoded value).
+        token: Option<String>,
+        /// GitHub refusing in its own words.
+        error: Option<String>,
+        /// A field this build knows nothing about.
+        extra: bool,
+        /// Not an object at all: an array where an object belongs.
+        not_an_object: bool,
+    }
+
+    impl Body {
+        fn json(&self) -> serde_json::Value {
+            if self.not_an_object {
+                return serde_json::json!(["not", "an", "object"]);
+            }
+            let mut body = serde_json::Map::new();
+            match &self.id {
+                IdField::Positive(id) => {
+                    body.insert("id".into(), serde_json::json!(id));
+                }
+                IdField::Zero => {
+                    body.insert("id".into(), serde_json::json!(0));
+                }
+                IdField::Negative(id) => {
+                    body.insert("id".into(), serde_json::json!(id));
+                }
+                IdField::AsText(id) => {
+                    body.insert("id".into(), serde_json::json!(id.to_string()));
+                }
+                IdField::Absent => (),
+            }
+            match &self.login {
+                LoginField::Named(login) => {
+                    body.insert("login".into(), serde_json::json!(login));
+                }
+                LoginField::Blank => {
+                    body.insert("login".into(), serde_json::json!("   "));
+                }
+                LoginField::NotText => {
+                    body.insert("login".into(), serde_json::json!(42));
+                }
+                LoginField::Absent => (),
+            }
+            if let Some(token) = &self.token {
+                body.insert("access_token".into(), serde_json::json!(token));
+                body.insert("token_type".into(), serde_json::json!("bearer"));
+            }
+            if let Some(error) = &self.error {
+                body.insert("error".into(), serde_json::json!(error));
+                body.insert(
+                    "error_description".into(),
+                    serde_json::json!(format!("{error} in words")),
+                );
+            }
+            if self.extra {
+                body.insert(
+                    "a_field_this_build_never_heard_of".into(),
+                    serde_json::json!(true),
+                );
+            }
+            serde_json::Value::Object(body)
+        }
+
+        /// What the account number is, when the body names one GitHub could
+        /// have issued. Computed from the generated shape, never from a
+        /// decoder.
+        fn positive_id(&self) -> Option<u64> {
+            match self.id {
+                IdField::Positive(id) if id > 0 => Some(id),
+                _ => None,
+            }
+        }
+
+        /// The login the body names, when it names one.
+        fn named_login(&self) -> Option<&str> {
+            match &self.login {
+                LoginField::Named(login) => Some(login.as_str()),
+                _ => None,
+            }
+        }
+    }
+
+    fn arb_body() -> impl Strategy<Value = Body> {
+        let id = prop_oneof![
+            (1u64..=u64::from(u32::MAX)).prop_map(IdField::Positive),
+            Just(IdField::Zero),
+            (-1_000_000i64..0).prop_map(IdField::Negative),
+            (1u64..=u64::from(u32::MAX)).prop_map(IdField::AsText),
+            Just(IdField::Absent),
+        ];
+        let login = prop_oneof![
+            "[a-z][a-z0-9-]{0,19}".prop_map(LoginField::Named),
+            Just(LoginField::Blank),
+            Just(LoginField::NotText),
+            Just(LoginField::Absent),
+        ];
+        (
+            id,
+            login,
+            prop::option::of("ghu_[0-9a-f]{16}"),
+            prop::option::of(prop::sample::select(vec![
+                "bad_verification_code".to_string(),
+                "incorrect_client_credentials".to_string(),
+            ])),
+            any::<bool>(),
+            prop::bool::weighted(0.1),
+        )
+            .prop_map(|(id, login, token, error, extra, not_an_object)| Body {
+                id,
+                login,
+                token,
+                error,
+                extra,
+                not_an_object,
+            })
+    }
+
+    proptest! {
+        /// Universe: the bodies a GitHub identity exchange and its one
+        /// account read can answer — well formed, no id, id zero, a
+        /// negative id, the id as a string, no login, a blank login, a
+        /// login that is not a string, an unknown extra field, a carried
+        /// access token, GitHub refusing in its own words, and an array
+        /// where an object belongs.
+        ///
+        /// Both decoders fail closed (L11): an account is decoded EXACTLY
+        /// when the body names a positive numeric id and a non-blank login
+        /// string, and it carries no token — a token the body carried
+        /// reaches neither the decoded account nor any error text. A token
+        /// is read back exactly when the exchange answered a non-blank
+        /// `access_token` and no error. Every expectation is computed from
+        /// the generated shape, never from the decoders.
+        #[test]
+        fn both_identity_decoders_fail_closed_on_every_answer(body in arb_body()) {
+            // The three bodies the design names, among the cases of every
+            // run: a valid login with no id, id zero, and a body carrying
+            // an access token.
+            for (case, named) in [
+                ("a valid login and no id", serde_json::json!({"login": "octocat"})),
+                ("id zero", serde_json::json!({"login": "octocat", "id": 0})),
+                (
+                    "a carried access token",
+                    serde_json::json!({"login": "octocat", "id": 583_231, "access_token": "ghu_secret"}),
+                ),
+            ] {
+                let decoded = parse_account_profile(&named);
+                if case == "a carried access token" {
+                    let profile = decoded.as_ref().expect(case);
+                    prop_assert!(
+                        !format!("{profile:?}").contains("ghu_secret"),
+                        "{case}: the decoded account carried the token"
+                    );
+                } else {
+                    let detail = decoded.expect_err(case);
+                    prop_assert!(detail.contains("id"), "{}: {}", case, detail);
+                }
+            }
+
+            let json = body.json();
+            // --- the account read
+            let decoded = parse_account_profile(&json);
+            // An array where an object belongs names no account at all.
+            let names_an_account = !body.not_an_object
+                && body.positive_id().is_some()
+                && body.named_login().is_some();
+            prop_assert_eq!(
+                decoded.is_ok(),
+                names_an_account,
+                "{:?} decoded to {:?}",
+                json,
+                decoded
+            );
+            match decoded {
+                Ok(profile) => {
+                    prop_assert_eq!(Some(profile.id), body.positive_id());
+                    prop_assert_eq!(Some(profile.login.as_str()), body.named_login());
+                    if let Some(token) = &body.token {
+                        prop_assert!(
+                            !format!("{profile:?}").contains(token.as_str()),
+                            "the decoded account carried the answer's token"
+                        );
+                    }
+                }
+                Err(detail) => {
+                    // The refusal names the field that was missing, and
+                    // never the token the body carried.
+                    let names_field = detail.contains("id") || detail.contains("login");
+                    prop_assert!(names_field, "a refusal must say what was missing: {}", detail);
+                    if let Some(token) = &body.token {
+                        prop_assert!(
+                            !detail.contains(token.as_str()),
+                            "an API-shape refusal must not carry the token: {}",
+                            detail
+                        );
+                    }
+                }
+            }
+
+            // --- the token read of the same answer
+            let read_token = parse_access_token(&json);
+            let answers_a_token = !body.not_an_object && body.error.is_none() && body.token.is_some();
+            prop_assert_eq!(
+                read_token.is_ok(),
+                answers_a_token,
+                "{:?} read back {:?}",
+                json,
+                read_token.as_ref().map(|_| "a token")
+            );
+            match read_token {
+                Ok(token) => prop_assert_eq!(Some(token), body.token.clone()),
+                Err(detail) => {
+                    // An array carries no fields at all, so only an object
+                    // can be told in GitHub's own words.
+                    if let (false, Some(error)) = (body.not_an_object, &body.error) {
+                        prop_assert!(
+                            detail.contains(error.as_str()),
+                            "a refused exchange is told in GitHub's own words: {}",
+                            detail
+                        );
+                    }
+                    if let Some(token) = &body.token {
+                        prop_assert!(
+                            !detail.contains(token.as_str()),
+                            "a refusal must not carry the token: {}",
+                            detail
+                        );
+                    }
+                }
+            }
+        }
+    }
 
     /// `resolve_api_base` strips trailing slashes off the configured seam so
     /// downstream path joins do not double-slash. Pinned with an explicit
