@@ -110,6 +110,12 @@ A session to start is a sum, not a record with optional halves: NewWebSession be
 The GitHub sign-in door adds no new abuse class and takes on no new budget. An unauthenticated POST /signin already inserts an in-flight ATProto authorization row, and the GitHub door does the same with the same ten-minute expiry sweep, so the exposure is the one that already exists rather than a new one. Code reading found no per-IP sign-in-start limiter in the review app at all, although ADR-076 section 2 declares one of 20 starts per 10 minutes: that control is declared and not built. Building it is outside this feature and is returned to its owner as a pre-existing gap.
 ```
 
+#### D18
+
+```text
+The authenticated GitHub identity read is GET /user on the existing API base (OPENLORE_GITHUB_API_BASE, default https://api.github.com), never on the OAuth base. The OAuth base seam serves only /login/oauth/authorize and /login/oauth/access_token, because that is where GitHub serves them; /user is an API-base endpoint. Three reasons. The real producer answers /user only on the API base, so a double that answered it on the OAuth seam would make the oracle green against a path production does not serve, and the drift would stay invisible until deploy. adapter-github's client already resolves that base, already carries an Authorization header, and already reshapes a GET /user/{id} body into the account profile (crates/adapter-github/src/client.rs:130 and :333), so the identity read extends an owner instead of adding a second HTTP client. The app's GitHub API base is already wired to FakeGithubAccounts in the acceptance world, so no new seam, config key or server is needed. Consequence: crates/test-support/src/fake_github_accounts.rs joins S1's writable supports and gains an authenticated GET /user arm beside its existing /user/{id} arm; the OAuth double keeps only the authorize URL and the code exchange.
+```
+
 ### Constraints
 
 #### K1
@@ -194,6 +200,12 @@ GitHub sign-in opens the existing account of the one DID the GitHub account is O
 
 ```text
 GitHub OAuth connection is ownership proof for the publish gate in place of the DID-in-bio check; the bio check stays for accounts not connected through OAuth; GitHub permission is identity only (user, 2026-12-05).
+```
+
+#### K15
+
+```text
+The GitHub identity read carries the per-request user access token from the code exchange and nothing else. It must not use, and must not fall back to, the configured GITHUB_TOKEN PAT (AuthMode::Authenticated in crates/adapter-github/src/client.rs). A 401 or an undecodable body is the temporarily-unavailable refusal: no session cookie, no link and no proof are recorded. The support makes this falsifiable: FakeGithubAccounts answers GET /user only for a token its paired OAuth exchange minted, and answers 401 for the app PAT, so an implementation that read /user with the PAT would link the PAT owner's identity and the oracle would fail. The user token is still dropped after that one read, so no GitHub user token is ever at rest.
 ```
 
 ### Reuse
@@ -2856,27 +2868,7 @@ cargo xtask check-arch
 
 ### Contract tests
 
-#### T6
-
-```text
-A store file written by the current v2 build is read whole by the v3 build: every account, suggestion, scan run, plan, repo choice, import and web session survives, and every pre-existing web session reads as ATProto authority. The parties change apart because the file outlives the build that wrote it.
-```
-
-the review\-app\.duckdb schema\, versions 2 and 3
-
-the v2 writer\: crates\/adapter\-review\-store\/src\/schema\.rs at the current commit\, captured as a committed frozen fixture by the existing regenerator target
-
-crates\/adapter\-review\-store\/src\/lib\.rs open path at v3\, reading through the real ports
-
-```text
-Open the frozen v2 fixture with the v3 build, then read every table through its real port and compare with the row set the fixture was built from; each pre-existing web session resolves with ATProto authority and keeps its owner and handle.
-```
-
-tests\/acceptance\/review\_app\_store\_v3\_migration\.rs
-
-```text
-cargo test -p openlore-review-app --test review_app_store_v3_migration
-```
+None.
 
 ## Slices
 
@@ -3100,6 +3092,10 @@ tests\/acceptance\/support\/review\_app\/app\.rs
 tests\/acceptance\/support\/review\_app\/html\.rs
 
 crates\/test\-support\/src\/fake\_github\.rs
+
+crates\/test\-support\/src\/fake\_github\_accounts\.rs
+
+tests\/acceptance\/review\_app\_store\_v3\_migration\.rs
 
 #### Public oracle
 
@@ -3690,7 +3686,27 @@ None.
 
 ##### Contract tests
 
-None.
+###### T7
+
+```text
+A store file written by the current v2 build is read whole by the v3 build: every account, suggestion, scan run, plan, repo choice, import and web session survives, and every pre-existing web session reads as ATProto authority. The parties change apart because the file outlives the build that wrote it.
+```
+
+the review\-app\.duckdb schema\, versions 2 and 3
+
+the v2 writer\: crates\/adapter\-review\-store\/src\/schema\.rs at the current commit\, captured as a committed frozen fixture by the existing regenerator target
+
+crates\/adapter\-review\-store\/src\/lib\.rs open path at v3\, reading through the real ports
+
+```text
+Open the frozen v2 fixture with the v3 build, then read every table through its real port and compare with the row set the fixture was built from; each pre-existing web session resolves with ATProto authority and keeps its owner and handle.
+```
+
+tests\/acceptance\/review\_app\_store\_v3\_migration\.rs
+
+```text
+cargo test -p openlore-review-app --test review_app_store_v3_migration
+```
 
 ### S2
 

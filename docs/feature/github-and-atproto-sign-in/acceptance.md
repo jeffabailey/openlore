@@ -2,7 +2,234 @@
 
 ## Slices
 
-None.
+### S1
+
+##### Covers
+
+P1
+
+```text
+Signed in with her own ATProto account, and with nothing in her GitHub profile that names her DID - no DID in the bio and no Bluesky link among its social accounts - she asks the app to connect her GitHub account and approves the authorization at GitHub.
+```
+
+```text
+GitHub asks her only to let OpenLore read her name and public profile, and nothing about her code. GitHub then says who she is for the authorization she approved and for nothing else, exactly once. Her GitHub page lists that account as hers and asks her for no bio edit and no profile link.
+```
+
+```text
+She proves a GitHub account is hers by saying yes at GitHub, and never edits her GitHub profile to do it.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_github\_connect\.rs\:\:saying\_yes\_at\_github\_makes\_the\_account\_hers\_with\_no\_profile\_edit
+
+```text
+The app could record the account as hers for any browser that brings back a return from GitHub, instead of only the browser that asked; that nearest wrong behaviour is refused by the two return scenarios, so this one is not tightened for it. The wording of the real github.com screen stays unobserved: what is read back is the access the app asked for.
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P1
+
+```text
+Having connected that GitHub account at GitHub, with her GitHub bio still naming no DID, she approves a suggestion about one of its repos and confirms publishing it to her own repo.
+```
+
+```text
+Her repos are read, the claim is written to her own repo, and she is shown the address and the CID of the record that is now there, matching what the preview showed. The suggestion leaves her queue, and nothing acts on her GitHub account again.
+```
+
+```text
+A claim about her own repo reaches her own repo, proven by the GitHub connection alone, with her GitHub profile untouched.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_github\_connect\.rs\:\:she\_publishes\_a\_claim\_about\_that\_repo\_with\_her\_bio\_still\_empty
+
+```text
+A gate that counted the connection as proof for every account of that owner, rather than for the account that owns this repo, would still pass here, because she has one account. That the profile sources are still accepted stays covered by the scenarios that already exist for them.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P1
+
+```text
+After the connection is made, the same return link from GitHub is opened a second time in her browser.
+```
+
+```text
+Nothing is read from GitHub again, what her GitHub page says about that account is exactly what it said before, and the account is listed once.
+```
+
+```text
+A return from GitHub that has already done its work cannot be used again to change anything.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_github\_connect\.rs\:\:the\_same\_return\_from\_github\_cannot\_be\_used\_a\_second\_time
+
+```text
+A return kept past ten minutes could still be accepted on its first use; this scenario observes only the second use.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P1
+
+```text
+She asks the app to connect her GitHub account, and the authorization waiting at GitHub is approved from a browser that never asked for it.
+```
+
+```text
+Neither that browser nor hers shows the account as hers.
+```
+
+```text
+Only the browser that started the connection can finish it, so a return carried elsewhere links nothing.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_github\_connect\.rs\:\:a\_return\_from\_github\_in\_a\_browser\_that\_never\_asked\_proves\_nothing
+
+```text
+The refusal could be reached because the other browser holds no session at all rather than because it holds no record of this connection; a signed-in second browser is not observed here.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P1
+
+```text
+She asks the app to connect her GitHub account and then cancels on GitHub's screen.
+```
+
+```text
+The account is not shown as hers, her GitHub page still asks her to prove it, and the app never learns who she is at GitHub.
+```
+
+```text
+Saying no at GitHub leaves everything as it was.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_github\_connect\.rs\:\:saying\_no\_at\_github\_connects\_nothing
+
+```text
+A cancel that left a pending authorization behind, to be approved later, would still pass; only the refusal at this moment is observed.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P1
+
+```text
+She reads the approval screen that github.com itself shows her when the app sends her there.
+```
+
+```text
+That screen states that OpenLore asks to read who she is, and asks for nothing about her repositories or her code.
+```
+
+```text
+She can see, on GitHub's own words, that she is giving away nothing but her identity.
+```
+
+##### Disposition
+
+NotTested
+
+```text
+The screen belongs to github.com. A scenario can read back the access the app asked for, which it does, but not what the real screen states; that needs a real or recorded github.com approval screen.
+```
+
+nw\-solution\-architect\, design owner of github\-and\-atproto\-sign\-in \(expectation E2 names the same evidence need\)
+
+##### Covers
+
+P1
+
+```text
+After the connection, anything that could ask the app to use her GitHub authorization on her behalf.
+```
+
+```text
+The app holds no GitHub token anywhere it could be asked for one.
+```
+
+```text
+Nothing can act on her GitHub account in her name later, because the app kept nothing to act with.
+```
+
+##### Disposition
+
+NotTested
+
+```text
+An absence inside the app is not visible from outside it. The published scenarios observe the nearest public proxies: the authorization buys one reading of who she is, and no request after the connection carries her authorization.
+```
+
+nw\-solution\-architect\, design owner of github\-and\-atproto\-sign\-in \(expectation E4 records the same limit\)
+
+##### Covers
+
+P1
+
+```text
+She has a verified GitHub account, a saved choice of repos, a repo she does not own, a finished scan with pending suggestions and one published claim; then the app that wrote her file stops and the file is opened again by the app that reads it next.
+```
+
+```text
+Her accounts, her choice of repos, the repo she does not own, her pending suggestions and her published claim are exactly what they were; she is not asked to sign in again; and the session she already held publishes another claim to her own repo.
+```
+
+```text
+An upgrade takes nothing of hers away, and she carries on in the session she already had.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_store\_v3\_migration\.rs\:\:everything\_she\_has\_survives\_the\_app\_that\_reads\_her\_file\_next
+
+```text
+The file is written and read back by the build at this commit, so a loss that only a later upgrade step introduces becomes visible once that step exists; a file frozen from an older build is the stronger party. A session that kept its right to publish by being made again, rather than carried over, would also pass.
+```
+
+###### Obligations
+
 
 ## Expectations
 

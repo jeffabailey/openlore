@@ -14,6 +14,8 @@
 //! |---|---|
 //! | `LISTEN_ADDR` / `ADMIN_LISTEN_ADDR` | public and loopback-admin listeners |
 //! | `OPENLORE_GITHUB_API_BASE` | the EXISTING `adapter-github` seam |
+//! | `OPENLORE_GITHUB_OAUTH_BASE` | GitHub's SIGN-IN side (`github.com/login/oauth/*` in production), beside the API base above |
+//! | `GITHUB_OAUTH_CLIENT_ID` | the application GitHub knows OpenLore as; its secret is the `github-oauth-client-secret` file in `SECRETS_DIR` |
 //! | `REVIEW_APP_PLC_URL` | PLC directory base |
 //! | `REVIEW_APP_HANDLE_RESOLVER_URL` | `com.atproto.identity.resolveHandle` base |
 //! | `REVIEW_APP_ALLOW_LOOPBACK_HTTP=1` | accept `http://127.0.0.1` origin + upstreams (test builds only; mirrors the `test-autoconfirm` feature discipline) |
@@ -60,6 +62,24 @@ pub const REFUSE_MARK_REPO_READ_AFTER_FIRST: &str = "refuse_mark_repo_read_after
 /// The granular scope set (ADR-073 / SPIKE-3).
 pub const OAUTH_SCOPES: &str =
     "atproto repo:org.openlore.claim?action=create repo:app.bsky.feed.post?action=create";
+
+/// Where GitHub's SIGN-IN side lives (`github.com/login/oauth/*` in
+/// production, the hermetic double in a scenario). Beside the existing
+/// `OPENLORE_GITHUB_API_BASE`, which stays the GitHub API.
+pub const GITHUB_OAUTH_BASE_VAR: &str = "OPENLORE_GITHUB_OAUTH_BASE";
+
+/// The application GitHub knows OpenLore as.
+pub const GITHUB_OAUTH_CLIENT_ID_VAR: &str = "GITHUB_OAUTH_CLIENT_ID";
+
+/// The client id a scenario registers with GitHub (a fixture value).
+pub const GITHUB_OAUTH_CLIENT_ID: &str = "Iv1.openlorereviewfixture";
+
+/// The client secret the app reads from `SECRETS_DIR` (a fixture value; it
+/// must never appear in a page or a log line).
+pub const GITHUB_OAUTH_CLIENT_SECRET: &str = "ghcs_reviewappfixture_00000000000000000000";
+
+/// The secrets file holding that client secret.
+pub const GITHUB_OAUTH_CLIENT_SECRET_FILE: &str = "github-oauth-client-secret";
 
 /// A fixed 32-byte data key (hex) — test only.
 /// The documented `{"kid","key"}` data key (base64 of bytes 0..=31).
@@ -578,6 +598,10 @@ fn write_secrets(bin: &Path, dir: &Path, settings: &AppSettings) {
         ("data-key", DATA_KEY_JSON.to_string()),
         ("github-token", settings.github_token.clone()),
         ("log-salt", LOG_SALT.to_string()),
+        (
+            GITHUB_OAUTH_CLIENT_SECRET_FILE,
+            GITHUB_OAUTH_CLIENT_SECRET.to_string(),
+        ),
     ];
     for (name, value) in files {
         let path = dir.join(name);

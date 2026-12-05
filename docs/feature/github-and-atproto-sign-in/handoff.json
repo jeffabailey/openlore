@@ -1,16 +1,143 @@
 {
+"acceptance": {
+"S1": [
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3",
+"L5"
+],
+"still_passes_if": "F481",
+"test": "tests/acceptance/review_app_github_connect.rs::saying_yes_at_github_makes_the_account_hers_with_no_profile_edit"
+},
+"expected": "F510",
+"stimulus": "F478",
+"user_result": "F480"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3"
+],
+"still_passes_if": "F485",
+"test": "tests/acceptance/review_app_github_connect.rs::she_publishes_a_claim_about_that_repo_with_her_bio_still_empty"
+},
+"expected": "F483",
+"stimulus": "F482",
+"user_result": "F484"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L10"
+],
+"still_passes_if": "F489",
+"test": "tests/acceptance/review_app_github_connect.rs::the_same_return_from_github_cannot_be_used_a_second_time"
+},
+"expected": "F487",
+"stimulus": "F486",
+"user_result": "F488"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L5"
+],
+"still_passes_if": "F493",
+"test": "tests/acceptance/review_app_github_connect.rs::a_return_from_github_in_a_browser_that_never_asked_proves_nothing"
+},
+"expected": "F491",
+"stimulus": "F490",
+"user_result": "F492"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L5"
+],
+"still_passes_if": "F497",
+"test": "tests/acceptance/review_app_github_connect.rs::saying_no_at_github_connects_nothing"
+},
+"expected": "F495",
+"stimulus": "F494",
+"user_result": "F496"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "nw-solution-architect, design owner of github-and-atproto-sign-in (expectation E2 names the same evidence need)",
+"reason": "F501"
+},
+"expected": "F499",
+"stimulus": "F498",
+"user_result": "F500"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "nw-solution-architect, design owner of github-and-atproto-sign-in (expectation E4 records the same limit)",
+"reason": "F505"
+},
+"expected": "F503",
+"stimulus": "F502",
+"user_result": "F504"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"T7"
+],
+"still_passes_if": "F514",
+"test": "tests/acceptance/review_app_store_v3_migration.rs::everything_she_has_survives_the_app_that_reads_her_file_next"
+},
+"expected": "F512",
+"stimulus": "F511",
+"user_result": "F513"
+}
+]
+},
 "counters": {
 "B": 12,
 "C": 4,
-"D": 17,
+"D": 18,
 "E": 15,
-"F": 477,
-"K": 14,
+"F": 514,
+"K": 15,
 "L": 11,
 "N": 8,
 "P": 6,
 "S": 4,
-"T": 6,
+"T": 7,
 "Y": 13
 },
 "design": {
@@ -635,6 +762,10 @@
 {
 "id": "K14",
 "text": "F12"
+},
+{
+"id": "K15",
+"text": "F507"
 }
 ],
 "constructors": [
@@ -657,18 +788,6 @@
 {
 "name": "session_authority",
 "signature": "review_domain::session::SessionAuthority::parse(stored: &str) -> Option<SessionAuthority> — the store column is read through this total parser; an unknown value is None and the session does not resolve, so an unreadable authority is never treated as ATProto"
-}
-],
-"contract_tests": [
-{
-"command": "cargo test -p openlore-review-app --test review_app_store_v3_migration",
-"consumer": "crates/adapter-review-store/src/lib.rs open path at v3, reading through the real ports",
-"contract": "the review-app.duckdb schema, versions 2 and 3",
-"id": "T6",
-"obligation": "F370",
-"observation": "F371",
-"oracle": "tests/acceptance/review_app_store_v3_migration.rs",
-"producer": "the v2 writer: crates/adapter-review-store/src/schema.rs at the current commit, captured as a committed frozen fixture by the existing regenerator target"
 }
 ],
 "decisions": [
@@ -739,6 +858,10 @@
 {
 "id": "D17",
 "text": "F37"
+},
+{
+"id": "D18",
+"text": "F506"
 }
 ],
 "equality": [
@@ -1541,6 +1664,18 @@
 "stimulus": "F396"
 },
 "records": {
+"contract_tests": [
+{
+"command": "cargo test -p openlore-review-app --test review_app_store_v3_migration",
+"consumer": "crates/adapter-review-store/src/lib.rs open path at v3, reading through the real ports",
+"contract": "the review-app.duckdb schema, versions 2 and 3",
+"id": "T7",
+"obligation": "F508",
+"observation": "F509",
+"oracle": "tests/acceptance/review_app_store_v3_migration.rs",
+"producer": "the v2 writer: crates/adapter-review-store/src/schema.rs at the current commit, captured as a committed frozen fixture by the existing regenerator target"
+}
+],
 "impact": [
 {
 "decision": "Changed",
@@ -1839,7 +1974,9 @@
 "tests/acceptance/support/review_app/github_oauth.rs",
 "tests/acceptance/support/review_app/app.rs",
 "tests/acceptance/support/review_app/html.rs",
-"crates/test-support/src/fake_github.rs"
+"crates/test-support/src/fake_github.rs",
+"crates/test-support/src/fake_github_accounts.rs",
+"tests/acceptance/review_app_store_v3_migration.rs"
 ],
 "targets": [
 {
@@ -2988,8 +3125,6 @@
 "F368": "Store SQL stays owner-scoped and DELETE stays in its modules: the existing review_store_owner_scoped_sql rule covers the new table, so github_auth_requests SQL names its state key or owner_did_expected, and the new DELETE on web_sessions by owner and opener lives in the removal module.",
 "F369": "Authority evidence is built only by adapters: the existing authority_evidence_only_from_adapters rule covers the new OauthProof value, so no page, route or domain function builds one outside an adapter or test support.",
 "F37": "The GitHub sign-in door adds no new abuse class and takes on no new budget. An unauthenticated POST /signin already inserts an in-flight ATProto authorization row, and the GitHub door does the same with the same ten-minute expiry sweep, so the exposure is the one that already exists rather than a new one. Code reading found no per-IP sign-in-start limiter in the review app at all, although ADR-076 section 2 declares one of 20 starts per 10 minutes: that control is declared and not built. Building it is outside this feature and is returned to its owner as a pre-existing gap.",
-"F370": "A store file written by the current v2 build is read whole by the v3 build: every account, suggestion, scan run, plan, repo choice, import and web session survives, and every pre-existing web session reads as ATProto authority. The parties change apart because the file outlives the build that wrote it.",
-"F371": "Open the frozen v2 fixture with the v3 build, then read every table through its real port and compare with the row set the fixture was built from; each pre-existing web session resolves with ATProto authority and keeps its owner and handle.",
 "F372": "OwnerProofRead::Proof gains the oauth field and the new OauthProof type; may_sign reads it first and keeps the two public sources as a disjunction behind it.",
 "F373": "The new GithubIdentityOAuthPort beside GithubPort: the authorize URL and the one code-for-identity exchange.",
 "F374": "Implements the new port over the existing client; the user token is used for one identity read and dropped.",
@@ -3107,11 +3242,47 @@
 "F475": "A handle on a real non-Bluesky ATProto server, or a clear statement that the observation used a stand-in.",
 "F476": "The sign-in page and every message a person meets while signing in, including its failure messages, state no requirement to use Bluesky and do not name Bluesky as the account they must have.",
 "F477": "The oracle sees only the messages it causes to appear. Failure messages on untriggered paths, placeholder text, help links and documentation outside the sign-in flow stay unchecked.",
+"F478": "Signed in with her own ATProto account, and with nothing in her GitHub profile that names her DID - no DID in the bio and no Bluesky link among its social accounts - she asks the app to connect her GitHub account and approves the authorization at GitHub.",
 "F48": "The one writer of the schema. v3 is expand-only and a v1 or v2 file is migrated forward once, in one transaction, recording the version last.",
+"F480": "She proves a GitHub account is hers by saying yes at GitHub, and never edits her GitHub profile to do it.",
+"F481": "The app could record the account as hers for any browser that brings back a return from GitHub, instead of only the browser that asked; that nearest wrong behaviour is refused by the two return scenarios, so this one is not tightened for it. The wording of the real github.com screen stays unobserved: what is read back is the access the app asked for.",
+"F482": "Having connected that GitHub account at GitHub, with her GitHub bio still naming no DID, she approves a suggestion about one of its repos and confirms publishing it to her own repo.",
+"F483": "Her repos are read, the claim is written to her own repo, and she is shown the address and the CID of the record that is now there, matching what the preview showed. The suggestion leaves her queue, and nothing acts on her GitHub account again.",
+"F484": "A claim about her own repo reaches her own repo, proven by the GitHub connection alone, with her GitHub profile untouched.",
+"F485": "A gate that counted the connection as proof for every account of that owner, rather than for the account that owns this repo, would still pass here, because she has one account. That the profile sources are still accepted stays covered by the scenarios that already exist for them.",
+"F486": "After the connection is made, the same return link from GitHub is opened a second time in her browser.",
+"F487": "Nothing is read from GitHub again, what her GitHub page says about that account is exactly what it said before, and the account is listed once.",
+"F488": "A return from GitHub that has already done its work cannot be used again to change anything.",
+"F489": "A return kept past ten minutes could still be accepted on its first use; this scenario observes only the second use.",
 "F49": "Reads web_sessions; it must select the two new columns and parse the authority totally.",
+"F490": "She asks the app to connect her GitHub account, and the authorization waiting at GitHub is approved from a browser that never asked for it.",
+"F491": "Neither that browser nor hers shows the account as hers.",
+"F492": "Only the browser that started the connection can finish it, so a return carried elsewhere links nothing.",
+"F493": "The refusal could be reached because the other browser holds no session at all rather than because it holds no record of this connection; a signed-in second browser is not observed here.",
+"F494": "She asks the app to connect her GitHub account and then cancels on GitHub's screen.",
+"F495": "The account is not shown as hers, her GitHub page still asks her to prove it, and the app never learns who she is at GitHub.",
+"F496": "Saying no at GitHub leaves everything as it was.",
+"F497": "A cancel that left a pending authorization behind, to be approved later, would still pass; only the refusal at this moment is observed.",
+"F498": "She reads the approval screen that github.com itself shows her when the app sends her there.",
+"F499": "That screen states that OpenLore asks to read who she is, and asks for nothing about her repositories or her code.",
 "F5": "GitHub sign-in with a GitHub account that has no GitHub OAuth link to a DID is refused, changes nothing, and sends the person to ATProto sign-in.",
 "F50": "Reads github_accounts; it must select oauth_proven_at and count it as a claim.",
+"F500": "She can see, on GitHub's own words, that she is giving away nothing but her identity.",
+"F501": "The screen belongs to github.com. A scenario can read back the access the app asked for, which it does, but not what the real screen states; that needs a real or recorded github.com approval screen.",
+"F502": "After the connection, anything that could ask the app to use her GitHub authorization on her behalf.",
+"F503": "The app holds no GitHub token anywhere it could be asked for one.",
+"F504": "Nothing can act on her GitHub account in her name later, because the app kept nothing to act with.",
+"F505": "An absence inside the app is not visible from outside it. The published scenarios observe the nearest public proxies: the authorization buys one reading of who she is, and no request after the connection carries her authorization.",
+"F506": "The authenticated GitHub identity read is GET /user on the existing API base (OPENLORE_GITHUB_API_BASE, default https://api.github.com), never on the OAuth base. The OAuth base seam serves only /login/oauth/authorize and /login/oauth/access_token, because that is where GitHub serves them; /user is an API-base endpoint. Three reasons. The real producer answers /user only on the API base, so a double that answered it on the OAuth seam would make the oracle green against a path production does not serve, and the drift would stay invisible until deploy. adapter-github's client already resolves that base, already carries an Authorization header, and already reshapes a GET /user/{id} body into the account profile (crates/adapter-github/src/client.rs:130 and :333), so the identity read extends an owner instead of adding a second HTTP client. The app's GitHub API base is already wired to FakeGithubAccounts in the acceptance world, so no new seam, config key or server is needed. Consequence: crates/test-support/src/fake_github_accounts.rs joins S1's writable supports and gains an authenticated GET /user arm beside its existing /user/{id} arm; the OAuth double keeps only the authorize URL and the code exchange.\n",
+"F507": "The GitHub identity read carries the per-request user access token from the code exchange and nothing else. It must not use, and must not fall back to, the configured GITHUB_TOKEN PAT (AuthMode::Authenticated in crates/adapter-github/src/client.rs). A 401 or an undecodable body is the temporarily-unavailable refusal: no session cookie, no link and no proof are recorded. The support makes this falsifiable: FakeGithubAccounts answers GET /user only for a token its paired OAuth exchange minted, and answers 401 for the app PAT, so an implementation that read /user with the PAT would link the PAT owner's identity and the oracle would fail. The user token is still dropped after that one read, so no GitHub user token is ever at rest.\n",
+"F508": "A store file written by the current v2 build is read whole by the v3 build: every account, suggestion, scan run, plan, repo choice, import and web session survives, and every pre-existing web session reads as ATProto authority. The parties change apart because the file outlives the build that wrote it.\n",
+"F509": "Open the frozen v2 fixture with the v3 build, then read every table through its real port and compare with the row set the fixture was built from; each pre-existing web session resolves with ATProto authority and keeps its owner and handle.\n",
 "F51": "Deletes account rows; it must also delete the sessions the account opened.",
+"F510": "GitHub asks her only to let OpenLore read her name and public profile, and nothing about her code. GitHub then says who she is for the authorization she approved and for nothing else, exactly once. Her GitHub page lists that account as hers and asks her for no bio edit and no profile link.",
+"F511": "She has a verified GitHub account, a saved choice of repos, a repo she does not own, a finished scan with pending suggestions and one published claim; then the app that wrote her file stops and the file is opened again by the app that reads it next.",
+"F512": "Her accounts, her choice of repos, the repo she does not own, her pending suggestions and her published claim are exactly what they were; she is not asked to sign in again; and the session she already held publishes another claim to her own repo.",
+"F513": "An upgrade takes nothing of hers away, and she carries on in the session she already had.",
+"F514": "The file is written and read back by the build at this commit, so a loss that only a later upgrade step introduces becomes visible once that step exists; a file frozen from an older build is the stronger party. A session that kept its right to publish by being made again, rather than carried over, would also pass.",
 "F52": "Deletes every owner row; it must cover the new table.",
 "F53": "Reads scan runs and plans; no column it names changes.",
 "F54": "Reads and writes suggestions; no column it names changes.",

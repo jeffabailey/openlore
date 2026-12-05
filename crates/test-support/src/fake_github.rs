@@ -2568,3 +2568,533 @@ mod tests {
             .contains("rate limit"));
     }
 }
+
+// =============================================================================
+// `FakeGithubOauth` — GitHub's SIGN-IN side: the screen where a person says
+// yes, the one code-for-token exchange behind it, and the identity read that
+// exchange pays for.
+// =============================================================================
+//
+// Why a second double and not a posture on [`FakeGithubAccounts`]: on real
+// GitHub these paths live on a DIFFERENT host from the API
+// (`github.com/login/oauth/*` vs `api.github.com`), reached through a
+// DIFFERENT base URL, and they answer a browser rather than a server. A
+// scenario points the app's GitHub sign-in base at this double and its GitHub
+// API base at `FakeGithubAccounts`, exactly as production points at the two
+// real hosts.
+//
+// It validates what real GitHub validates, so a scenario cannot pass on a
+// request GitHub would refuse (the test-double input-validation contract):
+//
+// * an exchange with the wrong client id or client secret is refused;
+// * a code is spent once and never again;
+// * an identity read without a token GitHub issued is `401 Bad credentials`;
+// * the token endpoint answers JSON only when the caller asked for JSON, and
+//   form-encoded otherwise, as the real endpoint does.
+//
+// The screen it renders describes the access the app ASKED FOR, read from the
+// `scope` of the authorization request — never a fixed sentence — so a
+// scenario that reads the screen reads the app's own request back. The real
+// github.com consent screen's wording is NOT observable here.
+
+/// The GitHub account the person is signed in to GitHub as.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GithubIdentity {
+    pub login: String,
+    pub id: u64,
+}
+
+impl GithubIdentity {
+    pub fn new(login: &str, id: u64) -> Self {
+        Self {
+            login: login.to_string(),
+            id,
+        }
+    }
+
+    fn body(&self) -> serde_json::Value {
+        serde_json::json!({
+            "login": self.login,
+            "id": self.id,
+            "type": "User",
+            "html_url": format!("https://github.com/{}", self.login),
+        })
+    }
+}
+
+/// What a person was asked to approve at GitHub, as the request stated it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConsentPrompt {
+    pub client_id: String,
+    pub redirect_uri: String,
+    pub state: String,
+    /// The access asked for (GitHub's `scope`; empty asks for identity only).
+    pub scope: String,
+}
+
+impl ConsentPrompt {
+    /// The access this prompt asks for, in the words the screen shows.
+    pub fn access_asked_for(&self) -> Vec<String> {
+        let asked: Vec<&str> = self
+            .scope
+            .split([' ', ',', '+'])
+            .filter(|s| !s.is_empty())
+            .collect();
+        if asked.is_empty() {
+            return vec!["Your name and public profile, read only".to_string()];
+        }
+        asked
+            .into_iter()
+            .map(|one| match one.to_ascii_lowercase().as_str() {
+                "read:user" | "user" => "Your name and public profile, read only".to_string(),
+                "user:email" => "Your email addresses".to_string(),
+                "repo" => {
+                    "Full control of your repositories, your private code included".to_string()
+                }
+                "public_repo" => "Write access to your public repositories".to_string(),
+                other => format!("Access named {other}"),
+            })
+            .collect()
+    }
+
+    /// `true` when nothing beyond who the person is was asked for.
+    pub fn asks_for_identity_only(&self) -> bool {
+        self.scope
+            .split([' ', ',', '+'])
+            .filter(|s| !s.is_empty())
+            .all(|one| matches!(one.to_ascii_lowercase().as_str(), "read:user" | "user"))
+    }
+}
+
+/// One request GitHub's sign-in side answered, in arrival order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OauthRequest {
+    pub seq: u64,
+    pub method: String,
+    pub path: String,
+    /// `true` when the request carried a user access token GitHub had issued.
+    pub carried_user_token: bool,
+}
+
+/// The user tokens one GitHub sign-in side has minted, shared with the GitHub
+/// API double that validates them: `GET /user` on the API answers for exactly
+/// these tokens, as real GitHub answers for exactly the tokens its own
+/// authorization issued.
+#[derive(Debug, Clone, Default)]
+pub struct MintedUserTokens(Arc<Mutex<std::collections::BTreeMap<String, String>>>);
+
+impl MintedUserTokens {
+    /// Record that `token` now speaks for `login`.
+    pub fn mint(&self, token: &str, login: &str) {
+        self.0
+            .lock()
+            .unwrap()
+            .insert(token.to_string(), login.to_string());
+    }
+
+    /// The login `token` speaks for, if GitHub minted it.
+    pub fn login_for(&self, token: &str) -> Option<String> {
+        self.0.lock().unwrap().get(token).cloned()
+    }
+
+    /// `true` when GitHub minted `token`.
+    pub fn holds(&self, token: &str) -> bool {
+        self.0.lock().unwrap().contains_key(token)
+    }
+
+    /// How many tokens were minted.
+    pub fn count(&self) -> usize {
+        self.0.lock().unwrap().len()
+    }
+}
+
+#[derive(Default)]
+struct OauthState {
+    identity: Mutex<Option<GithubIdentity>>,
+    client_id: Mutex<String>,
+    client_secret: Mutex<String>,
+    prompts: Mutex<Vec<ConsentPrompt>>,
+    /// The return links GitHub handed the browser, in order.
+    returns: Mutex<Vec<String>>,
+    /// Unspent authorization codes → the token they will buy.
+    codes: Mutex<std::collections::BTreeMap<String, String>>,
+    /// Every token GitHub issued, shared with the GitHub API double that
+    /// validates it.
+    tokens: MintedUserTokens,
+    requests: Mutex<Vec<OauthRequest>>,
+    seq: std::sync::atomic::AtomicU64,
+}
+
+/// GitHub's sign-in side, with one person signed in to it.
+pub struct FakeGithubOauth {
+    state: Arc<OauthState>,
+    base_url: String,
+    runtime: Option<tokio::runtime::Runtime>,
+    _task: Option<crate::review_http::AbortOnDrop>,
+}
+
+impl std::fmt::Debug for FakeGithubOauth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FakeGithubOauth")
+            .field("base_url", &self.base_url)
+            .finish_non_exhaustive()
+    }
+}
+
+impl FakeGithubOauth {
+    /// GitHub, with `identity` signed in to it, listening on a loopback port.
+    pub fn signed_in_as(identity: GithubIdentity) -> Self {
+        let runtime = crate::review_http::test_runtime("fake-gh-oauth-rt");
+        let state = Arc::new(OauthState::default());
+        *state.identity.lock().unwrap() = Some(identity);
+        let (listener, base_url) = runtime.block_on(async {
+            let l = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("FakeGithubOauth: bind");
+            let addr = l.local_addr().expect("local_addr");
+            (l, format!("http://{addr}"))
+        });
+        let st = state.clone();
+        let task = runtime.spawn(async move {
+            use hyper::server::conn::http1;
+            use hyper_util::rt::TokioIo;
+            loop {
+                let (stream, _) = match listener.accept().await {
+                    Ok(io) => io,
+                    Err(_) => return,
+                };
+                let st2 = st.clone();
+                tokio::spawn(async move {
+                    let svc = hyper::service::service_fn(move |req| {
+                        let st3 = st2.clone();
+                        async move { Ok::<_, std::convert::Infallible>(oauth_route(&st3, req).await) }
+                    });
+                    let _ = http1::Builder::new()
+                        .serve_connection(TokioIo::new(stream), svc)
+                        .await;
+                });
+            }
+        });
+        Self {
+            state,
+            base_url,
+            runtime: Some(runtime),
+            _task: Some(crate::review_http::AbortOnDrop(task)),
+        }
+    }
+
+    /// The application GitHub knows: every exchange must name this pair.
+    pub fn knowing_the_app(self, client_id: &str, client_secret: &str) -> Self {
+        *self.state.client_id.lock().unwrap() = client_id.to_string();
+        *self.state.client_secret.lock().unwrap() = client_secret.to_string();
+        self
+    }
+
+    /// The base URL of GitHub's sign-in side.
+    pub fn base_url(&self) -> &str {
+        &self.base_url
+    }
+
+    /// Every approval GitHub asked a person for, in order.
+    pub fn consent_prompts(&self) -> Vec<ConsentPrompt> {
+        self.state.prompts.lock().unwrap().clone()
+    }
+
+    /// The return links GitHub handed a browser after an approval.
+    pub fn return_links(&self) -> Vec<String> {
+        self.state.returns.lock().unwrap().clone()
+    }
+
+    /// Every request GitHub's sign-in side answered.
+    pub fn requests(&self) -> Vec<OauthRequest> {
+        self.state.requests.lock().unwrap().clone()
+    }
+
+    /// Where the request log stands now (for "since this moment" readings).
+    pub fn mark(&self) -> u64 {
+        self.state.seq.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// The requests answered after `mark`.
+    pub fn requests_since(&self, mark: u64) -> Vec<OauthRequest> {
+        self.requests().into_iter().filter(|r| r.seq > mark).collect()
+    }
+
+    /// How many times a code was exchanged for a user token.
+    pub fn token_exchanges(&self) -> usize {
+        self.requests()
+            .iter()
+            .filter(|r| r.path == "/login/oauth/access_token")
+            .count()
+    }
+
+    /// The tokens this GitHub minted, for the GitHub API double to validate.
+    pub fn minted_user_tokens(&self) -> MintedUserTokens {
+        self.state.tokens.clone()
+    }
+
+    /// Reads of who the person is that arrived here instead of at the GitHub
+    /// API, where that read belongs.
+    pub fn identity_reads_sent_here(&self) -> usize {
+        self.requests().iter().filter(|r| r.path == "/user").count()
+    }
+
+    /// The requests that carried a user token GitHub had issued.
+    pub fn requests_carrying_a_user_token(&self) -> Vec<OauthRequest> {
+        self.requests()
+            .into_iter()
+            .filter(|r| r.carried_user_token)
+            .collect()
+    }
+}
+
+impl Drop for FakeGithubOauth {
+    fn drop(&mut self) {
+        self._task = None;
+        if let Some(runtime) = self.runtime.take() {
+            runtime.shutdown_background();
+        }
+    }
+}
+
+async fn oauth_route(
+    state: &Arc<OauthState>,
+    req: crate::review_http::HttpRequest,
+) -> crate::review_http::HttpResponse {
+    use crate::review_http::{body_string, header, json, parse_form};
+
+    let method = req.method().to_string();
+    let path = req.uri().path().to_string();
+    let query = req.uri().query().unwrap_or("").to_string();
+    let accept = header(&req, "accept").unwrap_or_default();
+    let host = header(&req, "host").unwrap_or_default();
+    let token = header(&req, "authorization").and_then(|raw| {
+        ["token ", "Bearer ", "bearer "]
+            .iter()
+            .find_map(|prefix| raw.strip_prefix(prefix).map(str::to_string))
+    });
+    let carried_user_token = token
+        .as_ref()
+        .is_some_and(|t| state.tokens.holds(t));
+    let seq = state
+        .seq
+        .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        + 1;
+    state.requests.lock().unwrap().push(OauthRequest {
+        seq,
+        method: method.clone(),
+        path: path.clone(),
+        carried_user_token,
+    });
+    let body = if method == "POST" {
+        body_string(req).await
+    } else {
+        String::new()
+    };
+
+    match (method.as_str(), path.as_str()) {
+        ("GET", "/login/oauth/authorize") => {
+            authorize_screen(state, &parse_form(&query), &format!("http://{host}"))
+        }
+        ("POST", "/login/oauth/approve") => approve(state, &parse_form(&body)),
+        ("POST", "/login/oauth/deny") => deny(state, &parse_form(&body)),
+        ("POST", "/login/oauth/access_token") => {
+            exchange(state, &parse_form(&body), accept.contains("application/json"))
+        }
+        _ => json(404, serde_json::json!({ "message": "Not Found" })),
+    }
+}
+
+/// The screen GitHub shows the person: who they are signed in as, the access
+/// the app asked for, and the two answers they can give.
+fn authorize_screen(
+    state: &Arc<OauthState>,
+    query: &std::collections::HashMap<String, String>,
+    own_base: &str,
+) -> crate::review_http::HttpResponse {
+    let field = |name: &str| query.get(name).cloned().unwrap_or_default();
+    let prompt = ConsentPrompt {
+        client_id: field("client_id"),
+        redirect_uri: field("redirect_uri"),
+        state: field("state"),
+        scope: field("scope"),
+    };
+    let known_id = state.client_id.lock().unwrap().clone();
+    if !known_id.is_empty() && prompt.client_id != known_id {
+        return crate::review_http::json(
+            404,
+            serde_json::json!({ "message": "Not Found" }),
+        );
+    }
+    if prompt.redirect_uri.is_empty() {
+        return crate::review_http::json(
+            400,
+            serde_json::json!({ "message": "redirect_uri is required" }),
+        );
+    }
+    let who = state
+        .identity
+        .lock()
+        .unwrap()
+        .clone()
+        .map(|i| i.login)
+        .unwrap_or_default();
+    let access: String = prompt
+        .access_asked_for()
+        .iter()
+        .map(|line| format!("<li>{line}</li>"))
+        .collect();
+    state.prompts.lock().unwrap().push(prompt.clone());
+    let page = format!(
+        "<!doctype html><html><head><title>Authorize OpenLore</title></head><body>\
+         <h1>Authorize OpenLore</h1>\
+         <p>Signed in to GitHub as <code>{who}</code></p>\
+         <p>OpenLore is asking for:</p><ul>{access}</ul>\
+         <form method=\"post\" action=\"{own_base}/login/oauth/approve\">\
+         <input type=\"hidden\" name=\"state\" value=\"{state_value}\">\
+         <button type=\"submit\">Authorize OpenLore</button></form>\
+         <form method=\"post\" action=\"{own_base}/login/oauth/deny\">\
+         <input type=\"hidden\" name=\"state\" value=\"{state_value}\">\
+         <button type=\"submit\">Cancel</button></form>\
+         </body></html>",
+        who = who,
+        access = access,
+        own_base = own_base,
+        state_value = prompt.state,
+    );
+    hyper::Response::builder()
+        .status(200)
+        .header("content-type", "text/html; charset=utf-8")
+        .body(http_body_util::Full::new(bytes::Bytes::from(page)))
+        .expect("build consent screen")
+}
+
+fn prompt_for(state: &Arc<OauthState>, state_value: &str) -> Option<ConsentPrompt> {
+    state
+        .prompts
+        .lock()
+        .unwrap()
+        .iter()
+        .rev()
+        .find(|p| p.state == state_value)
+        .cloned()
+}
+
+fn approve(
+    state: &Arc<OauthState>,
+    form: &std::collections::HashMap<String, String>,
+) -> crate::review_http::HttpResponse {
+    let state_value = form.get("state").cloned().unwrap_or_default();
+    let Some(prompt) = prompt_for(state, &state_value) else {
+        return crate::review_http::json(
+            404,
+            serde_json::json!({ "message": "Not Found" }),
+        );
+    };
+    let issued = state.returns.lock().unwrap().len() + 1;
+    let code = format!("gho_code_{issued}");
+    let token = format!("gho_user_token_{issued}");
+    state
+        .codes
+        .lock()
+        .unwrap()
+        .insert(code.clone(), token.clone());
+    let joiner = if prompt.redirect_uri.contains('?') {
+        '&'
+    } else {
+        '?'
+    };
+    let location = format!(
+        "{}{joiner}code={}&state={}",
+        prompt.redirect_uri,
+        crate::review_http::url_encode(&code),
+        crate::review_http::url_encode(&prompt.state),
+    );
+    state.returns.lock().unwrap().push(location.clone());
+    crate::review_http::redirect(&location)
+}
+
+fn deny(
+    state: &Arc<OauthState>,
+    form: &std::collections::HashMap<String, String>,
+) -> crate::review_http::HttpResponse {
+    let state_value = form.get("state").cloned().unwrap_or_default();
+    let Some(prompt) = prompt_for(state, &state_value) else {
+        return crate::review_http::json(404, serde_json::json!({ "message": "Not Found" }));
+    };
+    let joiner = if prompt.redirect_uri.contains('?') {
+        '&'
+    } else {
+        '?'
+    };
+    crate::review_http::redirect(&format!(
+        "{}{joiner}error=access_denied&state={}",
+        prompt.redirect_uri,
+        crate::review_http::url_encode(&prompt.state),
+    ))
+}
+
+/// The one exchange: a code the app holds, named with the app's own id and
+/// secret, buys exactly one user token. A spent code buys nothing.
+fn exchange(
+    state: &Arc<OauthState>,
+    form: &std::collections::HashMap<String, String>,
+    wants_json: bool,
+) -> crate::review_http::HttpResponse {
+    let field = |name: &str| form.get(name).cloned().unwrap_or_default();
+    let known_id = state.client_id.lock().unwrap().clone();
+    let known_secret = state.client_secret.lock().unwrap().clone();
+    let named_app = (known_id.is_empty() || field("client_id") == known_id)
+        && (known_secret.is_empty() || field("client_secret") == known_secret);
+    let spent = state.codes.lock().unwrap().remove(&field("code"));
+    let answer = match (named_app, spent) {
+        (true, Some(token)) => {
+            let login = state
+                .identity
+                .lock()
+                .unwrap()
+                .clone()
+                .map(|identity| identity.login)
+                .unwrap_or_default();
+            state.tokens.mint(&token, &login);
+            serde_json::json!({
+                "access_token": token,
+                "token_type": "bearer",
+                "scope": "",
+            })
+        }
+        (false, _) => serde_json::json!({
+            "error": "incorrect_client_credentials",
+            "error_description": "The client_id and/or client_secret passed are incorrect.",
+        }),
+        (true, None) => serde_json::json!({
+            "error": "bad_verification_code",
+            "error_description": "The code passed is incorrect or expired.",
+        }),
+    };
+    if wants_json {
+        return crate::review_http::json(200, answer);
+    }
+    // The real endpoint answers form-encoded unless the caller asks for JSON.
+    let encoded = answer
+        .as_object()
+        .map(|fields| {
+            fields
+                .iter()
+                .map(|(k, v)| {
+                    format!(
+                        "{}={}",
+                        crate::review_http::url_encode(k),
+                        crate::review_http::url_encode(v.as_str().unwrap_or_default())
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("&")
+        })
+        .unwrap_or_default();
+    hyper::Response::builder()
+        .status(200)
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(http_body_util::Full::new(bytes::Bytes::from(encoded)))
+        .expect("build form-encoded token answer")
+}

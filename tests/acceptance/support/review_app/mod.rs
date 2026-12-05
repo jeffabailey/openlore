@@ -25,6 +25,7 @@
 pub mod app;
 pub mod browser;
 pub mod domain;
+pub mod github_oauth;
 pub mod html;
 pub mod identity_link;
 pub mod world;
@@ -35,6 +36,7 @@ pub mod state_delta;
 pub use app::{AppSettings, ReviewApp, Startup};
 pub use browser::{Browser, Page};
 pub use domain::*;
+pub use github_oauth::*;
 pub use identity_link::*;
 pub use world::*;
 

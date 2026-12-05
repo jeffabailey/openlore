@@ -488,6 +488,16 @@ struct GhState {
     /// `GET /users/{login}/social_accounts` breaks instead of serving the
     /// list (lowercase login → trouble).
     social_trouble: Mutex<BTreeMap<String, SocialAccountsTrouble>>,
+    /// The user tokens the paired GitHub sign-in side minted. `GET /user`
+    /// answers for exactly these and refuses every other token, the app's own
+    /// server token included, as real GitHub does.
+    minted_user_tokens: Mutex<Option<crate::fake_github::MintedUserTokens>>,
+    /// Each `GET /user` answered: (request number, the login served).
+    identity_reads: Mutex<Vec<(u64, String)>>,
+    /// Each request that carried a minted user token: (request number, path).
+    user_token_requests: Mutex<Vec<(u64, String)>>,
+    /// `GET /user` reads refused for want of a minted user token.
+    refused_identity_reads: AtomicU64,
 }
 
 impl GhState {
@@ -587,6 +597,57 @@ impl FakeGithubAccounts {
     /// The base URL fed to `adapter-github` via `OPENLORE_GITHUB_API_BASE`.
     pub fn base_url(&self) -> &str {
         &self.base_url
+    }
+
+    /// Accept, at `GET /user`, exactly the user tokens `minted` holds — the
+    /// tokens the paired GitHub sign-in side issued.
+    pub fn accepts_user_tokens_from(&self, minted: &crate::fake_github::MintedUserTokens) {
+        *self.state.minted_user_tokens.lock().unwrap() = Some(minted.clone());
+    }
+
+    /// The logins served at `GET /user`, in order.
+    pub fn identity_reads(&self) -> Vec<String> {
+        self.state
+            .identity_reads
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, login)| login.clone())
+            .collect()
+    }
+
+    /// The logins served at `GET /user` after `mark`.
+    pub fn identity_reads_since(&self, mark: u64) -> Vec<String> {
+        self.state
+            .identity_reads
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(seq, _)| *seq > mark)
+            .map(|(_, login)| login.clone())
+            .collect()
+    }
+
+    /// How many `GET /user` reads were refused for want of a minted token.
+    pub fn refused_identity_reads(&self) -> usize {
+        self.state.refused_identity_reads.load(Ordering::SeqCst) as usize
+    }
+
+    /// The paths of requests after `mark` that carried a minted user token.
+    pub fn requests_carrying_a_user_token_since(&self, mark: u64) -> Vec<String> {
+        self.state
+            .user_token_requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(seq, _)| *seq > mark)
+            .map(|(_, path)| path.clone())
+            .collect()
+    }
+
+    /// The request number reached so far (for a "since this moment" reading).
+    pub fn mark(&self) -> u64 {
+        self.state.seq.load(Ordering::SeqCst)
     }
 
     // -------------------------------------------------------------- mutation
@@ -1129,12 +1190,25 @@ fn route(state: &GhState, req: HttpRequest) -> HttpResponse {
         seq,
         path: path.clone(),
     });
+    let mut bearer = None;
     if let Some(auth) = header(&req, "authorization") {
         for prefix in ["token ", "Bearer ", "bearer "] {
             if let Some(t) = auth.strip_prefix(prefix) {
                 state.seen_tokens.lock().unwrap().push(t.to_string());
+                bearer = Some(t.to_string());
             }
         }
+    }
+    let minted = state.minted_user_tokens.lock().unwrap().clone();
+    let minted_for = bearer
+        .as_deref()
+        .and_then(|t| minted.as_ref().and_then(|m| m.login_for(t)));
+    if minted_for.is_some() {
+        state
+            .user_token_requests
+            .lock()
+            .unwrap()
+            .push((seq, path.clone()));
     }
 
     {
@@ -1254,6 +1328,32 @@ fn route(state: &GhState, req: HttpRequest) -> HttpResponse {
         }
     }
     match segments.as_slice() {
+        // Who the holder of this token is (`GET /user`): answered for a token
+        // the paired GitHub sign-in side minted, refused for anything else.
+        ["user"] => match minted_for
+            .as_deref()
+            .and_then(|login| accounts.get(&login.to_ascii_lowercase()))
+        {
+            Some(a) => {
+                state
+                    .identity_reads
+                    .lock()
+                    .unwrap()
+                    .push((seq, a.login.clone()));
+                json_with_headers(200, &served_profile(state, a), &headers)
+            }
+            None => {
+                state
+                    .refused_identity_reads
+                    .fetch_add(1, Ordering::SeqCst);
+                json_with_headers(
+                    401,
+                    &serde_json::json!({"message": "Bad credentials",
+                        "documentation_url": "https://docs.github.com/rest"}),
+                    &headers,
+                )
+            }
+        },
         ["users", login]
             if accounts
                 .get(&login.to_ascii_lowercase())
