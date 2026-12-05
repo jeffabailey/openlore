@@ -269,8 +269,8 @@
 "L11/F192",
 "L11/F193"
 ],
-"still_passes_if": "F647",
-"test": "crates/adapter-github/src/client.rs::client::tests::person_profile_carries_the_numeric_github_id"
+"still_passes_if": "F700",
+"test": "crates/adapter-github/src/client.rs::client::tests::both_identity_decoders_fail_closed_on_every_answer"
 },
 "expected": "F645",
 "stimulus": "F644",
@@ -517,14 +517,16 @@
 "disposition": {
 "kind": "Tested",
 "obligations": [
-"L6"
+"L6",
+"L6/F158",
+"L6/F159"
 ],
-"still_passes_if": "F607",
+"still_passes_if": "F695",
 "test": "tests/acceptance/review_app_github_access_removed.rs::removing_her_github_account_ends_the_sessions_it_opened"
 },
-"expected": "F605",
-"stimulus": "F604",
-"user_result": "F606"
+"expected": "F693",
+"stimulus": "F692",
+"user_result": "F694"
 },
 {
 "covers": [
@@ -611,16 +613,12 @@
 ],
 "disposition": {
 "kind": "Tested",
-"obligations": [
-"L6/F158",
-"L6/F159"
-],
-"still_passes_if": "F683",
+"still_passes_if": "F699",
 "test": "crates/adapter-review-store/src/removal.rs::removal::tests::removing_an_account_deletes_only_its_owners_pending_suggestions"
 },
-"expected": "F681",
-"stimulus": "F680",
-"user_result": "F682"
+"expected": "F697",
+"stimulus": "F696",
+"user_result": "F698"
 },
 {
 "covers": [
@@ -663,7 +661,7 @@
 "C": 4,
 "D": 19,
 "E": 15,
-"F": 691,
+"F": 700,
 "K": 19,
 "L": 11,
 "N": 8,
@@ -4018,10 +4016,6 @@
 "F601": "Two new log events, a GitHub sign-in started and a step-up asked, and the refusal reason for a GitHub account connected to no account here. Each carries no browser, no state value, no DID and not even which action was refused.\n",
 "F602": "SignInFailure gains GithubNotConnected, the refusal for a GitHub account that is connected to no account here, so the sign-in refusals stay one closed sum with one message per case.\n",
 "F603": "Its session fixtures move to the NewWebSession::Atproto case, which is what they always were; the two-case sum makes that explicit. No behaviour of this module changes.\n",
-"F604": "Priya is signed in with her GitHub account in one browser and with her ATProto account in another, with the suggestions of her finished scan waiting for her. In the second browser she removes that GitHub account from her accounts and confirms.",
-"F605": "The browser she opened with GitHub opens nothing any more and asks her to sign in; the browser she opened with her ATProto account is still hers, with the same suggestions waiting.",
-"F606": "Taking a GitHub account's access away shuts out whoever holds it, at once, and costs her nothing of her own.",
-"F607": "An app that also ended the GitHub sessions another person's accounts had opened would still pass: only her own two browsers are read here. An app that ended her GitHub session by signing out every session in the app would fail, because her ATProto browser is read back as still hers.",
 "F608": "She removed that GitHub account from her accounts. Somebody who is signed in to GitHub as that same account then presses the GitHub sign-in and approves at GitHub.",
 "F609": "They are signed in to nothing: no cookie of the app, no queue, and the page asks for an ATProto handle instead. Her accounts list the account no more.",
 "F61": "Builds the GitHub case at GitHub sign-in.",
@@ -4065,7 +4059,6 @@
 "F644": "Everything GitHub can answer when the app asks who holds an approval: a well-formed answer, one with no account number, one whose number is zero, one with no login or an empty login, one carrying an access token, and answers that are not readable at all.",
 "F645": "An identity is taken only from an answer carrying a positive account number and a non-empty login; nothing else is taken, and no token is ever part of what is taken.",
 "F646": "Nothing GitHub answers can make the app think she is somebody else, and no token of hers is kept from that answer.",
-"F647": "It reads the answer, not the request, so what the app asks for and which token it carries are read by the connect scenarios at GitHub's own surfaces.",
 "F648": "Every place in the app's own sources that could write to her accounts.",
 "F649": "Only the two routes that own her accounts write to them; a route that names no write call at all is reported rather than passing unnoticed.",
 "F65": "A test-side producer: same treatment.",
@@ -4102,10 +4095,6 @@
 "F678": "A page added to the app later cannot be open by accident.",
 "F679": "It reads that every page is named, not that the right one is named for each: which pages need an ATProto sign-in is read by the list the product names.",
 "F68": "Reads the new secret file beside data-key and client-jwk and makes the startup probe refuse a missing one.",
-"F680": "Two people, two GitHub accounts and a handful of sessions over every way a session can belong to somebody and have been opened: one of them removes one account.",
-"F681": "No live session names the removed account as the one that opened it, and the account's own rows for that person are gone; the sessions and accounts of everybody else, and that person's own ATProto session, are untouched.",
-"F682": "Taking one GitHub account's access away shuts out exactly what it opened, and nothing else of hers or of anybody else's.",
-"F683": "It reads the rows, so what the browser holding such a session then sees is read by the scenario that asks for her queue again after the removal.",
 "F684": "A person asking to be forgotten, with another person holding a row in every table that names an owner, including an authorization left in flight at GitHub.",
 "F685": "No row naming her is left in any of those tables, the authorization she left in flight included, and every row of the other person is exactly as it was.",
 "F686": "Asking to be forgotten leaves nothing of hers anywhere in the app, and costs nobody else a thing.",
@@ -4115,8 +4104,17 @@
 "F69": "The acceptance harness supplies both, pointed at the hermetic double.",
 "F690": "Nothing in the app can reach across from one person's rows to another's.",
 "F691": "It reads the statements, not what they do, so whether a removal actually ends the right sessions is read by the store's own removal tests and by the scenarios.",
+"F692": "Priya is signed in with that GitHub account in two browsers and with her ATProto account in a third, with the suggestions of her finished scan waiting for her. In the third she removes that GitHub account from her accounts and confirms.",
+"F693": "Both browsers she opened with that GitHub account open nothing any more and ask her to sign in; the browser she opened with her ATProto account is still hers, with the same suggestions waiting.",
+"F694": "Taking a GitHub account's access away shuts out every browser it let in, at once, and costs her nothing of her own.",
+"F695": "Both sessions it ends here were opened with the same GitHub account of the same person, so a build that also ended what another of her accounts had opened would pass; one owner's rows against another's are read by the store's own removal test. An app that ended these sessions by signing out every session in the app would fail, because her ATProto browser is read back as still hers.",
+"F696": "Two people, each with a GitHub account of her own and suggestions of her own, some still waiting, some turned down, some published; one of them removes her account.",
+"F697": "That account's rows are gone and the suggestions that were waiting on it go with them, while what she turned down and what she published stay, and every row of the other person is untouched.",
+"F698": "Removing an account clears what was waiting on it, keeps the record of what she decided, and costs the other person nothing.",
+"F699": "It says nothing at all about sessions, which is why the plural of this promise is read by the scenario that asks for her queue again in each browser after the removal.",
 "F7": "Removing a linked GitHub account, or forgetting the account, ends every session that GitHub account opened and stops later GitHub sign-in with it.",
 "F70": "The adapter consumes the documented authorize and token endpoints and GET /user, and fails closed on anything it cannot decode. The real producer cannot be run in a test, so the hermetic double stands in and the drift is a named residual risk.",
+"F700": "It reads both answers, not the requests, so what the app asks GitHub for and which token it carries are read by the connect scenarios at GitHub's own surfaces.",
 "F71": "The session cookie keeps its name, prefix and flags; only the row behind it gains columns.",
 "F72": "Sets and clears the new host-only state cookie, with the same Secure, HttpOnly and SameSite posture.",
 "F73": "The real openlore-review-app binary served over HTTP at its public origin (hand-rolled hyper, crates/openlore-review-app/src/http.rs), reached as the repository acceptance harness reaches it (tests/acceptance/support/review_app/app.rs). Its page surface is routes::signin::page_route.",

@@ -20,22 +20,25 @@ use review_app::repos_and_accounts::{account_list, when_removes_account};
 use review_app::*;
 
 /// ```gherkin
-/// Scenario: Removing her GitHub account ends the sessions it opened
-///   Given Priya is signed in with her GitHub account in one browser and with her
-///         ATProto account in another, with her suggestions waiting for her
+/// Scenario: Removing her GitHub account ends every session it opened
+///   Given Priya is signed in with that GitHub account in two browsers and with her
+///         ATProto account in a third, with her suggestions waiting for her
 ///   When she removes that GitHub account from her accounts and confirms
-///   Then the browser she opened with GitHub opens nothing and asks her to sign in
+///   Then both browsers she opened with that GitHub account open nothing and ask her
+///        to sign in
 ///   And the browser she opened with her ATProto account is still hers, queue and all
 /// ```
 #[test]
 fn removing_her_github_account_ends_the_sessions_it_opened() {
     let world = given_github_can_be_connected(Persona::Priya);
     let mut both = given_signed_in_both_ways(&world, Persona::Priya);
+    let mut also_with_github = given_signed_in_with_github(&world, Persona::Priya);
     let waiting_for_her = pending_on_queue(&mut both.with_atproto);
 
     when_removes_account(&mut both.with_atproto, account_of(Persona::Priya));
 
     then_her_browser_opens_nothing(&mut both.with_github);
+    then_her_browser_opens_nothing(&mut also_with_github);
     assert!(
         has_session(&mut both.with_atproto),
         "WHAT: the browser she is signed in with her ATProto account in was \

@@ -488,10 +488,10 @@ Nothing GitHub answers can make the app think she is somebody else, and no token
 
 Tested
 
-crates\/adapter\-github\/src\/client\.rs\:\:client\:\:tests\:\:person\_profile\_carries\_the\_numeric\_github\_id
+crates\/adapter\-github\/src\/client\.rs\:\:client\:\:tests\:\:both\_identity\_decoders\_fail\_closed\_on\_every\_answer
 
 ```text
-It reads the answer, not the request, so what the app asks for and which token it carries are read by the connect scenarios at GitHub's own surfaces.
+It reads both answers, not the requests, so what the app asks GitHub for and which token it carries are read by the connect scenarios at GitHub's own surfaces.
 ```
 
 ###### Obligations
@@ -921,15 +921,15 @@ It reads that every page is named, not that the right one is named for each: whi
 P5
 
 ```text
-Priya is signed in with her GitHub account in one browser and with her ATProto account in another, with the suggestions of her finished scan waiting for her. In the second browser she removes that GitHub account from her accounts and confirms.
+Priya is signed in with that GitHub account in two browsers and with her ATProto account in a third, with the suggestions of her finished scan waiting for her. In the third she removes that GitHub account from her accounts and confirms.
 ```
 
 ```text
-The browser she opened with GitHub opens nothing any more and asks her to sign in; the browser she opened with her ATProto account is still hers, with the same suggestions waiting.
+Both browsers she opened with that GitHub account open nothing any more and ask her to sign in; the browser she opened with her ATProto account is still hers, with the same suggestions waiting.
 ```
 
 ```text
-Taking a GitHub account's access away shuts out whoever holds it, at once, and costs her nothing of her own.
+Taking a GitHub account's access away shuts out every browser it let in, at once, and costs her nothing of her own.
 ```
 
 ##### Disposition
@@ -939,10 +939,12 @@ Tested
 tests\/acceptance\/review\_app\_github\_access\_removed\.rs\:\:removing\_her\_github\_account\_ends\_the\_sessions\_it\_opened
 
 ```text
-An app that also ended the GitHub sessions another person's accounts had opened would still pass: only her own two browsers are read here. An app that ended her GitHub session by signing out every session in the app would fail, because her ATProto browser is read back as still hers.
+Both sessions it ends here were opened with the same GitHub account of the same person, so a build that also ended what another of her accounts had opened would pass; one owner's rows against another's are read by the store's own removal test. An app that ended these sessions by signing out every session in the app would fail, because her ATProto browser is read back as still hers.
 ```
 
 ###### Obligations
+
+
 
 
 ##### Covers
@@ -1094,15 +1096,15 @@ nw\-solution\-architect\, design owner of the confirmation wording\, with source
 P5
 
 ```text
-Two people, two GitHub accounts and a handful of sessions over every way a session can belong to somebody and have been opened: one of them removes one account.
+Two people, each with a GitHub account of her own and suggestions of her own, some still waiting, some turned down, some published; one of them removes her account.
 ```
 
 ```text
-No live session names the removed account as the one that opened it, and the account's own rows for that person are gone; the sessions and accounts of everybody else, and that person's own ATProto session, are untouched.
+That account's rows are gone and the suggestions that were waiting on it go with them, while what she turned down and what she published stay, and every row of the other person is untouched.
 ```
 
 ```text
-Taking one GitHub account's access away shuts out exactly what it opened, and nothing else of hers or of anybody else's.
+Removing an account clears what was waiting on it, keeps the record of what she decided, and costs the other person nothing.
 ```
 
 ##### Disposition
@@ -1112,12 +1114,12 @@ Tested
 crates\/adapter\-review\-store\/src\/removal\.rs\:\:removal\:\:tests\:\:removing\_an\_account\_deletes\_only\_its\_owners\_pending\_suggestions
 
 ```text
-It reads the rows, so what the browser holding such a session then sees is read by the scenario that asks for her queue again after the removal.
+It says nothing at all about sessions, which is why the plural of this promise is read by the scenario that asks for her queue again in each browser after the removal.
 ```
 
 ###### Obligations
 
-
+None.
 
 ##### Covers
 
@@ -1178,6 +1180,10 @@ It reads the statements, not what they do, so whether a removal actually ends th
 
 ###### Obligations
 
+
+### S4
+
+None.
 
 ## Expectations
 
