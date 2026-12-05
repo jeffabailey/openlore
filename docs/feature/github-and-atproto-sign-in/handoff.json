@@ -117,7 +117,7 @@
 "obligations": [
 "T7"
 ],
-"still_passes_if": "F522",
+"still_passes_if": "F553",
 "test": "tests/acceptance/review_app_store_v3_migration.rs::everything_she_has_survives_the_app_that_reads_her_file_next"
 },
 "expected": "F520",
@@ -129,13 +129,16 @@
 "P1"
 ],
 "disposition": {
-"kind": "NotTested",
-"owner": "nw-functional-software-crafter for the frozen older-build file through the existing regenerator and the test target, with nw-solution-architect as the design owner of the migration contract and of the first public surface that tells one session's rights from another",
-"reason": "F526"
+"kind": "Tested",
+"obligations": [
+"T7"
+],
+"still_passes_if": "F557",
+"test": "tests/acceptance/review_app_store_v3_migration.rs::her_file_from_the_build_before_the_upgrade_is_read_whole"
 },
-"expected": "F524",
-"stimulus": "F523",
-"user_result": "F525"
+"expected": "F555",
+"stimulus": "F554",
+"user_result": "F556"
 },
 {
 "covers": [
@@ -169,22 +172,35 @@
 "expected": "F532",
 "stimulus": "F531",
 "user_result": "F533"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "nw-solution-architect, design owner of github-and-atproto-sign-in for the first public surface that tells one session's rights from another (slice S2), with nw-functional-software-crafter for a kept older file that also carries the browser's side of such a session.",
+"reason": "F561"
+},
+"expected": "F559",
+"stimulus": "F558",
+"user_result": "F560"
 }
 ]
 },
 "counters": {
 "B": 12,
 "C": 4,
-"D": 18,
+"D": 19,
 "E": 15,
-"F": 534,
+"F": 561,
 "K": 15,
 "L": 11,
 "N": 8,
 "P": 6,
 "S": 4,
 "T": 7,
-"Y": 13
+"Y": 14
 },
 "design": {
 "adrs": [
@@ -485,9 +501,9 @@
 "outcome": "Refusal"
 },
 {
-"condition": "F102",
+"condition": "F537",
 "id": "B10",
-"observation": "F103",
+"observation": "F538",
 "outcome": "Refusal"
 },
 {
@@ -517,15 +533,15 @@
 "public_observation": "F209"
 },
 {
-"admitted_input": "F213",
-"bypass": "F215",
-"constructor": "SessionAuthority::parse(&str) -> Option<SessionAuthority>",
-"consumer": "crates/adapter-review-store/src/sessions.rs resolve_session, which answers None for an unparsable row",
-"harm": "F212",
+"admitted_input": "F541",
+"bypass": "F543",
+"constructor": "review_domain::session::SessionAuthority::read(Option<&str>) -> Option<SessionAuthority>, total over absent and over an unrecognised value",
+"consumer": "crates/adapter-review-store/src/sessions.rs resolve_session, which answers ATProto for an absent value and None for an unrecognised one",
+"harm": "F540",
 "id": "C2",
 "owner": "review_domain::session::SessionAuthority",
-"proposition": "F211",
-"public_observation": "F214"
+"proposition": "F539",
+"public_observation": "F542"
 },
 {
 "admitted_input": "F218",
@@ -787,7 +803,7 @@
 },
 {
 "id": "K9",
-"text": "F46"
+"text": "F536"
 },
 {
 "id": "K10",
@@ -908,6 +924,10 @@
 {
 "id": "D18",
 "text": "F506"
+},
+{
+"id": "D19",
+"text": "F535"
 }
 ],
 "equality": [
@@ -1624,6 +1644,16 @@
 "preserved": "F361",
 "residue": "F364",
 "source": "F360"
+},
+{
+"allowed": "F547",
+"forbidden": "F548",
+"id": "Y14",
+"kind": "Stressor",
+"owner": "solution architect",
+"preserved": "F546",
+"residue": "F549",
+"source": "F545"
 }
 ],
 "states": [
@@ -1686,6 +1716,10 @@
 "kind": "Unknown",
 "owner": "operator",
 "state": "F238"
+},
+{
+"kind": "Admitted",
+"state": "F544"
 }
 ]
 },
@@ -1693,11 +1727,11 @@
 "S1": {
 "oracle": "tests/acceptance/review_app_github_connect.rs",
 "prefactoring": {
-"existing_oracle": "crates/adapter-review-store/src/schema.rs",
-"move": "F399",
-"preserved": "F400",
+"existing_oracle": "crates/adapter-review-store/tests/migration_v1_to_v2.rs",
+"move": "F550",
+"preserved": "F551",
 "verification": [
-"cargo test -p adapter-review-store schema",
+"cargo test -p adapter-review-store --test migration_v1_to_v2",
 "cargo test -p openlore-review-app --test review_app_repos_and_accounts_core"
 ]
 },
@@ -1716,10 +1750,10 @@
 "consumer": "crates/adapter-review-store/src/lib.rs open path at v3, reading through the real ports",
 "contract": "the review-app.duckdb schema, versions 2 and 3",
 "id": "T7",
-"obligation": "F508",
+"obligation": "F552",
 "observation": "F509",
 "oracle": "tests/acceptance/review_app_store_v3_migration.rs",
-"producer": "the v2 writer: crates/adapter-review-store/src/schema.rs at the current commit, captured as a committed frozen fixture by the existing regenerator target"
+"producer": "the v2 writer: crates/adapter-review-store/src/schema.rs at the commit before the v3 step, captured as a committed frozen fixture by the regenerator this slice adds, tests/acceptance/review_app_store_v2_fixture.rs, which refuses to run unless the build it runs on writes schema v2"
 }
 ],
 "impact": [
@@ -2874,8 +2908,6 @@
 "F10": "GitHub-only accounts with no DID; GitHub repo or org permissions (R4 admin-of-org repos); keeping GitHub tokens; sign-in to the local CLI viewer; changing the public sameAs identity-link proof readers use.",
 "F100": "A web_sessions row holds an authority value this build cannot parse.",
 "F101": "That session resolves to nothing and the browser is sent to the landing page; it is never treated as ATProto.",
-"F102": "GITHUB_OAUTH_CLIENT_ID or the github-oauth-client-secret file is missing or empty at startup.",
-"F103": "The existing startup probe refuses and names what is missing; the app does not serve a GitHub sign-in door it cannot complete.",
 "F104": "The configured ATProto handle resolver cannot be reached.",
 "F105": "The existing temporarily-unavailable refusal, for a handle on any server; live sessions keep working. Unchanged by this feature.",
 "F106": "The store file records a schema version this build never wrote.",
@@ -2995,11 +3027,6 @@
 "F209": "A GitHub session posting to a PDS-writing page gets the step-up prompt and the owner PDS repo holds no new record.",
 "F21": "A browser session carries its authority as a value: web_sessions gains authority (atproto or github) and opened_github_user_id, and review_ports::WebSession / NewWebSession (crates/review-ports/src/lib.rs) carry them. review_domain::session owns every pure decision over that value; the app shell only reads the cookie and calls it.",
 "F210": "Rust visibility is the checker: the claim holds on typed paths inside the workspace. Open bypasses, each left with its runtime check: the store file could be written by another process (the authority column is read through a total parser that refuses an unknown value, so the session does not resolve); a crafter could add a public constructor or a serde derive (an architectural check names the witness type and refuses a Serialize, Deserialize or Default derive on it, as signing_permit_not_serializable already does for the permit); test-only constructors under cfg(test) are exempt by the same rule the permit uses.",
-"F211": "A session authority is one of exactly two cases; an unknown stored value never reads as ATProto.",
-"F212": "A stored value nobody wrote on purpose, or a value a future build writes, would otherwise fall through to the more powerful authority and let a GitHub session write.",
-"F213": "The authority column of a web_sessions row, plus the column CHECK constraint.",
-"F214": "A browser whose session row holds an unknown authority is sent to the landing page, signed in to nothing.",
-"F215": "The DuckDB CHECK constraint and the total parser are both kept: a file written by another build is still parsed. A row inserted by a newer build with a third authority value is refused by the schema version gate before any read.",
 "F216": "A GitHub authorization purpose is a closed sum with the owner DID carried inside the connect case, so a connect return has no way to reach the sign-in effect and a sign-in return has no owner DID to link to.",
 "F217": "Purpose confusion: a return obtained for one intent spent on the other would either sign an attacker into the victim account or attach the attacker GitHub account to it.",
 "F218": "The purpose and owner_did_expected columns of a github_auth_requests row.",
@@ -3200,10 +3227,8 @@
 "F396": "Priya is signed in to the real review app with her ATProto account, her GitHub bio holds no DID at all, and her GitHub account owns a repo OpenLore has suggested a claim from. She presses Connect GitHub on the GitHub page, GitHub asks her to approve an identity-only authorization, and she approves. Then she presses Publish on that suggestion and confirms.",
 "F397": "After the return, the GitHub page lists that account as linked and proven, with no instruction to edit a bio. The publish passes the ownership gate and the claim record is in her own PDS repo, read back with the address and CID the preview showed. Her GitHub bio is still empty, and no GitHub token is held anywhere the app can be asked for one.",
 "F398": "With the publish gate still reading only the bio and the profile links, the publish is refused as proof-no-longer-holds and her PDS repo holds no new record; with the connection recorded but not counted as proof, the same refusal. Either way the oracle fails.",
-"F399": "L4: replace the schema verdict single MigrateFromV1 case with a verdict that carries the ordered migration steps from the recorded version, still answering exactly one step for a v1 file and nothing for a v2 file. No column and no DDL changes in this move. It makes adding the v3 step a list entry instead of a new case, which is the change this slice then makes.",
 "F4": "A person whose GitHub account is linked to a DID through GitHub OAuth can sign in to the review app with GitHub and lands in that DID's account.",
 "F40": "A browser session lives 30 days from its start for both authorities, unchanged (ADR-073). The authority a session holds does not change its life.",
-"F400": "Which store files are admitted, migrated and refused: a fresh file is created, a v1 file is migrated once, a v2 file is current, and any other version is refused. The frozen v1 fixture still opens and reads the same rows.",
 "F401": "The account removal transaction also deletes the web sessions that account opened, so the account rows and its sessions go together or not at all.",
 "F402": "The owner purge list gains github_auth_requests by owner_did_expected; its whole-table dump test gains the same table.",
 "F403": "The removal confirmation names that the sessions this GitHub account opened will end.",
@@ -3268,7 +3293,6 @@
 "F457": "The oracle sees the refusal and the pointer to ATProto sign-in. It does not show whether the refusal message tells the person what to do next in terms they can act on.",
 "F458": "After such a refusal nothing has changed: no account was created for that GitHub user, no link exists, no session is open, and a second GitHub sign-in with the same account is refused in the same way.",
 "F459": "Changes nothing is unbounded from the user point of view. The oracle can only re-check the surfaces it knows about; a change in an unexamined store or in a later path stays invisible.",
-"F46": "The feature declares no new deploy target and no new auto-deploy trigger. It does add two operator inputs before it works in production: GITHUB_OAUTH_CLIENT_ID in the environment and a github-oauth-client-secret file in SECRETS_DIR. Both are read at startup by the existing composition root, and a missing or empty value must make the existing startup probe refuse with the name of what is missing rather than serve a sign-in door that cannot complete.",
 "F460": "In a session opened with GitHub, a person can view, scan, review, decline, edit and choose repos, and each of those actions completes with the same result as in an ATProto session.",
 "F461": "The oracle may exercise a subset of the six actions. The promise does not define what edit and choose repos cover, so an unchecked variant of either may behave differently.",
 "F462": "In a session opened with GitHub, each of publish, retract, share, publish an identity link, add a GitHub account, remove a GitHub account and forget the account asks the person for ATProto sign-in instead of carrying out the action.",
@@ -3317,7 +3341,6 @@
 "F505": "An absence inside the app is not visible from outside it. The published scenarios observe the nearest public proxies: the authorization buys one reading of who she is, and no request after the connection carries her authorization.",
 "F506": "The authenticated GitHub identity read is GET /user on the existing API base (OPENLORE_GITHUB_API_BASE, default https://api.github.com), never on the OAuth base. The OAuth base seam serves only /login/oauth/authorize and /login/oauth/access_token, because that is where GitHub serves them; /user is an API-base endpoint. Three reasons. The real producer answers /user only on the API base, so a double that answered it on the OAuth seam would make the oracle green against a path production does not serve, and the drift would stay invisible until deploy. adapter-github's client already resolves that base, already carries an Authorization header, and already reshapes a GET /user/{id} body into the account profile (crates/adapter-github/src/client.rs:130 and :333), so the identity read extends an owner instead of adding a second HTTP client. The app's GitHub API base is already wired to FakeGithubAccounts in the acceptance world, so no new seam, config key or server is needed. Consequence: crates/test-support/src/fake_github_accounts.rs joins S1's writable supports and gains an authenticated GET /user arm beside its existing /user/{id} arm; the OAuth double keeps only the authorize URL and the code exchange.\n",
 "F507": "The GitHub identity read carries the per-request user access token from the code exchange and nothing else. It must not use, and must not fall back to, the configured GITHUB_TOKEN PAT (AuthMode::Authenticated in crates/adapter-github/src/client.rs). A 401 or an undecodable body is the temporarily-unavailable refusal: no session cookie, no link and no proof are recorded. The support makes this falsifiable: FakeGithubAccounts answers GET /user only for a token its paired OAuth exchange minted, and answers 401 for the app PAT, so an implementation that read /user with the PAT would link the PAT owner's identity and the oracle would fail. The user token is still dropped after that one read, so no GitHub user token is ever at rest.\n",
-"F508": "A store file written by the current v2 build is read whole by the v3 build: every account, suggestion, scan run, plan, repo choice, import and web session survives, and every pre-existing web session reads as ATProto authority. The parties change apart because the file outlives the build that wrote it.\n",
 "F509": "Open the frozen v2 fixture with the v3 build, then read every table through its real port and compare with the row set the fixture was built from; each pre-existing web session resolves with ATProto authority and keeps its owner and handle.\n",
 "F51": "Deletes account rows; it must also delete the sessions the account opened.",
 "F510": "GitHub asks her only to let OpenLore read her name and public profile, and nothing about her code. GitHub then says who she is for the authorization she approved and for nothing else, exactly once. Her GitHub page lists that account as hers and asks her for no bio edit and no profile link.",
@@ -3329,11 +3352,6 @@
 "F52": "Deletes every owner row; it must cover the new table.",
 "F520": "Her accounts, her choice of repos, the repo she does not own, her pending suggestions and her published claims are exactly what they were, in both readings; she is not asked to sign in again in the session she already held, and that session publishes another claim to her own repo.",
 "F521": "Nothing of hers is lost when the app that reads her work is not the app that saved it, and she carries on in the session she already had.",
-"F522": "Both readers here are the build of today, so a loss that only a later upgrade step introduces is not observed by this row; the row below records that missing party and its owner. A session that kept its right to publish by being made again, rather than carried over, would also pass.",
-"F523": "A file saved by an older build of the app, kept as it was, is opened by the build that carries the upgrade; among its rows are sessions that people were already holding.",
-"F524": "Every row of that older file is read whole by the new build, and each session that was already open is still allowed exactly what it was allowed before, which for a session opened with an ATProto account includes writing to that person's own repo.",
-"F525": "People who were using the app before the upgrade lose nothing and can carry on, including everyone whose session was open when it happened.",
-"F526": "The older file has to come from an older build. Freezing one needs the environment-gated store-fixture regenerator and a committed fixture beside the kept first-version file, neither of which this role may write or commit; and what a session is allowed to do after the upgrade can only be told apart from a default once the second slice gives a session opened at GitHub fewer rights than one opened with ATProto. The row above observes what today's build can show: a stop and start, and a second app reading a copy of the file it never wrote.",
 "F527": "She has two GitHub accounts: the one she connected at GitHub, and a work account that her bio once proved and whose profile now names her nowhere. She tries to publish a suggestion about a repo of that work account.",
 "F528": "Nothing is written to her repo, and she is told that it is the work account whose proof is missing.",
 "F529": "Saying yes at GitHub for one account proves that account only; a repo of an account nothing proves still cannot be published.",
@@ -3343,9 +3361,36 @@
 "F532": "The account does not become hers, and what Priya's page says about it is exactly what it said before.",
 "F533": "An account one person has proven stays that person's alone; nobody else can take it over by saying yes at GitHub.",
 "F534": "The refusal could come from the account being listed already rather than from it belonging to another person; an account proven by that other person's bio alone is not tried here.",
+"F535": "Across S1 and S2 the GitHub authorization purpose is one closed sum from the start, written and parsed in S1 but only half acted on there: a connect return is spent, a sign-in return is parsed and refused because the sign-in door does not exist yet. That is the intended interim state, not an unfinished branch. S2 is the slice that opens the door and gives the SignIn case its effect; until then the refusal is the correct behaviour for a state no S1 page can produce, and it keeps the callback's match exhaustive with no arm that does both.\n",
+"F536": "The feature declares no new deploy target and no new auto-deploy trigger. It adds two operator inputs, both read at startup by the existing composition root: GITHUB_OAUTH_CLIENT_ID in the environment and a github-oauth-client-secret file in SECRETS_DIR. They are read as a pair, and the property to preserve is that the app never serves a GitHub sign-in door it cannot complete. No client id means this deployment offers no GitHub door: the app serves normally and the secret file, present or not, configures nothing. A client id with no secret refuses startup, naming the file and both remedies. An earlier wording of this constraint said a missing or empty value must refuse; that was one designation of the property mistaken for the property itself, and taken literally it would refuse every deployment and every review-app suite that configures no GitHub application at all. The pair above is the confirmed rule.\n",
+"F537": "GITHUB_OAUTH_CLIENT_ID is set and the github-oauth-client-secret file in SECRETS_DIR is missing or empty at startup.\n",
+"F538": "The existing startup probe refuses before serving, names the secrets file, and gives both remedies: write the application's client secret to that file, or unset GITHUB_OAUTH_CLIENT_ID to serve without the GitHub door. A configured door whose exchange cannot complete is a configuration defect, not something to discover when the first person approves it.\n",
+"F539": "A session authority read from the store is one of exactly two cases, and the read is total over the column's real domain: an absent value is ATProto, the authority every row carried before the column existed, and any present value that is not one of the two recognised ones resolves to no session at all.\n",
 "F54": "Reads and writes suggestions; no column it names changes.",
+"F540": "An unrecognised stored value falling through to the more powerful authority would let a GitHub session write to the PDS. The opposite error costs as much: refusing an absent value would sign out every session that existed before the upgrade, which the migration contract T7 forbids.\n",
+"F541": "The authority column of a web_sessions row, read as an optional string. The column is nullable on every v3 file, fresh or migrated: DuckDB refuses ADD COLUMN with a constraint (Parser Error: Adding columns with constraints not yet supported), and a fresh file is created at v1 and takes the same chain a migrated file takes, so there is one column shape and one reader. No NOT NULL and no CHECK exist in the file; the ALTER carries DEFAULT 'atproto' only.\n",
+"F542": "A browser whose session row holds an unrecognised authority value is sent to the landing page, signed in to nothing. A browser whose row predates the column stays signed in and keeps ATProto authority, so it can still publish.\n",
+"F543": "There is no CHECK constraint to lean on, so the total reader is the only check; the earlier text of this claim named a constraint that cannot exist and is corrected here. An absent value reads as ATProto and grants nothing: DEFAULT 'atproto' records the value for every row already there and for any insert that omits the column, so NULL can only come from a writer that set it explicitly inside the owner's own encrypted store, and that writer could equally have written 'atproto'. The reader must not depend on whether the engine backfills the default, which is the second reason absent reads as ATProto rather than as a refusal. A row written by a newer build is refused by the schema version gate before any read. Rejected alternative: rebuild web_sessions with NOT NULL and a CHECK through create, insert-select, drop and rename. It is not expand-only, it rewrites every existing session row inside the migration transaction, and it would break ADR-088's expand-only rule and T7's read-whole obligation, to add a constraint the reader already enforces.\n",
+"F544": "A deployment with no GITHUB_OAUTH_CLIENT_ID: the app serves every existing capability, the GitHub pages show no Connect GitHub affordance and no GitHub sign-in door, and the GitHub identity port is absent rather than failing. This is the posture of every review-app suite that configures no GitHub application, so it is the common case, not an error.\n",
+"F545": "Assumption negated: that reading the OAuth proof first also saves the read it replaces. It does not. The proof order short-circuits the publish DECISION, not the scan's reads, so an account proven by OAuth still costs the scan one social-accounts request per scan against the GitHub rate budget, exactly as a bio-only account does.\n",
+"F546": "Correctness and the ownership-re-checked-before-every-scrape invariant: every proof source the gate may read is still read in the request that decides, so no verdict is served from a stale read.\n",
+"F547": "The wasted request. On a rate-limited budget it brings a large owner's scan closer to the limit, and the degraded outcome is the existing rate-limit refusal, which already has its own page and retry.\n",
+"F548": "Skipping a proof read merely because another source already answered, if that turns the per-scan ownership re-check into a conditional one or makes the number of reads depend on a value the request has not yet validated. Any such short-circuit must keep the re-check observable per account and per scan.\n",
+"F549": "Open with the solution architect, raised by the crafter after S1: whether the scan should skip the social-accounts read for an account whose OAuth proof already answers. It is a rate-budget question, not a correctness one, so it is deliberately not in S2's scope; it needs the existing social_accounts_reads_of observation to stay a per-scan count before any such subtraction lands.\n",
 "F55": "Reads and writes repo choices; unchanged.",
+"F550": "L4: replace the schema verdict single MigrateFromV1 case with a verdict that carries the ordered migration steps from the recorded version, still answering exactly one step for a v1 file and nothing for a v2 file. No column and no DDL changes in this move. It makes adding the v3 step a list entry instead of a new case, which is the change this slice then makes.\n",
+"F551": "Which store files are admitted, migrated and refused, observed from outside the module: the frozen v1 fixture still opens, every v1 row is kept as it was, every table reads, and a start cut off before the commit leaves the file at the version it arrived with and the next start migrates it. The preservation oracle is deliberately NOT schema.rs's own in-file version test, which the earlier record named: that test is inside the file the move rewrites, it spells the verdict's cases in its assertions, and the v3 behaviour change then moved it to v3 and dropped the MigrateFromV1 case, so its identity does not survive either step. crates/adapter-review-store/tests/migration_v1_to_v2.rs survives both: the move changes none of its text, and the later v3 change touched only the expected recorded version and one added struct field, never an observation.\n",
+"F552": "A store file written by the current v2 build is read whole by the v3 build: every account, suggestion, scan run, plan, repo choice, import and web session survives, and every pre-existing web session reads as ATProto authority, whether its authority column holds the migrated default or no value at all. The parties change apart because the file outlives the build that wrote it.\n",
+"F553": "Both readers here are the build of today, so a loss that only the upgrade step introduces is not observed by this row; the row that opens the file kept from the build before the upgrade observes that. A session that kept its right to publish by being made again, rather than carried over, would also pass.",
+"F554": "The file her app saved when it was the build before the upgrade, kept as it was beside the kept first-version file, is opened by the build that carries the upgrade.",
+"F555": "Her GitHub account and its standing, the repos she chose, the repo she does not own and her pending suggestions are exactly what the row set that file was built from records, and the claim she had already published is counted as published and is not offered to her again.",
+"F556": "A person who was using the app before the upgrade finds everything she had, with nothing lost and nothing to do again.",
+"F557": "The file is opened on a copy, so a build that read the kept file in place and spoiled it would still pass this row. The claims she published live in her own repo and not in that file, so what is read back here is their standing on her queue rather than the records themselves. A build that rebuilt identical rows from scratch, instead of carrying hers over, would also pass.",
+"F558": "A session a person was already holding when the upgrade happened, used in her browser after it.",
+"F559": "That session is still allowed exactly what it was allowed before, which for a session opened with an ATProto account includes writing to that person's own repo.",
 "F56": "Reads the sealed ATProto rows; the new GitHub in-flight table is a separate carrier it never touches.",
+"F560": "Nobody who was signed in when the upgrade happened is signed out or finds herself allowed less than before.",
+"F561": "The kept older file holds such a session, but not the cookie that would let a browser present it, so no browser can take that session up. What one session is allowed also cannot be told apart from what every session is allowed until the second slice gives a session opened at GitHub fewer rights than one opened with an ATProto account.",
 "F57": "The frozen-fixture regenerator: it must also freeze a v2 file, which is the producer side of the migration contract test.",
 "F58": "The operator backup and restore copies the file whole; a restored v2 file migrates forward on the next start.",
 "F59": "Builds WebSession from a row and consumes the NewWebSession sum; both change in this commit.",

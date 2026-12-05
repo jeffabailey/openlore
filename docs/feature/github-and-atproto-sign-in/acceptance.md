@@ -225,7 +225,7 @@ Tested
 tests\/acceptance\/review\_app\_store\_v3\_migration\.rs\:\:everything\_she\_has\_survives\_the\_app\_that\_reads\_her\_file\_next
 
 ```text
-Both readers here are the build of today, so a loss that only a later upgrade step introduces is not observed by this row; the row below records that missing party and its owner. A session that kept its right to publish by being made again, rather than carried over, would also pass.
+Both readers here are the build of today, so a loss that only the upgrade step introduces is not observed by this row; the row that opens the file kept from the build before the upgrade observes that. A session that kept its right to publish by being made again, rather than carried over, would also pass.
 ```
 
 ###### Obligations
@@ -236,26 +236,29 @@ Both readers here are the build of today, so a loss that only a later upgrade st
 P1
 
 ```text
-A file saved by an older build of the app, kept as it was, is opened by the build that carries the upgrade; among its rows are sessions that people were already holding.
+The file her app saved when it was the build before the upgrade, kept as it was beside the kept first-version file, is opened by the build that carries the upgrade.
 ```
 
 ```text
-Every row of that older file is read whole by the new build, and each session that was already open is still allowed exactly what it was allowed before, which for a session opened with an ATProto account includes writing to that person's own repo.
+Her GitHub account and its standing, the repos she chose, the repo she does not own and her pending suggestions are exactly what the row set that file was built from records, and the claim she had already published is counted as published and is not offered to her again.
 ```
 
 ```text
-People who were using the app before the upgrade lose nothing and can carry on, including everyone whose session was open when it happened.
+A person who was using the app before the upgrade finds everything she had, with nothing lost and nothing to do again.
 ```
 
 ##### Disposition
 
-NotTested
+Tested
+
+tests\/acceptance\/review\_app\_store\_v3\_migration\.rs\:\:her\_file\_from\_the\_build\_before\_the\_upgrade\_is\_read\_whole
 
 ```text
-The older file has to come from an older build. Freezing one needs the environment-gated store-fixture regenerator and a committed fixture beside the kept first-version file, neither of which this role may write or commit; and what a session is allowed to do after the upgrade can only be told apart from a default once the second slice gives a session opened at GitHub fewer rights than one opened with ATProto. The row above observes what today's build can show: a stop and start, and a second app reading a copy of the file it never wrote.
+The file is opened on a copy, so a build that read the kept file in place and spoiled it would still pass this row. The claims she published live in her own repo and not in that file, so what is read back here is their standing on her queue rather than the records themselves. A build that rebuilt identical rows from scratch, instead of carrying hers over, would also pass.
 ```
 
-nw\-functional\-software\-crafter for the frozen older\-build file through the existing regenerator and the test target\, with nw\-solution\-architect as the design owner of the migration contract and of the first public surface that tells one session\'s rights from another
+###### Obligations
+
 
 ##### Covers
 
@@ -315,6 +318,32 @@ The refusal could come from the account being listed already rather than from it
 ###### Obligations
 
 
+
+##### Covers
+
+P1
+
+```text
+A session a person was already holding when the upgrade happened, used in her browser after it.
+```
+
+```text
+That session is still allowed exactly what it was allowed before, which for a session opened with an ATProto account includes writing to that person's own repo.
+```
+
+```text
+Nobody who was signed in when the upgrade happened is signed out or finds herself allowed less than before.
+```
+
+##### Disposition
+
+NotTested
+
+```text
+The kept older file holds such a session, but not the cookie that would let a browser present it, so no browser can take that session up. What one session is allowed also cannot be told apart from what every session is allowed until the second slice gives a session opened at GitHub fewer rights than one opened with an ATProto account.
+```
+
+nw\-solution\-architect\, design owner of github\-and\-atproto\-sign\-in for the first public surface that tells one session\'s rights from another \(slice S2\)\, with nw\-functional\-software\-crafter for a kept older file that also carries the browser\'s side of such a session\.
 
 ## Expectations
 

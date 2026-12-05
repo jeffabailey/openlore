@@ -116,6 +116,12 @@ The GitHub sign-in door adds no new abuse class and takes on no new budget. An u
 The authenticated GitHub identity read is GET /user on the existing API base (OPENLORE_GITHUB_API_BASE, default https://api.github.com), never on the OAuth base. The OAuth base seam serves only /login/oauth/authorize and /login/oauth/access_token, because that is where GitHub serves them; /user is an API-base endpoint. Three reasons. The real producer answers /user only on the API base, so a double that answered it on the OAuth seam would make the oracle green against a path production does not serve, and the drift would stay invisible until deploy. adapter-github's client already resolves that base, already carries an Authorization header, and already reshapes a GET /user/{id} body into the account profile (crates/adapter-github/src/client.rs:130 and :333), so the identity read extends an owner instead of adding a second HTTP client. The app's GitHub API base is already wired to FakeGithubAccounts in the acceptance world, so no new seam, config key or server is needed. Consequence: crates/test-support/src/fake_github_accounts.rs joins S1's writable supports and gains an authenticated GET /user arm beside its existing /user/{id} arm; the OAuth double keeps only the authorize URL and the code exchange.
 ```
 
+#### D19
+
+```text
+Across S1 and S2 the GitHub authorization purpose is one closed sum from the start, written and parsed in S1 but only half acted on there: a connect return is spent, a sign-in return is parsed and refused because the sign-in door does not exist yet. That is the intended interim state, not an unfinished branch. S2 is the slice that opens the door and gives the SignIn case its effect; until then the refusal is the correct behaviour for a state no S1 page can produce, and it keeps the callback's match exhaustive with no arm that does both.
+```
+
 ### Constraints
 
 #### K1
@@ -169,7 +175,7 @@ Out of scope and not designed: a GitHub account with no DID, GitHub repo or orga
 #### K9
 
 ```text
-The feature declares no new deploy target and no new auto-deploy trigger. It does add two operator inputs before it works in production: GITHUB_OAUTH_CLIENT_ID in the environment and a github-oauth-client-secret file in SECRETS_DIR. Both are read at startup by the existing composition root, and a missing or empty value must make the existing startup probe refuse with the name of what is missing rather than serve a sign-in door that cannot complete.
+The feature declares no new deploy target and no new auto-deploy trigger. It adds two operator inputs, both read at startup by the existing composition root: GITHUB_OAUTH_CLIENT_ID in the environment and a github-oauth-client-secret file in SECRETS_DIR. They are read as a pair, and the property to preserve is that the app never serves a GitHub sign-in door it cannot complete. No client id means this deployment offers no GitHub door: the app serves normally and the secret file, present or not, configures nothing. A client id with no secret refuses startup, naming the file and both remedies. An earlier wording of this constraint said a missing or empty value must refuse; that was one designation of the property mistaken for the property itself, and taken literally it would refuse every deployment and every review-app suite that configures no GitHub application at all. The pair above is the confirmed rule.
 ```
 
 #### K10
@@ -683,13 +689,13 @@ That session resolves to nothing and the browser is sent to the landing page; it
 ##### B10
 
 ```text
-GITHUB_OAUTH_CLIENT_ID or the github-oauth-client-secret file is missing or empty at startup.
+GITHUB_OAUTH_CLIENT_ID is set and the github-oauth-client-secret file in SECRETS_DIR is missing or empty at startup.
 ```
 
 Refusal
 
 ```text
-The existing startup probe refuses and names what is missing; the app does not serve a GitHub sign-in door it cannot complete.
+The existing startup probe refuses before serving, names the secrets file, and gives both remedies: write the application's client secret to that file, or unset GITHUB_OAUTH_CLIENT_ID to serve without the GitHub door. A configured door whose exchange cannot complete is a configuration defect, not something to discover when the first person approves it.
 ```
 
 ##### B11
@@ -1453,29 +1459,29 @@ Rust visibility is the checker: the claim holds on typed paths inside the worksp
 #### C2
 
 ```text
-A session authority is one of exactly two cases; an unknown stored value never reads as ATProto.
+A session authority read from the store is one of exactly two cases, and the read is total over the column's real domain: an absent value is ATProto, the authority every row carried before the column existed, and any present value that is not one of the two recognised ones resolves to no session at all.
 ```
 
 ```text
-A stored value nobody wrote on purpose, or a value a future build writes, would otherwise fall through to the more powerful authority and let a GitHub session write.
+An unrecognised stored value falling through to the more powerful authority would let a GitHub session write to the PDS. The opposite error costs as much: refusing an absent value would sign out every session that existed before the upgrade, which the migration contract T7 forbids.
 ```
 
 review\_domain\:\:session\:\:SessionAuthority
 
 ```text
-The authority column of a web_sessions row, plus the column CHECK constraint.
+The authority column of a web_sessions row, read as an optional string. The column is nullable on every v3 file, fresh or migrated: DuckDB refuses ADD COLUMN with a constraint (Parser Error: Adding columns with constraints not yet supported), and a fresh file is created at v1 and takes the same chain a migrated file takes, so there is one column shape and one reader. No NOT NULL and no CHECK exist in the file; the ALTER carries DEFAULT 'atproto' only.
 ```
 
-SessionAuthority\:\:parse\(\&str\) \-\> Option\<SessionAuthority\>
+review\_domain\:\:session\:\:SessionAuthority\:\:read\(Option\<\&str\>\) \-\> Option\<SessionAuthority\>\, total over absent and over an unrecognised value
 
-crates\/adapter\-review\-store\/src\/sessions\.rs resolve\_session\, which answers None for an unparsable row
+crates\/adapter\-review\-store\/src\/sessions\.rs resolve\_session\, which answers ATProto for an absent value and None for an unrecognised one
 
 ```text
-A browser whose session row holds an unknown authority is sent to the landing page, signed in to nothing.
+A browser whose session row holds an unrecognised authority value is sent to the landing page, signed in to nothing. A browser whose row predates the column stays signed in and keeps ATProto authority, so it can still publish.
 ```
 
 ```text
-The DuckDB CHECK constraint and the total parser are both kept: a file written by another build is still parsed. A row inserted by a newer build with a third authority value is refused by the schema version gate before any read.
+There is no CHECK constraint to lean on, so the total reader is the only check; the earlier text of this claim named a constraint that cannot exist and is corrected here. An absent value reads as ATProto and grants nothing: DEFAULT 'atproto' records the value for every row already there and for any insert that omits the column, so NULL can only come from a writer that set it explicitly inside the owner's own encrypted store, and that writer could equally have written 'atproto'. The reader must not depend on whether the engine backfills the default, which is the second reason absent reads as ATProto rather than as a refusal. A row written by a newer build is refused by the schema version gate before any read. Rejected alternative: rebuild web_sessions with NOT NULL and a CHECK through create, insert-select, drop and rename. It is not expand-only, it rewrites every existing session row inside the migration transaction, and it would break ADR-088's expand-only rule and T7's read-whole obligation, to add a constraint the reader already enforces.
 ```
 
 #### C3
@@ -1639,6 +1645,14 @@ Whether any deployed store file holds a web_sessions row written by a build olde
 ```
 
 operator
+
+Admitted
+
+```text
+A deployment with no GITHUB_OAUTH_CLIENT_ID: the app serves every existing capability, the GitHub pages show no Connect GitHub affordance and no GitHub sign-in door, and the GitHub identity port is absent rather than failing. This is the posture of every review-app suite that configures no GitHub application, so it is the common case, not an error.
+```
+
+None.
 
 ### Models
 
@@ -2804,6 +2818,32 @@ The ten-minute expiry sweep and the single-use state. ADR-076 section 2 declares
 
 solution architect and platform operator — pre\-existing gap\, named here\, not fixed here
 
+#### Y14
+
+Stressor
+
+```text
+Assumption negated: that reading the OAuth proof first also saves the read it replaces. It does not. The proof order short-circuits the publish DECISION, not the scan's reads, so an account proven by OAuth still costs the scan one social-accounts request per scan against the GitHub rate budget, exactly as a bio-only account does.
+```
+
+```text
+Correctness and the ownership-re-checked-before-every-scrape invariant: every proof source the gate may read is still read in the request that decides, so no verdict is served from a stale read.
+```
+
+```text
+The wasted request. On a rate-limited budget it brings a large owner's scan closer to the limit, and the degraded outcome is the existing rate-limit refusal, which already has its own page and retry.
+```
+
+```text
+Skipping a proof read merely because another source already answered, if that turns the per-scan ownership re-check into a conditional one or makes the number of reads depend on a value the request has not yet validated. Any such short-circuit must keep the re-check observable per account and per scan.
+```
+
+```text
+Open with the solution architect, raised by the crafter after S1: whether the scan should skip the social-accounts read for an account whose OAuth proof already answers. It is a rate-budget question, not a correctness one, so it is deliberately not in S2's scope; it needs the existing social_accounts_reads_of observation to stay a per-scan count before any such subtraction lands.
+```
+
+solution architect
+
 ### Architectural tests
 
 #### T1
@@ -3122,15 +3162,15 @@ L4: replace the schema verdict single MigrateFromV1 case with a verdict that car
 ```
 
 ```text
-Which store files are admitted, migrated and refused: a fresh file is created, a v1 file is migrated once, a v2 file is current, and any other version is refused. The frozen v1 fixture still opens and reads the same rows.
+Which store files are admitted, migrated and refused, observed from outside the module: the frozen v1 fixture still opens, every v1 row is kept as it was, every table reads, and a start cut off before the commit leaves the file at the version it arrived with and the next start migrates it. The preservation oracle is deliberately NOT schema.rs's own in-file version test, which the earlier record named: that test is inside the file the move rewrites, it spells the verdict's cases in its assertions, and the v3 behaviour change then moved it to v3 and dropped the MigrateFromV1 case, so its identity does not survive either step. crates/adapter-review-store/tests/migration_v1_to_v2.rs survives both: the move changes none of its text, and the later v3 change touched only the expected recorded version and one added struct field, never an observation.
 ```
 
-crates\/adapter\-review\-store\/src\/schema\.rs
+crates\/adapter\-review\-store\/tests\/migration\_v1\_to\_v2\.rs
 
 ##### Verification
 
 ```text
-cargo test -p adapter-review-store schema
+cargo test -p adapter-review-store --test migration_v1_to_v2
 cargo test -p openlore-review-app --test review_app_repos_and_accounts_core
 ```
 
@@ -3689,12 +3729,12 @@ None.
 ###### T7
 
 ```text
-A store file written by the current v2 build is read whole by the v3 build: every account, suggestion, scan run, plan, repo choice, import and web session survives, and every pre-existing web session reads as ATProto authority. The parties change apart because the file outlives the build that wrote it.
+A store file written by the current v2 build is read whole by the v3 build: every account, suggestion, scan run, plan, repo choice, import and web session survives, and every pre-existing web session reads as ATProto authority, whether its authority column holds the migrated default or no value at all. The parties change apart because the file outlives the build that wrote it.
 ```
 
 the review\-app\.duckdb schema\, versions 2 and 3
 
-the v2 writer\: crates\/adapter\-review\-store\/src\/schema\.rs at the current commit\, captured as a committed frozen fixture by the existing regenerator target
+the v2 writer\: crates\/adapter\-review\-store\/src\/schema\.rs at the commit before the v3 step\, captured as a committed frozen fixture by the regenerator this slice adds\, tests\/acceptance\/review\_app\_store\_v2\_fixture\.rs\, which refuses to run unless the build it runs on writes schema v2
 
 crates\/adapter\-review\-store\/src\/lib\.rs open path at v3\, reading through the real ports
 
