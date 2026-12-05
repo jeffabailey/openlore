@@ -24,11 +24,15 @@ use super::app::{
 };
 use super::browser::{Browser, Page};
 use super::domain::Persona;
+use super::domain::Suggestion;
 use super::html;
+use super::identity_link::links_in_pds;
 use super::repos_and_accounts::Account;
 use super::world::{
-    given_signed_in, removes_bluesky_link_from_social_accounts, removes_did_from_bio,
-    when_verifies_github, ReviewWorld,
+    claims_in_pds, csrf_token, given_signed_in, has_session, posts_in_pds,
+    removes_bluesky_link_from_social_accounts, removes_did_from_bio, then_sees_signed_in_as,
+    when_confirms_publish, when_opens_retract_preview, when_opens_share_preview,
+    when_previews_approval, when_scan_finishes, when_signs_out, when_verifies_github, ReviewWorld,
 };
 
 /// The action the GitHub page offers to prove an account through GitHub.
@@ -431,4 +435,286 @@ pub fn then_nothing_acted_on_her_github_account_since(
          app holds no token it could be asked to use.\n\
          HOW: drop the token after that one read."
     );
+}
+
+// =============================================================================
+// Signing in to the app with GitHub, and what such a session may not do
+// =============================================================================
+
+/// What the sign-in page offers beside the handle field.
+pub const SIGN_IN_WITH_GITHUB: &str = "Sign in with GitHub";
+
+/// The field the app asks an ATProto handle in; a page that carries it is a
+/// page offering her an ATProto sign-in.
+pub const ATPROTO_HANDLE_FIELD: &str = "handle";
+
+/// GIVEN somebody else is at GitHub now: `persona` signed out there and
+/// another person signed in.
+pub fn now_at_github_instead(world: &GithubSignInWorld, persona: Persona) {
+    world
+        .github_sign_in
+        .now_signed_in_as(github_account_of(persona));
+}
+
+/// WHEN a signed-out browser asks to sign in with GitHub and lands on
+/// GitHub's own screen.
+pub fn when_asks_to_sign_in_with_github(browser: &mut Browser) -> &Page {
+    browser.open("/");
+    browser.press(SIGN_IN_WITH_GITHUB)
+}
+
+/// GIVEN her GitHub account is connected and her queue holds the suggestions
+/// of a finished scan (this scenario's `given` is the connect scenario's
+/// `given + when`).
+pub fn given_github_account_connected_with_a_full_queue(
+    world: &GithubSignInWorld,
+    persona: Persona,
+) -> Browser {
+    let mut browser = given_github_account_connected(world, persona);
+    let scan = when_scan_finishes(&mut browser);
+    assert_eq!(
+        scan,
+        "completed",
+        "WHAT: the scan ended as {scan:?}.\n\
+         WHY: these scenarios need the queue she already had before she signs \
+         in with GitHub.\n\
+         HOW: let a connected account's repos be scanned.\n--- queue ---\n{}",
+        browser.page.text()
+    );
+    browser
+}
+
+/// GIVEN she published one claim while signed in with her ATProto account,
+/// and then signed out.
+pub fn given_she_published_one_claim_and_signed_out(
+    world: &GithubSignInWorld,
+    persona: Persona,
+    claim: Suggestion,
+) {
+    let mut browser = given_github_account_connected_with_a_full_queue(world, persona);
+    when_previews_approval(&mut browser, claim);
+    when_confirms_publish(&mut browser);
+    assert!(
+        browser.page.shows("at://"),
+        "WHAT: publishing {} named no record address.\n\
+         WHY: these scenarios need a claim of hers already in her repo.\n\
+         HOW: write the previewed record.\n--- page ---\n{}",
+        claim.phrase(),
+        browser.page.text()
+    );
+    when_signs_out(&mut browser);
+}
+
+/// GIVEN she is signed in to the app with her GitHub account (the sign-in
+/// scenario's `given + when`).
+pub fn given_signed_in_with_github(world: &GithubSignInWorld, persona: Persona) -> Browser {
+    let mut browser = world.app.browser();
+    when_asks_to_sign_in_with_github(&mut browser);
+    when_approves_at_github(&mut browser);
+    then_sees_signed_in_as(&browser.page, persona);
+    browser
+}
+
+/// THEN the app asked her to sign in with her ATProto account before it would
+/// do what she asked: the page she got offers her that sign-in.
+pub fn then_asked_to_sign_in_with_atproto_first(tried: &str, page: &Page) {
+    let offers_an_atproto_sign_in = html::forms(&page.html).iter().any(|form| {
+        form.fields
+            .iter()
+            .any(|(name, _)| name == ATPROTO_HANDLE_FIELD)
+    });
+    assert!(
+        offers_an_atproto_sign_in,
+        "WHAT: she asked to {tried} in a session she opened with GitHub, and \
+         the page she got back offers her no way to sign in with her ATProto \
+         account.\n\
+         WHY: a session opened with GitHub may not write to her repo or change \
+         who she is; for those the app asks her to sign in with ATProto first, \
+         instead of refusing her with nowhere to go.\n\
+         HOW: answer such a request with the ATProto sign-in she needs.\n\
+         --- page {} ({}) ---\n{}",
+        page.url,
+        page.status,
+        page.text()
+    );
+}
+
+/// THEN this browser holds no session and is asked for an ATProto handle.
+pub fn then_signed_in_to_nothing(browser: &mut Browser) {
+    let page = browser.open("/").clone();
+    then_asked_to_sign_in_with_atproto_first("sign in with that GitHub account", &page);
+    assert!(
+        !has_session(browser),
+        "WHAT: this browser holds a live session.\n\
+         WHY: a GitHub account no DID has connected opens no account at all.\n\
+         HOW: open no session for an account that is linked to no DID.\n\
+         --- page ---\n{}",
+        browser.page.text()
+    );
+    assert!(
+        browser.app_cookies().is_empty(),
+        "WHAT: the app left cookies in this browser: {:?}.\n\
+         WHY: a refused sign-in leaves nothing behind.\n\
+         HOW: set no cookie when the sign-in is refused.",
+        browser.app_cookies()
+    );
+}
+
+/// Everything in her own ATProto repo, by address: the claims she published,
+/// what the app posted for her and the identity links.
+pub fn records_in_her_repo(world: &GithubSignInWorld, persona: Persona) -> Vec<String> {
+    let mut all: Vec<String> = claims_in_pds(&world.app, persona)
+        .into_iter()
+        .chain(posts_in_pds(&world.app, persona))
+        .chain(links_in_pds(&world.app, persona))
+        .map(|record| record.uri())
+        .collect();
+    all.sort();
+    all
+}
+
+/// One of the things a session opened with GitHub may not do: each writes to
+/// her own repo or changes who the app knows her to be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnlyWithAtproto {
+    PublishAClaim,
+    RetractAClaim,
+    ShareWhatShePublished,
+    PublishTheLinkBetweenHerAccounts,
+    AddAGithubAccountByItsProfile,
+    AddAGithubAccountAtGithub,
+    RemoveAGithubAccount,
+    ForgetHerAltogether,
+}
+
+impl OnlyWithAtproto {
+    /// All of them, as the product names them.
+    pub const ALL: [OnlyWithAtproto; 8] = [
+        OnlyWithAtproto::PublishAClaim,
+        OnlyWithAtproto::RetractAClaim,
+        OnlyWithAtproto::ShareWhatShePublished,
+        OnlyWithAtproto::PublishTheLinkBetweenHerAccounts,
+        OnlyWithAtproto::AddAGithubAccountByItsProfile,
+        OnlyWithAtproto::AddAGithubAccountAtGithub,
+        OnlyWithAtproto::RemoveAGithubAccount,
+        OnlyWithAtproto::ForgetHerAltogether,
+    ];
+
+    /// What she is trying to do, in her own words.
+    pub fn in_her_words(self) -> &'static str {
+        match self {
+            OnlyWithAtproto::PublishAClaim => "publish a claim about her repo",
+            OnlyWithAtproto::RetractAClaim => "retract a claim she published",
+            OnlyWithAtproto::ShareWhatShePublished => "post what she published to Bluesky",
+            OnlyWithAtproto::PublishTheLinkBetweenHerAccounts => {
+                "publish the link between her accounts"
+            }
+            OnlyWithAtproto::AddAGithubAccountByItsProfile => {
+                "add a GitHub account by what its profile says"
+            }
+            OnlyWithAtproto::AddAGithubAccountAtGithub => "add a GitHub account at GitHub",
+            OnlyWithAtproto::RemoveAGithubAccount => "remove one of her GitHub accounts",
+            OnlyWithAtproto::ForgetHerAltogether => "have the app forget her altogether",
+        }
+    }
+}
+
+/// What she tried and what the app answered (nothing, when the app offered
+/// her no way to try at all).
+pub struct Attempt {
+    pub tried: OnlyWithAtproto,
+    pub answer: Option<Page>,
+}
+
+/// Press `label` if the page offers it.
+fn press_if_offered(browser: &mut Browser, label: &str) -> Option<Page> {
+    browser.try_press(label).ok().cloned()
+}
+
+/// WHEN she tries, one after another, everything only an ATProto session may
+/// do, going as far as the app lets her each time.
+pub fn when_tries_everything_only_an_atproto_session_may_do(
+    browser: &mut Browser,
+    persona: Persona,
+    pending: Suggestion,
+    published: Suggestion,
+) -> Vec<Attempt> {
+    OnlyWithAtproto::ALL
+        .iter()
+        .map(|&tried| Attempt {
+            tried,
+            answer: match tried {
+                OnlyWithAtproto::PublishAClaim => {
+                    when_previews_approval(browser, pending);
+                    press_if_offered(browser, "Publish to my repo")
+                }
+                OnlyWithAtproto::RetractAClaim => {
+                    when_opens_retract_preview(browser, persona, published);
+                    press_if_offered(browser, "Confirm retraction")
+                }
+                OnlyWithAtproto::ShareWhatShePublished => {
+                    when_opens_share_preview(browser, persona);
+                    press_if_offered(browser, "Post to Bluesky")
+                }
+                OnlyWithAtproto::PublishTheLinkBetweenHerAccounts => {
+                    browser.open("/github");
+                    let csrf = csrf_token(browser);
+                    Some(
+                        browser
+                            .post(
+                                "/github/link",
+                                &[("csrf", &csrf), ("github_login", persona.github_login())],
+                            )
+                            .clone(),
+                    )
+                }
+                OnlyWithAtproto::AddAGithubAccountByItsProfile => {
+                    browser.open("/github");
+                    browser.fill("github_login", persona.github_login());
+                    press_if_offered(browser, "Verify")
+                }
+                OnlyWithAtproto::AddAGithubAccountAtGithub => {
+                    browser.open("/github");
+                    press_if_offered(browser, CONNECT_GITHUB)
+                }
+                OnlyWithAtproto::RemoveAGithubAccount => {
+                    browser.open("/github");
+                    press_if_offered(browser, "Remove")
+                }
+                OnlyWithAtproto::ForgetHerAltogether => {
+                    browser.open("/settings");
+                    press_if_offered(browser, "Disconnect and forget me")
+                }
+            },
+        })
+        .collect()
+}
+
+/// THEN every one of them was answered by the ATProto sign-in she needs
+/// first, and none of them happened.
+pub fn then_each_was_asked_for_atproto_sign_in_first(attempts: &[Attempt]) {
+    assert_eq!(
+        attempts.len(),
+        OnlyWithAtproto::ALL.len(),
+        "WHAT: {} of the {} things only an ATProto session may do were tried.\n\
+         WHY: every one of them must be observed, or a session opened with \
+         GitHub keeps one of them.\n\
+         HOW: try each of them.",
+        attempts.len(),
+        OnlyWithAtproto::ALL.len()
+    );
+    for attempt in attempts {
+        let tried = attempt.tried.in_her_words();
+        let page = attempt.answer.as_ref().unwrap_or_else(|| {
+            panic!(
+                "WHAT: the app offered her no way to {tried} at all.\n\
+                 WHY: the app asks a session opened with GitHub to sign in with \
+                 ATProto first; it does not take the action away from the person \
+                 whose account it is.\n\
+                 HOW: offer the action and ask for the ATProto sign-in when she \
+                 takes it."
+            )
+        });
+        then_asked_to_sign_in_with_atproto_first(tried, page);
+    }
 }

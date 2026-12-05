@@ -345,6 +345,181 @@ The kept older file holds such a session, but not the cookie that would let a br
 
 nw\-solution\-architect\, design owner of github\-and\-atproto\-sign\-in for the first public surface that tells one session\'s rights from another \(slice S2\)\, with nw\-functional\-software\-crafter for a kept older file that also carries the browser\'s side of such a session\.
 
+### S2
+
+##### Covers
+
+P2
+
+```text
+Priya proved her GitHub account at GitHub while signed in with her ATProto account, and her review queue holds the suggestions of her finished scan. She comes back in a fresh browser, presses the GitHub sign-in the first page offers, and approves at GitHub.
+```
+
+```text
+She is signed in as her own ATProto handle, the same suggestions are waiting for her, and her GitHub accounts are exactly the ones she had: signing in added none.
+```
+
+```text
+Her GitHub account gets her into her own account, with everything she had.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_github\_sign\_in\.rs\:\:signing\_in\_with\_github\_opens\_the\_account\_she\_proved\_it\_for
+
+```text
+An app that opened her account but wrote the session down as one of the stronger kind would still pass this row; what catches that is the row about writing to her repo. An app that learned who she is with its own GitHub token instead of her approval would also pass here; the connect scenarios observe the one exchange and the one reading.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P3
+
+```text
+Priya has proved her GitHub account and her queue is full. Somebody else is at GitHub now: Sam, whose GitHub account no one has connected to any ATProto account. He presses the GitHub sign-in and approves at GitHub.
+```
+
+```text
+He is signed in to nothing: his browser holds no cookie of the app, no queue opens for him, and the page asks him for an ATProto handle instead. Priya's accounts and her queue are exactly as they were.
+```
+
+```text
+A GitHub account nobody has connected opens nobody's account, and takes nothing from the person whose work is already there.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_github\_sign\_in\.rs\:\:a\_github\_account\_nobody\_has\_connected\_opens\_no\_account
+
+```text
+A refusal that came from not being able to read who he is at GitHub at all, rather than from no account holding his GitHub account, would also pass: the row reads the refusal, not its reason. An app that pointed him at the ATProto sign-in and also quietly kept a record of his attempt would pass too; what a scenario can see is that he holds no session and that nothing of hers changed.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P4
+
+```text
+Priya published one claim with her ATProto account and signed out, then signed in again with GitHub. In that session she tries, one after another, each of the eight ways to write to her own repo or change who the app knows her to be: publishing a claim, retracting one, posting what she published to Bluesky, publishing the link between her accounts, adding a GitHub account from its profile, adding one at GitHub, removing one, and having the app forget her.
+```
+
+```text
+Each time the app answers with the ATProto sign-in she needs first. Her own repo holds exactly the records it held, her GitHub accounts are unchanged, and the queue she was working on is unchanged and still hers to see.
+```
+
+```text
+Whoever holds her GitHub account can publish nothing in her name and can take nothing away from her.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_github\_sign\_in\.rs\:\:a\_session\_she\_opened\_with\_github\_writes\_nothing\_to\_her\_own\_repo
+
+```text
+An app that answered each of the eight by sending her back to a sign-in page and forgetting what she had asked for would still pass: the row observes that she is asked for the ATProto sign-in and that everything of hers is untouched, not that the app carries her request over. An app that recognised her session as no session at all, rather than as one she opened with GitHub, would also pass this row; the row about signing in with GitHub shows the session is hers.
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P4
+
+```text
+Signed in with GitHub, Priya asks to publish a pending suggestion and is asked for her ATProto account first. She signs in with it in the same browser and publishes the suggestion.
+```
+
+```text
+The claim is in her own repo at the address the confirmation names, and her browser carries a different session than the one her GitHub sign-in gave her.
+```
+
+```text
+Signing in with her ATProto account is all it takes to finish what she started, and it gives her a new session rather than making the old one stronger.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_github\_sign\_in\.rs\:\:she\_signs\_in\_with\_atproto\_and\_the\_claim\_she\_wanted\_is\_published
+
+```text
+An app that left the session she got at GitHub alive beside the new one would still pass, because a browser cannot present a session it was never given; the row below records that missing party and its owner.
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P4
+
+```text
+Signed in with GitHub, Priya turns down one suggestion, opens another to edit it, saves which two repos to scan, and scans again.
+```
+
+```text
+The suggestion she turned down leaves her queue, the one she edited comes back as the claim it would become, her saved choice is the two repos she picked, and the scan finishes.
+```
+
+```text
+Everything that costs her repo nothing she can still do with her GitHub account alone.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_github\_sign\_in\.rs\:\:a\_session\_she\_opened\_with\_github\_still\_runs\_her\_review\_queue
+
+```text
+An app that showed her the preview while ignoring the confidence she typed would pass this row; what the edit does with her number is observed by the scenarios that publish with an ATProto session. An app that let a GitHub session do one more thing than these would also pass: the row about writing to her repo is the one that names what it may not do.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P4
+
+```text
+The session she was holding before she signed in with her ATProto account, presented again afterwards.
+```
+
+```text
+It opens nothing: the session she had at GitHub is over, so a copy of it taken beforehand is worth nothing after the sign-in.
+```
+
+```text
+A copy of her GitHub session taken before she signed in with ATProto cannot be used to write in her name afterwards.
+```
+
+##### Disposition
+
+NotTested
+
+```text
+No public surface hands one browser another browser's session. A scenario can see that her own browser carries a different session afterwards, which it does, but it cannot present the old one again: the browser of this harness only ever sends back what the app gave it, and the browser itself is not an oracle support this role may change.
+```
+
+nw\-functional\-software\-crafter for the declared application\-level law over starting a session and stepping up \(crates\/openlore\-review\-app\/src\/routes\/signin\.rs\)\, with nw\-solution\-architect as the design owner if a public surface for it is wanted instead\.
+
 ## Expectations
 
 ### Rows

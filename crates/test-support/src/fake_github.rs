@@ -2798,6 +2798,13 @@ impl FakeGithubOauth {
         &self.base_url
     }
 
+    /// Somebody else is at GitHub now: the person signed in to GitHub signs
+    /// out and `identity` signs in, as two people sharing a computer do. Every
+    /// approval from here on is that person's.
+    pub fn now_signed_in_as(&self, identity: GithubIdentity) {
+        *self.state.identity.lock().unwrap() = Some(identity);
+    }
+
     /// Every approval GitHub asked a person for, in order.
     pub fn consent_prompts(&self) -> Vec<ConsentPrompt> {
         self.state.prompts.lock().unwrap().clone()

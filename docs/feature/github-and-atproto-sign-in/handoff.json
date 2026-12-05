@@ -186,6 +186,103 @@
 "stimulus": "F558",
 "user_result": "F560"
 }
+],
+"S2": [
+{
+"covers": [
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L5"
+],
+"still_passes_if": "F569",
+"test": "tests/acceptance/review_app_github_sign_in.rs::signing_in_with_github_opens_the_account_she_proved_it_for"
+},
+"expected": "F567",
+"stimulus": "F566",
+"user_result": "F568"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L5"
+],
+"still_passes_if": "F573",
+"test": "tests/acceptance/review_app_github_sign_in.rs::a_github_account_nobody_has_connected_opens_no_account"
+},
+"expected": "F571",
+"stimulus": "F570",
+"user_result": "F572"
+},
+{
+"covers": [
+"P4"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L1",
+"L2"
+],
+"still_passes_if": "F577",
+"test": "tests/acceptance/review_app_github_sign_in.rs::a_session_she_opened_with_github_writes_nothing_to_her_own_repo"
+},
+"expected": "F575",
+"stimulus": "F574",
+"user_result": "F576"
+},
+{
+"covers": [
+"P4"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L9",
+"L1"
+],
+"still_passes_if": "F581",
+"test": "tests/acceptance/review_app_github_sign_in.rs::she_signs_in_with_atproto_and_the_claim_she_wanted_is_published"
+},
+"expected": "F579",
+"stimulus": "F578",
+"user_result": "F580"
+},
+{
+"covers": [
+"P4"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L2"
+],
+"still_passes_if": "F585",
+"test": "tests/acceptance/review_app_github_sign_in.rs::a_session_she_opened_with_github_still_runs_her_review_queue"
+},
+"expected": "F583",
+"stimulus": "F582",
+"user_result": "F584"
+},
+{
+"covers": [
+"P4"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "nw-functional-software-crafter for the declared application-level law over starting a session and stepping up (crates/openlore-review-app/src/routes/signin.rs), with nw-solution-architect as the design owner if a public surface for it is wanted instead.",
+"reason": "F589"
+},
+"expected": "F587",
+"stimulus": "F586",
+"user_result": "F588"
+}
 ]
 },
 "counters": {
@@ -193,7 +290,7 @@
 "C": 4,
 "D": 19,
 "E": 15,
-"F": 565,
+"F": 589,
 "K": 18,
 "L": 11,
 "N": 8,
@@ -3425,8 +3522,32 @@
 "F562": "A GitHub session row is inserted with authority written explicitly as github, never left to the column default. The default is atproto and an absent value reads as atproto, so a GitHub insert that omitted the column would open a session with the stronger authority and could publish to the PDS. S2's acceptance observes this from outside: after a GitHub sign-in the browser is signed in, and pressing Publish gets the step-up prompt with nothing written to the PDS; an insert that left the column absent would publish instead and fail that scenario.\n",
 "F563": "Known documentation defect, left unfixed on purpose: ADR-002's revocation sentence cites ADR-094, a number this repository does not hold; it means the session-authority ADR, 003. An accepted ADR body cannot change, so correcting one wrong cross-reference would cost a whole superseding ADR that a reader must then chain through, and nwdes rightly refuses a successor that repeats its predecessor's sections, which this one would. ADR-003 and ADR-004 are superseded for substantive reasons and their own stale numbers are corrected there; this one waits for the next substantive revision of ADR-002 to carry it. The referent is unambiguous and no decision depends on the number.\n",
 "F565": "The frozen store fixtures are committed with git add -f against the blanket *.duckdb and *.duckdb.wal ignore, which is the repository's existing precedent: tests/fixtures/review-app-store-v1/store/review-app.duckdb and its WAL are force-added with no .gitignore negation. The v2 pair is committed the same way, so .gitignore is no longer a target of this feature; the negation I proposed is subtracted rather than shipped. It would guard a future freeze in this directory, and there is no future freeze to guard: the regenerator refuses unless the build writes schema v2, so once v3 is this build's version the bytes cannot be rewritten by construction. Residue, recorded not fixed: a fixture directory added by some later feature can be silently ignored again, and the control that caught it this time was the oracle reviewer comparing the declared supports against what git holds, not a rule. If that recurs, the negation is the cheap fix and this is its named incident.\n",
+"F566": "Priya proved her GitHub account at GitHub while signed in with her ATProto account, and her review queue holds the suggestions of her finished scan. She comes back in a fresh browser, presses the GitHub sign-in the first page offers, and approves at GitHub.",
+"F567": "She is signed in as her own ATProto handle, the same suggestions are waiting for her, and her GitHub accounts are exactly the ones she had: signing in added none.",
+"F568": "Her GitHub account gets her into her own account, with everything she had.",
+"F569": "An app that opened her account but wrote the session down as one of the stronger kind would still pass this row; what catches that is the row about writing to her repo. An app that learned who she is with its own GitHub token instead of her approval would also pass here; the connect scenarios observe the one exchange and the one reading.",
 "F57": "The frozen-fixture regenerator: it must also freeze a v2 file, which is the producer side of the migration contract test.",
+"F570": "Priya has proved her GitHub account and her queue is full. Somebody else is at GitHub now: Sam, whose GitHub account no one has connected to any ATProto account. He presses the GitHub sign-in and approves at GitHub.",
+"F571": "He is signed in to nothing: his browser holds no cookie of the app, no queue opens for him, and the page asks him for an ATProto handle instead. Priya's accounts and her queue are exactly as they were.",
+"F572": "A GitHub account nobody has connected opens nobody's account, and takes nothing from the person whose work is already there.",
+"F573": "A refusal that came from not being able to read who he is at GitHub at all, rather than from no account holding his GitHub account, would also pass: the row reads the refusal, not its reason. An app that pointed him at the ATProto sign-in and also quietly kept a record of his attempt would pass too; what a scenario can see is that he holds no session and that nothing of hers changed.",
+"F574": "Priya published one claim with her ATProto account and signed out, then signed in again with GitHub. In that session she tries, one after another, each of the eight ways to write to her own repo or change who the app knows her to be: publishing a claim, retracting one, posting what she published to Bluesky, publishing the link between her accounts, adding a GitHub account from its profile, adding one at GitHub, removing one, and having the app forget her.",
+"F575": "Each time the app answers with the ATProto sign-in she needs first. Her own repo holds exactly the records it held, her GitHub accounts are unchanged, and the queue she was working on is unchanged and still hers to see.",
+"F576": "Whoever holds her GitHub account can publish nothing in her name and can take nothing away from her.",
+"F577": "An app that answered each of the eight by sending her back to a sign-in page and forgetting what she had asked for would still pass: the row observes that she is asked for the ATProto sign-in and that everything of hers is untouched, not that the app carries her request over. An app that recognised her session as no session at all, rather than as one she opened with GitHub, would also pass this row; the row about signing in with GitHub shows the session is hers.",
+"F578": "Signed in with GitHub, Priya asks to publish a pending suggestion and is asked for her ATProto account first. She signs in with it in the same browser and publishes the suggestion.",
+"F579": "The claim is in her own repo at the address the confirmation names, and her browser carries a different session than the one her GitHub sign-in gave her.",
 "F58": "The operator backup and restore copies the file whole; a restored v2 file migrates forward on the next start.",
+"F580": "Signing in with her ATProto account is all it takes to finish what she started, and it gives her a new session rather than making the old one stronger.",
+"F581": "An app that left the session she got at GitHub alive beside the new one would still pass, because a browser cannot present a session it was never given; the row below records that missing party and its owner.",
+"F582": "Signed in with GitHub, Priya turns down one suggestion, opens another to edit it, saves which two repos to scan, and scans again.",
+"F583": "The suggestion she turned down leaves her queue, the one she edited comes back as the claim it would become, her saved choice is the two repos she picked, and the scan finishes.",
+"F584": "Everything that costs her repo nothing she can still do with her GitHub account alone.",
+"F585": "An app that showed her the preview while ignoring the confidence she typed would pass this row; what the edit does with her number is observed by the scenarios that publish with an ATProto session. An app that let a GitHub session do one more thing than these would also pass: the row about writing to her repo is the one that names what it may not do.",
+"F586": "The session she was holding before she signed in with her ATProto account, presented again afterwards.",
+"F587": "It opens nothing: the session she had at GitHub is over, so a copy of it taken beforehand is worth nothing after the sign-in.",
+"F588": "A copy of her GitHub session taken before she signed in with ATProto cannot be used to write in her name afterwards.",
+"F589": "No public surface hands one browser another browser's session. A scenario can see that her own browser carries a different session afterwards, which it does, but it cannot present the old one again: the browser of this harness only ever sends back what the app gave it, and the browser itself is not an oracle support this role may change.",
 "F59": "Builds WebSession from a row and consumes the NewWebSession sum; both change in this commit.",
 "F6": "A session opened with GitHub can view, scan, review, decline, edit and choose repos. It cannot publish, retract, share, publish an identity link, add or remove a GitHub account, or forget the account. For those actions the app asks for ATProto sign-in first and writes nothing to the PDS before it.",
 "F60": "Builds the ATProto case at sign-in and at step-up, and reads the authority out of the resolved session.",
