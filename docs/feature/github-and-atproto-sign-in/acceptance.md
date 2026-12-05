@@ -345,6 +345,219 @@ The kept older file holds such a session, but not the cookie that would let a br
 
 nw\-solution\-architect\, design owner of github\-and\-atproto\-sign\-in for the first public surface that tells one session\'s rights from another \(slice S2\)\, with nw\-functional\-software\-crafter for a kept older file that also carries the browser\'s side of such a session\.
 
+##### Covers
+
+P1
+
+```text
+Every shape her evidence can take when she asks to publish about one of her repos: the account connected at GitHub or not, her bio naming her or not, a profile link naming her or not, and the repo's owner among her accounts or not.
+```
+
+```text
+She may publish exactly when the repo is hers to publish and at least one of the three sources names her, with no source outranking another; a connection alone is enough with a blank bio and no links, and nothing lets her publish about a repo whose owner is not one of her accounts.
+```
+
+```text
+Proving an account once, any of the three ways, is enough to publish about her own repos, and never about anybody else's.
+```
+
+##### Disposition
+
+Tested
+
+crates\/claim\-domain\/src\/authority\.rs\:\:authority\:\:authority\_file\_tests\:\:gate\_and\_cli\_agree\:\:a\_connected\_account\_publishes\_with\_a\_blank\_bio\_and\_no\_profile\_links
+
+```text
+This is the decision read over generated evidence, so it cannot see a request that never reaches the decision; the publishing scenarios are the party that drives the app.
+```
+
+###### Obligations
+
+
+
+
+
+##### Covers
+
+P1
+
+```text
+Two people and one GitHub account, over every state that account's rows can already be in for the first person: nothing, proved by its bio, unproved, connected at GitHub, or both; the second person then adds or connects it.
+```
+
+```text
+At most one of them holds the account as claimed, counting a bio proof and a GitHub connection alike, and an add that is refused changes no row of either person.
+```
+
+```text
+Nobody can take over an account that is already somebody's, and a refused attempt costs the person who holds it nothing.
+```
+
+##### Disposition
+
+Tested
+
+crates\/adapter\-review\-store\/src\/github\_accounts\.rs\:\:a\_verified\_github\_id\_belongs\_to\_one\_did\_only
+
+```text
+It reads the store's own rows, so it cannot see a page that offers the add; her accounts page is read by the connect scenarios.
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P1
+
+```text
+Her file as an older build of the app left it, with and without accounts, sessions, scans, choices and imports in it, opened by the build that carries the upgrade.
+```
+
+```text
+Every fact the older build had recorded is read back unchanged, and each session that was already open keeps the authority it in fact had, so nobody is signed out by the upgrade.
+```
+
+```text
+An upgrade of the app costs her nothing she had and nobody their session.
+```
+
+##### Disposition
+
+Tested
+
+crates\/adapter\-review\-store\/tests\/migration\_v1\_to\_v2\.rs\:\:the\_update\_keeps\_every\_row\_copies\_links\_and\_backfills\_sources
+
+```text
+It reads the file through the store, so it cannot see her pages; the scenario that opens the kept older file with her own pages is the party that reads those.
+```
+
+###### Obligations
+
+
+
+
+##### Covers
+
+P1
+
+```text
+A return from GitHub carrying an authorization, used once and then again, and used at times from the moment it was made to twice its ten-minute life.
+```
+
+```text
+It is answered only on its first use and only strictly inside those ten minutes; a second use, and a use at or after the expiry, are refused and change nothing.
+```
+
+```text
+An approval she gave at GitHub can be used once, briefly, and never again by anybody who gets hold of it later.
+```
+
+##### Disposition
+
+Tested
+
+crates\/review\-domain\/src\/github\_auth\.rs\:\:an\_authorization\_answers\_before\_its\_expiry\_and\_nothing\_at\_or\_after\_it
+
+```text
+It reads the decision over generated times, so the clock the app actually keeps is not read here; the store's own test takes the authorization exactly once against the real file.
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P1
+
+```text
+Everything GitHub can answer when the app asks who holds an approval: a well-formed answer, one with no account number, one whose number is zero, one with no login or an empty login, one carrying an access token, and answers that are not readable at all.
+```
+
+```text
+An identity is taken only from an answer carrying a positive account number and a non-empty login; nothing else is taken, and no token is ever part of what is taken.
+```
+
+```text
+Nothing GitHub answers can make the app think she is somebody else, and no token of hers is kept from that answer.
+```
+
+##### Disposition
+
+Tested
+
+crates\/adapter\-github\/src\/client\.rs\:\:client\:\:tests\:\:person\_profile\_carries\_the\_numeric\_github\_id
+
+```text
+It reads the answer, not the request, so what the app asks for and which token it carries are read by the connect scenarios at GitHub's own surfaces.
+```
+
+###### Obligations
+
+
+
+
+
+##### Covers
+
+P1
+
+```text
+Every place in the app's own sources that could write to her accounts.
+```
+
+```text
+Only the two routes that own her accounts write to them; a route that names no write call at all is reported rather than passing unnoticed.
+```
+
+```text
+Her accounts change only where she acts on them, not from somewhere else in the app.
+```
+
+##### Disposition
+
+Tested
+
+xtask\/src\/check\_arch\/review\_accounts\_write\_only\_in\_github\_route\.rs
+
+```text
+It reads the app's own sources, so nothing about another program writing to the file is read here.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P1
+
+```text
+Every place in the app that could make a piece of evidence about who owns an account.
+```
+
+```text
+Evidence is built only where a read of the store or of GitHub happens, never in a page, a route or a domain function, so nothing a request carries can pass for proof.
+```
+
+```text
+Nobody can claim an account by putting something in a form or a web address.
+```
+
+##### Disposition
+
+Tested
+
+xtask\/src\/check\_arch\/authority\_evidence\_only\_from\_adapters\.rs
+
+```text
+It reads where the values are built, not what the publish gate then does with them; the gate's own decision is read over generated evidence.
+```
+
+###### Obligations
+
+
 ### S2
 
 ##### Covers
@@ -519,6 +732,452 @@ No public surface hands one browser another browser's session. A scenario can se
 ```
 
 nw\-functional\-software\-crafter for the declared application\-level law over starting a session and stepping up \(crates\/openlore\-review\-app\/src\/routes\/signin\.rs\)\, with nw\-solution\-architect as the design owner if a public surface for it is wanted instead\.
+
+##### Covers
+
+P4
+
+```text
+Every session the app can hold, over both kinds of sign-in and every owner, including a session opened with GitHub for a person whose own name is there and one with no GitHub account recorded against it.
+```
+
+```text
+A session that was not opened with an ATProto account yields no means to write to anybody's repo at all, and one that was yields it for exactly its own owner and nobody else.
+```
+
+```text
+Nothing that was not her own ATProto sign-in can write in her name, and her own sign-in writes only in hers.
+```
+
+##### Disposition
+
+Tested
+
+crates\/review\-domain\/src\/session\.rs\:\:session\:\:tests\:\:only\_an\_atproto\_session\_yields\_a\_witness\_and\_only\_for\_its\_own\_owner
+
+```text
+It reads the decision over generated sessions, so it cannot see which pages ask for it; the scenarios that try every forbidden action through the app are the party that reads those.
+```
+
+###### Obligations
+
+
+
+
+##### Covers
+
+P4
+
+```text
+Every page of the app, listed from the routes it answers, against what each one needs: an ATProto sign-in, any sign-in, or nothing.
+```
+
+```text
+Every page is listed exactly once with the authority the product names for it, the pages needing an ATProto sign-in are exactly the ones the product names, the open pages are exactly the ones the product names, and a page added later cannot be left undeclared.
+```
+
+```text
+No page of the app can quietly let a session do more than the product says it may.
+```
+
+##### Disposition
+
+Tested
+
+crates\/openlore\-review\-app\/src\/routes\/signin\.rs\:\:every\_page\_needs\_exactly\_the\_authority\_the\_product\_names
+
+```text
+It reads the list, not the pages themselves, so what a person is actually shown when a page refuses her is read by the scenarios that press each action.
+```
+
+###### Obligations
+
+
+
+
+##### Covers
+
+P2
+
+```text
+A return from GitHub for either reason it can be asked for, arriving in the browser the authorization was bound to, in another browser, or in none, carrying either the authorization that was made or an unknown one, for a GitHub account that is linked to somebody or to nobody.
+```
+
+```text
+A return asked for to sign in opens a session and records no account; a return asked for to connect records the account and opens no session; a return arriving in a browser the authorization was not bound to does neither.
+```
+
+```text
+An approval she gave for one reason cannot be spent on the other, and one that arrives in somebody else's browser does nothing at all.
+```
+
+##### Disposition
+
+Tested
+
+crates\/review\-domain\/src\/github\_auth\.rs\:\:a\_return\_does\_what\_its\_purpose\_says\_and\_nothing\_else
+
+```text
+It reads the decision, so the cookie the browser actually carries and the page she lands on are read by the connect and sign-in scenarios.
+```
+
+###### Obligations
+
+
+
+
+##### Covers
+
+P4
+
+```text
+Sequences of sign-ins, steps up, sign-outs and sessions running out, over two people and two browsers.
+```
+
+```text
+No session ever changes the kind of sign-in it was written with: a step up writes a new one and ends the old, so a cookie taken before it carries nothing afterwards.
+```
+
+```text
+A copy of her session taken before she signed in with ATProto can never be used to write in her name.
+```
+
+##### Disposition
+
+Tested
+
+crates\/openlore\-review\-app\/src\/routes\/signin\.rs\:\:no\_cookie\_resolves\_to\_an\_authority\_it\_was\_not\_written\_with
+
+```text
+It reads what each cookie resolves to, so what she sees when she steps up is read by the scenario that publishes after signing in.
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P4
+
+```text
+Every place in the app's own sources that could write to somebody's ATProto repo.
+```
+
+```text
+A write is reachable only with the means that an ATProto session alone yields; that means is built in one place, cannot be made from parts, cannot be read in from anywhere, and a write function that does not take it is reported.
+```
+
+```text
+A session opened with GitHub cannot write in her repo, by the shape of the app and not only by its checks.
+```
+
+##### Disposition
+
+Tested
+
+xtask\/src\/check\_arch\/pds\_write\_needs\_write\_witness\.rs
+
+```text
+It reads the app's own sources, so it says nothing about what another program could do to her file.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P4
+
+```text
+The place in the app that answers what each page needs.
+```
+
+```text
+It names every page the app has and holds no catch-all answer, so a page added later cannot be served without saying what it needs.
+```
+
+```text
+A page added to the app later cannot be open by accident.
+```
+
+##### Disposition
+
+Tested
+
+xtask\/src\/check\_arch\/every\_page\_route\_declares\_its\_authority\.rs
+
+```text
+It reads that every page is named, not that the right one is named for each: which pages need an ATProto sign-in is read by the list the product names.
+```
+
+###### Obligations
+
+
+### S3
+
+##### Covers
+
+P5
+
+```text
+Priya is signed in with her GitHub account in one browser and with her ATProto account in another, with the suggestions of her finished scan waiting for her. In the second browser she removes that GitHub account from her accounts and confirms.
+```
+
+```text
+The browser she opened with GitHub opens nothing any more and asks her to sign in; the browser she opened with her ATProto account is still hers, with the same suggestions waiting.
+```
+
+```text
+Taking a GitHub account's access away shuts out whoever holds it, at once, and costs her nothing of her own.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_github\_access\_removed\.rs\:\:removing\_her\_github\_account\_ends\_the\_sessions\_it\_opened
+
+```text
+An app that also ended the GitHub sessions another person's accounts had opened would still pass: only her own two browsers are read here. An app that ended her GitHub session by signing out every session in the app would fail, because her ATProto browser is read back as still hers.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P5
+
+```text
+She removed that GitHub account from her accounts. Somebody who is signed in to GitHub as that same account then presses the GitHub sign-in and approves at GitHub.
+```
+
+```text
+They are signed in to nothing: no cookie of the app, no queue, and the page asks for an ATProto handle instead. Her accounts list the account no more.
+```
+
+```text
+After she takes it away, that GitHub account is a way in to nothing.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_github\_access\_removed\.rs\:\:after\_she\_removes\_it\_that\_github\_account\_opens\_nothing
+
+```text
+The refusal could come from the account no longer being listed for her rather than from the link being gone, and the row cannot tell the two apart. An app that refused this sign-in while keeping something of the old link in its file would also pass, as long as no page of hers shows it.
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P5
+
+```text
+Priya is signed in with her GitHub account in one browser and with her ATProto account in another, with her suggestions waiting. She asks the app to forget her account and confirms.
+```
+
+```text
+Both browsers open nothing and ask her to sign in. When she signs in again, her queue is empty and no GitHub account is listed.
+```
+
+```text
+Asking to be forgotten shuts every way in and leaves nothing of hers behind.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_github\_access\_removed\.rs\:\:being\_forgotten\_ends\_every\_session\_and\_leaves\_nothing\_of\_hers
+
+```text
+An app that kept rows of hers in its own file that no page can reach would still pass: what this row reads is what a person signing in again can find. The whole-table reading belongs to the store's own purge tests.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P5
+
+```text
+She asked the app to forget her account. Somebody who is signed in to GitHub as her GitHub account then presses the GitHub sign-in and approves at GitHub.
+```
+
+```text
+They are signed in to nothing: no cookie of the app, no queue, and the page asks for an ATProto handle instead.
+```
+
+```text
+Being forgotten also closes the GitHub door she had opened.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_github\_access\_removed\.rs\:\:after\_she\_is\_forgotten\_her\_github\_account\_opens\_nothing
+
+```text
+As in the row about the removed account, the refusal's reason is not read: an app that refused because it knows nothing of that account at all, and one that refused because her account is gone, both pass.
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P5
+
+```text
+She went to GitHub to connect an account and, while she was at GitHub's screen, she asked the app in another browser to forget her account. Then she approves at GitHub and comes back.
+```
+
+```text
+The browser she comes back in opens nothing and asks her to sign in, and signing in again gives her an empty queue and no GitHub account: what she left in flight brings nothing back.
+```
+
+```text
+Nothing she had half-started before being forgotten can bring her account back.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_github\_access\_removed\.rs\:\:a\_return\_from\_github\_brings\_nothing\_back\_after\_she\_is\_forgotten
+
+```text
+An app that kept the authorization she left in flight in its own file, but never acted on it, would still pass: the row reads that nothing came back, not that the row is gone. The store's purge tests read the table itself.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P5
+
+```text
+The confirmation she reads before she removes a linked GitHub account.
+```
+
+```text
+It tells her that the sessions this GitHub account opened will end.
+```
+
+```text
+She is told, before she confirms, that whoever is signed in with that GitHub account will be shut out.
+```
+
+##### Disposition
+
+NotTested
+
+```text
+It is wording, and no test of this feature pins user-facing wording: the design forbids a phrase or regex assertion over view text, so a scenario reads what the removal does and not what the page says about it.
+```
+
+nw\-solution\-architect\, design owner of the confirmation wording\, with source\-blind EXAMINE as the reader who judges whether she is told\.
+
+##### Covers
+
+P5
+
+```text
+Two people, two GitHub accounts and a handful of sessions over every way a session can belong to somebody and have been opened: one of them removes one account.
+```
+
+```text
+No live session names the removed account as the one that opened it, and the account's own rows for that person are gone; the sessions and accounts of everybody else, and that person's own ATProto session, are untouched.
+```
+
+```text
+Taking one GitHub account's access away shuts out exactly what it opened, and nothing else of hers or of anybody else's.
+```
+
+##### Disposition
+
+Tested
+
+crates\/adapter\-review\-store\/src\/removal\.rs\:\:removal\:\:tests\:\:removing\_an\_account\_deletes\_only\_its\_owners\_pending\_suggestions
+
+```text
+It reads the rows, so what the browser holding such a session then sees is read by the scenario that asks for her queue again after the removal.
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P5
+
+```text
+A person asking to be forgotten, with another person holding a row in every table that names an owner, including an authorization left in flight at GitHub.
+```
+
+```text
+No row naming her is left in any of those tables, the authorization she left in flight included, and every row of the other person is exactly as it was.
+```
+
+```text
+Asking to be forgotten leaves nothing of hers anywhere in the app, and costs nobody else a thing.
+```
+
+##### Disposition
+
+Tested
+
+crates\/adapter\-review\-store\/src\/purge\.rs\:\:purge\:\:tests\:\:purge\_touches\_only\_the\_owners\_rows
+
+```text
+It reads the tables, so what a person signing in again can find is read by the scenario that signs her in after she is forgotten.
+```
+
+###### Obligations
+
+
+
+
+##### Covers
+
+P5
+
+```text
+Every piece of the app's own store code that reads or writes her rows, and every place a delete can be written.
+```
+
+```text
+Every statement names the owner it is for, or the one key that stands for her, and the delete that ends the sessions a GitHub account opened lives only in the module that owns removals.
+```
+
+```text
+Nothing in the app can reach across from one person's rows to another's.
+```
+
+##### Disposition
+
+Tested
+
+xtask\/src\/check\_arch\/review\_app\_source\_rules\.rs
+
+```text
+It reads the statements, not what they do, so whether a removal actually ends the right sessions is read by the store's own removal tests and by the scenarios.
+```
+
+###### Obligations
+
 
 ## Expectations
 

@@ -744,3 +744,113 @@ pub fn then_nothing_of_hers_changed(
          HOW: refuse the return before anything is written."
     );
 }
+
+// =============================================================================
+// Taking a GitHub account's access away
+// =============================================================================
+
+/// The two browsers she is signed in to the app in: one she opened with her
+/// GitHub account, one with her ATProto account.
+pub struct HerTwoBrowsers {
+    pub with_github: Browser,
+    pub with_atproto: Browser,
+}
+
+/// GIVEN she is signed in with her GitHub account in one browser and with her
+/// ATProto account in another, with the suggestions of a finished scan
+/// waiting for her (the sign-in scenario's `given + when`, twice over).
+pub fn given_signed_in_both_ways(world: &GithubSignInWorld, persona: Persona) -> HerTwoBrowsers {
+    let with_atproto = given_github_account_connected_with_a_full_queue(world, persona);
+    let with_github = given_signed_in_with_github(world, persona);
+    HerTwoBrowsers {
+        with_github,
+        with_atproto,
+    }
+}
+
+/// WHEN she asks the app to forget her account and confirms.
+pub fn when_forgets_her_account(browser: &mut Browser) -> &Page {
+    super::world::when_opens_forget_me(browser);
+    browser.press("Yes, forget me")
+}
+
+/// GIVEN she took that GitHub account's access away: she removed it from her
+/// accounts while signed in with her ATProto account.
+pub fn given_she_removed_that_github_account(
+    world: &GithubSignInWorld,
+    persona: Persona,
+) -> HerTwoBrowsers {
+    let mut both = given_signed_in_both_ways(world, persona);
+    super::repos_and_accounts::when_removes_account(&mut both.with_atproto, account_of(persona));
+    both
+}
+
+/// GIVEN she asked the app to forget her account altogether.
+pub fn given_she_asked_the_app_to_forget_her(
+    world: &GithubSignInWorld,
+    persona: Persona,
+) -> HerTwoBrowsers {
+    let mut both = given_signed_in_both_ways(world, persona);
+    when_forgets_her_account(&mut both.with_atproto);
+    both
+}
+
+/// GIVEN she left for GitHub to connect an account and, while she was at
+/// GitHub's screen, she asked the app in another browser to forget her
+/// account; the browser waiting at GitHub is returned.
+pub fn given_she_was_forgotten_while_she_was_at_github(
+    world: &GithubSignInWorld,
+    persona: Persona,
+) -> Browser {
+    let mut both = given_signed_in_both_ways(world, persona);
+    when_asks_to_connect_github(&mut both.with_atproto);
+    let mut elsewhere = given_signed_in(&world.app, persona);
+    when_forgets_her_account(&mut elsewhere);
+    both.with_atproto
+}
+
+/// Which listed account is this person's.
+pub fn account_of(persona: Persona) -> Account {
+    match persona {
+        Persona::Priya => Account::Priyaraman,
+        Persona::Dmitri => Account::Dvolkov,
+        Persona::Aisha => Account::Aishab,
+        Persona::Sam => Account::Samortega,
+    }
+}
+
+/// THEN the session this browser holds opens nothing any more: it is asked to
+/// sign in again, with her ATProto account.
+pub fn then_her_browser_opens_nothing(browser: &mut Browser) {
+    assert!(
+        !has_session(browser),
+        "WHAT: this browser still opens her account.\n\
+         WHY: taking that GitHub account's access away ends the sessions it \
+         opened, at once and not in thirty days.\n\
+         HOW: end those sessions with the account.\n--- page ---\n{}",
+        browser.page.text()
+    );
+    let page = browser.open("/").clone();
+    then_asked_to_sign_in_with_atproto_first("open her queue again", &page);
+}
+
+/// THEN the app holds nothing of hers: signing in again gives her an empty
+/// queue and no GitHub account.
+pub fn then_the_app_holds_nothing_of_hers(world: &GithubSignInWorld, persona: Persona) {
+    let mut again = given_signed_in(&world.app, persona);
+    let queue = super::world::pending_on_queue(&mut again);
+    assert!(
+        queue.is_empty(),
+        "WHAT: her queue still holds {queue:?}.\n\
+         WHY: after she asks to be forgotten the app keeps nothing of hers.\n\
+         HOW: leave no row of hers behind."
+    );
+    let accounts = super::repos_and_accounts::account_list(&mut again);
+    assert!(
+        accounts.is_empty(),
+        "WHAT: her GitHub accounts are still listed: {accounts:?}.\n\
+         WHY: after she asks to be forgotten the app keeps no account of hers, \
+         and nothing she left in flight may bring one back.\n\
+         HOW: leave no row of hers behind, in flight or recorded."
+    );
+}
