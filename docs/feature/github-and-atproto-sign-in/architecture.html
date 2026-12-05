@@ -349,6 +349,11 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>The frozen store fixtures are committed with git add -f against the blanket *.duckdb and *.duckdb.wal ignore, which is the repository&#x27;s existing precedent: tests/fixtures/review-app-store-v1/store/review-app.duckdb and its WAL are force-added with no .gitignore negation. The v2 pair is committed the same way, so .gitignore is no longer a target of this feature; the negation I proposed is subtracted rather than shipped. It would guard a future freeze in this directory, and there is no future freeze to guard: the regenerator refuses unless the build writes schema v2, so once v3 is this build&#x27;s version the bytes cannot be rewritten by construction. Residue, recorded not fixed: a fixture directory added by some later feature can be silently ignored again, and the control that caught it this time was the oracle reviewer comparing the declared supports against what git holds, not a rule. If that recurs, the negation is the cheap fix and this is its named incident.
 </code></pre>
 
+<h4>K19</h4>
+
+<pre><code>Not a target after all: forgetting the account needs ATProto authority, and that need is one row of the route-authority table in routes/signin.rs, not an edit to this file. The route table being the single place a per-route need is expressed is exactly why; the earlier row was my own duplicate of a decision already made elsewhere.
+</code></pre>
+
 <h3>Reuse</h3>
 
 <p>None.</p>
@@ -3492,7 +3497,7 @@ cargo test -p openlore-review-app --test review_app_repos_and_accounts_core
 
 <p>Extend</p>
 
-<pre><code>NewWebSession becomes a two-case sum, WebSession carries the authority and the opening GitHub account, and SessionPort start takes the sum.
+<pre><code>NewWebSession becomes a two-case sum, WebSession carries the authority and the opening GitHub account, and the accounts reader gains oauth_connected_owner: the one read that answers which DID an OAuth-connected GitHub id belongs to. That read is a method on the existing accounts reader, not a new port: it asks the same question about the same table as the reads already there.
 </code></pre>
 
 <p>crates/adapter-review-store/src/sessions.rs</p>
@@ -3551,32 +3556,25 @@ cargo test -p openlore-review-app --test review_app_repos_and_accounts_core
 <pre><code>Same, for publishing an identity link.
 </code></pre>
 
-<p>crates/openlore-review-app/src/routes/settings.rs</p>
-
-<p>Extend</p>
-
-<pre><code>Forgetting the account needs ATProto authority.
-</code></pre>
-
 <p>crates/openlore-review-app/src/http.rs</p>
 
 <p>Extend</p>
 
-<pre><code>Carries the new state cookie through the page request, as it already carries the session cookie.
+<pre><code>Extended on the REPLY side, not the request side: a reply carries an ordered list of Set-Cookie headers instead of at most one, so a single reply can start the new session and clear the spent state binding in the same response. Without the list, the step-up and the GitHub return would each need two round trips or would leave a spent binding in the browser. The request side already carried the cookies it needed.
 </code></pre>
 
 <p>crates/review-domain/src/views/landing.rs</p>
 
 <p>Extend</p>
 
-<pre><code>The Sign in with GitHub action beside the handle field.
+<pre><code>The Sign in with GitHub action beside the handle field, offered unconditionally. The page cannot know whether this visitor&#x27;s GitHub account is connected to an account here without sending her to GitHub first, so hiding or disabling the door would need a guess about who she is; an unconnected account is refused on return with its own message, which is where the fact is actually known.
 </code></pre>
 
 <p>crates/review-domain/src/views/queue.rs</p>
 
 <p>Extend</p>
 
-<pre><code>The step-up prompt a GitHub session sees for an action it may not take, naming what is unchanged.
+<pre><code>The step-up prompt a GitHub session sees. It names the KINDS of action that need an ATProto sign-in, not the single action that was just tried: the page is reached from seven routes, the person&#x27;s next move is usually a different one of them, and naming the kinds tells her what the session can and cannot do rather than making her discover it one refusal at a time. It also states what is unchanged.
 </code></pre>
 
 <p>crates/openlore-review-app/Cargo.toml</p>
@@ -3605,6 +3603,48 @@ cargo test -p openlore-review-app --test review_app_repos_and_accounts_core
 <p>Extend</p>
 
 <pre><code>Registers the two new rules in the check-arch run list, where every existing rule is registered.
+</code></pre>
+
+<p>crates/adapter-review-store/src/github_accounts.rs</p>
+
+<p>Extend</p>
+
+<pre><code>oauth_connected_owner: given a GitHub numeric id, answer the one DID that has it connected and OAuth-proven, or nothing. The GitHub sign-in arm needs this read and the earlier target list did not name it. It belongs on the existing accounts reader beside the reads of the same table, so no new port and no new adapter appear.
+</code></pre>
+
+<p>crates/openlore-review-app/src/routes/confirm.rs</p>
+
+<p>Extend</p>
+
+<pre><code>The confirm path holds the write witness instead of a bare owner DID, so the owner a confirm acts for and the authority it acts with cannot come apart; the step-up answer is given before any plan is taken. The earlier target list missed this file: the witness had to reach the four writes through it.
+</code></pre>
+
+<p>crates/openlore-review-app/src/wiring.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Two new log events, a GitHub sign-in started and a step-up asked, and the refusal reason for a GitHub account connected to no account here. Each carries no browser, no state value, no DID and not even which action was refused.
+</code></pre>
+
+<p>crates/review-domain/src/signin.rs</p>
+
+<p>Extend</p>
+
+<pre><code>SignInFailure gains GithubNotConnected, the refusal for a GitHub account that is connected to no account here, so the sign-in refusals stay one closed sum with one message per case.
+</code></pre>
+
+<p>crates/adapter-review-store/src/kpi.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Its session fixtures move to the NewWebSession::Atproto case, which is what they always were; the two-case sum makes that explicit. No behaviour of this module changes.
+</code></pre>
+
+<p>crates/adapter-review-store/src/purge.rs</p>
+
+<p>Extend</p>
+
+<pre><code>Its session fixtures move to the NewWebSession::Atproto case, which is what they always were; the two-case sum makes that explicit. No behaviour of this module changes.
 </code></pre>
 
 <p>tests/acceptance/review_app_github_sign_in.rs</p>
@@ -3696,13 +3736,13 @@ cargo test -p openlore-review-app --test review_app_core
 <pre><code>Declares the new module.
 </code></pre>
 
-<p>NewWebSession</p>
+<p>oauth_connected_owner</p>
 
-<p>crates/review-ports/src/lib.rs:213</p>
+<p>crates/review-ports/src/lib.rs:382</p>
 
 <p>Extend</p>
 
-<pre><code>NewWebSession becomes a two-case sum, WebSession carries the authority and the opening GitHub account, and SessionPort start takes the sum.
+<pre><code>NewWebSession becomes a two-case sum, WebSession carries the authority and the opening GitHub account, and the accounts reader gains oauth_connected_owner: the one read that answers which DID an OAuth-connected GitHub id belongs to. That read is a method on the existing accounts reader, not a new port: it asks the same question about the same table as the reads already there.
 </code></pre>
 
 <p>START_WEB_SESSION</p>
@@ -3768,22 +3808,13 @@ cargo test -p openlore-review-app --test review_app_core
 <pre><code>Same, for publishing an identity link.
 </code></pre>
 
-<p>confirm_forget_me</p>
+<p>set_cookies</p>
 
-<p>crates/openlore-review-app/src/routes/settings.rs:37</p>
-
-<p>Extend</p>
-
-<pre><code>Forgetting the account needs ATProto authority.
-</code></pre>
-
-<p>PageRequest</p>
-
-<p>crates/openlore-review-app/src/http.rs:1</p>
+<p>crates/openlore-review-app/src/http.rs:184</p>
 
 <p>Extend</p>
 
-<pre><code>Carries the new state cookie through the page request, as it already carries the session cookie.
+<pre><code>Extended on the REPLY side, not the request side: a reply carries an ordered list of Set-Cookie headers instead of at most one, so a single reply can start the new session and clear the spent state binding in the same response. Without the list, the step-up and the GitHub return would each need two round trips or would leave a spent binding in the browser. The request side already carried the cookies it needed.
 </code></pre>
 
 <p>SIGN_IN_LABEL</p>
@@ -3792,7 +3823,7 @@ cargo test -p openlore-review-app --test review_app_core
 
 <p>Extend</p>
 
-<pre><code>The Sign in with GitHub action beside the handle field.
+<pre><code>The Sign in with GitHub action beside the handle field, offered unconditionally. The page cannot know whether this visitor&#x27;s GitHub account is connected to an account here without sending her to GitHub first, so hiding or disabling the door would need a guess about who she is; an unconnected account is refused on return with its own message, which is where the fact is actually known.
 </code></pre>
 
 <p>not_yours_message</p>
@@ -3801,7 +3832,7 @@ cargo test -p openlore-review-app --test review_app_core
 
 <p>Extend</p>
 
-<pre><code>The step-up prompt a GitHub session sees for an action it may not take, naming what is unchanged.
+<pre><code>The step-up prompt a GitHub session sees. It names the KINDS of action that need an ATProto sign-in, not the single action that was just tried: the page is reached from seven routes, the person&#x27;s next move is usually a different one of them, and naming the kinds tells her what the session can and cannot do rather than making her discover it one refusal at a time. It also states what is unchanged.
 </code></pre>
 
 <p>openlore-review-app</p>
@@ -3849,6 +3880,60 @@ cargo test -p openlore-review-app --test review_app_core
 <pre><code>No existing module owns starting a GitHub sign-in and opening a session from its return: the repository has one sign-in door and routes/signin.rs owns that one. Slice S1 creates this module for the connect side and this slice adds the sign-in arm beside it, so the two GitHub OAuth starts and the one callback stay in one place instead of being split between a new module and the ATProto sign-in route.
 </code></pre>
 
+<p>oauth_connected_owner</p>
+
+<p>crates/adapter-review-store/src/github_accounts.rs:178</p>
+
+<p>Extend</p>
+
+<pre><code>oauth_connected_owner: given a GitHub numeric id, answer the one DID that has it connected and OAuth-proven, or nothing. The GitHub sign-in arm needs this read and the earlier target list did not name it. It belongs on the existing accounts reader beside the reads of the same table, so no new port and no new adapter appear.
+</code></pre>
+
+<p>take_confirmed_plan</p>
+
+<p>crates/openlore-review-app/src/routes/confirm.rs:46</p>
+
+<p>Extend</p>
+
+<pre><code>The confirm path holds the write witness instead of a bare owner DID, so the owner a confirm acts for and the authority it acts with cannot come apart; the step-up answer is given before any plan is taken. The earlier target list missed this file: the witness had to reach the four writes through it.
+</code></pre>
+
+<p>StepUpAsked</p>
+
+<p>crates/openlore-review-app/src/wiring.rs:123</p>
+
+<p>Extend</p>
+
+<pre><code>Two new log events, a GitHub sign-in started and a step-up asked, and the refusal reason for a GitHub account connected to no account here. Each carries no browser, no state value, no DID and not even which action was refused.
+</code></pre>
+
+<p>GithubNotConnected</p>
+
+<p>crates/review-domain/src/signin.rs:116</p>
+
+<p>Extend</p>
+
+<pre><code>SignInFailure gains GithubNotConnected, the refusal for a GitHub account that is connected to no account here, so the sign-in refusals stay one closed sum with one message per case.
+</code></pre>
+
+<p>NewWebSession</p>
+
+<p>crates/adapter-review-store/src/kpi.rs:201</p>
+
+<p>Extend</p>
+
+<pre><code>Its session fixtures move to the NewWebSession::Atproto case, which is what they always were; the two-case sum makes that explicit. No behaviour of this module changes.
+</code></pre>
+
+<p>NewWebSession</p>
+
+<p>crates/adapter-review-store/src/purge.rs:119</p>
+
+<p>Extend</p>
+
+<pre><code>Its session fixtures move to the NewWebSession::Atproto case, which is what they always were; the two-case sum makes that explicit. No behaviour of this module changes.
+</code></pre>
+
 <h5>Impact</h5>
 
 <p>source module</p>
@@ -3875,7 +3960,7 @@ cargo test -p openlore-review-app --test review_app_core
 
 <p>Changed</p>
 
-<pre><code>NewWebSession becomes a two-case sum, WebSession carries the authority and the opening GitHub account, and SessionPort start takes the sum.
+<pre><code>NewWebSession becomes a two-case sum, WebSession carries the authority and the opening GitHub account, and the accounts reader gains oauth_connected_owner: the one read that answers which DID an OAuth-connected GitHub id belongs to. That read is a method on the existing accounts reader, not a new port: it asks the same question about the same table as the reads already there.
 </code></pre>
 
 <p>source module</p>
@@ -3952,20 +4037,11 @@ cargo test -p openlore-review-app --test review_app_core
 
 <p>source module</p>
 
-<p>crates/openlore-review-app/src/routes/settings.rs:37</p>
+<p>crates/openlore-review-app/src/http.rs:184</p>
 
 <p>Changed</p>
 
-<pre><code>Forgetting the account needs ATProto authority.
-</code></pre>
-
-<p>source module</p>
-
-<p>crates/openlore-review-app/src/http.rs:1</p>
-
-<p>Changed</p>
-
-<pre><code>Carries the new state cookie through the page request, as it already carries the session cookie.
+<pre><code>Extended on the REPLY side, not the request side: a reply carries an ordered list of Set-Cookie headers instead of at most one, so a single reply can start the new session and clear the spent state binding in the same response. Without the list, the step-up and the GitHub return would each need two round trips or would leave a spent binding in the browser. The request side already carried the cookies it needed.
 </code></pre>
 
 <p>source module</p>
@@ -3974,7 +4050,7 @@ cargo test -p openlore-review-app --test review_app_core
 
 <p>Changed</p>
 
-<pre><code>The Sign in with GitHub action beside the handle field.
+<pre><code>The Sign in with GitHub action beside the handle field, offered unconditionally. The page cannot know whether this visitor&#x27;s GitHub account is connected to an account here without sending her to GitHub first, so hiding or disabling the door would need a guess about who she is; an unconnected account is refused on return with its own message, which is where the fact is actually known.
 </code></pre>
 
 <p>source module</p>
@@ -3983,7 +4059,7 @@ cargo test -p openlore-review-app --test review_app_core
 
 <p>Changed</p>
 
-<pre><code>The step-up prompt a GitHub session sees for an action it may not take, naming what is unchanged.
+<pre><code>The step-up prompt a GitHub session sees. It names the KINDS of action that need an ATProto sign-in, not the single action that was just tried: the page is reached from seven routes, the person&#x27;s next move is usually a different one of them, and naming the kinds tells her what the session can and cannot do rather than making her discover it one refusal at a time. It also states what is unchanged.
 </code></pre>
 
 <p>build metadata</p>
@@ -4020,6 +4096,60 @@ cargo test -p openlore-review-app --test review_app_core
 <p>Changed</p>
 
 <pre><code>Registers the two new rules.
+</code></pre>
+
+<p>source module</p>
+
+<p>crates/adapter-review-store/src/github_accounts.rs:178</p>
+
+<p>Changed</p>
+
+<pre><code>oauth_connected_owner: given a GitHub numeric id, answer the one DID that has it connected and OAuth-proven, or nothing. The GitHub sign-in arm needs this read and the earlier target list did not name it. It belongs on the existing accounts reader beside the reads of the same table, so no new port and no new adapter appear.
+</code></pre>
+
+<p>source module</p>
+
+<p>crates/openlore-review-app/src/routes/confirm.rs:46</p>
+
+<p>Changed</p>
+
+<pre><code>The confirm path holds the write witness instead of a bare owner DID, so the owner a confirm acts for and the authority it acts with cannot come apart; the step-up answer is given before any plan is taken. The earlier target list missed this file: the witness had to reach the four writes through it.
+</code></pre>
+
+<p>source module</p>
+
+<p>crates/openlore-review-app/src/wiring.rs:123</p>
+
+<p>Changed</p>
+
+<pre><code>Two new log events, a GitHub sign-in started and a step-up asked, and the refusal reason for a GitHub account connected to no account here. Each carries no browser, no state value, no DID and not even which action was refused.
+</code></pre>
+
+<p>source module</p>
+
+<p>crates/review-domain/src/signin.rs:116</p>
+
+<p>Changed</p>
+
+<pre><code>SignInFailure gains GithubNotConnected, the refusal for a GitHub account that is connected to no account here, so the sign-in refusals stay one closed sum with one message per case.
+</code></pre>
+
+<p>source module</p>
+
+<p>crates/adapter-review-store/src/kpi.rs:201</p>
+
+<p>Changed</p>
+
+<pre><code>Its session fixtures move to the NewWebSession::Atproto case, which is what they always were; the two-case sum makes that explicit. No behaviour of this module changes.
+</code></pre>
+
+<p>source module</p>
+
+<p>crates/adapter-review-store/src/purge.rs:119</p>
+
+<p>Changed</p>
+
+<pre><code>Its session fixtures move to the NewWebSession::Atproto case, which is what they always were; the two-case sum makes that explicit. No behaviour of this module changes.
 </code></pre>
 
 <h5>Agreement</h5>

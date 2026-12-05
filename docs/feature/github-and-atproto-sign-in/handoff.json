@@ -290,8 +290,8 @@
 "C": 4,
 "D": 19,
 "E": 15,
-"F": 593,
-"K": 18,
+"F": 603,
+"K": 19,
 "L": 11,
 "N": 8,
 "P": 6,
@@ -947,6 +947,10 @@
 {
 "id": "K18",
 "text": "F565"
+},
+{
+"id": "K19",
+"text": "F594"
 }
 ],
 "constructors": [
@@ -2356,7 +2360,7 @@
 "decision": "Changed",
 "kind": "source module",
 "locator": "crates/review-ports/src/lib.rs:213",
-"reason": "F419"
+"reason": "F595"
 },
 {
 "decision": "Changed",
@@ -2409,26 +2413,20 @@
 {
 "decision": "Changed",
 "kind": "source module",
-"locator": "crates/openlore-review-app/src/routes/settings.rs:37",
-"reason": "F428"
-},
-{
-"decision": "Changed",
-"kind": "source module",
-"locator": "crates/openlore-review-app/src/http.rs:1",
-"reason": "F429"
+"locator": "crates/openlore-review-app/src/http.rs:184",
+"reason": "F596"
 },
 {
 "decision": "Changed",
 "kind": "source module",
 "locator": "crates/review-domain/src/views/landing.rs:34",
-"reason": "F430"
+"reason": "F597"
 },
 {
 "decision": "Changed",
 "kind": "source module",
 "locator": "crates/review-domain/src/views/queue.rs:60",
-"reason": "F431"
+"reason": "F598"
 },
 {
 "decision": "Changed",
@@ -2453,6 +2451,42 @@
 "kind": "architecture check",
 "locator": "xtask/src/check_arch.rs:422",
 "reason": "F442"
+},
+{
+"decision": "Changed",
+"kind": "source module",
+"locator": "crates/adapter-review-store/src/github_accounts.rs:178",
+"reason": "F599"
+},
+{
+"decision": "Changed",
+"kind": "source module",
+"locator": "crates/openlore-review-app/src/routes/confirm.rs:46",
+"reason": "F600"
+},
+{
+"decision": "Changed",
+"kind": "source module",
+"locator": "crates/openlore-review-app/src/wiring.rs:123",
+"reason": "F601"
+},
+{
+"decision": "Changed",
+"kind": "source module",
+"locator": "crates/review-domain/src/signin.rs:116",
+"reason": "F602"
+},
+{
+"decision": "Changed",
+"kind": "source module",
+"locator": "crates/adapter-review-store/src/kpi.rs:201",
+"reason": "F603"
+},
+{
+"decision": "Changed",
+"kind": "source module",
+"locator": "crates/adapter-review-store/src/purge.rs:119",
+"reason": "F603"
 }
 ],
 "reuse": [
@@ -2470,9 +2504,9 @@
 },
 {
 "decision": "Extend",
-"locator": "crates/review-ports/src/lib.rs:213",
-"reason": "F419",
-"symbol": "NewWebSession"
+"locator": "crates/review-ports/src/lib.rs:382",
+"reason": "F595",
+"symbol": "oauth_connected_owner"
 },
 {
 "decision": "Extend",
@@ -2518,26 +2552,20 @@
 },
 {
 "decision": "Extend",
-"locator": "crates/openlore-review-app/src/routes/settings.rs:37",
-"reason": "F428",
-"symbol": "confirm_forget_me"
-},
-{
-"decision": "Extend",
-"locator": "crates/openlore-review-app/src/http.rs:1",
-"reason": "F429",
-"symbol": "PageRequest"
+"locator": "crates/openlore-review-app/src/http.rs:184",
+"reason": "F596",
+"symbol": "set_cookies"
 },
 {
 "decision": "Extend",
 "locator": "crates/review-domain/src/views/landing.rs:34",
-"reason": "F430",
+"reason": "F597",
 "symbol": "SIGN_IN_LABEL"
 },
 {
 "decision": "Extend",
 "locator": "crates/review-domain/src/views/queue.rs:60",
-"reason": "F431",
+"reason": "F598",
 "symbol": "not_yours_message"
 },
 {
@@ -2569,6 +2597,42 @@
 "locator": "crates/openlore-review-app/src/routes/github_oauth.rs:1",
 "reason": "F441",
 "symbol": "github_oauth"
+},
+{
+"decision": "Extend",
+"locator": "crates/adapter-review-store/src/github_accounts.rs:178",
+"reason": "F599",
+"symbol": "oauth_connected_owner"
+},
+{
+"decision": "Extend",
+"locator": "crates/openlore-review-app/src/routes/confirm.rs:46",
+"reason": "F600",
+"symbol": "take_confirmed_plan"
+},
+{
+"decision": "Extend",
+"locator": "crates/openlore-review-app/src/wiring.rs:123",
+"reason": "F601",
+"symbol": "StepUpAsked"
+},
+{
+"decision": "Extend",
+"locator": "crates/review-domain/src/signin.rs:116",
+"reason": "F602",
+"symbol": "GithubNotConnected"
+},
+{
+"decision": "Extend",
+"locator": "crates/adapter-review-store/src/kpi.rs:201",
+"reason": "F603",
+"symbol": "NewWebSession"
+},
+{
+"decision": "Extend",
+"locator": "crates/adapter-review-store/src/purge.rs:119",
+"reason": "F603",
+"symbol": "NewWebSession"
 }
 ]
 },
@@ -2593,7 +2657,7 @@
 {
 "change": "Extend",
 "path": "crates/review-ports/src/lib.rs",
-"reason": "F419"
+"reason": "F595"
 },
 {
 "change": "Extend",
@@ -2637,23 +2701,18 @@
 },
 {
 "change": "Extend",
-"path": "crates/openlore-review-app/src/routes/settings.rs",
-"reason": "F428"
-},
-{
-"change": "Extend",
 "path": "crates/openlore-review-app/src/http.rs",
-"reason": "F429"
+"reason": "F596"
 },
 {
 "change": "Extend",
 "path": "crates/review-domain/src/views/landing.rs",
-"reason": "F430"
+"reason": "F597"
 },
 {
 "change": "Extend",
 "path": "crates/review-domain/src/views/queue.rs",
-"reason": "F431"
+"reason": "F598"
 },
 {
 "change": "Extend",
@@ -2674,6 +2733,36 @@
 "change": "Extend",
 "path": "xtask/src/check_arch.rs",
 "reason": "F434"
+},
+{
+"change": "Extend",
+"path": "crates/adapter-review-store/src/github_accounts.rs",
+"reason": "F599"
+},
+{
+"change": "Extend",
+"path": "crates/openlore-review-app/src/routes/confirm.rs",
+"reason": "F600"
+},
+{
+"change": "Extend",
+"path": "crates/openlore-review-app/src/wiring.rs",
+"reason": "F601"
+},
+{
+"change": "Extend",
+"path": "crates/review-domain/src/signin.rs",
+"reason": "F602"
+},
+{
+"change": "Extend",
+"path": "crates/adapter-review-store/src/kpi.rs",
+"reason": "F603"
+},
+{
+"change": "Extend",
+"path": "crates/adapter-review-store/src/purge.rs",
+"reason": "F603"
 }
 ],
 "verification": [
@@ -3376,7 +3465,6 @@
 "F416": "The slice changes string constants in one view module and adds no behaviour. There is no structure to move first, and a move would only churn the file the slice edits.",
 "F417": "No shared contract is touched: the changed values are user-facing prose in one Rust view module, read by no second producer or consumer, persisted nowhere and on no wire. The sign-in form field name and action path are unchanged.",
 "F418": "The session authority as a closed sum with its total parser, the per-route authority need, and the write witness with its one constructor.",
-"F419": "NewWebSession becomes a two-case sum, WebSession carries the authority and the opening GitHub account, and SessionPort start takes the sum.",
 "F42": "The app keeps no GitHub user token at rest or in memory beyond the one identity read. The only new secret at rest is the GitHub OAuth client secret in SECRETS_DIR; it is never logged and never served.",
 "F420": "Writes and reads the two new columns; only the ATProto case upserts the accounts row.",
 "F421": "The sign-in arm: start a GitHub sign-in from a signed-out browser, and on return open a session for the one DID the account is connected to, or refuse and send the person to ATProto sign-in.",
@@ -3386,11 +3474,7 @@
 "F425": "Same, for a retraction.",
 "F426": "Same, for a share post.",
 "F427": "Same, for publishing an identity link.",
-"F428": "Forgetting the account needs ATProto authority.",
-"F429": "Carries the new state cookie through the page request, as it already carries the session cookie.",
 "F43": "No test pins user-facing wording. The provider-neutral sign-in copy is a prose-only change in Rust view strings, verified by review and by source-blind EXAMINE; a regex or phrase assertion over those constants would be a wording pin and is forbidden.",
-"F430": "The Sign in with GitHub action beside the handle field.",
-"F431": "The step-up prompt a GitHub session sees for an action it may not take, naming what is unchanged.",
 "F432": "The new rule: a PDS write is reachable only with a witness, the witness is built in one module, and it carries no serde or Default derive.",
 "F433": "The new rule: the authority match names every route variant and holds no wildcard arm.",
 "F434": "Registers the two new rules in the check-arch run list, where every existing rule is registered.",
@@ -3549,8 +3633,18 @@
 "F591": "Both times he is signed in to nothing: his browser holds no cookie of the app, no queue opens for him, and the page asks him for an ATProto handle instead. After each attempt, Priya's accounts and her queue are exactly as they were.",
 "F592": "A GitHub account nobody has connected opens nobody's account, however often it is tried, and takes nothing from the person whose work is already there.",
 "F593": "A refusal that came from not being able to read who he is at GitHub at all, rather than from no account holding his GitHub account, would also pass: the row reads the refusal, not its reason. A build that left something behind on the first refusal and still refused the second would pass as well, as long as nothing it left behind ever opens a session or shows on her pages; what the second attempt rules out is exactly the half-made record that the next attempt completes.",
+"F594": "Not a target after all: forgetting the account needs ATProto authority, and that need is one row of the route-authority table in routes/signin.rs, not an edit to this file. The route table being the single place a per-route need is expressed is exactly why; the earlier row was my own duplicate of a decision already made elsewhere.\n",
+"F595": "NewWebSession becomes a two-case sum, WebSession carries the authority and the opening GitHub account, and the accounts reader gains oauth_connected_owner: the one read that answers which DID an OAuth-connected GitHub id belongs to. That read is a method on the existing accounts reader, not a new port: it asks the same question about the same table as the reads already there.\n",
+"F596": "Extended on the REPLY side, not the request side: a reply carries an ordered list of Set-Cookie headers instead of at most one, so a single reply can start the new session and clear the spent state binding in the same response. Without the list, the step-up and the GitHub return would each need two round trips or would leave a spent binding in the browser. The request side already carried the cookies it needed.\n",
+"F597": "The Sign in with GitHub action beside the handle field, offered unconditionally. The page cannot know whether this visitor's GitHub account is connected to an account here without sending her to GitHub first, so hiding or disabling the door would need a guess about who she is; an unconnected account is refused on return with its own message, which is where the fact is actually known.\n",
+"F598": "The step-up prompt a GitHub session sees. It names the KINDS of action that need an ATProto sign-in, not the single action that was just tried: the page is reached from seven routes, the person's next move is usually a different one of them, and naming the kinds tells her what the session can and cannot do rather than making her discover it one refusal at a time. It also states what is unchanged.\n",
+"F599": "oauth_connected_owner: given a GitHub numeric id, answer the one DID that has it connected and OAuth-proven, or nothing. The GitHub sign-in arm needs this read and the earlier target list did not name it. It belongs on the existing accounts reader beside the reads of the same table, so no new port and no new adapter appear.\n",
 "F6": "A session opened with GitHub can view, scan, review, decline, edit and choose repos. It cannot publish, retract, share, publish an identity link, add or remove a GitHub account, or forget the account. For those actions the app asks for ATProto sign-in first and writes nothing to the PDS before it.",
 "F60": "Builds the ATProto case at sign-in and at step-up, and reads the authority out of the resolved session.",
+"F600": "The confirm path holds the write witness instead of a bare owner DID, so the owner a confirm acts for and the authority it acts with cannot come apart; the step-up answer is given before any plan is taken. The earlier target list missed this file: the witness had to reach the four writes through it.\n",
+"F601": "Two new log events, a GitHub sign-in started and a step-up asked, and the refusal reason for a GitHub account connected to no account here. Each carries no browser, no state value, no DID and not even which action was refused.\n",
+"F602": "SignInFailure gains GithubNotConnected, the refusal for a GitHub account that is connected to no account here, so the sign-in refusals stay one closed sum with one message per case.\n",
+"F603": "Its session fixtures move to the NewWebSession::Atproto case, which is what they always were; the two-case sum makes that explicit. No behaviour of this module changes.\n",
 "F61": "Builds the GitHub case at GitHub sign-in.",
 "F62": "The per-request gate builds it from this request reads; it gains the oauth field.",
 "F63": "may_sign reads it and decides; the OAuth proof decides first and the two public sources stay a disjunction behind it.",
