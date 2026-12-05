@@ -28,23 +28,23 @@ class Openlore < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/jeffabailey/openlore/releases/download/v0.3.0/openlore-0.3.0-aarch64-apple-darwin.tar.gz"
-      sha256 "a5ae980e30a4263d7b8e5ed4851db6b6267b03068dd450ae2efbd8eae377b232"
+      url "https://github.com/jeffabailey/openlore/releases/download/v0.4.0/openlore-0.4.0-aarch64-apple-darwin.tar.gz"
+      sha256 "402380018bd2deb4f32fcafcfe8d3329c34867ab13d0223f1cf3c0034a87952b"
     end
     on_intel do
-      url "https://github.com/jeffabailey/openlore/releases/download/v0.3.0/openlore-0.3.0-x86_64-apple-darwin.tar.gz"
-      sha256 "e896e77929ef6182013d67a9f1b85473cdae6e8d677ad2e674185a1691f7a3ac"
+      url "https://github.com/jeffabailey/openlore/releases/download/v0.4.0/openlore-0.4.0-x86_64-apple-darwin.tar.gz"
+      sha256 "ca10fcfca95b031eda2c61b360a1dfea81dd73cace04937cb9d8fad42f595da6"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/jeffabailey/openlore/releases/download/v0.3.0/openlore-0.3.0-aarch64-unknown-linux-gnu.tar.gz"
-      sha256 "6b910cd909717041e20f00d5b0a3c019e296b86d71dcefa46b02ebc509bfc84b"
+      url "https://github.com/jeffabailey/openlore/releases/download/v0.4.0/openlore-0.4.0-aarch64-unknown-linux-gnu.tar.gz"
+      sha256 "863f6afe54d3c9721f887f1c79a36b98271eb1833373bcfbcd285f7f64e7412d"
     end
     on_intel do
-      url "https://github.com/jeffabailey/openlore/releases/download/v0.3.0/openlore-0.3.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "0d34d9a3e5dc4b8bcc1fc703d822cbc4ab4e8f65834318a9cebe3cf2735ccfa1"
+      url "https://github.com/jeffabailey/openlore/releases/download/v0.4.0/openlore-0.4.0-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "833658b01fab558fe5b953686effed6e6a34641ce19b9d96df0c6ebbaad6b0b8"
     end
   end
 
