@@ -30,8 +30,9 @@ pub const BROAD_PERMISSION_NOTICE: &str =
      so OpenLore asks for the broader permission. It still only creates claims, and posts \
      only when you press Post.";
 
-/// The sign-in form's button label.
-pub const SIGN_IN_LABEL: &str = "Sign in with Bluesky";
+/// The sign-in form's button label, and the link back to it: it names the
+/// kind of account she signs in with, never one provider of it (F411).
+pub const SIGN_IN_LABEL: &str = "Sign in with your ATProto account";
 
 /// What the handle field asks for: a handle, wherever its server is.
 pub const HANDLE_FIELD_LABEL: &str = "Your ATProto handle";
@@ -60,7 +61,7 @@ pub const SIGN_OUT_LABEL: &str = "Sign out";
 pub fn sign_in_failure_message(failure: SignInFailure) -> &'static str {
     match failure {
         SignInFailure::HandleNotFound => {
-            "We couldn't find that Bluesky handle. Check the spelling."
+            "We couldn't find that handle on any ATProto server. Check the spelling."
         }
         SignInFailure::TemporarilyUnavailable => {
             "Signing in is temporarily unavailable. Nothing changed. \
