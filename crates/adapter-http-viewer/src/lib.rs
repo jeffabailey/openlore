@@ -52,8 +52,8 @@ use viewer_domain::{
     render_search_results_fragment, render_viewer_nav_oob, resolve_author_relationship,
     CandidateRowView, ClaimDetailView, ClaimRowView, CounterThread, LandingSummary,
     LinkedIdentities, PageView, PeerClaimRowView, PeersView, ScoreState, ScrapeState, SearchState,
-    TraversalView, HTMX_ASSET_URL, PEERS_URL, PHILOSOPHIES_URL, PHILOSOPHY_URL, PROJECT_URL,
-    SCORE_URL, SCRAPE_NO_CANDIDATES_NOTICE, SEARCH_URL,
+    TraversalView, APP_ICON_URL, HTMX_ASSET_URL, PEERS_URL, PHILOSOPHIES_URL, PHILOSOPHY_URL,
+    PROJECT_URL, SCORE_URL, SCRAPE_NO_CANDIDATES_NOTICE, SEARCH_URL, STYLESHEET_URL,
 };
 
 /// Re-export the PURE read-only launch banner formatter so the `cli` composition
@@ -156,6 +156,15 @@ const HTMX_ASSET: &str = include_str!("../assets/htmx.min.js");
 /// pin is deliberately updated alongside it). `#[cfg(test)]`: the pin is consumed
 /// ONLY by the integrity unit test — gating it here resolves the dead-code warning
 /// honestly (it genuinely has no non-test use) rather than masking it.
+/// The viewer's one stylesheet: the Canzan brand tokens and the layout, served at
+/// [`STYLESHEET_URL`]. Embedded at compile time, so the viewer stays offline-first.
+const STYLESHEET_ASSET: &str = include_str!("../assets/viewer.css");
+
+/// The Canzan OpenLore app icon, copied unchanged from the brand kit
+/// (`canzan-core/brand/logos/07-product-icons/canzan-openlore-app-icon.svg`) and
+/// served at [`APP_ICON_URL`]. Replace the file to change it; never edit the mark.
+const APP_ICON_ASSET: &str = include_str!("../assets/openlore-icon.svg");
+
 #[cfg(test)]
 const HTMX_ASSET_SHA256: &str = "e209dda5c8235479f3166defc7750e1dbcd5a5c1808b7792fc2e6733768fb447";
 
@@ -466,6 +475,10 @@ async fn route(
         // route path is the SAME `HTMX_ASSET_URL` const the pure chrome references
         // in its `<script src>` (one source of truth — served route == chrome ref).
         HTMX_ASSET_URL => htmx_asset(),
+        // The brand stylesheet and the app icon, served locally like htmx: the
+        // route paths are the same consts the pure chrome references.
+        STYLESHEET_URL => static_asset("text/css; charset=utf-8", STYLESHEET_ASSET),
+        APP_ICON_URL => static_asset("image/svg+xml", APP_ICON_ASSET),
         "/claims" => claims_page(store.as_ref(), query.as_deref(), shape),
         // `GET /score` — the contributor-score view (slice-09; ADR-039/040/041).
         // Reads the contributor's LOCAL attributed feed over the read-only store the
@@ -2140,6 +2153,16 @@ fn htmx_asset() -> Response<Full<Bytes>> {
         .expect("static htmx asset response is well-formed")
 }
 
+/// Serve an embedded static asset (`200`, the given content type). The brand
+/// stylesheet and app icon use it; GET-only, loopback, no write surface.
+fn static_asset(content_type: &'static str, body: &'static str) -> Response<Full<Bytes>> {
+    Response::builder()
+        .status(StatusCode::OK)
+        .header("content-type", content_type)
+        .body(Full::new(Bytes::from_static(body.as_bytes())))
+        .expect("static asset response is well-formed")
+}
+
 /// The terse `404 Not Found` route-miss response (an unrouted path/method). The
 /// GUIDED not-found page (unknown CID) uses [`html_not_found`] instead.
 fn not_found() -> Response<Full<Bytes>> {
@@ -2171,7 +2194,7 @@ mod tests {
         claims_page, countered_count_with_fault_seam, countered_peer_count_with_fault_seam,
         html_ok, landing_page, own_dids_read_with_fault_seam, peer_claims_count_with_fault_seam,
         peer_claims_page, score_contributor_did, to_indexed_claim, Shape, SharedStore,
-        ViewerServer, HTMX_ASSET, HTMX_ASSET_SHA256,
+        ViewerServer, APP_ICON_URL, HTMX_ASSET, HTMX_ASSET_SHA256, STYLESHEET_URL,
     };
     use chrono::Utc;
     use claim_domain::{Cid, Did, KeyId};
@@ -2583,6 +2606,59 @@ mod tests {
             response.contains("My Claims"),
             "GET / must return the landing nav hub: {response}"
         );
+    }
+
+    /// `route` serves the brand stylesheet and the app icon at the SAME URL consts
+    /// the pure chrome links, each with its content type and its embedded bytes.
+    /// Kills a deleted route arm (a 404) and a swapped content type or body.
+    #[tokio::test]
+    async fn route_serves_the_brand_stylesheet_and_app_icon() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpStream;
+
+        let store: SharedStore = Arc::new(FakeLandingStore::with_counts(0, 0, 0));
+        let addr = "127.0.0.1:0".parse().expect("loopback addr parses");
+        let server = ViewerServer::bind(addr, store).expect("bind loopback ephemeral port");
+        let bound = server.local_addr();
+        tokio::spawn(server.serve());
+
+        for (path, content_type, marker) in [
+            (
+                STYLESHEET_URL,
+                "text/css; charset=utf-8",
+                "--color-partner-blue",
+            ),
+            (APP_ICON_URL, "image/svg+xml", "<svg"),
+        ] {
+            let mut stream = TcpStream::connect(bound)
+                .await
+                .expect("connect to the bound viewer");
+            let request =
+                format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+            stream
+                .write_all(request.as_bytes())
+                .await
+                .expect("write the asset request");
+            let mut raw = Vec::new();
+            stream
+                .read_to_end(&mut raw)
+                .await
+                .expect("read the full HTTP response");
+            let response = String::from_utf8_lossy(&raw);
+
+            assert!(
+                response.starts_with("HTTP/1.1 200"),
+                "GET {path} must be 200: {response}"
+            );
+            assert!(
+                response.contains(&format!("content-type: {content_type}")),
+                "GET {path} must be served as {content_type}: {response}"
+            );
+            assert!(
+                response.contains(marker),
+                "GET {path} must carry its asset bytes: {response}"
+            );
+        }
     }
 
     /// `GET /claims/` (an EMPTY CID segment) is a route miss: the terse `404`

@@ -5907,3 +5907,33 @@ fn only_search_states_with_author_groups_ask_for_linked_identities() {
         );
     }
 }
+
+/// The page chrome links the brand: the `<head>` carries the viewport and
+/// colour-scheme metas, the favicon and the stylesheet (local routes, from the
+/// one URL const each), and the brand header shows the app icon and the product
+/// name, linking home, OUTSIDE the persistent nav and the `#viewer-main` region.
+#[test]
+fn page_shell_links_the_brand_stylesheet_icon_and_header() {
+    let page = page_shell("OpenLore — Test", "", maud::html! { p { "body" } });
+    for expected in [
+        r#"<meta name="viewport" content="width=device-width, initial-scale=1">"#,
+        r#"<meta name="color-scheme" content="light dark">"#,
+        r#"<link rel="icon" href="/static/icon.svg" type="image/svg+xml">"#,
+        r#"<link rel="stylesheet" href="/static/viewer.css">"#,
+        r#"<header><a href="/"><img src="/static/icon.svg" alt="" width="32" height="32"><span>OpenLore viewer</span></a></header>"#,
+    ] {
+        assert!(
+            page.contains(expected),
+            "page chrome must carry {expected}; got:\n{page}"
+        );
+    }
+    let header = page.find("<header>").expect("brand header present");
+    let nav = page.find(r#"<nav id="viewer-nav""#).expect("nav present");
+    let main = page
+        .find(r#"<main id="viewer-main""#)
+        .expect("main present");
+    assert!(
+        header < nav && nav < main,
+        "header precedes the nav and main; got:\n{page}"
+    );
+}

@@ -262,6 +262,7 @@ pub fn page_shell(title: &str, active: &str, content: Markup) -> String {
         html {
             (page_head(title))
             body {
+                (render_brand_header())
                 (render_viewer_nav(active))
                 main id=(VIEWER_MAIN_ID) {
                     (content)
@@ -301,6 +302,34 @@ pub const PEER_CLAIMS_URL: &str = "/peer-claims";
 /// references and the route the effect shell serves cannot drift apart.
 pub const HTMX_ASSET_URL: &str = "/static/htmx.min.js";
 
+/// The LOCAL route the viewer serves its one stylesheet from (the Canzan brand,
+/// `canzan-core/brand/DESIGN.md`). Served by the viewer itself, never a CDN, like
+/// [`HTMX_ASSET_URL`]; one const so the `<link>` and the route cannot drift.
+pub const STYLESHEET_URL: &str = "/static/viewer.css";
+
+/// The LOCAL route the viewer serves the Canzan OpenLore app icon from: the
+/// header mark and the favicon. One const so both references and the route agree.
+pub const APP_ICON_URL: &str = "/static/icon.svg";
+
+/// The product name the brand header shows beside the app icon.
+pub const BRAND_NAME: &str = "OpenLore viewer";
+
+/// Render the brand header above the persistent nav: the OpenLore app icon and
+/// [`BRAND_NAME`], linking home. PURE total function. It sits OUTSIDE the nav and
+/// OUTSIDE [`VIEWER_MAIN_ID`], so neither the nav's link set nor a boosted
+/// `#viewer-main` swap changes; the icon is decorative (`alt=""`) because the
+/// name beside it says what it is.
+pub fn render_brand_header() -> Markup {
+    html! {
+        header {
+            a href="/" {
+                img src=(APP_ICON_URL) alt="" width="32" height="32";
+                span { (BRAND_NAME) }
+            }
+        }
+    }
+}
+
 /// Emit the SINGLE local htmx `<script src>` chrome line every enhanced page
 /// carries (`<script src="/static/htmx.min.js">`, offline-first — never a CDN;
 /// I-HX-2 / ADR-031). PURE total function. Extracted so the local-asset contract
@@ -315,8 +344,9 @@ pub fn htmx_script() -> Markup {
 }
 
 /// Emit the common full-page `<head>` chrome shared by the enhanced page renderers
-/// (landing / claims / detail / peer / scrape): the UTF-8 charset meta, the page
-/// `title`, and the single local [`htmx_script`] line. PURE total function over the
+/// (landing / claims / detail / peer / scrape): the UTF-8 charset, viewport and
+/// colour-scheme metas, the page `title`, the favicon and stylesheet links, and the
+/// single local [`htmx_script`] line. PURE total function over the
 /// per-page `title`. Extracted so the head shape + the offline-first htmx contract
 /// live in ONE place (page = `page_head(title)` + body), rather than being repeated
 /// verbatim across five renderers.
@@ -324,8 +354,14 @@ pub fn page_head(title: &str) -> Markup {
     html! {
         head {
             meta charset="utf-8";
+            meta name="viewport" content="width=device-width, initial-scale=1";
+            meta name="color-scheme" content="light dark";
             title { (title) }
+            // The links follow the script: a `">` right before `<script` reads as
+            // markup injection to the GT-14 traversal scan (ADR-044 §security).
             (htmx_script())
+            link rel="icon" href=(APP_ICON_URL) type="image/svg+xml";
+            link rel="stylesheet" href=(STYLESHEET_URL);
         }
     }
 }
