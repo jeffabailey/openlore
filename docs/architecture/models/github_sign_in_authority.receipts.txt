@@ -1,0 +1,67 @@
+# Run receipts for github_sign_in_authority.qnt
+# Retained beside the model at the host's instruction. Run from a copy outside the repository.
+# checker: quint 0.33.1  backend: Apalache apalache-dist-0.62.4  java: openjdk version "27.0.1.1" 2026-11-17
+# model sha256: 276f992bd6be9080f5744539752e6073b388ce03882b6aa26b5815e01fcee82a
+# date: 2026-12-05T17:45:16Z
+
+$ quint typecheck github_sign_in_authority.qnt
+exit=0
+
+## Invariants: quint verify (Apalache), --max-steps=8 (the stopping bound)
+$ quint verify github_sign_in_authority.qnt --invariant=noPdsWriteWithoutAtprotoAuthority --max-steps=8
+The outcome is: NoError                                           I@09:45:30.841
+[ok] No violation found (13403ms).
+exit=0
+$ quint verify github_sign_in_authority.qnt --invariant=githubSessionOwnerIsItsLinkedDid --max-steps=8
+The outcome is: NoError                                           I@09:45:48.243
+[ok] No violation found (16562ms).
+exit=0
+$ quint verify github_sign_in_authority.qnt --invariant=oneOwnerPerClaimedGithubId --max-steps=8
+The outcome is: NoError                                           I@09:46:03.793
+[ok] No violation found (14714ms).
+exit=0
+$ quint verify github_sign_in_authority.qnt --invariant=removedAccountHasNoLiveSession --max-steps=8
+The outcome is: NoError                                           I@09:46:20.766
+[ok] No violation found (16134ms).
+exit=0
+$ quint verify github_sign_in_authority.qnt --invariant=linksOnlyFromAtprotoAuthority --max-steps=8
+The outcome is: NoError                                           I@09:46:37.907
+[ok] No violation found (16311ms).
+exit=0
+$ quint verify github_sign_in_authority.qnt --invariant=purposeDecidesTheOutcome --max-steps=8
+The outcome is: NoError                                           I@09:46:49.876
+[ok] No violation found (11144ms).
+exit=0
+$ quint verify github_sign_in_authority.qnt --invariant=noCallbackFromAnotherBrowser --max-steps=8
+The outcome is: NoError                                           I@09:47:01.378
+[ok] No violation found (10655ms).
+exit=0
+$ quint verify github_sign_in_authority.qnt --invariant=everyCookieKeepsOneAuthority --max-steps=8
+The outcome is: NoError                                           I@09:47:35.455
+[ok] No violation found (33237ms).
+exit=0
+
+## Reachability witnesses: a counterexample IS the witness
+$ quint run github_sign_in_authority.qnt --invariant=githubSignInIsImpossible --max-steps=12 --max-samples=20000
+Use --seed=0xf680ed082a48d492 --backend=rust to reproduce.
+error: Invariant violated
+exit=1 (1 = counterexample found = witness)
+$ quint run github_sign_in_authority.qnt --invariant=publishAfterStepUpIsImpossible --max-steps=12 --max-samples=20000
+Use --seed=0x27390885f1c8d979 --backend=rust to reproduce.
+error: Invariant violated
+exit=1 (1 = counterexample found = witness)
+$ quint run github_sign_in_authority.qnt --invariant=oauthProofPublishIsImpossible --max-steps=12 --max-samples=20000
+Use --seed=0x381c7bd7fae9a149 --backend=rust to reproduce.
+error: Invariant violated
+exit=1 (1 = counterexample found = witness)
+
+## One mutant per invariant: quint run on a copy with the guarded behaviour removed
+noPdsWriteWithoutAtprotoAuthority: exit=1 killed=True
+githubSessionOwnerIsItsLinkedDid: exit=1 killed=True
+oneOwnerPerClaimedGithubId: exit=1 killed=True
+removedAccountHasNoLiveSession: exit=1 killed=True
+linksOnlyFromAtprotoAuthority: exit=1 killed=True
+purposeDecidesTheOutcome: exit=1 killed=True
+noCallbackFromAnotherBrowser: exit=1 killed=True
+everyCookieKeepsOneAuthority: exit=1 killed=True
+(each line: killed=True means the mutant violated its invariant; mutants deleted after the run)
