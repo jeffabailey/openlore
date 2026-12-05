@@ -112,10 +112,10 @@ pub(crate) async fn confirm_share(app: &App, request: &PageRequest) -> Reply {
     if confirmed.expired() {
         return unavailable(StatusCode::GONE, EXPIRED_NOTICE);
     }
-    let Ok(plan) = restore_share_plan(&confirmed.owner_did, &confirmed.stored) else {
+    let Ok(plan) = restore_share_plan(confirmed.owner_did(), &confirmed.stored) else {
         return not_found();
     };
-    let Some(spent_at) = app.share_allowance.try_spend(&confirmed.owner_did) else {
+    let Some(spent_at) = app.share_allowance.try_spend(confirmed.owner_did()) else {
         return unavailable(StatusCode::TOO_MANY_REQUESTS, views::SHARE_LIMIT_NOTICE);
     };
     let share = Share {
@@ -127,7 +127,7 @@ pub(crate) async fn confirm_share(app: &App, request: &PageRequest) -> Reply {
     };
     let reply = share.post().await;
     if !share.posted() {
-        app.share_allowance.refund(&confirmed.owner_did, spent_at);
+        app.share_allowance.refund(confirmed.owner_did(), spent_at);
     }
     reply
 }
@@ -153,8 +153,14 @@ impl Share<'_> {
             Err(refusal) => return self.not_posted(StatusCode::OK, &refusal.message()),
         };
         let created_at = rfc3339_utc(unix_now_secs());
-        let owner_did = &self.confirmed.owner_did;
-        match execute_share(self.app.repo_write.as_ref(), owner_did, &post, &created_at).await {
+        match execute_share(
+            self.app.repo_write.as_ref(),
+            &self.confirmed.witness,
+            &post,
+            &created_at,
+        )
+        .await
+        {
             Ok(created) => {
                 self.posted.store(true, Ordering::Relaxed);
                 observe(self.app, LogEvent::SharePosted);
@@ -174,11 +180,11 @@ impl Share<'_> {
     /// preview is shown again with the owner's text and why.
     fn not_posted(&self, status: StatusCode, notice: &str) -> Reply {
         let confirmed = self.confirmed;
-        let stored = self.plan.stored(&confirmed.owner_did, &confirmed.plan_id);
+        let stored = self.plan.stored(confirmed.owner_did(), &confirmed.plan_id);
         let _ =
             self.app
                 .plans
-                .put_publish_plan(&confirmed.owner_did, &stored, confirmed.expires_at);
+                .put_publish_plan(confirmed.owner_did(), &stored, confirmed.expires_at);
         preview(
             status,
             self.plan,

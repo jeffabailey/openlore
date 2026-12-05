@@ -1,6 +1,6 @@
-//! Proving a GitHub account at GitHub itself (ADR-002 §1, ADR-003): the two
-//! HTTP ends of one authorization — the press that starts it and the return
-//! that answers it. HTTP concerns only; every decision is a pure
+//! GitHub at GitHub itself (ADR-002 §1, ADR-003): the two presses that
+//! start an authorization — proving an account, and signing in with one —
+//! and the ONE return that answers whichever it was. HTTP concerns only; every decision is a pure
 //! `review_domain::github_auth` function, and the account write belongs to
 //! the GitHub step's route, which stays its one holder.
 //!
@@ -14,16 +14,18 @@ use review_domain::github_auth::{
     bound_to_this_browser, may_act, pending, purpose_of, GithubAct, GithubAnswer,
     GithubAuthPurpose, GithubAuthRefusal, SpentGithubAuth,
 };
+use review_domain::signin::SignInFailure;
 use review_domain::views::{self, OwnershipOutcome};
-use review_ports::WebSession;
+use review_ports::{NewWebSession, WebSession};
 
 use crate::http::{App, PageRequest, Reply};
 use crate::limiter::unix_now_secs;
 use crate::routes::github::github_page;
 use crate::routes::signin::{
-    current_session, field, random_token, sha256_hex, signed_in_post, to_landing,
+    csrf_token_for, current_session, failed, field, random_token, session_cookie, sha256_hex,
+    signed_in_post, to_landing,
 };
-use crate::wiring::{emit, LogEvent};
+use crate::wiring::{emit, Counted, LogEvent};
 
 /// The cookie binding one authorization to one browser (data-models §3.2):
 /// host-only by its prefix, as the session cookie is.
@@ -76,7 +78,39 @@ pub(crate) async fn start_connect(app: &App, request: &PageRequest) -> Reply {
     emit(LogEvent::GithubConnectStarted);
     Reply::Redirect {
         location: oauth.authorize_url(&started.state_secret, &return_address(app)),
-        set_cookie: Some(state_cookie(&started.state_secret)),
+        set_cookies: vec![state_cookie(&started.state_secret)],
+    }
+}
+
+/// `POST /github/signin`: start a sign-in authorization for whoever is at
+/// this browser and send them to GitHub's own screen. It names no DID,
+/// because which account it opens is not known until GitHub says whose
+/// account approved it — and the row it writes cannot name one either
+/// (`GithubAuthPurpose::SignIn` carries no DID).
+pub(crate) async fn start_sign_in(app: &App, request: &PageRequest) -> Reply {
+    // A sign-in start reads nothing of hers: no session, no form field.
+    let _ = request;
+    let Some(oauth) = app.github_oauth.clone() else {
+        // This deployment offers no GitHub door, so no page offered this
+        // press: the landing page is the whole answer.
+        return to_landing();
+    };
+    let now = unix_now_secs();
+    let started = pending(GithubAuthPurpose::SignIn, random_token(), now);
+    let kept = app.github_auth.start_github_auth(
+        &sha256_hex(&started.state_secret),
+        started.purpose.as_str(),
+        started.purpose.owner_did(),
+        started.expires_at,
+        now,
+    );
+    if kept.is_err() {
+        return failed(app, SignInFailure::TemporarilyUnavailable);
+    }
+    emit(LogEvent::GithubSignInStarted);
+    Reply::Redirect {
+        location: oauth.authorize_url(&started.state_secret, &return_address(app)),
+        set_cookies: vec![state_cookie(&started.state_secret)],
     }
 }
 
@@ -114,10 +148,7 @@ pub(crate) async fn callback(app: &App, request: &PageRequest) -> Reply {
     match may_act(spent, answer, unix_now_secs()) {
         GithubAct::Nothing(why) => refused(app, request, why).await,
         GithubAct::Connect { owner_did } => connect(app, request, &owner_did, &code).await,
-        // Nothing in this build starts a sign-in authorization, so no row
-        // this build wrote can answer `signin`; a row a LATER build wrote
-        // is not this build's to honour.
-        GithubAct::SignIn => refused(app, request, GithubAuthRefusal::NotInFlight).await,
+        GithubAct::SignIn => sign_in(app, request, &code).await,
     }
 }
 
@@ -161,13 +192,66 @@ async fn connect(app: &App, request: &PageRequest, owner_did: &str, code: &str) 
     )
 }
 
+/// Spend the approved sign-in: ONE exchange, ONE reading of who approved
+/// it, then the ONE DID that account was connected to (ADR-002 §1) — and a
+/// session for exactly that DID. An account no DID has connected opens
+/// nothing and records nothing: she is sent to the ATProto door, which is
+/// the only way an account gets connected in the first place.
+async fn sign_in(app: &App, request: &PageRequest, code: &str) -> Reply {
+    let Some(oauth) = app.github_oauth.clone() else {
+        return refused(app, request, GithubAuthRefusal::GithubUnavailable).await;
+    };
+    let identity = match oauth.identity_of_code(code, &return_address(app)).await {
+        Ok(profile) => profile,
+        Err(_) => return refused(app, request, GithubAuthRefusal::GithubUnavailable).await,
+    };
+    match app.links.oauth_connected_owner(identity.id) {
+        Ok(Some(owner_did)) => open_session(app, &owner_did, identity.id),
+        Ok(None) => {
+            emit(LogEvent::SignInRefused(SignInFailure::GithubNotConnected));
+            with_cleared_state(failed(app, SignInFailure::GithubNotConnected))
+        }
+        Err(_) => refused(app, request, GithubAuthRefusal::GithubUnavailable).await,
+    }
+}
+
+/// Her session, opened by the GitHub account that proved who she is: a
+/// GitHub-authority row naming the account that opened it, and nothing of
+/// hers written — the sign-in adds no account and re-proves none.
+fn open_session(app: &App, owner_did: &str, github_user_id: u64) -> Reply {
+    let cookie_value = random_token();
+    let session = NewWebSession::Github {
+        session_hash: sha256_hex(&cookie_value),
+        csrf_hash: sha256_hex(&csrf_token_for(&cookie_value)),
+        owner_did: owner_did.to_string(),
+        github_user_id,
+    };
+    let counted = Counted::of(&LogEvent::SignInCompleted);
+    match app
+        .sessions
+        .start_session(&session, unix_now_secs(), counted.tally())
+    {
+        Ok(()) => {
+            emit(LogEvent::SignInCompleted);
+            with_cleared_state(Reply::Redirect {
+                location: "/review".to_string(),
+                set_cookies: vec![session_cookie(&cookie_value)],
+            })
+        }
+        Err(_) => with_cleared_state(failed(app, SignInFailure::TemporarilyUnavailable)),
+    }
+}
+
 /// A return that connected nothing, told to whoever is signed in here. With
 /// no session there is nothing of hers to show, so the landing page it is.
 async fn refused(app: &App, request: &PageRequest, why: GithubAuthRefusal) -> Reply {
     emit(LogEvent::GithubConnectRefused(label_of(why)));
     match current_session(app, request) {
         Some((cookie_value, session)) => not_connected(app, &session, &cookie_value, why).await,
-        None => to_landing(),
+        // Nobody is signed in here (a refused sign-in): the authorization
+        // is over, so its binding goes with the answer and this browser is
+        // left holding nothing at all.
+        None => with_cleared_state(failed(app, SignInFailure::ReturnNotRecognised)),
     }
 }
 
@@ -211,19 +295,11 @@ fn cleared_state_cookie() -> String {
     format!("{STATE_COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0")
 }
 
-/// The same reply, with this browser's binding cleared.
+/// The same reply, also clearing this browser's binding. It is ADDED to
+/// whatever the reply already sets, so a return that opens a session both
+/// starts it and ends the authorization it was carried on.
 fn with_cleared_state(reply: Reply) -> Reply {
-    match reply {
-        Reply::Page { status, html, .. } => Reply::Page {
-            status,
-            html,
-            set_cookie: Some(cleared_state_cookie()),
-        },
-        Reply::Redirect { location, .. } => Reply::Redirect {
-            location,
-            set_cookie: Some(cleared_state_cookie()),
-        },
-    }
+    reply.with_cookie(cleared_state_cookie())
 }
 
 #[cfg(test)]

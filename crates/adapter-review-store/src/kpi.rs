@@ -198,7 +198,7 @@ mod tests {
         let tally = |events| KpiTally { day: DAY, events };
         store
             .start_session(
-                &NewWebSession {
+                &NewWebSession::Atproto {
                     session_hash: "hash".into(),
                     csrf_hash: "csrf".into(),
                     owner_did: PRIYA.into(),

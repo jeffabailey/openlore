@@ -9,6 +9,7 @@ use hyper::{Method, StatusCode};
 use ports::IdentityLookupError;
 use rand::rngs::OsRng;
 use rand::RngCore;
+use review_domain::session::{may_serve, AuthorityNeed, AuthorityVerdict};
 use review_domain::signin::{
     parse_handle, read_pds_return, sign_in_pin, PdsReturn, SignInFailure, SignInPin,
 };
@@ -41,8 +42,10 @@ pub(crate) enum PageRoute {
     VerifyGithub,
     /// She asks to prove an account at GitHub itself (ADR-002 §1).
     ConnectGithub,
+    /// She asks to sign in with GitHub, signed out (ADR-003 §1).
+    GithubSignIn,
     /// GitHub sends her back with her answer (ADR-003 §2).
-    GithubReturn,
+    GithubCallback,
     PreviewLink,
     PublishLink,
     RemoveAccountConfirm,
@@ -82,7 +85,8 @@ pub(crate) fn page_route(method: &Method, path: &str) -> Option<PageRoute> {
         ("GET", "/github") => Some(PageRoute::GithubStep),
         ("POST", "/github") => Some(PageRoute::VerifyGithub),
         ("POST", views::CONNECT_GITHUB_ACTION) => Some(PageRoute::ConnectGithub),
-        ("GET", "/github/oauth/callback") => Some(PageRoute::GithubReturn),
+        ("POST", views::SIGN_IN_WITH_GITHUB_ACTION) => Some(PageRoute::GithubSignIn),
+        ("GET", "/github/oauth/callback") => Some(PageRoute::GithubCallback),
         ("POST", "/github/link") => Some(PageRoute::PreviewLink),
         ("POST", views::LINK_CONFIRM_ACTION) => Some(PageRoute::PublishLink),
         ("POST", views::REMOVE_ACCOUNT_ACTION) => Some(PageRoute::RemoveAccountConfirm),
@@ -114,73 +118,141 @@ pub(crate) fn page_route(method: &Method, path: &str) -> Option<PageRoute> {
     }
 }
 
+/// What one route needs of the REQUEST before its handler runs: ONE record
+/// per route, so a need added later is a field here over the same single
+/// list, never a second list of routes that could drift from this one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RouteNeeds {
+    /// Where the request must come from.
+    pub(crate) origin: OriginNeed,
+    /// What the browser's session must be.
+    pub(crate) authority: AuthorityNeed,
+}
+
+/// Where a request for one route may come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OriginNeed {
+    /// A state change: refused outright unless the post came from this app
+    /// itself (NFR-BRA-2), before the handler, the session or the CSRF
+    /// token is looked at.
+    SameOriginPost,
+    /// A read, or a return another host sends her browser to: served
+    /// whatever `Origin` says, or does not say.
+    Any,
+}
+
+fn needs(origin: OriginNeed, authority: AuthorityNeed) -> RouteNeeds {
+    RouteNeeds { origin, authority }
+}
+
+/// Every route's needs, exhaustively (PURE): one arm per route, no wildcard
+/// arm, so a new route cannot be served without saying where it may come
+/// from AND what session it needs (L2). The `every_page_route_declares_its_
+/// authority` architecture check keeps this match whole.
+pub(crate) fn needs_of(route: PageRoute) -> RouteNeeds {
+    use AuthorityNeed::{AnySession, Atproto, Public};
+    use OriginNeed::{Any, SameOriginPost};
+    match route {
+        // The two doors and the two returns from them: whoever is at them
+        // is not signed in yet. A return carries no `Origin` of ours — what
+        // makes it hers is the state her browser carries (ADR-003 §2).
+        PageRoute::SignIn => needs(SameOriginPost, Public),
+        PageRoute::GithubSignIn => needs(SameOriginPost, Public),
+        PageRoute::PdsReturn => needs(Any, Public),
+        PageRoute::GithubCallback => needs(Any, Public),
+        // Anyone may read a profile, signed in or not.
+        PageRoute::Profile => needs(Any, Public),
+        // Everything that writes to her own repo or changes who the app
+        // knows her to be: her ATProto account, however she got here.
+        PageRoute::ConfirmPublish => needs(SameOriginPost, Atproto),
+        PageRoute::ApproveSelected => needs(SameOriginPost, Atproto),
+        PageRoute::ConfirmPublishSelected => needs(SameOriginPost, Atproto),
+        PageRoute::ConfirmShare => needs(SameOriginPost, Atproto),
+        PageRoute::ConfirmRetract => needs(SameOriginPost, Atproto),
+        PageRoute::VerifyGithub => needs(SameOriginPost, Atproto),
+        PageRoute::ConnectGithub => needs(SameOriginPost, Atproto),
+        PageRoute::PreviewLink => needs(SameOriginPost, Atproto),
+        PageRoute::PublishLink => needs(SameOriginPost, Atproto),
+        PageRoute::RemoveAccountConfirm => needs(SameOriginPost, Atproto),
+        PageRoute::RemoveAccount => needs(SameOriginPost, Atproto),
+        PageRoute::ForgetMePreview => needs(Any, Atproto),
+        PageRoute::ConfirmForgetMe => needs(SameOriginPost, Atproto),
+        // Her own queue: reading it, reviewing it and scanning her repos
+        // publish nothing of hers, so GitHub alone is enough.
+        PageRoute::Review => needs(Any, AnySession),
+        PageRoute::SignOut => needs(SameOriginPost, AnySession),
+        PageRoute::GithubStep => needs(Any, AnySession),
+        PageRoute::StartScan => needs(SameOriginPost, AnySession),
+        PageRoute::ScanStatus => needs(Any, AnySession),
+        PageRoute::ApproveSuggestion => needs(SameOriginPost, AnySession),
+        PageRoute::EditSuggestion => needs(SameOriginPost, AnySession),
+        PageRoute::PreviewEdit => needs(SameOriginPost, AnySession),
+        PageRoute::DeclineSuggestion => needs(SameOriginPost, AnySession),
+        PageRoute::UndoDecline => needs(SameOriginPost, AnySession),
+        PageRoute::SharePreview => needs(Any, AnySession),
+        PageRoute::RetractPreview => needs(Any, AnySession),
+        PageRoute::ChooseRepos => needs(Any, AnySession),
+        PageRoute::SaveRepoChoice => needs(SameOriginPost, AnySession),
+        PageRoute::AddImport => needs(SameOriginPost, AnySession),
+        PageRoute::RemoveImportConfirm => needs(SameOriginPost, AnySession),
+        PageRoute::RemoveImport => needs(SameOriginPost, AnySession),
+        PageRoute::Settings => needs(Any, AnySession),
+    }
+}
+
+/// The authority this route needs — the second field of its one record
+/// (L2), named for the callers that ask only this.
+pub(crate) fn required_authority(route: PageRoute) -> AuthorityNeed {
+    needs_of(route).authority
+}
+
 pub(crate) async fn handle(app: &Arc<App>, route: PageRoute, request: &PageRequest) -> Reply {
     let same_origin = request.origin.as_deref() == Some(app.origin.as_str());
+    if needs_of(route).origin == OriginNeed::SameOriginPost && !same_origin {
+        return forbidden();
+    }
+    // One place decides it, before the handler: a session opened with
+    // GitHub never reaches a handler that writes to her repo or changes who
+    // she is, whatever that handler then does (L2). A request holding no
+    // session is left to the handler's own answer, unchanged.
+    if required_authority(route) == AuthorityNeed::Atproto {
+        if let Some((_, session)) = current_session(app, request) {
+            if may_serve(required_authority(route), Some(&session)) == AuthorityVerdict::StepUp {
+                return step_up(&session);
+            }
+        }
+    }
     match route {
-        PageRoute::SignIn if same_origin => begin_sign_in(app, request).await,
-        PageRoute::SignOut if same_origin => sign_out(app, request),
-        PageRoute::VerifyGithub if same_origin => github::verify(app, request).await,
-        PageRoute::ConnectGithub if same_origin => github_oauth::start_connect(app, request).await,
-        PageRoute::PreviewLink if same_origin => github_link::preview_link(app, request).await,
-        PageRoute::PublishLink if same_origin => github_link::publish_link(app, request).await,
-        PageRoute::RemoveAccountConfirm if same_origin => {
-            github::remove_account_confirm(app, request)
-        }
-        PageRoute::RemoveAccount if same_origin => github::remove_account(app, request).await,
-        PageRoute::StartScan if same_origin => scan::start_scan(app, request).await,
-        PageRoute::ApproveSuggestion if same_origin => review::approve(app, request).await,
-        PageRoute::EditSuggestion if same_origin => review::edit(app, request),
-        PageRoute::PreviewEdit if same_origin => review::preview_edit(app, request).await,
-        PageRoute::DeclineSuggestion if same_origin => review::decline_suggestion(app, request),
-        PageRoute::UndoDecline if same_origin => review::undo_decline(app, request),
-        PageRoute::ConfirmPublish if same_origin => publish::confirm_publish(app, request).await,
-        PageRoute::ApproveSelected if same_origin => review::approve_selected(app, request).await,
-        PageRoute::ConfirmPublishSelected if same_origin => {
-            publish::confirm_publish_selected(app, request).await
-        }
-        PageRoute::ConfirmShare if same_origin => share::confirm_share(app, request).await,
-        PageRoute::ConfirmRetract if same_origin => retract::confirm_retract(app, request).await,
-        PageRoute::SaveRepoChoice if same_origin => repos::save_choice(app, request).await,
-        PageRoute::AddImport if same_origin => imports::add_import(app, request).await,
-        PageRoute::RemoveImportConfirm if same_origin => {
-            imports::remove_import_confirm(app, request)
-        }
-        PageRoute::RemoveImport if same_origin => imports::remove_import(app, request).await,
-        PageRoute::ConfirmForgetMe if same_origin => {
-            settings::confirm_forget_me(app, request).await
-        }
-        PageRoute::SignIn
-        | PageRoute::SignOut
-        | PageRoute::VerifyGithub
-        | PageRoute::ConnectGithub
-        | PageRoute::PreviewLink
-        | PageRoute::PublishLink
-        | PageRoute::RemoveAccountConfirm
-        | PageRoute::RemoveAccount
-        | PageRoute::StartScan
-        | PageRoute::ApproveSuggestion
-        | PageRoute::EditSuggestion
-        | PageRoute::PreviewEdit
-        | PageRoute::DeclineSuggestion
-        | PageRoute::UndoDecline
-        | PageRoute::ConfirmPublish
-        | PageRoute::ApproveSelected
-        | PageRoute::ConfirmPublishSelected
-        | PageRoute::ConfirmShare
-        | PageRoute::ConfirmRetract
-        | PageRoute::SaveRepoChoice
-        | PageRoute::AddImport
-        | PageRoute::RemoveImportConfirm
-        | PageRoute::RemoveImport
-        | PageRoute::ConfirmForgetMe => forbidden(),
+        PageRoute::SignIn => begin_sign_in(app, request).await,
+        PageRoute::GithubSignIn => github_oauth::start_sign_in(app, request).await,
+        PageRoute::SignOut => sign_out(app, request),
+        PageRoute::VerifyGithub => github::verify(app, request).await,
+        PageRoute::ConnectGithub => github_oauth::start_connect(app, request).await,
+        PageRoute::PreviewLink => github_link::preview_link(app, request).await,
+        PageRoute::PublishLink => github_link::publish_link(app, request).await,
+        PageRoute::RemoveAccountConfirm => github::remove_account_confirm(app, request),
+        PageRoute::RemoveAccount => github::remove_account(app, request).await,
+        PageRoute::StartScan => scan::start_scan(app, request).await,
+        PageRoute::ApproveSuggestion => review::approve(app, request).await,
+        PageRoute::EditSuggestion => review::edit(app, request),
+        PageRoute::PreviewEdit => review::preview_edit(app, request).await,
+        PageRoute::DeclineSuggestion => review::decline_suggestion(app, request),
+        PageRoute::UndoDecline => review::undo_decline(app, request),
+        PageRoute::ConfirmPublish => publish::confirm_publish(app, request).await,
+        PageRoute::ApproveSelected => review::approve_selected(app, request).await,
+        PageRoute::ConfirmPublishSelected => publish::confirm_publish_selected(app, request).await,
+        PageRoute::ConfirmShare => share::confirm_share(app, request).await,
+        PageRoute::ConfirmRetract => retract::confirm_retract(app, request).await,
+        PageRoute::SaveRepoChoice => repos::save_choice(app, request).await,
+        PageRoute::AddImport => imports::add_import(app, request).await,
+        PageRoute::RemoveImportConfirm => imports::remove_import_confirm(app, request),
+        PageRoute::RemoveImport => imports::remove_import(app, request).await,
+        PageRoute::ConfirmForgetMe => settings::confirm_forget_me(app, request).await,
         PageRoute::ChooseRepos => repos::choose_repos(app, request).await,
         PageRoute::Settings => settings::settings(app, request),
         PageRoute::ForgetMePreview => settings::forget_me_preview(app, request),
         PageRoute::PdsReturn => pds_return(app, request).await,
-        // GitHub's redirect carries no `Origin`, as the PDS return does
-        // not: what makes it hers is the state the browser carries, not
-        // the header (ADR-003 §2).
-        PageRoute::GithubReturn => github_oauth::callback(app, request).await,
+        PageRoute::GithubCallback => github_oauth::callback(app, request).await,
         PageRoute::Review => review::review(app, request),
         PageRoute::GithubStep => github::github_step(app, request).await,
         PageRoute::ScanStatus => scan::scan_status(app, request),
@@ -195,6 +267,14 @@ pub(crate) async fn handle(app: &Arc<App>, route: PageRoute, request: &PageReque
             profile::profile(ports, &request.path, viewer.as_deref()).await
         }
     }
+}
+
+/// What a session opened with GitHub gets for an action only her ATProto
+/// account may take: the door she needs, and what this request did not do.
+/// No port was called, so there is nothing to undo.
+pub(crate) fn step_up(session: &review_ports::WebSession) -> Reply {
+    emit(LogEvent::StepUpAsked);
+    Reply::page(StatusCode::FORBIDDEN, views::step_up_page(&session.handle))
 }
 
 async fn begin_sign_in(app: &App, request: &PageRequest) -> Reply {
@@ -240,7 +320,7 @@ async fn pds_return(app: &App, request: &PageRequest) -> Reply {
             match app.oauth.complete_authorization(callback).await {
                 Ok(signed_in) => {
                     match sign_in_pin(&signed_in.token_subject, &signed_in.expected.did) {
-                        SignInPin::Accepted => start_session(app, &signed_in.expected),
+                        SignInPin::Accepted => start_session(app, request, &signed_in.expected),
                         SignInPin::Refused => {
                             app.oauth.forget_session(&signed_in.token_subject);
                             failed(app, SignInFailure::AccountMismatch)
@@ -262,9 +342,15 @@ async fn pds_return(app: &App, request: &PageRequest) -> Reply {
     }
 }
 
-fn start_session(app: &App, identity: &ports::ResolvedIdentity) -> Reply {
+/// Her ATProto sign-in completed: a FRESH session, and the one her browser
+/// came with is ended. A session she had opened with GitHub is never given
+/// more rights — the cookie she held before carries no authority after
+/// (L9) — and the new row is written before the old one is ended, so a
+/// store that refuses the new session leaves her exactly as she was.
+fn start_session(app: &App, request: &PageRequest, identity: &ports::ResolvedIdentity) -> Reply {
+    let came_with = current_session(app, request);
     let cookie_value = random_token();
-    let session = NewWebSession {
+    let session = NewWebSession::Atproto {
         session_hash: sha256_hex(&cookie_value),
         csrf_hash: sha256_hex(&csrf_token_for(&cookie_value)),
         owner_did: identity.did.clone(),
@@ -272,15 +358,21 @@ fn start_session(app: &App, identity: &ports::ResolvedIdentity) -> Reply {
         pds_endpoint: identity.pds_endpoint.clone(),
     };
     let counted = Counted::of(&LogEvent::SignInCompleted);
-    match app
-        .sessions
-        .start_session(&session, unix_now_secs(), counted.tally())
-    {
+    let ended = came_with.map(|(held, held_session)| (sha256_hex(&held), held_session.owner_did));
+    match replace_session(
+        app.sessions.as_ref(),
+        &session,
+        ended
+            .as_ref()
+            .map(|(hash, did)| (hash.as_str(), did.as_str())),
+        unix_now_secs(),
+        counted.tally(),
+    ) {
         Ok(()) => {
             emit(LogEvent::SignInCompleted);
             Reply::Redirect {
                 location: "/review".to_string(),
-                set_cookie: Some(session_cookie(&cookie_value)),
+                set_cookies: vec![session_cookie(&cookie_value)],
             }
         }
         Err(_) => {
@@ -288,6 +380,26 @@ fn start_session(app: &App, identity: &ports::ResolvedIdentity) -> Reply {
             failed(app, SignInFailure::TemporarilyUnavailable)
         }
     }
+}
+
+/// Start `fresh` and end the session the browser came with, in that order
+/// (L9): the new row is written first, so a store that refuses it leaves
+/// her holding exactly what she had, and the old row is DELETED rather than
+/// changed — a cookie never carries an authority it was not written with.
+fn replace_session(
+    sessions: &dyn review_ports::SessionPort,
+    fresh: &NewWebSession,
+    ended: Option<(&str, &str)>,
+    now: i64,
+    tally: review_ports::KpiTally<'_>,
+) -> Result<(), review_ports::ReviewStoreError> {
+    sessions.start_session(fresh, now, tally)?;
+    if let Some((session_hash, owner_did)) = ended {
+        // Her old session is over either way: a store that will not delete
+        // it does not keep her out of the one she just opened.
+        let _ = sessions.end_session(session_hash, owner_did);
+    }
+    Ok(())
 }
 
 fn sign_out(app: &App, request: &PageRequest) -> Reply {
@@ -308,7 +420,7 @@ fn sign_out(app: &App, request: &PageRequest) -> Reply {
 pub(crate) fn signed_out() -> Reply {
     Reply::Redirect {
         location: "/".to_string(),
-        set_cookie: Some(cleared_session_cookie()),
+        set_cookies: vec![cleared_session_cookie()],
     }
 }
 
@@ -332,7 +444,7 @@ pub(crate) fn current_session(
 }
 
 /// The landing page explaining why the sign-in did not complete.
-fn failed(app: &App, failure: SignInFailure) -> Reply {
+pub(crate) fn failed(app: &App, failure: SignInFailure) -> Reply {
     observe(app, LogEvent::SignInRefused(failure));
     Reply::page(
         failure_status(failure),
@@ -344,7 +456,7 @@ fn failure_status(failure: SignInFailure) -> StatusCode {
     match failure {
         SignInFailure::Cancelled => StatusCode::OK,
         SignInFailure::TemporarilyUnavailable => StatusCode::SERVICE_UNAVAILABLE,
-        SignInFailure::AccountMismatch => StatusCode::FORBIDDEN,
+        SignInFailure::AccountMismatch | SignInFailure::GithubNotConnected => StatusCode::FORBIDDEN,
         SignInFailure::HandleNotFound
         | SignInFailure::ExchangeFailed
         | SignInFailure::ReturnNotRecognised => StatusCode::BAD_REQUEST,
@@ -423,7 +535,7 @@ pub(crate) fn signed_in_post(
     }
 }
 
-fn session_cookie(value: &str) -> String {
+pub(crate) fn session_cookie(value: &str) -> String {
     format!(
         "{SESSION_COOKIE}={value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age={SESSION_MAX_AGE_SECS}"
     )
@@ -436,7 +548,147 @@ pub(crate) fn cleared_session_cookie() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use adapter_review_store::{DataKey, ReviewStore};
     use proptest::prelude::*;
+    use review_domain::session::{authority_of, SessionAuthority};
+    use review_ports::{KpiTally, SessionPort};
+    use std::collections::BTreeMap;
+
+    /// A fixed instant well inside every session's life.
+    const NOW: i64 = 1_700_000_000;
+
+    /// The two DIDs the events happen to.
+    const DIDS: [&str; 2] = ["did:plc:priya", "did:plc:sam"];
+
+    /// One thing that happens to one browser.
+    #[derive(Debug, Clone, Copy)]
+    enum Event {
+        /// She comes through the ATProto door (a sign-in, or the step-up
+        /// out of a GitHub session).
+        AtprotoDoor { browser: usize, did: usize },
+        /// She comes through the GitHub door, with an account connected to
+        /// that DID.
+        GithubDoor { browser: usize, did: usize },
+        /// She signs out.
+        SignOut { browser: usize },
+    }
+
+    fn event() -> impl Strategy<Value = Event> {
+        prop_oneof![
+            (0usize..2, 0usize..2).prop_map(|(browser, did)| Event::AtprotoDoor { browser, did }),
+            (0usize..2, 0usize..2).prop_map(|(browser, did)| Event::GithubDoor { browser, did }),
+            (0usize..2).prop_map(|browser| Event::SignOut { browser }),
+        ]
+    }
+
+    fn atproto(cookie: &str, did: &str) -> NewWebSession {
+        NewWebSession::Atproto {
+            session_hash: sha256_hex(cookie),
+            csrf_hash: sha256_hex(&csrf_token_for(cookie)),
+            owner_did: did.to_string(),
+            handle: format!("{}.test", did.trim_start_matches("did:plc:")),
+            pds_endpoint: "https://pds.test".to_string(),
+        }
+    }
+
+    fn github(cookie: &str, did: &str) -> NewWebSession {
+        NewWebSession::Github {
+            session_hash: sha256_hex(cookie),
+            csrf_hash: sha256_hex(&csrf_token_for(cookie)),
+            owner_did: did.to_string(),
+            github_user_id: 4_242,
+        }
+    }
+
+    proptest! {
+        /// Universe: sequences of sign-ins, step-ups and sign-outs over two
+        /// DIDs and two browsers, through [`replace_session`] — what every
+        /// completed sign-in does — against a real store.
+        ///
+        /// No cookie ever carries an authority it was not written with
+        /// (L9): each one resolves to the authority its own row was started
+        /// with, or to nothing at all. A cookie held before a step-up
+        /// resolves to NOTHING afterwards: the step-up starts a new row and
+        /// deletes the old one, so the GitHub session she came with is
+        /// never given the right to write.
+        #[test]
+        fn no_cookie_resolves_to_an_authority_it_was_not_written_with(
+            events in prop::collection::vec(event(), 1..=6),
+        ) {
+            let store = ReviewStore::open_in_memory(DataKey::generate()).unwrap();
+            // Both DIDs are people the app already knows: a GitHub session
+            // opens an account that was connected while signed in with
+            // ATProto, never one the app has never seen.
+            for (did_index, did) in DIDS.iter().enumerate() {
+                let seed = format!("seed-{did_index}");
+                replace_session(&store, &atproto(&seed, did), None, NOW, KpiTally::NONE).unwrap();
+                store.end_session(&sha256_hex(&seed), did).unwrap();
+            }
+            // What each cookie was written with, and what each browser holds.
+            let mut written: BTreeMap<String, SessionAuthority> = BTreeMap::new();
+            let mut held: [Option<(String, String)>; 2] = [None, None];
+            let mut stepped_over: Vec<String> = Vec::new();
+            for (step, event) in events.iter().enumerate() {
+                match *event {
+                    Event::AtprotoDoor { browser, did }
+                    | Event::GithubDoor { browser, did } => {
+                        let cookie = format!("cookie-{step}-{browser}");
+                        let did = DIDS[did];
+                        let (fresh, authority) = match event {
+                            Event::GithubDoor { .. } => {
+                                (github(&cookie, did), SessionAuthority::Github)
+                            }
+                            _ => (atproto(&cookie, did), SessionAuthority::Atproto),
+                        };
+                        let came_with = held[browser].clone();
+                        replace_session(
+                            &store,
+                            &fresh,
+                            came_with
+                                .as_ref()
+                                .map(|(hash, owner)| (hash.as_str(), owner.as_str())),
+                            NOW,
+                            KpiTally::NONE,
+                        )
+                        .unwrap();
+                        if let Some((hash, _)) = came_with {
+                            stepped_over.push(hash);
+                        }
+                        written.insert(cookie.clone(), authority);
+                        held[browser] = Some((sha256_hex(&cookie), did.to_string()));
+                    }
+                    Event::SignOut { browser } => {
+                        if let Some((hash, owner)) = held[browser].take() {
+                            store.end_session(&hash, &owner).unwrap();
+                        }
+                    }
+                }
+            }
+            // The expectation comes from the model map, never from the
+            // code under test.
+            for (cookie, authority) in &written {
+                let resolved = store.resolve_session(&sha256_hex(cookie), NOW).unwrap();
+                match resolved {
+                    None => (),
+                    Some(session) => prop_assert_eq!(
+                        authority_of(&session),
+                        Some(*authority),
+                        "{} was written with {:?}",
+                        cookie,
+                        authority
+                    ),
+                }
+            }
+            // Every session a later sign-in stepped over is gone.
+            for hash in &stepped_over {
+                prop_assert_eq!(
+                    store.resolve_session(hash, NOW).unwrap(),
+                    None,
+                    "a session presented after a step-up resolved to something"
+                );
+            }
+        }
+    }
 
     proptest! {
         /// Universe: cookie values. Every session cookie the app sets is

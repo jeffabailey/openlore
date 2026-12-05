@@ -3,7 +3,7 @@
 //! `max_accounts` of them, and a verified GitHub id belongs to one DID only.
 //! Both limits are checked again inside the add's own transaction.
 
-use duckdb::{params, Connection};
+use duckdb::{params, Connection, OptionalExt};
 use ports::claim_domain::authority::OauthProof;
 use review_ports::{
     AccountAdmission, AccountAdmitted, AccountListingNote, AccountRefusal, AccountStatusWrite,
@@ -26,6 +26,13 @@ const READ_ACCOUNTS: &str = "SELECT github_login_seen, github_user_id, status,
 const COUNT_VERIFIED_BY_OTHER_OWNERS: &str = "SELECT count(*) FROM github_accounts
     WHERE github_user_id = ? AND owner_did <> ?
       AND (status = 'verified' OR oauth_proven_at IS NOT NULL)";
+
+// Who may sign in with a GitHub account: the DID the account was CONNECTED
+// to (ADR-002 §1). A bio-verified row is not a connection and answers
+// nothing, so an account nobody connected opens no session.
+const READ_CONNECTED_OWNER: &str = "SELECT owner_did FROM github_accounts
+    WHERE github_user_id = ? AND oauth_proven_at IS NOT NULL
+    ORDER BY oauth_proven_at LIMIT 1";
 
 const REVERIFY: &str = "UPDATE github_accounts
     SET github_login_seen = ?, status = 'verified', verified_at = now(),
@@ -166,6 +173,19 @@ impl GithubAccountsRead for ReviewStore {
     ) -> Result<bool, ReviewStoreError> {
         self.with_connection(|conn| held_by_another_owner(conn, owner_did, github_user_id))
             .map_err(port_error)
+    }
+
+    fn oauth_connected_owner(
+        &self,
+        github_user_id: u64,
+    ) -> Result<Option<String>, ReviewStoreError> {
+        self.with_connection(|conn| {
+            let id = to_db_id(github_user_id)?;
+            conn.query_row(READ_CONNECTED_OWNER, params![id], |row| row.get(0))
+                .optional()
+                .map_err(db_error)
+        })
+        .map_err(port_error)
     }
 }
 

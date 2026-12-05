@@ -84,6 +84,11 @@ path = "../../tests/acceptance/review_app_privacy_invariants.rs"
 harness = true
 
 [[test]]
+name = "review_app_github_sign_in"
+path = "../../tests/acceptance/review_app_github_sign_in.rs"
+harness = true
+
+[[test]]
 name = "review_app_core"
 path = "../../tests/acceptance/review_app_core.rs"
 harness = true

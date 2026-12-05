@@ -8,12 +8,17 @@ use review_ports::{PlanKind, StoredPublishPlan, TakenPublishPlan};
 
 use crate::http::{App, PageRequest, Reply};
 use crate::limiter::unix_now_secs;
-use crate::routes::review::not_found;
-use crate::routes::signin::{csrf_token_of, field, signed_in_post};
+use review_domain::session::{pds_write_witness, PdsWriteWitness};
 
-/// A plan of the signed-in owner, taken once for this confirm.
+use crate::routes::review::not_found;
+use crate::routes::signin::{csrf_token_of, field, signed_in_post, step_up};
+
+/// A plan of the signed-in owner, taken once for this confirm, with the
+/// evidence that this session may write to that owner's repo. The witness
+/// IS where the owner DID comes from, so a confirm cannot hold a plan of
+/// one DID and the authority of another.
 pub(crate) struct ConfirmedPlan {
-    pub(crate) owner_did: String,
+    pub(crate) witness: PdsWriteWitness,
     /// The plan id the form named (the key a Retry puts it back under).
     pub(crate) plan_id: String,
     pub(crate) stored: StoredPublishPlan,
@@ -24,6 +29,11 @@ pub(crate) struct ConfirmedPlan {
 }
 
 impl ConfirmedPlan {
+    /// Whose plan it is: the DID the witness speaks for.
+    pub(crate) fn owner_did(&self) -> &str {
+        self.witness.owner_did()
+    }
+
     /// Did the confirm arrive after the preview's deadline?
     pub(crate) fn expired(&self) -> bool {
         plan_freshness(self.expires_at, unix_now_secs()) == PlanFreshness::Expired
@@ -39,32 +49,30 @@ pub(crate) fn take_confirmed_plan(
     kind: PlanKind,
 ) -> Result<ConfirmedPlan, Reply> {
     let (_, session) = signed_in_post(app, request)?;
+    // Only a session she opened at her own provider writes to her repo
+    // (L1). The route table already answered a GitHub session with the
+    // step-up page, so this is the same answer by the same owner, and no
+    // plan is taken on the way to it.
+    let witness = pds_write_witness(&session).map_err(|_| step_up(&session))?;
     let plan_id = field(&request.form, "plan").ok_or_else(not_found)?;
-    take_owned_plan(
-        app,
-        &session.owner_did,
-        plan_id,
-        kind,
-        csrf_token_of(request),
-    )
-    .ok_or_else(not_found)
+    take_owned_plan(app, witness, plan_id, kind, csrf_token_of(request)).ok_or_else(not_found)
 }
 
 /// Take the owner's `kind` plan `plan_id` exactly once, if it is there.
 pub(crate) fn take_owned_plan(
     app: &App,
-    owner_did: &str,
+    witness: PdsWriteWitness,
     plan_id: String,
     kind: PlanKind,
     csrf_token: String,
 ) -> Option<ConfirmedPlan> {
     let TakenPublishPlan { plan, expires_at } = app
         .plans
-        .take_publish_plan(owner_did, &plan_id, kind)
+        .take_publish_plan(witness.owner_did(), &plan_id, kind)
         .ok()
         .flatten()?;
     Some(ConfirmedPlan {
-        owner_did: owner_did.to_string(),
+        witness,
         plan_id,
         stored: plan,
         expires_at,

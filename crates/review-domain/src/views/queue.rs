@@ -70,6 +70,39 @@ pub fn not_yours_message(source_repo: &str) -> String {
 /// The label of the button that restores a just-declined suggestion.
 pub const UNDO_LABEL: &str = "Undo";
 
+/// What a session opened with GitHub is told when she asks for something
+/// only her ATProto account may do (ADR-003 §1).
+pub const STEP_UP_HEADLINE: &str = "Sign in with your ATProto account first";
+
+/// Which kinds of action ask for it, so she knows why this one did.
+pub const STEP_UP_WHY: &str =
+    "You are signed in with GitHub. Publishing a claim, retracting one, posting to Bluesky, \
+     changing your GitHub accounts and forgetting your account all write to your own repo or \
+     change who OpenLore knows you are, so they ask for the account that owns it.";
+
+/// What a request answered this way did NOT do.
+pub fn step_up_unchanged(handle: &str) -> String {
+    format!(
+        "Nothing changed: nothing was published, retracted or posted, your GitHub accounts and \
+         your review queue are exactly as they were, and you are still signed in as @{handle}."
+    )
+}
+
+/// The page that asks her to step up: why, what is unchanged, and the
+/// ATProto door itself, so she can finish what she started from here.
+pub fn step_up_page(handle: &str) -> String {
+    page(
+        "Sign in with your ATProto account",
+        html! {
+            h1 { (STEP_UP_HEADLINE) }
+            p { (STEP_UP_WHY) }
+            p { (step_up_unchanged(handle)) }
+            (atproto_sign_in_form())
+            p { a href="/review" { (BACK_TO_QUEUE) } }
+        },
+    )
+}
+
 /// What the queue says once every suggestion is settled: unlike an empty
 /// scan, the scan did find suggestions and the owner reviewed them all.
 pub fn all_reviewed_notice(tally: &Tally) -> String {

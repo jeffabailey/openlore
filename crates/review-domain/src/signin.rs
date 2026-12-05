@@ -111,6 +111,9 @@ pub enum SignInFailure {
     AccountMismatch,
     /// A return link that is unknown, expired or already used.
     ReturnNotRecognised,
+    /// The GitHub account that approved the sign-in is connected to no
+    /// account here (ADR-002 §1), so there is no account to open.
+    GithubNotConnected,
 }
 
 /// Which OAuth permission set the deployment asks for (ADR-073).

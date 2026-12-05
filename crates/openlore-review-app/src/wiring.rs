@@ -114,6 +114,13 @@ pub(crate) enum LogEvent<'a> {
     /// An owner was sent to GitHub to prove an account (ADR-002 §1; never
     /// whose, which account or any state value).
     GithubConnectStarted,
+    /// Somebody was sent to GitHub to sign in (ADR-003 §1; never whose
+    /// browser or any state value).
+    GithubSignInStarted,
+    /// A session opened with GitHub asked for something only an ATProto
+    /// session may do and was asked to sign in with it first (never whose,
+    /// nor which action).
+    StepUpAsked,
     /// A return from GitHub connected nothing (the reason's label only: a
     /// state is a secret and is never logged).
     GithubConnectRefused(&'static str),
@@ -258,6 +265,7 @@ fn refusal_reason(failure: SignInFailure) -> &'static str {
         SignInFailure::ExchangeFailed => "exchange_failed",
         SignInFailure::AccountMismatch => "account_mismatch",
         SignInFailure::ReturnNotRecognised => "return_not_recognised",
+        SignInFailure::GithubNotConnected => "github_not_connected",
     }
 }
 
@@ -333,6 +341,8 @@ fn describe(event: LogEvent<'_>) -> (Level, &'static str, Vec<(&'static str, Val
         LogEvent::SecretsRekeyed(rows) => (Info, "secrets.rekeyed", vec![("rows", json!(rows))]),
         LogEvent::GithubVerified => (Info, "github.verified", vec![]),
         LogEvent::GithubConnectStarted => (Info, "github.connect.started", vec![]),
+        LogEvent::GithubSignInStarted => (Info, "github.signin.started", vec![]),
+        LogEvent::StepUpAsked => (Info, "signin.stepup.asked", vec![]),
         LogEvent::GithubConnected => (Info, "github.connect.verified", vec![]),
         LogEvent::GithubConnectRefused(reason) => (
             Info,

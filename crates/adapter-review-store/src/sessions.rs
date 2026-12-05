@@ -5,7 +5,7 @@ use duckdb::{params, OptionalExt};
 use review_ports::{KpiTally, NewWebSession, ReviewStoreError, SessionPort, WebSession};
 
 use crate::secrets::port_error;
-use crate::{db_error, expiry, ReviewStore};
+use crate::{db_error, expiry, ReviewStore, StoreError};
 
 const UPSERT_ACCOUNT: &str = "INSERT INTO accounts
     (owner_did, handle_last_seen, pds_endpoint_last_seen, created_at, last_seen_at)
@@ -14,14 +14,28 @@ const UPSERT_ACCOUNT: &str = "INSERT INTO accounts
         pds_endpoint_last_seen = excluded.pds_endpoint_last_seen,
         last_seen_at = excluded.last_seen_at";
 
+/// GitHub's numeric id as the column holds it.
+fn to_db_id(github_user_id: u64) -> Result<i64, StoreError> {
+    i64::try_from(github_user_id)
+        .map_err(|_| StoreError::Database("GitHub user id out of range".into()))
+}
+
 /// A session lives 30 days from its start (ADR-073), by the caller's clock.
 const SESSION_LIFETIME_SECS: i64 = 30 * 24 * 60 * 60;
 
+// Every row says which door it came through and which GitHub account
+// opened it, both written explicitly: a session's authority is never left
+// to a column default (K16).
 const START_WEB_SESSION: &str = "INSERT INTO web_sessions
-    (session_hash, owner_did, csrf_token_hash, created_at, last_used_at, expires_at)
-    VALUES (?, ?, ?, to_timestamp(?), to_timestamp(?), to_timestamp(?))";
+    (session_hash, owner_did, csrf_token_hash, created_at, last_used_at, expires_at,
+     authority, opened_github_user_id)
+    VALUES (?, ?, ?, to_timestamp(?), to_timestamp(?), to_timestamp(?), ?, ?)";
 
-const RESOLVE_WEB_SESSION: &str = "SELECT w.owner_did, a.handle_last_seen, w.csrf_token_hash
+// A row written before v3 carries no authority of its own: it is one of the
+// ATProto sessions that were the only kind (L7), which is what the v3
+// migration gave them and what this read answers for any that is still null.
+const RESOLVE_WEB_SESSION: &str = "SELECT w.owner_did, a.handle_last_seen, w.csrf_token_hash,
+        COALESCE(w.authority, 'atproto'), w.opened_github_user_id
     FROM web_sessions w JOIN accounts a ON a.owner_did = w.owner_did
     WHERE w.session_hash = ? AND w.expires_at > to_timestamp(?)";
 
@@ -36,20 +50,31 @@ impl SessionPort for ReviewStore {
             tally,
             |_| true,
             |conn| {
-                conn.execute(
-                    UPSERT_ACCOUNT,
-                    params![session.owner_did, session.handle, session.pds_endpoint],
-                )
-                .map_err(db_error)?;
+                // Only an ATProto sign-in has just been told her handle and
+                // her provider; a GitHub sign-in knows neither, so it
+                // writes no account fact of hers.
+                if let NewWebSession::Atproto {
+                    owner_did,
+                    handle,
+                    pds_endpoint,
+                    ..
+                } = session
+                {
+                    conn.execute(UPSERT_ACCOUNT, params![owner_did, handle, pds_endpoint])
+                        .map_err(db_error)?;
+                }
+                let opened_by = session.opened_github_user_id().map(to_db_id).transpose()?;
                 conn.execute(
                     START_WEB_SESSION,
                     params![
-                        session.session_hash,
-                        session.owner_did,
-                        session.csrf_hash,
+                        session.session_hash(),
+                        session.owner_did(),
+                        session.csrf_hash(),
                         now,
                         now,
-                        now.saturating_add(SESSION_LIFETIME_SECS)
+                        now.saturating_add(SESSION_LIFETIME_SECS),
+                        session.authority(),
+                        opened_by
                     ],
                 )
                 .map(drop)
@@ -66,10 +91,13 @@ impl SessionPort for ReviewStore {
     ) -> Result<Option<WebSession>, ReviewStoreError> {
         self.with_connection(|conn| {
             conn.query_row(RESOLVE_WEB_SESSION, params![session_hash, now], |row| {
+                let opened: Option<i64> = row.get(4)?;
                 Ok(WebSession {
                     owner_did: row.get(0)?,
                     handle: row.get(1)?,
                     csrf_hash: row.get(2)?,
+                    authority: row.get(3)?,
+                    opened_github_user_id: opened.and_then(|id| u64::try_from(id).ok()),
                 })
             })
             .optional()
@@ -102,7 +130,7 @@ mod tests {
     const TWENTY_NINE_DAYS_SECS: i64 = 2_505_600;
 
     fn new_session(session_hash: &str, did: &str) -> NewWebSession {
-        NewWebSession {
+        NewWebSession::Atproto {
             session_hash: session_hash.to_string(),
             csrf_hash: "csrf".to_string(),
             owner_did: did.to_string(),

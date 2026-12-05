@@ -7,6 +7,7 @@
 use review_domain::failed_write::{may_have_stored, FailedWrite};
 use review_domain::link_plan::LinkPlan;
 use review_domain::plans::{read_back_matches, PublishPlan, RetractPlan};
+use review_domain::session::PdsWriteWitness;
 use review_domain::share::SharePost;
 use review_ports::{CreatedRecord, RepoWriteError, UserRepoReadPort, UserRepoWritePort};
 
@@ -88,14 +89,26 @@ fn unconfirmed_reason(error: &RepoWriteError) -> &'static str {
     }
 }
 
-/// Create the plan's record in the owner's own repo and read it back.
+/// Create the plan's record in the repo the witness names and read it back.
 /// Returns the record's `at://` address.
+///
+/// The repo written to is the witness's own DID — the only DID a session
+/// with ATProto authority may write to (L1) — and the plan came out of that
+/// same DID's store, so there is no second DID this can reach.
 pub(crate) async fn execute_publish(
     write: &dyn UserRepoWritePort,
     read: &dyn UserRepoReadPort,
+    witness: &PdsWriteWitness,
     plan: &PublishPlan,
 ) -> Result<String, PublishFailure> {
-    create_and_read_back(write, read, plan.owner_did(), plan.rkey(), &plan.record()).await
+    create_and_read_back(
+        write,
+        read,
+        witness.owner_did(),
+        plan.rkey(),
+        &plan.record(),
+    )
+    .await
 }
 
 /// Create the retraction in the owner's own repo (a create, never a delete
@@ -103,9 +116,17 @@ pub(crate) async fn execute_publish(
 pub(crate) async fn execute_retract(
     write: &dyn UserRepoWritePort,
     read: &dyn UserRepoReadPort,
+    witness: &PdsWriteWitness,
     plan: &RetractPlan,
 ) -> Result<String, PublishFailure> {
-    create_and_read_back(write, read, plan.owner_did(), plan.rkey(), &plan.record()).await
+    create_and_read_back(
+        write,
+        read,
+        witness.owner_did(),
+        plan.rkey(),
+        &plan.record(),
+    )
+    .await
 }
 
 /// Create the owner's confirmed identity link in their own repo (create
@@ -113,9 +134,17 @@ pub(crate) async fn execute_retract(
 pub(crate) async fn execute_link(
     write: &dyn UserRepoWritePort,
     read: &dyn UserRepoReadPort,
+    witness: &PdsWriteWitness,
     plan: &LinkPlan,
 ) -> Result<String, PublishFailure> {
-    create_and_read_back(write, read, plan.owner_did(), plan.rkey(), &plan.record()).await
+    create_and_read_back(
+        write,
+        read,
+        witness.owner_did(),
+        plan.rkey(),
+        &plan.record(),
+    )
+    .await
 }
 
 /// One self-attested claim record created under `rkey`, then read back and
@@ -146,12 +175,12 @@ async fn create_and_read_back(
 /// exactly as composed, created at `created_at`. Returns its `at://` address.
 pub(crate) async fn execute_share(
     write: &dyn UserRepoWritePort,
-    owner_did: &str,
+    witness: &PdsWriteWitness,
     post: &SharePost,
     created_at: &str,
 ) -> Result<CreatedRecord, PublishFailure> {
     write
-        .create_post_record(owner_did, &post.record(created_at))
+        .create_post_record(witness.owner_did(), &post.record(created_at))
         .await
         .map_err(PublishFailure::NotWritten)
 }

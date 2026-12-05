@@ -80,14 +80,14 @@ pub(crate) async fn confirm_retract(app: &App, request: &PageRequest) -> Reply {
         Ok(confirmed) => confirmed,
         Err(refused) => return refused,
     };
-    let Ok(identity) = app.identity.resolve_did(&confirmed.owner_did).await else {
+    let Ok(identity) = app.identity.resolve_did(confirmed.owner_did()).await else {
         return unavailable(views::DIRECTORY_UNREACHABLE_NOTICE, "/review");
     };
     let profile_path = profile_path(&identity);
     if confirmed.expired() {
         return unavailable(EXPIRED_NOTICE, &profile_path);
     }
-    let Ok(plan) = restore_retract_plan(&confirmed.owner_did, &confirmed.stored) else {
+    let Ok(plan) = restore_retract_plan(confirmed.owner_did(), &confirmed.stored) else {
         return not_found();
     };
     let retraction = Retraction {
@@ -118,7 +118,14 @@ struct Retraction<'a> {
 impl Retraction<'_> {
     async fn add(&self) -> Reply {
         let app = self.app;
-        match execute_retract(app.repo_write.as_ref(), app.repo_read.as_ref(), self.plan).await {
+        match execute_retract(
+            app.repo_write.as_ref(),
+            app.repo_read.as_ref(),
+            &self.confirmed.witness,
+            self.plan,
+        )
+        .await
+        {
             Ok(at_uri) => {
                 observe(app, LogEvent::RetractPosted);
                 let _ = app.review_write.change_state(

@@ -128,6 +128,7 @@ mod aws_sdk_only_in_lambda_edge;
 mod bluesky_proof_admission_only_in_pure_core;
 mod contribution_links_append_only;
 mod crate_dependency_invariants;
+mod every_page_route_declares_its_authority;
 mod feed_handler_read_only_and_self_attested_only;
 mod identity_link_checks_insert_only;
 mod identity_link_compose_only_via_proven_link;
@@ -146,6 +147,7 @@ mod indexer_search_handler_read_only;
 mod labeler_capability_boundary;
 mod lambda_no_publish_is_read_only;
 mod link_preview_proves_from_a_fresh_read;
+mod pds_write_needs_write_witness;
 mod pubkey_seam_release_guard;
 mod publish_write_capability_isolated;
 mod repo_authority_checks_insert_only;
@@ -189,6 +191,9 @@ pub use contribution_links_append_only::{
 pub(crate) use crate_dependency_invariants::{
     check_no_adapter_depends_on_adapter, check_only_cli_depends_on_adapters,
     check_ports_async_trait_only, check_pure_core_no_io,
+};
+pub use every_page_route_declares_its_authority::{
+    classify_page_route_authority, scan_every_page_route_declares_its_authority,
 };
 pub use feed_handler_read_only_and_self_attested_only::{
     classify_feed_handler_read_only_and_self_attested_only,
@@ -234,6 +239,9 @@ pub use lambda_no_publish_is_read_only::{
     classify_lambda_no_publish_read_only, scan_lambda_no_publish_is_read_only,
 };
 pub use link_preview_proves_from_a_fresh_read::scan_link_preview_proves_from_a_fresh_read;
+pub use pds_write_needs_write_witness::{
+    classify_pds_write_witness, scan_pds_write_needs_write_witness,
+};
 pub use pubkey_seam_release_guard::{
     classify_pubkey_seam_guard, scan_pubkey_seam_guard, PubkeySeamViolation,
 };
@@ -1036,6 +1044,8 @@ pub fn run() -> anyhow::Result<i32> {
     let publish_permit_findings = scan_review_publish_plan_needs_permit(&workspace_root)?;
     let authority_evidence_findings = scan_authority_evidence_only_from_adapters(&workspace_root)?;
     let signing_permit_serde_findings = scan_signing_permit_not_serializable(&workspace_root)?;
+    let write_witness_findings = scan_pds_write_needs_write_witness(&workspace_root)?;
+    let route_authority_findings = scan_every_page_route_declares_its_authority(&workspace_root)?;
     let sign_site_findings = scan_sign_only_with_permit(&workspace_root)?;
     let scoring_caller_findings = scan_scoring_callers_use_score_attested(&workspace_root)?;
     let rust_version_findings = scan_member_rust_versions(&workspace_root)?;
@@ -1075,6 +1085,8 @@ pub fn run() -> anyhow::Result<i32> {
     rendered.extend(publish_permit_findings);
     rendered.extend(authority_evidence_findings);
     rendered.extend(signing_permit_serde_findings);
+    rendered.extend(write_witness_findings);
+    rendered.extend(route_authority_findings);
     rendered.extend(sign_site_findings);
     rendered.extend(scoring_caller_findings);
     rendered.extend(rust_version_findings);

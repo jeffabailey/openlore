@@ -209,28 +209,100 @@ pub trait KpiCounterPort: Send + Sync {
     ) -> Result<Vec<KpiCounterRow>, ReviewStoreError>;
 }
 
-/// A browser session to start: only hashes of the cookie and CSRF token.
+/// A browser session to start: only hashes of the cookie and CSRF token,
+/// and the one way it was opened (ADR-003 §1). The two cases carry
+/// different facts because they know different things: an ATProto sign-in
+/// has just been told her handle and her provider by that provider, and a
+/// GitHub sign-in knows only which GitHub account approved it and which DID
+/// had connected that account. Neither case can be built with the other's
+/// facts, so no session can be started without saying how it was opened.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NewWebSession {
-    pub session_hash: String,
-    pub csrf_hash: String,
-    pub owner_did: String,
-    pub handle: String,
-    pub pds_endpoint: String,
+pub enum NewWebSession {
+    /// She signed in at her own ATProto provider: her handle and endpoint
+    /// are what that provider just verified, so the account row is written
+    /// from them.
+    Atproto {
+        session_hash: String,
+        csrf_hash: String,
+        owner_did: String,
+        handle: String,
+        pds_endpoint: String,
+    },
+    /// She signed in with a GitHub account connected to `owner_did`: that
+    /// DID is already known to the app, so this case states no handle and
+    /// no endpoint and writes no account fact.
+    Github {
+        session_hash: String,
+        csrf_hash: String,
+        owner_did: String,
+        /// The GitHub account that opened it (`github_user_id`), so
+        /// removing that account can end the sessions it opened.
+        github_user_id: u64,
+    },
 }
 
-/// A live browser session.
+impl NewWebSession {
+    /// The hash of the cookie value this session is named by.
+    pub fn session_hash(&self) -> &str {
+        match self {
+            Self::Atproto { session_hash, .. } | Self::Github { session_hash, .. } => session_hash,
+        }
+    }
+
+    /// The hash of its anti-forgery token.
+    pub fn csrf_hash(&self) -> &str {
+        match self {
+            Self::Atproto { csrf_hash, .. } | Self::Github { csrf_hash, .. } => csrf_hash,
+        }
+    }
+
+    /// Whose session it is.
+    pub fn owner_did(&self) -> &str {
+        match self {
+            Self::Atproto { owner_did, .. } | Self::Github { owner_did, .. } => owner_did,
+        }
+    }
+
+    /// The stored authority name of this case: every row says which door it
+    /// came through, and says it explicitly (K16).
+    pub fn authority(&self) -> &'static str {
+        match self {
+            Self::Atproto { .. } => "atproto",
+            Self::Github { .. } => "github",
+        }
+    }
+
+    /// The GitHub account that opened it, where GitHub opened it.
+    pub fn opened_github_user_id(&self) -> Option<u64> {
+        match self {
+            Self::Atproto { .. } => None,
+            Self::Github { github_user_id, .. } => Some(*github_user_id),
+        }
+    }
+}
+
+/// A live browser session, as its row names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WebSession {
     pub owner_did: String,
     pub handle: String,
     pub csrf_hash: String,
+    /// The authority it was opened with, as stored. It is read back by
+    /// `review_domain::session::SessionAuthority::parse`, which answers
+    /// nothing for a name this build never wrote; a row NEVER changes the
+    /// authority it was written with (L9).
+    pub authority: String,
+    /// The GitHub account that opened it, where a GitHub sign-in did.
+    pub opened_github_user_id: Option<u64>,
 }
 
 /// Browser sessions (create, resolve, end). Time is the caller's: `now` is
 /// the app's clock in unix seconds, so a session starts and expires by it.
 pub trait SessionPort: Send + Sync {
-    /// Start a session at `now`; it expires 30 days later (ADR-073).
+    /// Start a session at `now`; it expires 30 days later (ADR-073). The
+    /// case of `session` decides what is written beside it: an ATProto
+    /// sign-in's handle and endpoint, or a GitHub sign-in's opening
+    /// account and nothing of hers.
     fn start_session(
         &self,
         session: &NewWebSession,
@@ -301,6 +373,16 @@ pub trait GithubAccountsRead: Send + Sync {
         owner_did: &str,
         github_user_id: u64,
     ) -> Result<bool, ReviewStoreError>;
+
+    /// The one DID that connected `github_user_id` through GitHub OAuth
+    /// (ADR-002 §1), and nothing where no DID has: the GitHub door asks
+    /// this and opens a session for exactly that DID. A bio-verified row is
+    /// NOT a connection, so it opens nothing; at most one DID can hold the
+    /// id (L4), so there is at most one answer.
+    fn oauth_connected_owner(
+        &self,
+        github_user_id: u64,
+    ) -> Result<Option<String>, ReviewStoreError>;
 }
 
 /// A GitHub authorization the app started and is waiting for (ADR-003 §2),

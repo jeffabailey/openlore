@@ -134,7 +134,7 @@ pub(crate) async fn publish_link(app: &App, request: &PageRequest) -> Reply {
         Ok(confirmed) => confirmed,
         Err(refused) => return refused,
     };
-    let Ok(plan) = restore_link_plan(&confirmed.owner_did, &confirmed.stored) else {
+    let Ok(plan) = restore_link_plan(confirmed.owner_did(), &confirmed.stored) else {
         return not_found();
     };
     let login = plan.login().to_string();
@@ -196,7 +196,14 @@ fn refused(refusal: LinkRefusal) -> (LinkNotPublished, &'static str) {
 /// The create-only write and its read-back; the page names the record's
 /// exact address. A write the host did not take keeps the plan for Retry.
 async fn write_link(app: &App, plan: &LinkPlan, confirmed: &ConfirmedPlan) -> Reply {
-    match execute_link(app.repo_write.as_ref(), app.repo_read.as_ref(), plan).await {
+    match execute_link(
+        app.repo_write.as_ref(),
+        app.repo_read.as_ref(),
+        &confirmed.witness,
+        plan,
+    )
+    .await
+    {
         Ok(at_uri) => {
             emit(LogEvent::GithubLinkPublished);
             Reply::page(StatusCode::OK, views::link_published_page(&at_uri))

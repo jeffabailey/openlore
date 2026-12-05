@@ -1,6 +1,6 @@
 //! The public landing page and the sign-in copy (US-BRA-001).
 
-use maud::html;
+use maud::{html, Markup};
 
 use super::page;
 use crate::signin::{PermissionMode, SignInFailure};
@@ -33,6 +33,17 @@ pub const BROAD_PERMISSION_NOTICE: &str =
 /// The sign-in form's button label.
 pub const SIGN_IN_LABEL: &str = "Sign in with Bluesky";
 
+/// The GitHub door's button label (ADR-003 §1).
+pub const SIGN_IN_WITH_GITHUB_LABEL: &str = "Sign in with GitHub";
+
+/// Where that press goes.
+pub const SIGN_IN_WITH_GITHUB_ACTION: &str = "/github/signin";
+
+/// What the GitHub door is for, so she knows which accounts it opens.
+pub const SIGN_IN_WITH_GITHUB_NOTE: &str =
+    "If you have connected a GitHub account to your OpenLore account, you can sign in with \
+     it. Publishing to your own repo always asks for your ATProto account.";
+
 /// The sign-out button label.
 pub const SIGN_OUT_LABEL: &str = "Sign out";
 
@@ -58,6 +69,32 @@ pub fn sign_in_failure_message(failure: SignInFailure) -> &'static str {
         SignInFailure::ReturnNotRecognised => {
             "That sign-in link has expired or was already used. Nothing changed."
         }
+        SignInFailure::GithubNotConnected => {
+            "That GitHub account is not connected to an OpenLore account, so there is nothing \
+             to open. Nothing changed. Sign in with your ATProto handle below, then connect \
+             the account on your GitHub page."
+        }
+    }
+}
+
+/// The handle field and its sign-in button: the ATProto door, on the
+/// landing page and on the page that asks her to step up to it.
+pub fn atproto_sign_in_form() -> Markup {
+    html! {
+        form method="post" action="/signin" {
+            label for="handle" { "Your Bluesky handle" }
+            div class="typeahead" {
+                input id="handle" name="handle" type="text" role="combobox"
+                    aria-autocomplete="list" aria-expanded="false"
+                    aria-controls="handle-suggestions"
+                    autocomplete="off" autocapitalize="none" spellcheck="false"
+                    placeholder="you.bsky.social" required;
+                ul id="handle-suggestions" class="typeahead-list" role="listbox"
+                    aria-label="Matching Bluesky accounts" hidden {}
+            }
+            button type="submit" { (SIGN_IN_LABEL) }
+        }
+        script src="/assets/handle.js" {}
     }
 }
 
@@ -81,20 +118,11 @@ pub fn landing_page(mode: PermissionMode, failure: Option<SignInFailure>) -> Str
             @if mode == PermissionMode::BroadFallback {
                 p { (BROAD_PERMISSION_NOTICE) }
             }
-            form method="post" action="/signin" {
-                label for="handle" { "Your Bluesky handle" }
-                div class="typeahead" {
-                    input id="handle" name="handle" type="text" role="combobox"
-                        aria-autocomplete="list" aria-expanded="false"
-                        aria-controls="handle-suggestions"
-                        autocomplete="off" autocapitalize="none" spellcheck="false"
-                        placeholder="you.bsky.social" required;
-                    ul id="handle-suggestions" class="typeahead-list" role="listbox"
-                        aria-label="Matching Bluesky accounts" hidden {}
-                }
-                button type="submit" { (SIGN_IN_LABEL) }
+            (atproto_sign_in_form())
+            p { (SIGN_IN_WITH_GITHUB_NOTE) }
+            form method="post" action=(SIGN_IN_WITH_GITHUB_ACTION) {
+                button type="submit" { (SIGN_IN_WITH_GITHUB_LABEL) }
             }
-            script src="/assets/handle.js" {}
         },
     )
 }

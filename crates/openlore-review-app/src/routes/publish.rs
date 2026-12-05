@@ -22,9 +22,11 @@ use review_ports::{PlanKind, SuggestionState};
 
 use crate::executor::{execute_publish, PublishFailure};
 use crate::http::{App, PageRequest, Reply};
+use review_domain::session::pds_write_witness;
+
 use crate::routes::confirm::{take_confirmed_plan, take_owned_plan, ConfirmedPlan};
 use crate::routes::review::{not_found, owner_has_pending, PublishChecks};
-use crate::routes::signin::{csrf_token_of, fields, signed_in_post};
+use crate::routes::signin::{csrf_token_of, fields, signed_in_post, step_up};
 use crate::wiring::{emit, Counted, LogEvent};
 
 /// Confirm "Publish to my repo" (or "Retry").
@@ -43,7 +45,7 @@ pub(crate) async fn confirm_publish(app: &App, request: &PageRequest) -> Reply {
     if confirmed.expired() {
         return Reply::page(StatusCode::GONE, views::plan_expired_page());
     }
-    let owner_did = confirmed.owner_did.as_str();
+    let owner_did = confirmed.owner_did();
     let key = &confirmed.stored.key;
     if !owner_has_pending(app, owner_did, key) {
         return not_found();
@@ -109,7 +111,14 @@ async fn write_plan(
     plan: &PublishPlan,
     confirmed: &ConfirmedPlan,
 ) -> Result<String, NotWritten> {
-    match execute_publish(app.repo_write.as_ref(), app.repo_read.as_ref(), plan).await {
+    match execute_publish(
+        app.repo_write.as_ref(),
+        app.repo_read.as_ref(),
+        &confirmed.witness,
+        plan,
+    )
+    .await
+    {
         Ok(at_uri) => {
             mark_published(app, plan);
             Ok(at_uri)
@@ -130,6 +139,13 @@ pub(crate) async fn confirm_publish_selected(app: &App, request: &PageRequest) -
         Ok(signed_in) => signed_in,
         Err(refused) => return refused,
     };
+    // One witness for this confirm, copied into each plan it takes: every
+    // plan of this batch is written to the one DID this session proved
+    // (L1), and none is taken for a session that proved nothing.
+    let witness = match pds_write_witness(&session) {
+        Ok(witness) => witness,
+        Err(_) => return step_up(&session),
+    };
     let csrf_token = csrf_token_of(request);
     let mut plan_ids = fields(&request.form, "plan");
     plan_ids.dedup();
@@ -140,7 +156,7 @@ pub(crate) async fn confirm_publish_selected(app: &App, request: &PageRequest) -
         .filter_map(|plan_id| {
             take_owned_plan(
                 app,
-                &session.owner_did,
+                witness.clone(),
                 plan_id,
                 PlanKind::Publish,
                 csrf_token.clone(),
@@ -191,7 +207,7 @@ fn bound_to_named(app: &App, confirmed: ConfirmedPlan, named: &[String]) -> Opti
 fn put_back(app: &App, confirmed: &ConfirmedPlan) -> bool {
     app.plans
         .put_publish_plan(
-            &confirmed.owner_did,
+            confirmed.owner_did(),
             &confirmed.stored,
             confirmed.expires_at,
         )
@@ -213,7 +229,7 @@ async fn confirm_one(
         return PlanResult::Expired;
     }
     let key = &confirmed.stored.key;
-    if !owner_has_pending(app, &confirmed.owner_did, key) {
+    if !owner_has_pending(app, confirmed.owner_did(), key) {
         return PlanResult::Skipped;
     }
     let permit = match checks.permit(&key.subject).await {

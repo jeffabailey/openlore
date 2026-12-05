@@ -116,7 +116,7 @@ mod tests {
     fn seed(store: &ReviewStore, owner: &str, github_id: u64, n: usize) {
         store
             .start_session(
-                &NewWebSession {
+                &NewWebSession::Atproto {
                     session_hash: format!("hash-{owner}"),
                     csrf_hash: "csrf".into(),
                     owner_did: owner.into(),

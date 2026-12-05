@@ -178,11 +178,14 @@ pub(crate) enum Reply {
     Page {
         status: StatusCode,
         html: String,
-        set_cookie: Option<String>,
+        /// The cookies this reply sets, in order; one `Set-Cookie` header
+        /// each. A reply can both start a session and clear the binding the
+        /// authorization it finished was carried on.
+        set_cookies: Vec<String>,
     },
     Redirect {
         location: String,
-        set_cookie: Option<String>,
+        set_cookies: Vec<String>,
     },
 }
 
@@ -192,7 +195,7 @@ impl Reply {
         Self::Page {
             status,
             html,
-            set_cookie: None,
+            set_cookies: Vec::new(),
         }
     }
 
@@ -200,7 +203,35 @@ impl Reply {
     pub(crate) fn redirect(location: &str) -> Self {
         Self::Redirect {
             location: location.to_string(),
-            set_cookie: None,
+            set_cookies: Vec::new(),
+        }
+    }
+
+    /// The same reply, also setting `cookie`.
+    pub(crate) fn with_cookie(self, cookie: String) -> Self {
+        match self {
+            Self::Page {
+                status,
+                html,
+                mut set_cookies,
+            } => {
+                set_cookies.push(cookie);
+                Self::Page {
+                    status,
+                    html,
+                    set_cookies,
+                }
+            }
+            Self::Redirect {
+                location,
+                mut set_cookies,
+            } => {
+                set_cookies.push(cookie);
+                Self::Redirect {
+                    location,
+                    set_cookies,
+                }
+            }
         }
     }
 }
@@ -283,20 +314,20 @@ enum Handler {
 
 /// Pure response for a page reply. Pages are never cached.
 pub(crate) fn render(reply: Reply) -> Response<Full<Bytes>> {
-    let (status, body, location, set_cookie) = match reply {
+    let (status, body, location, set_cookies) = match reply {
         Reply::Page {
             status,
             html,
-            set_cookie,
-        } => (status, html, None, set_cookie),
+            set_cookies,
+        } => (status, html, None, set_cookies),
         Reply::Redirect {
             location,
-            set_cookie,
+            set_cookies,
         } => (
             StatusCode::SEE_OTHER,
             String::new(),
             Some(location),
-            set_cookie,
+            set_cookies,
         ),
     };
     let mut response = Response::new(Full::new(Bytes::from(body)));
@@ -313,7 +344,11 @@ pub(crate) fn render(reply: Reply) -> Response<Full<Bytes>> {
         }
     };
     put(LOCATION, location);
-    put(SET_COOKIE, set_cookie);
+    for cookie in set_cookies {
+        if let Ok(value) = HeaderValue::from_str(&cookie) {
+            headers.append(SET_COOKIE, value);
+        }
+    }
     secured(response)
 }
 
@@ -506,9 +541,9 @@ mod tests {
     }
 
     fn reply() -> impl Strategy<Value = Reply> {
-        let cookie = proptest::option::of("[a-zA-Z_=;-]{1,20}");
+        let cookies = proptest::collection::vec("[a-zA-Z_=;-]{1,20}", 0..3);
         prop_oneof![
-            (any::<bool>(), ".{0,40}", cookie.clone()).prop_map(|(ok, html, set_cookie)| {
+            (any::<bool>(), ".{0,40}", cookies.clone()).prop_map(|(ok, html, set_cookies)| {
                 Reply::Page {
                     status: if ok {
                         StatusCode::OK
@@ -516,12 +551,12 @@ mod tests {
                         StatusCode::BAD_REQUEST
                     },
                     html,
-                    set_cookie,
+                    set_cookies,
                 }
             }),
-            ("/[a-z/]{0,20}", cookie).prop_map(|(location, set_cookie)| Reply::Redirect {
+            ("/[a-z/]{0,20}", cookies).prop_map(|(location, set_cookies)| Reply::Redirect {
                 location,
-                set_cookie,
+                set_cookies,
             }),
         ]
     }
