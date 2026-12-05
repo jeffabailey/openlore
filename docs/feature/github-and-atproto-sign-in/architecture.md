@@ -214,6 +214,18 @@ GitHub OAuth connection is ownership proof for the publish gate in place of the 
 The GitHub identity read carries the per-request user access token from the code exchange and nothing else. It must not use, and must not fall back to, the configured GITHUB_TOKEN PAT (AuthMode::Authenticated in crates/adapter-github/src/client.rs). A 401 or an undecodable body is the temporarily-unavailable refusal: no session cookie, no link and no proof are recorded. The support makes this falsifiable: FakeGithubAccounts answers GET /user only for a token its paired OAuth exchange minted, and answers 401 for the app PAT, so an implementation that read /user with the PAT would link the PAT owner's identity and the oracle would fail. The user token is still dropped after that one read, so no GitHub user token is ever at rest.
 ```
 
+#### K16
+
+```text
+A GitHub session row is inserted with authority written explicitly as github, never left to the column default. The default is atproto and an absent value reads as atproto, so a GitHub insert that omitted the column would open a session with the stronger authority and could publish to the PDS. S2's acceptance observes this from outside: after a GitHub sign-in the browser is signed in, and pressing Publish gets the step-up prompt with nothing written to the PDS; an insert that left the column absent would publish instead and fail that scenario.
+```
+
+#### K17
+
+```text
+Known documentation defect, left unfixed on purpose: ADR-002's revocation sentence cites ADR-094, a number this repository does not hold; it means the session-authority ADR, 003. An accepted ADR body cannot change, so correcting one wrong cross-reference would cost a whole superseding ADR that a reader must then chain through, and nwdes rightly refuses a successor that repeats its predecessor's sections, which this one would. ADR-003 and ADR-004 are superseded for substantive reasons and their own stale numbers are corrected there; this one waits for the next substantive revision of ADR-002 to carry it. The referent is unambiguous and no decision depends on the number.
+```
+
 ### Reuse
 
 None.
@@ -3108,6 +3120,14 @@ Extend
 The owner-table list gains github_auth_requests.
 ```
 
+\.gitignore
+
+Extend
+
+```text
+.gitignore ignores *.duckdb and *.duckdb.wal at lines 7 and 8, so the frozen v2 store file and its WAL, which are the producer party of contract test T7, are not committed. T7 then cannot run on any other checkout or in CI, and the regenerator refuses to re-freeze once this build writes v3, so the bytes cannot be rebuilt: losing them blocks T7 permanently. One negation scoped to that exact directory restores the commit, keeping the blanket ignore for every working store file. Rejected alternative: store the pair under a non-ignored name and rename on copy; DuckDB requires the WAL to sit beside its database under the matching name, so a renamed pair needs restoring machinery at every use for the same safety a one-line scoped negation gives.
+```
+
 tests\/acceptance\/review\_app\_github\_connect\.rs
 
 #### Verification
@@ -3136,6 +3156,24 @@ crates\/test\-support\/src\/fake\_github\.rs
 crates\/test\-support\/src\/fake\_github\_accounts\.rs
 
 tests\/acceptance\/review\_app\_store\_v3\_migration\.rs
+
+tests\/acceptance\/review\_app\_store\_v2\_fixture\.rs
+
+tests\/fixtures\/review\-app\-store\-v2\/README\.md
+
+tests\/fixtures\/review\-app\-store\-v2\/store\/review\-app\.duckdb
+
+tests\/fixtures\/review\-app\-store\-v2\/store\/review\-app\.duckdb\.wal
+
+tests\/fixtures\/review\-app\-store\-v2\/accounts\.txt
+
+tests\/fixtures\/review\-app\-store\-v2\/chosen\-repos\.txt
+
+tests\/fixtures\/review\-app\-store\-v2\/imported\-repos\.txt
+
+tests\/fixtures\/review\-app\-store\-v2\/pending\.txt
+
+tests\/fixtures\/review\-app\-store\-v2\/published\.txt
 
 #### Public oracle
 
@@ -3426,6 +3464,16 @@ Extend
 The owner-table list gains github_auth_requests.
 ```
 
+duckdb
+
+\.gitignore\:7
+
+Extend
+
+```text
+.gitignore ignores *.duckdb and *.duckdb.wal at lines 7 and 8, so the frozen v2 store file and its WAL, which are the producer party of contract test T7, are not committed. T7 then cannot run on any other checkout or in CI, and the regenerator refuses to re-freeze once this build writes v3, so the bytes cannot be rebuilt: losing them blocks T7 permanently. One negation scoped to that exact directory restores the commit, keeping the blanket ignore for every working store file. Rejected alternative: store the pair under a non-ignored name and rename on copy; DuckDB requires the WAL to sit beside its database under the matching name, so a renamed pair needs restoring machinery at every use for the same safety a one-line scoped negation gives.
+```
+
 ##### Impact
 
 source module
@@ -3666,6 +3714,16 @@ Changed
 
 ```text
 The owner-table list gains github_auth_requests.
+```
+
+build metadata
+
+\.gitignore\:7
+
+Changed
+
+```text
+.gitignore ignores *.duckdb and *.duckdb.wal at lines 7 and 8, so the frozen v2 store file and its WAL, which are the producer party of contract test T7, are not committed. T7 then cannot run on any other checkout or in CI, and the regenerator refuses to re-freeze once this build writes v3, so the bytes cannot be rebuilt: losing them blocks T7 permanently. One negation scoped to that exact directory restores the commit, keeping the blanket ignore for every working store file. Rejected alternative: store the pair under a non-ignored name and rename on copy; DuckDB requires the WAL to sit beside its database under the matching name, so a renamed pair needs restoring machinery at every use for the same safety a one-line scoped negation gives.
 ```
 
 ##### Agreement
@@ -4905,5 +4963,7 @@ None.
 ## ADRs
 
 - 002 GitHub OAuth connection is the third ownership proof source\, durable\, decided inside the one permit decider — Accepted
-- 003 Session authority\, the GitHub sign\-in door\, ATProto step\-up and the PDS\-write witness — Accepted
-- 004 Review\-app store v3 and the migration chain — Accepted
+- 003 Session authority\, the GitHub sign\-in door\, ATProto step\-up and the PDS\-write witness — Superseded by 005
+- 004 Review\-app store v3 and the migration chain — Superseded by 006
+- 005 Session authority\, the GitHub sign\-in door\, ATProto step\-up and the PDS\-write witness — Accepted
+- 006 Review\-app store v3 and the migration chain — Accepted

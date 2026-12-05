@@ -193,8 +193,8 @@
 "C": 4,
 "D": 19,
 "E": 15,
-"F": 561,
-"K": 15,
+"F": 564,
+"K": 17,
 "L": 11,
 "N": 8,
 "P": 6,
@@ -211,11 +211,21 @@
 },
 {
 "key": "003",
-"status": "Accepted",
+"status": "Superseded by 005",
 "title": "Session authority, the GitHub sign-in door, ATProto step-up and the PDS-write witness"
 },
 {
 "key": "004",
+"status": "Superseded by 006",
+"title": "Review-app store v3 and the migration chain"
+},
+{
+"key": "005",
+"status": "Accepted",
+"title": "Session authority, the GitHub sign-in door, ATProto step-up and the PDS-write witness"
+},
+{
+"key": "006",
 "status": "Accepted",
 "title": "Review-app store v3 and the migration chain"
 }
@@ -828,6 +838,14 @@
 {
 "id": "K15",
 "text": "F507"
+},
+{
+"id": "K16",
+"text": "F562"
+},
+{
+"id": "K17",
+"text": "F563"
 }
 ],
 "constructors": [
@@ -1900,6 +1918,12 @@
 "kind": "architecture check",
 "locator": "xtask/src/check_arch/review_app_source_rules.rs:14",
 "reason": "F395"
+},
+{
+"decision": "Changed",
+"kind": "build metadata",
+"locator": ".gitignore:7",
+"reason": "F564"
 }
 ],
 "reuse": [
@@ -2046,6 +2070,12 @@
 "locator": "xtask/src/check_arch/review_app_source_rules.rs:14",
 "reason": "F395",
 "symbol": "classify_review_store_sql_literal"
+},
+{
+"decision": "Extend",
+"locator": ".gitignore:7",
+"reason": "F564",
+"symbol": "duckdb"
 }
 ]
 },
@@ -2056,7 +2086,16 @@
 "tests/acceptance/support/review_app/html.rs",
 "crates/test-support/src/fake_github.rs",
 "crates/test-support/src/fake_github_accounts.rs",
-"tests/acceptance/review_app_store_v3_migration.rs"
+"tests/acceptance/review_app_store_v3_migration.rs",
+"tests/acceptance/review_app_store_v2_fixture.rs",
+"tests/fixtures/review-app-store-v2/README.md",
+"tests/fixtures/review-app-store-v2/store/review-app.duckdb",
+"tests/fixtures/review-app-store-v2/store/review-app.duckdb.wal",
+"tests/fixtures/review-app-store-v2/accounts.txt",
+"tests/fixtures/review-app-store-v2/chosen-repos.txt",
+"tests/fixtures/review-app-store-v2/imported-repos.txt",
+"tests/fixtures/review-app-store-v2/pending.txt",
+"tests/fixtures/review-app-store-v2/published.txt"
 ],
 "targets": [
 {
@@ -2178,6 +2217,11 @@
 "change": "Extend",
 "path": "xtask/src/check_arch/review_app_source_rules.rs",
 "reason": "F395"
+},
+{
+"change": "Extend",
+"path": ".gitignore",
+"reason": "F564"
 }
 ],
 "verification": [
@@ -3391,6 +3435,9 @@
 "F56": "Reads the sealed ATProto rows; the new GitHub in-flight table is a separate carrier it never touches.",
 "F560": "Nobody who was signed in when the upgrade happened is signed out or finds herself allowed less than before.",
 "F561": "The kept older file holds such a session, but not the cookie that would let a browser present it, so no browser can take that session up. What one session is allowed also cannot be told apart from what every session is allowed until the second slice gives a session opened at GitHub fewer rights than one opened with an ATProto account.",
+"F562": "A GitHub session row is inserted with authority written explicitly as github, never left to the column default. The default is atproto and an absent value reads as atproto, so a GitHub insert that omitted the column would open a session with the stronger authority and could publish to the PDS. S2's acceptance observes this from outside: after a GitHub sign-in the browser is signed in, and pressing Publish gets the step-up prompt with nothing written to the PDS; an insert that left the column absent would publish instead and fail that scenario.\n",
+"F563": "Known documentation defect, left unfixed on purpose: ADR-002's revocation sentence cites ADR-094, a number this repository does not hold; it means the session-authority ADR, 003. An accepted ADR body cannot change, so correcting one wrong cross-reference would cost a whole superseding ADR that a reader must then chain through, and nwdes rightly refuses a successor that repeats its predecessor's sections, which this one would. ADR-003 and ADR-004 are superseded for substantive reasons and their own stale numbers are corrected there; this one waits for the next substantive revision of ADR-002 to carry it. The referent is unambiguous and no decision depends on the number.\n",
+"F564": ".gitignore ignores *.duckdb and *.duckdb.wal at lines 7 and 8, so the frozen v2 store file and its WAL, which are the producer party of contract test T7, are not committed. T7 then cannot run on any other checkout or in CI, and the regenerator refuses to re-freeze once this build writes v3, so the bytes cannot be rebuilt: losing them blocks T7 permanently. One negation scoped to that exact directory restores the commit, keeping the blanket ignore for every working store file. Rejected alternative: store the pair under a non-ignored name and rename on copy; DuckDB requires the WAL to sit beside its database under the matching name, so a renamed pair needs restoring machinery at every use for the same safety a one-line scoped negation gives.\n",
 "F57": "The frozen-fixture regenerator: it must also freeze a v2 file, which is the producer side of the migration contract test.",
 "F58": "The operator backup and restore copies the file whole; a restored v2 file migrates forward on the next start.",
 "F59": "Builds WebSession from a row and consumes the NewWebSession sum; both change in this commit.",
