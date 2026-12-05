@@ -488,7 +488,7 @@ Nothing GitHub answers can make the app think she is somebody else, and no token
 
 Tested
 
-crates\/adapter\-github\/src\/client\.rs\:\:client\:\:tests\:\:both\_identity\_decoders\_fail\_closed\_on\_every\_answer
+crates\/adapter\-github\/src\/client\.rs\:\:both\_identity\_decoders\_fail\_closed\_on\_every\_answer
 
 ```text
 It reads both answers, not the requests, so what the app asks GitHub for and which token it carries are read by the connect scenarios at GitHub's own surfaces.
@@ -1183,7 +1183,60 @@ It reads the statements, not what they do, so whether a removal actually ends th
 
 ### S4
 
-None.
+##### Covers
+
+P6
+
+```text
+The world holds two ATProto providers: Bluesky, with one person's account on it, and a second provider, with his. Bluesky's server is switched off. He opens the first page of the app and signs in with the handle his own provider answers for.
+```
+
+```text
+He is signed in as himself and his own review queue opens. His provider's server was asked for his account, and not one request on his way in went to Bluesky.
+```
+
+```text
+A person on any ATProto provider can sign in and use the app, and never waits on Bluesky to do it.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_any\_atproto\_server\.rs\:\:a\_handle\_another\_atproto\_server\_answers\_for\_signs\_in\_to\_his\_own\_account
+
+```text
+The second provider is a stand-in, so what this shows is that no provider is built into the app, not that a sign-in works against a real third-party server; a real one is still unobserved. One stand-in also stands for every other provider here, so an app that admitted these two and refused some third kind of server would pass. Nothing about what he reads is observed: an app that offered him no example provider, or whose refusals still told him he had to use Bluesky, passes this row. The scenario was watched failing for its own reason, with his account moved onto the provider that is down: his sign-in then no longer lands him in his own account.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P6
+
+```text
+The first page he arrives at, and every message he is shown if his sign-in does not work.
+```
+
+```text
+The page asks for an ATProto handle on any server and offers another provider as its example, and no message tells him he must use Bluesky.
+```
+
+```text
+A person who is not on Bluesky can see, from the page itself, that the app is for him too.
+```
+
+##### Disposition
+
+NotTested
+
+```text
+It is wording, and no test of this feature may pin user-facing wording: a phrase or regex assertion over the sign-in copy is forbidden, so the behaviour is read by a scenario and the words by a reader. The evidence needed is a reading of the first page and of each refusal message it can show.
+```
+
+source\-blind EXAMINE as the reader of the page and its messages\, with nw\-solution\-architect as the design owner of the provider\-neutral copy\.
 
 ## Expectations
 

@@ -575,7 +575,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Tested</p>
 
-<p>crates/adapter-github/src/client.rs::client::tests::both_identity_decoders_fail_closed_on_every_answer</p>
+<p>crates/adapter-github/src/client.rs::both_identity_decoders_fail_closed_on_every_answer</p>
 
 <pre><code>It reads both answers, not the requests, so what the app asks GitHub for and which token it carries are read by the connect scenarios at GitHub&#x27;s own surfaces.
 </code></pre>
@@ -1177,7 +1177,52 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h3>S4</h3>
 
-<p>None.</p>
+<h5>Covers</h5>
+
+<p>P6</p>
+
+<pre><code>The world holds two ATProto providers: Bluesky, with one person&#x27;s account on it, and a second provider, with his. Bluesky&#x27;s server is switched off. He opens the first page of the app and signs in with the handle his own provider answers for.
+</code></pre>
+
+<pre><code>He is signed in as himself and his own review queue opens. His provider&#x27;s server was asked for his account, and not one request on his way in went to Bluesky.
+</code></pre>
+
+<pre><code>A person on any ATProto provider can sign in and use the app, and never waits on Bluesky to do it.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/review_app_any_atproto_server.rs::a_handle_another_atproto_server_answers_for_signs_in_to_his_own_account</p>
+
+<pre><code>The second provider is a stand-in, so what this shows is that no provider is built into the app, not that a sign-in works against a real third-party server; a real one is still unobserved. One stand-in also stands for every other provider here, so an app that admitted these two and refused some third kind of server would pass. Nothing about what he reads is observed: an app that offered him no example provider, or whose refusals still told him he had to use Bluesky, passes this row. The scenario was watched failing for its own reason, with his account moved onto the provider that is down: his sign-in then no longer lands him in his own account.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P6</p>
+
+<pre><code>The first page he arrives at, and every message he is shown if his sign-in does not work.
+</code></pre>
+
+<pre><code>The page asks for an ATProto handle on any server and offers another provider as its example, and no message tells him he must use Bluesky.
+</code></pre>
+
+<pre><code>A person who is not on Bluesky can see, from the page itself, that the app is for him too.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>NotTested</p>
+
+<pre><code>It is wording, and no test of this feature may pin user-facing wording: a phrase or regex assertion over the sign-in copy is forbidden, so the behaviour is read by a scenario and the words by a reader. The evidence needed is a reading of the first page and of each refusal message it can show.
+</code></pre>
+
+<p>source-blind EXAMINE as the reader of the page and its messages, with nw-solution-architect as the design owner of the provider-neutral copy.</p>
 
 <h2>Expectations</h2>
 
