@@ -226,6 +226,12 @@ A GitHub session row is inserted with authority written explicitly as github, ne
 Known documentation defect, left unfixed on purpose: ADR-002's revocation sentence cites ADR-094, a number this repository does not hold; it means the session-authority ADR, 003. An accepted ADR body cannot change, so correcting one wrong cross-reference would cost a whole superseding ADR that a reader must then chain through, and nwdes rightly refuses a successor that repeats its predecessor's sections, which this one would. ADR-003 and ADR-004 are superseded for substantive reasons and their own stale numbers are corrected there; this one waits for the next substantive revision of ADR-002 to carry it. The referent is unambiguous and no decision depends on the number.
 ```
 
+#### K18
+
+```text
+The frozen store fixtures are committed with git add -f against the blanket *.duckdb and *.duckdb.wal ignore, which is the repository's existing precedent: tests/fixtures/review-app-store-v1/store/review-app.duckdb and its WAL are force-added with no .gitignore negation. The v2 pair is committed the same way, so .gitignore is no longer a target of this feature; the negation I proposed is subtracted rather than shipped. It would guard a future freeze in this directory, and there is no future freeze to guard: the regenerator refuses unless the build writes schema v2, so once v3 is this build's version the bytes cannot be rewritten by construction. Residue, recorded not fixed: a fixture directory added by some later feature can be silently ignored again, and the control that caught it this time was the oracle reviewer comparing the declared supports against what git holds, not a rule. If that recurs, the negation is the cheap fix and this is its named incident.
+```
+
 ### Reuse
 
 None.
@@ -3120,14 +3126,6 @@ Extend
 The owner-table list gains github_auth_requests.
 ```
 
-\.gitignore
-
-Extend
-
-```text
-.gitignore ignores *.duckdb and *.duckdb.wal at lines 7 and 8, so the frozen v2 store file and its WAL, which are the producer party of contract test T7, are not committed. T7 then cannot run on any other checkout or in CI, and the regenerator refuses to re-freeze once this build writes v3, so the bytes cannot be rebuilt: losing them blocks T7 permanently. One negation scoped to that exact directory restores the commit, keeping the blanket ignore for every working store file. Rejected alternative: store the pair under a non-ignored name and rename on copy; DuckDB requires the WAL to sit beside its database under the matching name, so a renamed pair needs restoring machinery at every use for the same safety a one-line scoped negation gives.
-```
-
 tests\/acceptance\/review\_app\_github\_connect\.rs
 
 #### Verification
@@ -3464,16 +3462,6 @@ Extend
 The owner-table list gains github_auth_requests.
 ```
 
-duckdb
-
-\.gitignore\:7
-
-Extend
-
-```text
-.gitignore ignores *.duckdb and *.duckdb.wal at lines 7 and 8, so the frozen v2 store file and its WAL, which are the producer party of contract test T7, are not committed. T7 then cannot run on any other checkout or in CI, and the regenerator refuses to re-freeze once this build writes v3, so the bytes cannot be rebuilt: losing them blocks T7 permanently. One negation scoped to that exact directory restores the commit, keeping the blanket ignore for every working store file. Rejected alternative: store the pair under a non-ignored name and rename on copy; DuckDB requires the WAL to sit beside its database under the matching name, so a renamed pair needs restoring machinery at every use for the same safety a one-line scoped negation gives.
-```
-
 ##### Impact
 
 source module
@@ -3714,16 +3702,6 @@ Changed
 
 ```text
 The owner-table list gains github_auth_requests.
-```
-
-build metadata
-
-\.gitignore\:7
-
-Changed
-
-```text
-.gitignore ignores *.duckdb and *.duckdb.wal at lines 7 and 8, so the frozen v2 store file and its WAL, which are the producer party of contract test T7, are not committed. T7 then cannot run on any other checkout or in CI, and the regenerator refuses to re-freeze once this build writes v3, so the bytes cannot be rebuilt: losing them blocks T7 permanently. One negation scoped to that exact directory restores the commit, keeping the blanket ignore for every working store file. Rejected alternative: store the pair under a non-ignored name and rename on copy; DuckDB requires the WAL to sit beside its database under the matching name, so a renamed pair needs restoring machinery at every use for the same safety a one-line scoped negation gives.
 ```
 
 ##### Agreement

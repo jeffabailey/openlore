@@ -193,8 +193,8 @@
 "C": 4,
 "D": 19,
 "E": 15,
-"F": 564,
-"K": 17,
+"F": 565,
+"K": 18,
 "L": 11,
 "N": 8,
 "P": 6,
@@ -846,6 +846,10 @@
 {
 "id": "K17",
 "text": "F563"
+},
+{
+"id": "K18",
+"text": "F565"
 }
 ],
 "constructors": [
@@ -1918,12 +1922,6 @@
 "kind": "architecture check",
 "locator": "xtask/src/check_arch/review_app_source_rules.rs:14",
 "reason": "F395"
-},
-{
-"decision": "Changed",
-"kind": "build metadata",
-"locator": ".gitignore:7",
-"reason": "F564"
 }
 ],
 "reuse": [
@@ -2070,12 +2068,6 @@
 "locator": "xtask/src/check_arch/review_app_source_rules.rs:14",
 "reason": "F395",
 "symbol": "classify_review_store_sql_literal"
-},
-{
-"decision": "Extend",
-"locator": ".gitignore:7",
-"reason": "F564",
-"symbol": "duckdb"
 }
 ]
 },
@@ -2217,11 +2209,6 @@
 "change": "Extend",
 "path": "xtask/src/check_arch/review_app_source_rules.rs",
 "reason": "F395"
-},
-{
-"change": "Extend",
-"path": ".gitignore",
-"reason": "F564"
 }
 ],
 "verification": [
@@ -3437,7 +3424,7 @@
 "F561": "The kept older file holds such a session, but not the cookie that would let a browser present it, so no browser can take that session up. What one session is allowed also cannot be told apart from what every session is allowed until the second slice gives a session opened at GitHub fewer rights than one opened with an ATProto account.",
 "F562": "A GitHub session row is inserted with authority written explicitly as github, never left to the column default. The default is atproto and an absent value reads as atproto, so a GitHub insert that omitted the column would open a session with the stronger authority and could publish to the PDS. S2's acceptance observes this from outside: after a GitHub sign-in the browser is signed in, and pressing Publish gets the step-up prompt with nothing written to the PDS; an insert that left the column absent would publish instead and fail that scenario.\n",
 "F563": "Known documentation defect, left unfixed on purpose: ADR-002's revocation sentence cites ADR-094, a number this repository does not hold; it means the session-authority ADR, 003. An accepted ADR body cannot change, so correcting one wrong cross-reference would cost a whole superseding ADR that a reader must then chain through, and nwdes rightly refuses a successor that repeats its predecessor's sections, which this one would. ADR-003 and ADR-004 are superseded for substantive reasons and their own stale numbers are corrected there; this one waits for the next substantive revision of ADR-002 to carry it. The referent is unambiguous and no decision depends on the number.\n",
-"F564": ".gitignore ignores *.duckdb and *.duckdb.wal at lines 7 and 8, so the frozen v2 store file and its WAL, which are the producer party of contract test T7, are not committed. T7 then cannot run on any other checkout or in CI, and the regenerator refuses to re-freeze once this build writes v3, so the bytes cannot be rebuilt: losing them blocks T7 permanently. One negation scoped to that exact directory restores the commit, keeping the blanket ignore for every working store file. Rejected alternative: store the pair under a non-ignored name and rename on copy; DuckDB requires the WAL to sit beside its database under the matching name, so a renamed pair needs restoring machinery at every use for the same safety a one-line scoped negation gives.\n",
+"F565": "The frozen store fixtures are committed with git add -f against the blanket *.duckdb and *.duckdb.wal ignore, which is the repository's existing precedent: tests/fixtures/review-app-store-v1/store/review-app.duckdb and its WAL are force-added with no .gitignore negation. The v2 pair is committed the same way, so .gitignore is no longer a target of this feature; the negation I proposed is subtracted rather than shipped. It would guard a future freeze in this directory, and there is no future freeze to guard: the regenerator refuses unless the build writes schema v2, so once v3 is this build's version the bytes cannot be rewritten by construction. Residue, recorded not fixed: a fixture directory added by some later feature can be silently ignored again, and the control that caught it this time was the oracle reviewer comparing the declared supports against what git holds, not a rule. If that recurs, the negation is the cheap fix and this is its named incident.\n",
 "F57": "The frozen-fixture regenerator: it must also freeze a v2 file, which is the producer side of the migration contract test.",
 "F58": "The operator backup and restore copies the file whole; a restored v2 file migrates forward on the next start.",
 "F59": "Builds WebSession from a row and consumes the NewWebSession sum; both change in this commit.",
