@@ -3,7 +3,8 @@
 "B": 12,
 "C": 4,
 "D": 17,
-"F": 444,
+"E": 15,
+"F": 477,
 "K": 14,
 "L": 11,
 "N": 8,
@@ -2554,6 +2555,137 @@
 }
 }
 },
+"expectations": {
+"rows": [
+{
+"id": "E1",
+"lacuna": "F446",
+"promises": [
+"P1"
+],
+"text": "F445"
+},
+{
+"id": "E2",
+"lacuna": "F448",
+"needs": "F449",
+"promises": [
+"P1"
+],
+"text": "F447"
+},
+{
+"id": "E3",
+"lacuna": "F451",
+"promises": [
+"P1"
+],
+"text": "F450"
+},
+{
+"blocking": "no",
+"id": "E4",
+"lacuna": "F453",
+"promises": [
+"P1"
+],
+"text": "F452"
+},
+{
+"id": "E5",
+"lacuna": "F455",
+"promises": [
+"P2"
+],
+"text": "F454"
+},
+{
+"id": "E6",
+"lacuna": "F457",
+"promises": [
+"P3"
+],
+"text": "F456"
+},
+{
+"id": "E7",
+"lacuna": "F459",
+"promises": [
+"P3"
+],
+"text": "F458"
+},
+{
+"id": "E8",
+"lacuna": "F461",
+"promises": [
+"P4"
+],
+"text": "F460"
+},
+{
+"id": "E9",
+"lacuna": "F463",
+"promises": [
+"P4"
+],
+"text": "F462"
+},
+{
+"id": "E10",
+"lacuna": "F465",
+"needs": "F466",
+"promises": [
+"P4"
+],
+"text": "F464"
+},
+{
+"id": "E11",
+"isolated": "yes",
+"lacuna": "F468",
+"promises": [
+"P5"
+],
+"text": "F467"
+},
+{
+"id": "E12",
+"isolated": "yes",
+"lacuna": "F470",
+"promises": [
+"P5"
+],
+"text": "F469"
+},
+{
+"id": "E13",
+"isolated": "yes",
+"lacuna": "F472",
+"promises": [
+"P5"
+],
+"text": "F471"
+},
+{
+"id": "E14",
+"lacuna": "F474",
+"needs": "F475",
+"promises": [
+"P6"
+],
+"text": "F473"
+},
+{
+"id": "E15",
+"lacuna": "F477",
+"promises": [
+"P6"
+],
+"text": "F476"
+}
+]
+},
 "facts": {
 "F1": "I want users to be able to login to openlore with their github account as well as their bluesky account. (Answers: GitHub sign-in opens the same DID account; any ATProto provider such as Blacksky must work, not only Bluesky; GitHub OAuth counts as GitHub ownership proof instead of the DID-in-bio check; GitHub permission is identity only; a GitHub session must sign in with ATProto before it can publish, retract or share; only GitHub accounts linked through GitHub OAuth can sign in.)",
 "F10": "GitHub-only accounts with no DID; GitHub repo or org permissions (R4 admin-of-org repos); keeping GitHub tokens; sign-in to the local CLI viewer; changing the public sameAs identity-link proof readers use.",
@@ -2939,9 +3071,42 @@
 "F442": "Registers the two new rules.",
 "F443": "Confirmed product decision, carried whole: GitHub sign-in opens the existing account of the one DID the GitHub account is OAuth-linked to; a GitHub session cannot write to the PDS, add or remove identities, or forget the account without ATProto sign-in first (user, 2026-12-05). The design keeps owner_did as the store key, adds no GitHub-only account, and refuses those seven actions both at the route authority table and, for the four PDS writes, by construction.",
 "F444": "Confirmed product decision, carried whole: GitHub OAuth connection is ownership proof for the publish gate in place of the DID-in-bio check; the bio check stays for accounts not connected through OAuth; GitHub permission is identity only (user, 2026-12-05). The design makes the connection a third proof source in the one permit decider, leaves the bio and profile-link sources untouched for accounts connected no other way, asks for an empty OAuth scope and keeps no GitHub user token.",
+"F445": "While signed in with ATProto, a person can start a GitHub connect, approve it at GitHub, and come back to the app which then shows that GitHub account as connected to their own DID.",
+"F446": "The oracle of P1 sees the connected state the app shows. It does not see whether the link records the same DID that is signed in, nor what the app asked GitHub for.",
+"F447": "The GitHub approval screen the person sees asks only to read their GitHub identity. It does not ask for repository, code, or write access.",
+"F448": "A user cannot read the scope the app sent; the approval screen belongs to GitHub. An oracle that renders its own page or a stub cannot show what a real GitHub consent screen states.",
+"F449": "A real GitHub OAuth consent screen, or a recorded capture of it, to observe the requested access.",
 "F45": "Out of scope and not designed: a GitHub account with no DID, GitHub repo or organization permissions, keeping a GitHub token, sign-in to the local CLI viewer, and the public sameAs proof a federated reader checks. The reader-facing proof stays the bio and profile-link disjunction of ADR-ADR-002.",
+"F450": "After the GitHub account is connected, the publish gate treats the person as having proved GitHub ownership, and the person is never asked to put their DID in their GitHub profile bio.",
+"F451": "The oracle sees the gate passing. It does not show that the DID-in-bio check was replaced rather than also satisfied by chance, nor what the gate does when the connected account differs from the repo owner.",
+"F452": "The app never acts on the person GitHub account on their behalf after the connect, and any later action that needs GitHub asks them to approve at GitHub again.",
+"F453": "Keeping no GitHub token is an internal storage fact. From the public surface a user can only see proxies such as a repeated approval prompt; absence of a stored token cannot be observed from outside.",
+"F454": "A person whose GitHub account is connected to a DID chooses GitHub sign-in, approves at GitHub, and lands signed in to that same DID account, showing the same handle and the same content as an ATProto session for that DID.",
+"F455": "The oracle sees the account that is shown after one sign-in. It does not show which DID was matched when a GitHub account has more than one link, nor that no other person data is reachable.",
+"F456": "GitHub sign-in with a GitHub account that has no link to a DID is refused with a message, and the person is sent to ATProto sign-in.",
+"F457": "The oracle sees the refusal and the pointer to ATProto sign-in. It does not show whether the refusal message tells the person what to do next in terms they can act on.",
+"F458": "After such a refusal nothing has changed: no account was created for that GitHub user, no link exists, no session is open, and a second GitHub sign-in with the same account is refused in the same way.",
+"F459": "Changes nothing is unbounded from the user point of view. The oracle can only re-check the surfaces it knows about; a change in an unexamined store or in a later path stays invisible.",
 "F46": "The feature declares no new deploy target and no new auto-deploy trigger. It does add two operator inputs before it works in production: GITHUB_OAUTH_CLIENT_ID in the environment and a github-oauth-client-secret file in SECRETS_DIR. Both are read at startup by the existing composition root, and a missing or empty value must make the existing startup probe refuse with the name of what is missing rather than serve a sign-in door that cannot complete.",
+"F460": "In a session opened with GitHub, a person can view, scan, review, decline, edit and choose repos, and each of those actions completes with the same result as in an ATProto session.",
+"F461": "The oracle may exercise a subset of the six actions. The promise does not define what edit and choose repos cover, so an unchecked variant of either may behave differently.",
+"F462": "In a session opened with GitHub, each of publish, retract, share, publish an identity link, add a GitHub account, remove a GitHub account and forget the account asks the person for ATProto sign-in instead of carrying out the action.",
+"F463": "The oracle may sample some of the seven actions. It also cannot distinguish an action that is hidden or disabled from one that asks for ATProto sign-in, which is what the promise states.",
+"F464": "When one of those actions asks for ATProto sign-in and the person cancels, the PDS record is unchanged, and nothing appears in their PDS until they have completed the ATProto sign-in.",
+"F465": "Absence of a PDS write is only visible by looking at the PDS from outside the app. An oracle using a stub PDS, or checking only after a successful sign-in, cannot show the cancel path left the PDS untouched.",
+"F466": "A view of the person PDS records before and after the cancelled action.",
+"F467": "After a linked GitHub account is removed, every session that GitHub account had opened is ended: each of those sessions shows the person as signed out, or asks for sign-in, on its next action.",
+"F468": "Every session is not observable from one client. An oracle driving a single browser or device cannot show that a session opened elsewhere, or on another device, also ended.",
+"F469": "After a linked GitHub account is removed, GitHub sign-in with that same GitHub account is refused as unlinked and sends the person to ATProto sign-in.",
 "F47": "Tests run in the shared Lima VM local-dev unless the host is AP14Q62T6C4043. Every verification command below is the repository-native cargo invocation; the host chooses where it runs.",
+"F470": "The oracle sees one refusal after the removal. It does not show how soon the stop takes effect, nor whether a sign-in started just before the removal still succeeds.",
+"F471": "Forgetting the account has the same two effects as removing a linked GitHub account: the sessions that GitHub account opened end, and later GitHub sign-in with it is refused.",
+"F472": "A user cannot tell the forget path from the remove path once both end in the same screens, so an oracle that checks only the remove path leaves forget unobserved.",
+"F473": "A person whose handle lives on an ATProto server other than Bluesky, for example Blacksky, completes sign-in and lands in their own account.",
+"F474": "One server cannot establish any server. An oracle using a local or mock PDS shows that the app does not hard-code one host, not that sign-in works against a real third-party server.",
+"F475": "A handle on a real non-Bluesky ATProto server, or a clear statement that the observation used a stand-in.",
+"F476": "The sign-in page and every message a person meets while signing in, including its failure messages, state no requirement to use Bluesky and do not name Bluesky as the account they must have.",
+"F477": "The oracle sees only the messages it causes to appear. Failure messages on untriggered paths, placeholder text, help links and documentation outside the sign-in flow stay unchecked.",
 "F48": "The one writer of the schema. v3 is expand-only and a v1 or v2 file is migrated forward once, in one transaction, recording the version last.",
 "F49": "Reads web_sessions; it must select the two new columns and parse the authority totally.",
 "F5": "GitHub sign-in with a GitHub account that has no GitHub OAuth link to a DID is refused, changes nothing, and sends the person to ATProto sign-in.",
