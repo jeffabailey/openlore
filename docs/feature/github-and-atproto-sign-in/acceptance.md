@@ -382,29 +382,28 @@ This is the decision read over generated evidence, so it cannot see a request th
 P1
 
 ```text
-Two people and one GitHub account, over every state that account's rows can already be in for the first person: nothing, proved by its bio, unproved, connected at GitHub, or both; the second person then adds or connects it.
+One GitHub account she connected at GitHub, and a later check of her profile that did not find her DID, so the account is listed for her as connected and NOT verified. The other person then tries to take that same account, both ways open to him: through GitHub, and through a profile naming his own DID.
 ```
 
 ```text
-At most one of them holds the account as claimed, counting a bio proof and a GitHub connection alike, and an add that is refused changes no row of either person.
+Both attempts are refused because another person holds the account, his accounts stay empty, the store answers that another DID holds it, and her own row is exactly as it was.
 ```
 
 ```text
-Nobody can take over an account that is already somebody's, and a refused attempt costs the person who holds it nothing.
+An account she proved at GitHub stays hers even after a profile check of hers fails, and nobody can take it from her.
 ```
 
 ##### Disposition
 
 Tested
 
-crates\/adapter\-review\-store\/src\/github\_accounts\.rs\:\:a\_verified\_github\_id\_belongs\_to\_one\_did\_only
+crates\/adapter\-review\-store\/tests\/github\_account\_exclusion\.rs\:\:an\_account\_connected\_through\_github\_stays\_hers\_after\_her\_profile\_check\_fails
 
 ```text
-It reads the store's own rows, so it cannot see a page that offers the add; her accounts page is read by the connect scenarios.
+It reads the store's own answers, not a page, so what either person is shown is read by the connect scenarios. The case is deliberately one-sided: her row carries the GitHub connection and NOT a verified standing, so the refusal can only come from the connection. The other source is read by its own case beside this one, and the enumeration over every state her rows can be in stays with the store's own property.
 ```
 
 ###### Obligations
-
 
 
 ##### Covers
@@ -412,15 +411,15 @@ It reads the store's own rows, so it cannot see a page that offers the add; her 
 P1
 
 ```text
-Her file as an older build of the app left it, with and without accounts, sessions, scans, choices and imports in it, opened by the build that carries the upgrade.
+Her file as an older build of the app left it, with and without accounts, suggestions, scans, choices and imports in it, opened by the build that carries the upgrade.
 ```
 
 ```text
-Every fact the older build had recorded is read back unchanged, and each session that was already open keeps the authority it in fact had, so nobody is signed out by the upgrade.
+Every fact the older build had recorded is read back unchanged, each suggestion names the account it came from, and the older file is kept beside the upgraded one.
 ```
 
 ```text
-An upgrade of the app costs her nothing she had and nobody their session.
+An upgrade of the app costs her nothing she had.
 ```
 
 ##### Disposition
@@ -430,11 +429,10 @@ Tested
 crates\/adapter\-review\-store\/tests\/migration\_v1\_to\_v2\.rs\:\:the\_update\_keeps\_every\_row\_copies\_links\_and\_backfills\_sources
 
 ```text
-It reads the file through the store, so it cannot see her pages; the scenario that opens the kept older file with her own pages is the party that reads those.
+It reads the file through the store, so it cannot see her pages; the scenario that opens the kept older file with her own pages is the party that reads those. It holds no session of hers: her open browsers are read by the case beside it.
 ```
 
 ###### Obligations
-
 
 
 
@@ -553,6 +551,64 @@ xtask\/src\/check\_arch\/authority\_evidence\_only\_from\_adapters\.rs
 
 ```text
 It reads where the values are built, not what the publish gate then does with them; the gate's own decision is read over generated evidence.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P1
+
+```text
+One GitHub account whose profile named her DID, which nobody connected at GitHub, so the account is listed for her as verified with no connection recorded. The other person then tries to take it, through GitHub and through his own profile.
+```
+
+```text
+Both attempts are refused because another person holds the account, his accounts stay empty, the store answers that another DID holds it, and her own row is exactly as it was.
+```
+
+```text
+An account her profile proved is hers alone, with nothing at GitHub needed to defend it.
+```
+
+##### Disposition
+
+Tested
+
+crates\/adapter\-review\-store\/tests\/github\_account\_exclusion\.rs\:\:an\_account\_verified\_by\_her\_profile\_alone\_is\_refused\_to\_another\_did
+
+```text
+The twin of the case beside it, the other way round: her row carries the standing and NO connection, so the refusal can only come from the standing. Each case fails on its own when its source is dropped, which a build holding both at once could not show. Neither reads a page.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P1
+
+```text
+None, one or several browsers she had open before the upgrade, written by a build that knew one way in and recorded no authority at all, each left by the upgrade either with the authority it fills in or with none of its own; the file is then opened by the build that carries the upgrade.
+```
+
+```text
+Every one of those browsers still opens her account, each reads back as her own ATProto sign-in, and each still carries the permit to write to her own repo; not one row is lost.
+```
+
+```text
+An upgrade of the app signs nobody out and takes nothing away: the browser she left open is still hers to publish from.
+```
+
+##### Disposition
+
+Tested
+
+crates\/adapter\-review\-store\/tests\/migration\_v1\_to\_v2\.rs\:\:her\_browsers\_from\_before\_the\_upgrade\_are\_atproto\_sessions\_that\_may\_still\_write
+
+```text
+The permit is read from the real consumer of a migrated row, not from a copy of that rule test-side, but what it does with the permit is not: no write is performed here, and her pages are not seen. Rows left with no authority of their own are made so after the upgrade, because that is the state the read exists for; which rows the upgrade itself leaves null is the upgrade's own business and is not pinned. A handful of cases over none, one and several browsers is what is read: a shape beyond three is not.
 ```
 
 ###### Obligations
@@ -913,6 +969,36 @@ It reads that every page is named, not that the right one is named for each: whi
 
 ###### Obligations
 
+
+##### Covers
+
+P2
+
+```text
+A store file that already holds the state the app itself refuses to write: one GitHub account connected to two different people. The GitHub door then asks who that account opens.
+```
+
+```text
+It is told that several people hold the account, and neither of them is named.
+```
+
+```text
+A GitHub account two people are somehow connected to opens nobody's account, instead of opening the wrong person's.
+```
+
+##### Disposition
+
+Tested
+
+crates\/adapter\-review\-store\/tests\/github\_account\_exclusion\.rs\:\:an\_account\_two\_dids\_are\_connected\_to\_names\_neither\_of\_them
+
+```text
+It reads the answer the door is given, not what the person then sees: that a sign-in in this state opens nothing and says so is read by the app's own refusal path and by the page test that gives every refusal its own words, and no scenario drives it through a browser, because the state cannot be reached through the app's pages. The forbidden row is written straight into the file for that reason.
+```
+
+###### Obligations
+
+None.
 
 ### S3
 

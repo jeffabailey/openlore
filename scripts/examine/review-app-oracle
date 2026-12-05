@@ -9,28 +9,44 @@
 #
 # Usage: review-app-oracle SUITE [libtest arguments]
 #   SUITE: store-failure | legacy-run | across-resume
+#        | github-connect | store-v3 | github-sign-in | github-access-removed
+#        | any-atproto-server
 # Build first: see "build" in .nwave/examine.json.
+#
+# Pass --nocapture to read the owner-visible pages each suite prints when a
+# step does not find what it expects.
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-DEPS="$ROOT/target/debug/deps"
+TARGET="${CARGO_TARGET_DIR:-$ROOT/target}"
 
 case "${1:-}" in
   store-failure) suite=review_app_scan_store_failure ;;
   legacy-run) suite=review_app_legacy_run_repos_read ;;
   across-resume) suite=review_app_repos_read_across_resume ;;
+  github-connect) suite=review_app_github_connect ;;
+  store-v3) suite=review_app_store_v3_migration ;;
+  github-sign-in) suite=review_app_github_sign_in ;;
+  github-access-removed) suite=review_app_github_access_removed ;;
+  any-atproto-server) suite=review_app_any_atproto_server ;;
   *)
-    echo "usage: review-app-oracle {store-failure|legacy-run|across-resume} [libtest arguments]" >&2
+    echo "usage: review-app-oracle {store-failure|legacy-run|across-resume|github-connect|store-v3|github-sign-in|github-access-removed|any-atproto-server} [libtest arguments]" >&2
     exit 2
     ;;
 esac
 shift
 
+# Where cargo leaves a built test binary: beside the other dependencies, or,
+# where this toolchain writes a target with its own out directory, under the
+# package's build folder. Newest wins, so a rebuilt suite is the one that runs.
 bin=""
-for candidate in "$DEPS/$suite"-*; do
-  case "$candidate" in *.*) continue ;; esac
-  [ -x "$candidate" ] || continue
+for candidate in "$TARGET/debug/deps/$suite"-* \
+                 "$TARGET"/debug/build/openlore-review-app/*/out/"$suite"-*; do
+  # Skip the sidecars (`.d`, `.rmeta`): the dot test is on the FILE NAME, not
+  # the path, which may itself hold a dot (a home directory often does).
+  case "${candidate##*/}" in *.*) continue ;; esac
+  [ -f "$candidate" ] && [ -x "$candidate" ] || continue
   if [ -z "$bin" ] || [ "$candidate" -nt "$bin" ]; then bin="$candidate"; fi
 done
 

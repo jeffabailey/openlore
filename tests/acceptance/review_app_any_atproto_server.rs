@@ -60,6 +60,7 @@ fn a_handle_another_atproto_server_answers_for_signs_in_to_his_own_account() {
     let mut his = world.browser();
 
     when_signs_in_with_handle(&mut his, HIS_HANDLE);
+    show("the page his sign-in lands him on", &his.page);
 
     let signed_in_as_him = format!("Signed in as @{HIS_HANDLE}");
     assert!(

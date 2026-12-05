@@ -187,6 +187,7 @@ pub fn given_github_account_connected(world: &GithubSignInWorld, persona: Person
 /// What the GitHub page says about one account, in her own words: the item
 /// that names it, with everything the page asks of her for it.
 pub fn standing_of_account(page: &Page, login: &str) -> String {
+    super::world::show("her GitHub page", page);
     let name = format!("github.com/{login}");
     html::elements(&page.html, "li")
         .into_iter()
@@ -543,6 +544,7 @@ pub fn then_asked_to_sign_in_with_atproto_first(tried: &str, page: &Page) {
 /// THEN this browser holds no session and is asked for an ATProto handle.
 pub fn then_signed_in_to_nothing(browser: &mut Browser) {
     let page = browser.open("/").clone();
+    super::world::show("the page a refused sign-in leaves him on", &page);
     then_asked_to_sign_in_with_atproto_first("sign in with that GitHub account", &page);
     assert!(
         !has_session(browser),
@@ -900,6 +902,7 @@ pub fn account_of(persona: Persona) -> Account {
 /// THEN the session this browser holds opens nothing any more: it is asked to
 /// sign in again, with her ATProto account.
 pub fn then_her_browser_opens_nothing(browser: &mut Browser) {
+    super::world::show("the page this browser now opens", &browser.page);
     assert!(
         !has_session(browser),
         "WHAT: this browser still opens her account.\n\

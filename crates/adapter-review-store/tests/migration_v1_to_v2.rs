@@ -13,7 +13,9 @@ use std::path::{Path, PathBuf};
 
 use adapter_review_store::{DataKey, ReviewStore};
 use duckdb::Connection;
-use review_ports::{GithubLink, GithubLinkPort};
+use proptest::prelude::*;
+use review_domain::session::pds_write_witness;
+use review_ports::{GithubLink, GithubLinkPort, SessionPort};
 
 const PRIYA: &str = "did:plc:priyaraman7777777777777777";
 const SAM: &str = "did:plc:samnolink88888888888888888";
@@ -115,13 +117,51 @@ fn key() -> DataKey {
 
 /// A v1 store file written by SQL, as the v1 app left it.
 fn v1_store() -> (tempfile::TempDir, PathBuf) {
+    v1_store_with("")
+}
+
+/// The same file plus `extra` SQL the v1 app could have written.
+fn v1_store_with(extra: &str) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().expect("dir");
     let path = dir.path().join("review-app.duckdb");
     let conn = Connection::open(&path).expect("open v1");
     conn.execute_batch(V1_SCHEMA).expect("v1 schema");
     conn.execute_batch(V1_ROWS).expect("v1 rows");
+    if !extra.is_empty() {
+        conn.execute_batch(extra).expect("extra v1 rows");
+    }
     drop(conn);
     (dir, path)
+}
+
+/// Her browsers before the upgrade: the v1 app knew one kind of session and
+/// wrote no authority at all, so each row is one of those. `null_authority`
+/// says which of them the upgrade is to leave with no authority of its own
+/// rather than the one it fills in, because the read must answer for both.
+fn sessions_before_the_upgrade(null_authority: &[bool]) -> String {
+    let rows: Vec<String> = (0..null_authority.len())
+        .map(|i| {
+            format!(
+                "('before-{i}', '{PRIYA}', 'csrf-{i}', now(), now(), \
+                 TIMESTAMPTZ '2099-01-01 00:00:00+00')"
+            )
+        })
+        .collect();
+    if rows.is_empty() {
+        return String::new();
+    }
+    format!("INSERT INTO web_sessions VALUES {};", rows.join(", "))
+}
+
+/// Unix seconds now: the app's clock, as the session read takes it.
+fn now_secs() -> i64 {
+    i64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("after 1970")
+            .as_secs(),
+    )
+    .expect("fits")
 }
 
 fn query_strings(conn: &Connection, sql: &str) -> Vec<String> {
@@ -411,4 +451,84 @@ fn a_copy_the_folder_refuses_fails_with_the_folders_reason() {
     }
     assert!(backups(dir.path()).is_empty());
     assert_eq!(dump(&path, &V1_TABLES), before, "the store is still v1");
+}
+
+// =============================================================================
+// L7 / T7: her browsers from before the upgrade are still hers to write with
+// =============================================================================
+
+proptest! {
+    // A real file is built, upgraded and read per case, so the run is counted
+    // in seconds: a handful of cases over 0 to 3 of her browsers, which is
+    // every shape this law has (none, one, several).
+    #![proptest_config(ProptestConfig::with_cases(8))]
+
+    /// Before the upgrade there was one way in, her own ATProto sign-in, and
+    /// the rows said nothing about it. After the upgrade every one of those
+    /// browsers is read back as hers through that door — whether the upgrade
+    /// left the row with the authority it fills in or with none at all — and
+    /// each may still write to her repo, which only her own sign-in may do.
+    #[test]
+    fn her_browsers_from_before_the_upgrade_are_atproto_sessions_that_may_still_write(
+        null_authority in prop::collection::vec(any::<bool>(), 0..=3)
+    ) {
+        let (_dir, path) = v1_store_with(&sessions_before_the_upgrade(&null_authority));
+
+        let store = ReviewStore::open(&path, key()).expect("v1 migrates");
+        drop(store);
+        // Some rows are left with no authority of their own, as a column the
+        // upgrade added can leave them: the read answers for those too.
+        let conn = Connection::open(&path).expect("open after the upgrade");
+        for (i, is_null) in null_authority.iter().enumerate() {
+            if *is_null {
+                conn.execute_batch(&format!(
+                    "UPDATE web_sessions SET authority = NULL WHERE session_hash = 'before-{i}';"
+                ))
+                .expect("left with no authority");
+            }
+        }
+        drop(conn);
+
+        let store = ReviewStore::open(&path, key()).expect("already upgraded");
+        let now = now_secs();
+        for i in 0..null_authority.len() {
+            let session = store
+                .resolve_session(&format!("before-{i}"), now)
+                .expect("the read answers")
+                .unwrap_or_else(|| panic!(
+                    "WHAT: the browser she had before the upgrade opens nothing.\n\
+                     WHY: an upgrade may not sign her out; every session it \
+                     kept must still open her account.\n\
+                     HOW: keep her sessions through the upgrade and read them \
+                     back."
+                ));
+            prop_assert_eq!(
+                session.authority.as_str(),
+                "atproto",
+                "WHAT: her session from before the upgrade reads as {:?}.\n\
+                 WHY: her own sign-in was the only way in then, so that is \
+                 what those rows are; a session never changes the door it \
+                 came through.\n\
+                 HOW: read a row with no authority of its own as her own \
+                 ATProto sign-in.",
+                session.authority
+            );
+            prop_assert!(
+                pds_write_witness(&session).is_ok(),
+                "WHAT: her session from before the upgrade may not write to \
+                 her own repo.\n\
+                 WHY: she signed in with her own account, and that is the \
+                 session that may publish her claims; an upgrade may not take \
+                 that away.\n\
+                 HOW: let a migrated session carry the write permit its \
+                 authority earns."
+            );
+        }
+        drop(store);
+        prop_assert_eq!(
+            single(&path, "SELECT count(*) FROM web_sessions"),
+            [format!("BigInt({})", null_authority.len())],
+            "every browser she had is still there"
+        );
+    }
 }

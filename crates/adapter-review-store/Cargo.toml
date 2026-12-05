@@ -21,6 +21,11 @@ serde_json = { workspace = true }
 [dev-dependencies]
 proptest = { workspace = true }
 tempfile = { workspace = true }
+# DEV ONLY (L7 / T7 contract test in tests/migration_v1_to_v2.rs): a session
+# this store migrated is fed to the REAL consumer that reads its authority and
+# grants the write permit, instead of a test-side copy of that rule. No
+# production path of this adapter reaches the domain crate.
+review-domain = { path = "../review-domain" }
 
 [lints]
 workspace = true

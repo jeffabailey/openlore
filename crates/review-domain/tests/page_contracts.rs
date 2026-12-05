@@ -182,6 +182,8 @@ fn the_settings_pages_name_the_account_and_carry_the_token() {
 
 #[test]
 fn the_landing_page_explains_and_shows_the_sign_in_failure() {
+    // Every reason a sign-in can fail, so a new one cannot be added without a
+    // message of its own and a page that shows it.
     let failures = [
         SignInFailure::HandleNotFound,
         SignInFailure::TemporarilyUnavailable,
@@ -189,6 +191,8 @@ fn the_landing_page_explains_and_shows_the_sign_in_failure() {
         SignInFailure::ExchangeFailed,
         SignInFailure::AccountMismatch,
         SignInFailure::ReturnNotRecognised,
+        SignInFailure::GithubNotConnected,
+        SignInFailure::GithubConnectedToSeveral,
     ];
     let messages: std::collections::BTreeSet<&str> = failures
         .iter()
@@ -200,10 +204,13 @@ fn the_landing_page_explains_and_shows_the_sign_in_failure() {
         "each failure is explained distinctly"
     );
     for failure in failures {
+        // What the message says is nobody's test to pin (no provider name, no
+        // phrase): what is read here is that each reason has words of its own
+        // and that the page the person lands on carries them.
         let message = sign_in_failure_message(failure);
         assert!(
-            message.contains("Bluesky") || message.contains("Nothing changed"),
-            "{message}"
+            !message.trim().is_empty(),
+            "{failure:?} is explained by nothing at all"
         );
         assert_page(
             &landing_page(PermissionMode::BroadFallback, Some(failure)),

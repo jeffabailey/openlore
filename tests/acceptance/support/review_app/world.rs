@@ -35,6 +35,14 @@ pub fn shows_a_refusal(page: &Page) -> bool {
     page.html.contains(r#"role="alert""#)
 }
 
+/// Show what the owner sees at a moment a scenario judges, so a reader of an
+/// EXAMINE run reads the same pages the assertions do (`--nocapture`).
+pub fn show(moment: &str, page: &Page) {
+    println!("==== {moment}: {} ({}) ====", page.url, page.status);
+    println!("{}", page.text());
+    println!("==== end of {moment} ====");
+}
+
 // =============================================================================
 // The world: the doubles + the real app
 // =============================================================================
@@ -232,6 +240,7 @@ pub fn given_signed_in(world: &ReviewWorld, persona: Persona) -> Browser {
 }
 
 pub fn then_sees_signed_in_as(page: &Page, persona: Persona) {
+    show("the page she lands on after signing in", page);
     let expected = format!("Signed in as {}", persona.at_handle());
     assert!(
         page.shows(&expected),
@@ -361,7 +370,9 @@ pub fn given_pending_suggestions(world: &ReviewWorld, persona: Persona) -> Brows
 
 /// The pending suggestions the owner currently sees on the queue.
 pub fn pending_on_queue(browser: &mut Browser) -> Vec<String> {
-    browser.open("/review").pending_cards()
+    let page = browser.open("/review");
+    show("her review queue", page);
+    page.pending_cards()
 }
 
 pub fn phrases(suggestions: &[Suggestion]) -> Vec<String> {

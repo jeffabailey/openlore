@@ -4,5 +4,5 @@
     {"name": "review-app-oracle", "path": "scripts/examine/review-app-oracle"},
     {"name": "indexer-ingest-oracle", "path": "scripts/examine/indexer-ingest-oracle"}
   ],
-  "build": "cargo build -p openlore-review-app && cargo test -p openlore-review-app --test review_app_scan_store_failure --test review_app_legacy_run_repos_read --test review_app_repos_read_across_resume --no-run"
+  "build": "cargo build -p openlore-review-app && cargo test -p openlore-review-app --test review_app_scan_store_failure --test review_app_legacy_run_repos_read --test review_app_repos_read_across_resume --test review_app_github_connect --test review_app_store_v3_migration --test review_app_github_sign_in --test review_app_github_access_removed --test review_app_any_atproto_server --no-run"
 }

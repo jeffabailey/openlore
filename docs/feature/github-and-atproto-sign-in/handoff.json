@@ -212,15 +212,14 @@
 "disposition": {
 "kind": "Tested",
 "obligations": [
-"L4/F143",
-"L4/F144"
+"L4/F143"
 ],
-"still_passes_if": "F635",
-"test": "crates/adapter-review-store/src/github_accounts.rs::a_verified_github_id_belongs_to_one_did_only"
+"still_passes_if": "F734",
+"test": "crates/adapter-review-store/tests/github_account_exclusion.rs::an_account_connected_through_github_stays_hers_after_her_profile_check_fails"
 },
-"expected": "F633",
-"stimulus": "F632",
-"user_result": "F634"
+"expected": "F732",
+"stimulus": "F731",
+"user_result": "F733"
 },
 {
 "covers": [
@@ -229,16 +228,15 @@
 "disposition": {
 "kind": "Tested",
 "obligations": [
-"L7",
 "L7/F165",
 "L7/F166"
 ],
-"still_passes_if": "F639",
+"still_passes_if": "F738",
 "test": "crates/adapter-review-store/tests/migration_v1_to_v2.rs::the_update_keeps_every_row_copies_links_and_backfills_sources"
 },
-"expected": "F637",
-"stimulus": "F636",
-"user_result": "F638"
+"expected": "F736",
+"stimulus": "F735",
+"user_result": "F737"
 },
 {
 "covers": [
@@ -307,6 +305,38 @@
 "expected": "F653",
 "stimulus": "F652",
 "user_result": "F654"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L4/F144"
+],
+"still_passes_if": "F741",
+"test": "crates/adapter-review-store/tests/github_account_exclusion.rs::an_account_verified_by_her_profile_alone_is_refused_to_another_did"
+},
+"expected": "F732",
+"stimulus": "F739",
+"user_result": "F740"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L7"
+],
+"still_passes_if": "F745",
+"test": "crates/adapter-review-store/tests/migration_v1_to_v2.rs::her_browsers_from_before_the_upgrade_are_atproto_sessions_that_may_still_write"
+},
+"expected": "F743",
+"stimulus": "F742",
+"user_result": "F744"
 }
 ],
 "S2": [
@@ -507,6 +537,19 @@
 "expected": "F677",
 "stimulus": "F676",
 "user_result": "F678"
+},
+{
+"covers": [
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F749",
+"test": "crates/adapter-review-store/tests/github_account_exclusion.rs::an_account_two_dids_are_connected_to_names_neither_of_them"
+},
+"expected": "F747",
+"stimulus": "F746",
+"user_result": "F748"
 }
 ],
 "S3": [
@@ -692,7 +735,7 @@
 "C": 4,
 "D": 19,
 "E": 15,
-"F": 730,
+"F": 749,
 "K": 19,
 "L": 11,
 "N": 8,
@@ -4136,14 +4179,6 @@
 "F63": "may_sign reads it and decides; the OAuth proof decides first and the two public sources stay a disjunction behind it.",
 "F630": "Proving an account once, any of the three ways, is enough to publish about her own repos, and never about anybody else's.",
 "F631": "This is the decision read over generated evidence, so it cannot see a request that never reaches the decision; the publishing scenarios are the party that drives the app.",
-"F632": "Two people and one GitHub account, over every state that account's rows can already be in for the first person: nothing, proved by its bio, unproved, connected at GitHub, or both; the second person then adds or connects it.",
-"F633": "At most one of them holds the account as claimed, counting a bio proof and a GitHub connection alike, and an add that is refused changes no row of either person.",
-"F634": "Nobody can take over an account that is already somebody's, and a refused attempt costs the person who holds it nothing.",
-"F635": "It reads the store's own rows, so it cannot see a page that offers the add; her accounts page is read by the connect scenarios.",
-"F636": "Her file as an older build of the app left it, with and without accounts, sessions, scans, choices and imports in it, opened by the build that carries the upgrade.",
-"F637": "Every fact the older build had recorded is read back unchanged, and each session that was already open keeps the authority it in fact had, so nobody is signed out by the upgrade.",
-"F638": "An upgrade of the app costs her nothing she had and nobody their session.",
-"F639": "It reads the file through the store, so it cannot see her pages; the scenario that opens the kept older file with her own pages is the party that reads those.",
 "F64": "A test-side producer: it supplies the absent OAuth proof and keeps its assertions.",
 "F640": "A return from GitHub carrying an authorization, used once and then again, and used at times from the moment it was made to twice its ten-minute life.",
 "F641": "It is answered only on its first use and only strictly inside those ten minutes; a second use, and a use at or after the expiry, are refused and change nothing.",
@@ -4234,7 +4269,26 @@
 "F729": "No sign-in could be run against any ATProto server, real or stand-in: serve takes no configuration in its arguments and could not be started or fetched (O3, O6), and the packet declares no stand-in capture (O1).",
 "F73": "The real openlore-review-app binary served over HTTP at its public origin (hand-rolled hyper, crates/openlore-review-app/src/http.rs), reached as the repository acceptance harness reaches it (tests/acceptance/support/review_app/app.rs). Its page surface is routes::signin::page_route.",
 "F730": "The sign-in page and its messages are on no readable document and reachable by no probe (O1, O6). The command help tagline does name Bluesky as the repo (O3), but that surface is outside the sign-in flow this row scopes, so it neither proves nor disproves the row; it is referred to candidate review.",
+"F731": "One GitHub account she connected at GitHub, and a later check of her profile that did not find her DID, so the account is listed for her as connected and NOT verified. The other person then tries to take that same account, both ways open to him: through GitHub, and through a profile naming his own DID.",
+"F732": "Both attempts are refused because another person holds the account, his accounts stay empty, the store answers that another DID holds it, and her own row is exactly as it was.",
+"F733": "An account she proved at GitHub stays hers even after a profile check of hers fails, and nobody can take it from her.",
+"F734": "It reads the store's own answers, not a page, so what either person is shown is read by the connect scenarios. The case is deliberately one-sided: her row carries the GitHub connection and NOT a verified standing, so the refusal can only come from the connection. The other source is read by its own case beside this one, and the enumeration over every state her rows can be in stays with the store's own property.",
+"F735": "Her file as an older build of the app left it, with and without accounts, suggestions, scans, choices and imports in it, opened by the build that carries the upgrade.",
+"F736": "Every fact the older build had recorded is read back unchanged, each suggestion names the account it came from, and the older file is kept beside the upgraded one.",
+"F737": "An upgrade of the app costs her nothing she had.",
+"F738": "It reads the file through the store, so it cannot see her pages; the scenario that opens the kept older file with her own pages is the party that reads those. It holds no session of hers: her open browsers are read by the case beside it.",
+"F739": "One GitHub account whose profile named her DID, which nobody connected at GitHub, so the account is listed for her as verified with no connection recorded. The other person then tries to take it, through GitHub and through his own profile.",
 "F74": "review_ports::SessionPort — browser sessions, now carrying an authority and the GitHub account that opened them",
+"F740": "An account her profile proved is hers alone, with nothing at GitHub needed to defend it.",
+"F741": "The twin of the case beside it, the other way round: her row carries the standing and NO connection, so the refusal can only come from the standing. Each case fails on its own when its source is dropped, which a build holding both at once could not show. Neither reads a page.",
+"F742": "None, one or several browsers she had open before the upgrade, written by a build that knew one way in and recorded no authority at all, each left by the upgrade either with the authority it fills in or with none of its own; the file is then opened by the build that carries the upgrade.",
+"F743": "Every one of those browsers still opens her account, each reads back as her own ATProto sign-in, and each still carries the permit to write to her own repo; not one row is lost.",
+"F744": "An upgrade of the app signs nobody out and takes nothing away: the browser she left open is still hers to publish from.",
+"F745": "The permit is read from the real consumer of a migrated row, not from a copy of that rule test-side, but what it does with the permit is not: no write is performed here, and her pages are not seen. Rows left with no authority of their own are made so after the upgrade, because that is the state the read exists for; which rows the upgrade itself leaves null is the upgrade's own business and is not pinned. A handful of cases over none, one and several browsers is what is read: a shape beyond three is not.",
+"F746": "A store file that already holds the state the app itself refuses to write: one GitHub account connected to two different people. The GitHub door then asks who that account opens.",
+"F747": "It is told that several people hold the account, and neither of them is named.",
+"F748": "A GitHub account two people are somehow connected to opens nobody's account, instead of opening the wrong person's.",
+"F749": "It reads the answer the door is given, not what the person then sees: that a sign-in in this state opens nothing and says so is read by the app's own refusal path and by the page test that gives every refusal its own words, and no scenario drives it through a browser, because the state cannot be reached through the app's pages. The forbidden row is written straight into the file for that reason.",
 "F75": "review_ports::GithubAccountsRead / GithubAccountsWrite / AccountStatusWrite — the DID GitHub accounts and their proofs",
 "F76": "review_ports::ScopeRemovalPort and review_ports::ForgetPort — removal and purge, which now also end the sessions an account opened",
 "F77": "review_ports::SecretStorePort — the sealed in-flight authorization rows",
