@@ -213,12 +213,12 @@
 "obligations": [
 "L5"
 ],
-"still_passes_if": "F573",
+"still_passes_if": "F593",
 "test": "tests/acceptance/review_app_github_sign_in.rs::a_github_account_nobody_has_connected_opens_no_account"
 },
-"expected": "F571",
-"stimulus": "F570",
-"user_result": "F572"
+"expected": "F591",
+"stimulus": "F590",
+"user_result": "F592"
 },
 {
 "covers": [
@@ -290,7 +290,7 @@
 "C": 4,
 "D": 19,
 "E": 15,
-"F": 589,
+"F": 593,
 "K": 18,
 "L": 11,
 "N": 8,
@@ -3527,10 +3527,6 @@
 "F568": "Her GitHub account gets her into her own account, with everything she had.",
 "F569": "An app that opened her account but wrote the session down as one of the stronger kind would still pass this row; what catches that is the row about writing to her repo. An app that learned who she is with its own GitHub token instead of her approval would also pass here; the connect scenarios observe the one exchange and the one reading.",
 "F57": "The frozen-fixture regenerator: it must also freeze a v2 file, which is the producer side of the migration contract test.",
-"F570": "Priya has proved her GitHub account and her queue is full. Somebody else is at GitHub now: Sam, whose GitHub account no one has connected to any ATProto account. He presses the GitHub sign-in and approves at GitHub.",
-"F571": "He is signed in to nothing: his browser holds no cookie of the app, no queue opens for him, and the page asks him for an ATProto handle instead. Priya's accounts and her queue are exactly as they were.",
-"F572": "A GitHub account nobody has connected opens nobody's account, and takes nothing from the person whose work is already there.",
-"F573": "A refusal that came from not being able to read who he is at GitHub at all, rather than from no account holding his GitHub account, would also pass: the row reads the refusal, not its reason. An app that pointed him at the ATProto sign-in and also quietly kept a record of his attempt would pass too; what a scenario can see is that he holds no session and that nothing of hers changed.",
 "F574": "Priya published one claim with her ATProto account and signed out, then signed in again with GitHub. In that session she tries, one after another, each of the eight ways to write to her own repo or change who the app knows her to be: publishing a claim, retracting one, posting what she published to Bluesky, publishing the link between her accounts, adding a GitHub account from its profile, adding one at GitHub, removing one, and having the app forget her.",
 "F575": "Each time the app answers with the ATProto sign-in she needs first. Her own repo holds exactly the records it held, her GitHub accounts are unchanged, and the queue she was working on is unchanged and still hers to see.",
 "F576": "Whoever holds her GitHub account can publish nothing in her name and can take nothing away from her.",
@@ -3549,6 +3545,10 @@
 "F588": "A copy of her GitHub session taken before she signed in with ATProto cannot be used to write in her name afterwards.",
 "F589": "No public surface hands one browser another browser's session. A scenario can see that her own browser carries a different session afterwards, which it does, but it cannot present the old one again: the browser of this harness only ever sends back what the app gave it, and the browser itself is not an oracle support this role may change.",
 "F59": "Builds WebSession from a row and consumes the NewWebSession sum; both change in this commit.",
+"F590": "Priya has proved her GitHub account and her queue is full. Somebody else is at GitHub now: Sam, whose GitHub account no one has connected to any ATProto account. He presses the GitHub sign-in and approves at GitHub, and then presses it and approves again in the same browser.",
+"F591": "Both times he is signed in to nothing: his browser holds no cookie of the app, no queue opens for him, and the page asks him for an ATProto handle instead. After each attempt, Priya's accounts and her queue are exactly as they were.",
+"F592": "A GitHub account nobody has connected opens nobody's account, however often it is tried, and takes nothing from the person whose work is already there.",
+"F593": "A refusal that came from not being able to read who he is at GitHub at all, rather than from no account holding his GitHub account, would also pass: the row reads the refusal, not its reason. A build that left something behind on the first refusal and still refused the second would pass as well, as long as nothing it left behind ever opens a session or shows on her pages; what the second attempt rules out is exactly the half-made record that the next attempt completes.",
 "F6": "A session opened with GitHub can view, scan, review, decline, edit and choose repos. It cannot publish, retract, share, publish an identity link, add or remove a GitHub account, or forget the account. For those actions the app asks for ATProto sign-in first and writes nothing to the PDS before it.",
 "F60": "Builds the ATProto case at sign-in and at step-up, and reads the authority out of the resolved session.",
 "F61": "Builds the GitHub case at GitHub sign-in.",

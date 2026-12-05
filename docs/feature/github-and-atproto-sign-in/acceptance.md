@@ -381,15 +381,15 @@ An app that opened her account but wrote the session down as one of the stronger
 P3
 
 ```text
-Priya has proved her GitHub account and her queue is full. Somebody else is at GitHub now: Sam, whose GitHub account no one has connected to any ATProto account. He presses the GitHub sign-in and approves at GitHub.
+Priya has proved her GitHub account and her queue is full. Somebody else is at GitHub now: Sam, whose GitHub account no one has connected to any ATProto account. He presses the GitHub sign-in and approves at GitHub, and then presses it and approves again in the same browser.
 ```
 
 ```text
-He is signed in to nothing: his browser holds no cookie of the app, no queue opens for him, and the page asks him for an ATProto handle instead. Priya's accounts and her queue are exactly as they were.
+Both times he is signed in to nothing: his browser holds no cookie of the app, no queue opens for him, and the page asks him for an ATProto handle instead. After each attempt, Priya's accounts and her queue are exactly as they were.
 ```
 
 ```text
-A GitHub account nobody has connected opens nobody's account, and takes nothing from the person whose work is already there.
+A GitHub account nobody has connected opens nobody's account, however often it is tried, and takes nothing from the person whose work is already there.
 ```
 
 ##### Disposition
@@ -399,7 +399,7 @@ Tested
 tests\/acceptance\/review\_app\_github\_sign\_in\.rs\:\:a\_github\_account\_nobody\_has\_connected\_opens\_no\_account
 
 ```text
-A refusal that came from not being able to read who he is at GitHub at all, rather than from no account holding his GitHub account, would also pass: the row reads the refusal, not its reason. An app that pointed him at the ATProto sign-in and also quietly kept a record of his attempt would pass too; what a scenario can see is that he holds no session and that nothing of hers changed.
+A refusal that came from not being able to read who he is at GitHub at all, rather than from no account holding his GitHub account, would also pass: the row reads the refusal, not its reason. A build that left something behind on the first refusal and still refused the second would pass as well, as long as nothing it left behind ever opens a session or shows on her pages; what the second attempt rules out is exactly the half-made record that the next attempt completes.
 ```
 
 ###### Obligations

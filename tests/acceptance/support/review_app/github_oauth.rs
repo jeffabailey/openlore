@@ -718,3 +718,29 @@ pub fn then_each_was_asked_for_atproto_sign_in_first(attempts: &[Attempt]) {
         then_asked_to_sign_in_with_atproto_first(tried, page);
     }
 }
+
+/// THEN nothing of the person whose account is already in the app changed:
+/// her GitHub accounts and her queue are the ones she had.
+pub fn then_nothing_of_hers_changed(
+    hers: &mut Browser,
+    her_accounts: &[(String, bool)],
+    waiting_for_her: &[String],
+) {
+    let accounts_now = super::repos_and_accounts::account_list(hers);
+    assert_eq!(
+        accounts_now, her_accounts,
+        "WHAT: her GitHub accounts are {accounts_now:?}, not the {her_accounts:?} \
+         she had.\n\
+         WHY: a sign-in the app refuses changes nothing about anybody, however \
+         often it is tried.\n\
+         HOW: refuse the return before anything is written."
+    );
+    let hers_now = super::world::pending_on_queue(hers);
+    assert_eq!(
+        hers_now, waiting_for_her,
+        "WHAT: her queue holds {hers_now:?}, not the {waiting_for_her:?} she \
+         had.\n\
+         WHY: a refused sign-in leaves every other person's work untouched.\n\
+         HOW: refuse the return before anything is written."
+    );
+}

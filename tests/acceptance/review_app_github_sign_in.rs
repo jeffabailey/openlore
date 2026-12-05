@@ -67,12 +67,12 @@ fn signing_in_with_github_opens_the_account_she_proved_it_for() {
 }
 
 /// ```gherkin
-/// Scenario: A GitHub account nobody has connected opens no account
+/// Scenario: A GitHub account nobody has connected opens no account, however often he tries
 ///   Given Priya proved github.com/priyaraman and her queue holds her suggestions
 ///   And Sam is the person signed in at GitHub now, with an account no one has connected
-///   When Sam presses Sign in with GitHub and approves at GitHub
-///   Then he is signed in to nothing and is asked for an ATProto handle instead
-///   And everything of Priya's is exactly as it was
+///   When Sam presses Sign in with GitHub and approves at GitHub, and then does it again
+///   Then both times he is signed in to nothing and is asked for an ATProto handle instead
+///   And everything of Priya's is exactly as it was, both times
 /// ```
 #[test]
 fn a_github_account_nobody_has_connected_opens_no_account() {
@@ -85,23 +85,14 @@ fn a_github_account_nobody_has_connected_opens_no_account() {
     let mut his = world.app.browser();
     when_asks_to_sign_in_with_github(&mut his);
     when_approves_at_github(&mut his);
+    then_signed_in_to_nothing(&mut his);
+    then_nothing_of_hers_changed(&mut hers, &her_accounts, &waiting_for_her);
+
+    when_asks_to_sign_in_with_github(&mut his);
+    when_approves_at_github(&mut his);
 
     then_signed_in_to_nothing(&mut his);
-    let accounts_now = account_list(&mut hers);
-    assert_eq!(
-        accounts_now, her_accounts,
-        "WHAT: her GitHub accounts are {accounts_now:?}, not the {her_accounts:?} \
-         she had.\n\
-         WHY: a sign-in the app refuses changes nothing about anybody.\n\
-         HOW: refuse the return before anything is written."
-    );
-    let hers_now = pending_on_queue(&mut hers);
-    assert_eq!(
-        hers_now, waiting_for_her,
-        "WHAT: her queue holds {hers_now:?}, not the {waiting_for_her:?} she had.\n\
-         WHY: a refused sign-in leaves every other person's work untouched.\n\
-         HOW: refuse the return before anything is written."
-    );
+    then_nothing_of_hers_changed(&mut hers, &her_accounts, &waiting_for_her);
 }
 
 /// ```gherkin
