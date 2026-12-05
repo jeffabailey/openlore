@@ -11,8 +11,8 @@
 //! authorization.
 
 use review_domain::github_auth::{
-    bound_to_this_browser, may_act, pending, purpose_of, GithubAct, GithubAnswer,
-    GithubAuthPurpose, GithubAuthRefusal, SpentGithubAuth,
+    before_spending, may_act, pending, purpose_of, GithubAct, GithubAnswer, GithubAuthPurpose,
+    GithubAuthRefusal, ReturnStep, SpentGithubAuth,
 };
 use review_domain::signin::SignInFailure;
 use review_domain::views::{self, OwnershipOutcome};
@@ -121,10 +121,10 @@ pub(crate) async fn start_sign_in(app: &App, request: &PageRequest) -> Reply {
 pub(crate) async fn callback(app: &App, request: &PageRequest) -> Reply {
     let returned_state = field(&request.query, "state").unwrap_or_default();
     let held = field(&request.cookies, STATE_COOKIE);
-    if !bound_to_this_browser(held.as_deref(), &returned_state) {
+    if let ReturnStep::Nothing(why) = before_spending(held.as_deref(), &returned_state) {
         // Not this browser's authorization: it is not spent, not read and
         // not recorded — whoever holds the code learns nothing (B4).
-        return refused(app, request, GithubAuthRefusal::NotThisBrowser).await;
+        return refused(app, request, why).await;
     }
     let code = field(&request.query, "code").unwrap_or_default();
     let answer = if code.is_empty() {

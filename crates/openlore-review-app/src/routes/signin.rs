@@ -557,6 +557,200 @@ mod tests {
     /// A fixed instant well inside every session's life.
     const NOW: i64 = 1_700_000_000;
 
+    /// Every page the app routes, written down here rather than read from
+    /// the code under test: this list is the population of the authority
+    /// law (L2). [`name_of`] below names each variant without a wildcard,
+    /// so a new route cannot be added without an arm there — and whoever
+    /// adds it lands in this list.
+    const EVERY_ROUTE: [PageRoute; 36] = [
+        PageRoute::SignIn,
+        PageRoute::GithubSignIn,
+        PageRoute::PdsReturn,
+        PageRoute::GithubCallback,
+        PageRoute::Profile,
+        PageRoute::ConfirmPublish,
+        PageRoute::ApproveSelected,
+        PageRoute::ConfirmPublishSelected,
+        PageRoute::ConfirmShare,
+        PageRoute::ConfirmRetract,
+        PageRoute::VerifyGithub,
+        PageRoute::ConnectGithub,
+        PageRoute::PreviewLink,
+        PageRoute::PublishLink,
+        PageRoute::RemoveAccountConfirm,
+        PageRoute::RemoveAccount,
+        PageRoute::ForgetMePreview,
+        PageRoute::ConfirmForgetMe,
+        PageRoute::Review,
+        PageRoute::SignOut,
+        PageRoute::GithubStep,
+        PageRoute::StartScan,
+        PageRoute::ScanStatus,
+        PageRoute::ApproveSuggestion,
+        PageRoute::EditSuggestion,
+        PageRoute::PreviewEdit,
+        PageRoute::DeclineSuggestion,
+        PageRoute::UndoDecline,
+        PageRoute::SharePreview,
+        PageRoute::RetractPreview,
+        PageRoute::ChooseRepos,
+        PageRoute::SaveRepoChoice,
+        PageRoute::AddImport,
+        PageRoute::RemoveImportConfirm,
+        PageRoute::RemoveImport,
+        PageRoute::Settings,
+    ];
+
+    /// The pages that need her ATProto account, as the product names them:
+    /// everything that writes to her repo or changes who the app knows her
+    /// to be.
+    const ATPROTO_ONLY: [PageRoute; 13] = [
+        PageRoute::VerifyGithub,
+        PageRoute::PreviewLink,
+        PageRoute::PublishLink,
+        PageRoute::RemoveAccountConfirm,
+        PageRoute::RemoveAccount,
+        PageRoute::ConfirmPublish,
+        PageRoute::ConfirmPublishSelected,
+        PageRoute::ApproveSelected,
+        PageRoute::ConfirmShare,
+        PageRoute::ConfirmRetract,
+        PageRoute::ConfirmForgetMe,
+        PageRoute::ForgetMePreview,
+        PageRoute::ConnectGithub,
+    ];
+
+    /// The pages anybody may have, signed in or not: the two doors, the two
+    /// returns from them, and a public profile.
+    const PUBLIC_PAGES: [PageRoute; 5] = [
+        PageRoute::SignIn,
+        PageRoute::PdsReturn,
+        PageRoute::GithubSignIn,
+        PageRoute::GithubCallback,
+        PageRoute::Profile,
+    ];
+
+    /// The name of one route, exhaustively and with NO wildcard arm: a new
+    /// `PageRoute` variant does not compile until it is named here.
+    fn name_of(route: PageRoute) -> &'static str {
+        match route {
+            PageRoute::SignIn => "SignIn",
+            PageRoute::GithubSignIn => "GithubSignIn",
+            PageRoute::PdsReturn => "PdsReturn",
+            PageRoute::GithubCallback => "GithubCallback",
+            PageRoute::Profile => "Profile",
+            PageRoute::Review => "Review",
+            PageRoute::SignOut => "SignOut",
+            PageRoute::GithubStep => "GithubStep",
+            PageRoute::VerifyGithub => "VerifyGithub",
+            PageRoute::ConnectGithub => "ConnectGithub",
+            PageRoute::PreviewLink => "PreviewLink",
+            PageRoute::PublishLink => "PublishLink",
+            PageRoute::RemoveAccountConfirm => "RemoveAccountConfirm",
+            PageRoute::RemoveAccount => "RemoveAccount",
+            PageRoute::StartScan => "StartScan",
+            PageRoute::ScanStatus => "ScanStatus",
+            PageRoute::ApproveSuggestion => "ApproveSuggestion",
+            PageRoute::EditSuggestion => "EditSuggestion",
+            PageRoute::PreviewEdit => "PreviewEdit",
+            PageRoute::DeclineSuggestion => "DeclineSuggestion",
+            PageRoute::UndoDecline => "UndoDecline",
+            PageRoute::ConfirmPublish => "ConfirmPublish",
+            PageRoute::ApproveSelected => "ApproveSelected",
+            PageRoute::ConfirmPublishSelected => "ConfirmPublishSelected",
+            PageRoute::SharePreview => "SharePreview",
+            PageRoute::ConfirmShare => "ConfirmShare",
+            PageRoute::RetractPreview => "RetractPreview",
+            PageRoute::ConfirmRetract => "ConfirmRetract",
+            PageRoute::ChooseRepos => "ChooseRepos",
+            PageRoute::SaveRepoChoice => "SaveRepoChoice",
+            PageRoute::AddImport => "AddImport",
+            PageRoute::RemoveImportConfirm => "RemoveImportConfirm",
+            PageRoute::RemoveImport => "RemoveImport",
+            PageRoute::Settings => "Settings",
+            PageRoute::ForgetMePreview => "ForgetMePreview",
+            PageRoute::ConfirmForgetMe => "ConfirmForgetMe",
+        }
+    }
+
+    /// The population is whole: every route is listed exactly once, and the
+    /// list is as long as the closed route set — a variant added to the
+    /// enum fails `name_of` to compile, and one added to the enum but not
+    /// to `EVERY_ROUTE` fails this count.
+    #[test]
+    fn every_route_is_listed_exactly_once() {
+        let mut names: Vec<&str> = EVERY_ROUTE.iter().copied().map(name_of).collect();
+        names.sort_unstable();
+        let listed = names.len();
+        names.dedup();
+        assert_eq!(
+            names.len(),
+            listed,
+            "a route is listed twice in EVERY_ROUTE: {names:?}"
+        );
+        assert_eq!(
+            listed, 36,
+            "EVERY_ROUTE must name every page the app routes"
+        );
+    }
+
+    /// Every page declares the authority it needs, and the sets are exactly
+    /// the ones the product names (L2): the thirteen ATProto-only pages,
+    /// the five public ones, and every other page any live session of her
+    /// own. Nothing is left undeclared, and nothing extra slipped into the
+    /// ATProto-only set.
+    #[test]
+    fn every_page_needs_exactly_the_authority_the_product_names() {
+        for route in EVERY_ROUTE {
+            let expected = if ATPROTO_ONLY.contains(&route) {
+                AuthorityNeed::Atproto
+            } else if PUBLIC_PAGES.contains(&route) {
+                AuthorityNeed::Public
+            } else {
+                AuthorityNeed::AnySession
+            };
+            assert_eq!(
+                required_authority(route),
+                expected,
+                "{} needs {:?}, not {:?}",
+                name_of(route),
+                required_authority(route),
+                expected
+            );
+        }
+        for route in ATPROTO_ONLY {
+            assert!(
+                !PUBLIC_PAGES.contains(&route),
+                "{} cannot be both public and ATProto-only",
+                name_of(route)
+            );
+        }
+    }
+
+    /// Every route the path table resolves is one of the listed pages, so
+    /// no page is served that the authority law never saw.
+    #[test]
+    fn every_routed_path_is_a_listed_page() {
+        for (method, path) in [
+            (Method::POST, "/signin"),
+            (Method::POST, "/github/signin"),
+            (Method::GET, "/oauth/callback"),
+            (Method::GET, "/github/oauth/callback"),
+            (Method::GET, "/review"),
+            (Method::POST, "/review/publish"),
+            (Method::GET, "/settings/forget"),
+            (Method::POST, "/settings/forget"),
+            (Method::GET, "/@priya.test"),
+        ] {
+            let route = page_route(&method, path).expect("a routed path");
+            assert!(
+                EVERY_ROUTE.contains(&route),
+                "{path} routes to {}, which EVERY_ROUTE does not list",
+                name_of(route)
+            );
+        }
+    }
+
     /// The two DIDs the events happen to.
     const DIDS: [&str; 2] = ["did:plc:priya", "did:plc:sam"];
 

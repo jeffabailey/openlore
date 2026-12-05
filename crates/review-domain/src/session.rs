@@ -129,3 +129,148 @@ pub fn pds_write_witness(session: &WebSession) -> Result<PdsWriteWitness, NoWrit
         Some(SessionAuthority::Github) | None => Err(NoWriteAuthority::NotAtproto),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    /// A name no build of this app ever wrote into the column.
+    const UNKNOWN_AUTHORITY: &str = "passkey";
+
+    fn session(authority: &str, owner_did: &str) -> WebSession {
+        WebSession {
+            owner_did: owner_did.to_string(),
+            handle: "priya.example".to_string(),
+            csrf_hash: "csrf".to_string(),
+            authority: authority.to_string(),
+            opened_github_user_id: None,
+        }
+    }
+
+    fn arb_session() -> impl Strategy<Value = WebSession> {
+        (
+            prop::sample::select(vec![
+                SessionAuthority::Atproto.as_str(),
+                SessionAuthority::Github.as_str(),
+                UNKNOWN_AUTHORITY,
+            ]),
+            "[a-z:0-9.]{0,40}",
+            "[a-z.]{0,20}",
+            "[0-9a-f]{0,64}",
+            prop::option::of(1u64..=u64::from(u32::MAX)),
+        )
+            .prop_map(
+                |(authority, owner_did, handle, csrf_hash, opened_github_user_id)| WebSession {
+                    owner_did,
+                    handle,
+                    csrf_hash,
+                    authority: authority.to_string(),
+                    opened_github_user_id,
+                },
+            )
+    }
+
+    proptest! {
+        /// Universe: every web-session row the store can read back — the two
+        /// authorities it writes and a name it never wrote, any owner DID,
+        /// handle and CSRF hash, with and without an opening GitHub account.
+        ///
+        /// A session yields a write witness EXACTLY when its row says
+        /// atproto, and that witness names exactly its own owner DID (L1).
+        /// The expectation is computed from the generated row, never by
+        /// calling the function under test.
+        #[test]
+        fn only_an_atproto_session_yields_a_witness_and_only_for_its_own_owner(
+            session in arb_session(),
+        ) {
+            let atproto = session.authority == "atproto";
+            let witness = pds_write_witness(&session);
+            prop_assert_eq!(
+                witness.is_ok(),
+                atproto,
+                "row {:?} yielded {:?}",
+                session.authority,
+                witness
+            );
+            match witness {
+                Ok(witness) => prop_assert_eq!(witness.owner_did(), session.owner_did.as_str()),
+                Err(why) => prop_assert_eq!(why, NoWriteAuthority::NotAtproto),
+            }
+            // The opening GitHub account and the handle decide nothing: the
+            // same row with either changes no answer.
+            let mut other = session.clone();
+            other.opened_github_user_id = session.opened_github_user_id.xor(Some(7));
+            prop_assert_eq!(pds_write_witness(&other).is_ok(), atproto);
+        }
+
+        /// Universe: the authority column's values. A name this build wrote
+        /// reads back as the case it wrote, and a name it never wrote reads
+        /// back as nothing at all — and a session holding nothing is
+        /// refused the witness, exactly as a GitHub one is.
+        #[test]
+        fn an_authority_reads_back_as_the_case_it_was_written_with(unknown in "[a-z_]{1,12}") {
+            prop_assume!(unknown != "atproto" && unknown != "github");
+            prop_assert_eq!(
+                SessionAuthority::parse(SessionAuthority::Atproto.as_str()),
+                Some(SessionAuthority::Atproto)
+            );
+            prop_assert_eq!(
+                SessionAuthority::parse(SessionAuthority::Github.as_str()),
+                Some(SessionAuthority::Github)
+            );
+            prop_assert_eq!(SessionAuthority::parse(&unknown), None);
+            prop_assert_eq!(authority_of(&session(&unknown, "did:plc:priya")), None);
+            prop_assert_eq!(
+                pds_write_witness(&session(&unknown, "did:plc:priya")),
+                Err(NoWriteAuthority::NotAtproto)
+            );
+        }
+    }
+
+    /// The cases the law names, as themselves: a GitHub session whose owner
+    /// DID is non-empty yields nothing, an ATProto one yields its own DID,
+    /// and a GitHub session with no opening account yields nothing either.
+    #[test]
+    fn the_named_cases_of_the_write_witness() {
+        let github = session("github", "did:plc:priya");
+        assert_eq!(
+            pds_write_witness(&github),
+            Err(NoWriteAuthority::NotAtproto),
+            "a GitHub session with a real owner DID still writes nothing"
+        );
+        assert_eq!(github.opened_github_user_id, None);
+        let atproto = session("atproto", "did:plc:priya");
+        assert_eq!(
+            pds_write_witness(&atproto).map(|w| w.owner_did().to_string()),
+            Ok("did:plc:priya".to_string())
+        );
+    }
+
+    /// What each need does with what the browser holds: a public or
+    /// any-session page is served to anybody, and an ATProto-only page is
+    /// served only to an ATProto session — a request holding no session at
+    /// all is left to the handler's own refusal.
+    #[test]
+    fn an_atproto_only_page_is_served_to_an_atproto_session_alone() {
+        let atproto = session("atproto", "did:plc:priya");
+        let github = session("github", "did:plc:priya");
+        for need in [AuthorityNeed::Public, AuthorityNeed::AnySession] {
+            for held in [None, Some(&atproto), Some(&github)] {
+                assert_eq!(may_serve(need, held), AuthorityVerdict::Serve, "{need:?}");
+            }
+        }
+        assert_eq!(
+            may_serve(AuthorityNeed::Atproto, Some(&atproto)),
+            AuthorityVerdict::Serve
+        );
+        assert_eq!(
+            may_serve(AuthorityNeed::Atproto, Some(&github)),
+            AuthorityVerdict::StepUp
+        );
+        assert_eq!(
+            may_serve(AuthorityNeed::Atproto, None),
+            AuthorityVerdict::Serve
+        );
+    }
+}
