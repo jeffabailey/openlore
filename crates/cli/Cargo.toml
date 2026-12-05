@@ -94,6 +94,12 @@ toml = "0.8"
 # and assert_cmd::Command::cargo_bin("openlore") resolves correctly.
 [dev-dependencies]
 openlore-test-support = { path = "../test-support" }
+# DEV ONLY (this package's `acceptance` target includes the review-app step
+# vocabulary by path, see tests/acceptance/cli_all.rs): the steps that press
+# and read the review app's ATProto sign-in take its label from the app they
+# drive, because no test of this workspace pins the words a person reads. A
+# pure view crate, named by test code only; no production path reaches it.
+review-domain = { path = "../review-domain" }
 assert_cmd = { workspace = true }
 tempfile = { workspace = true }
 proptest = { workspace = true }

@@ -679,7 +679,7 @@
 "disposition": {
 "kind": "NotTested",
 "owner": "source-blind EXAMINE as the reader of the page and its messages, with nw-solution-architect as the design owner of the provider-neutral copy.",
-"reason": "F713"
+"reason": "F714"
 },
 "expected": "F706",
 "stimulus": "F705",
@@ -692,7 +692,7 @@
 "C": 4,
 "D": 19,
 "E": 15,
-"F": 713,
+"F": 714,
 "K": 19,
 "L": 11,
 "N": 8,
@@ -4154,7 +4154,7 @@
 "F710": "Both browsers she opened with that GitHub account open nothing any more and ask her to sign in; the browser she opened with her ATProto account is still hers, and her queue holds exactly the work her work account found for her.",
 "F711": "Taking a GitHub account's access away shuts out every browser it let in, at once, and costs her nothing beyond that account: the work waiting from the account she keeps is still hers to review.",
 "F712": "Both sessions it ends here were opened with the same GitHub account of the same person, so a build that also ended what another of her accounts had opened would pass; one owner's rows against another's are read by the store's own removal test. An app that ended these sessions by signing out every session in the app would fail, because her ATProto browser is read back as still hers. What the row reads back of her queue is what the accepted removal rule already promises: the removed account's waiting suggestions go with it and her other account's stay. It does not read that her declined and published records survive, which the store's own removal test reads, and the work account's own sign-in is not exercised: the second account is proved by its profile, not through GitHub's screen.",
-"F713": "It is wording, and no test of this app may pin user-facing wording: a phrase assertion over the sign-in copy is forbidden, so the behaviour is read by a scenario and the words by a reader. The evidence needed is a reading of the first page and of each refusal message it can show. So that the words can be changed without breaking a test, the suite no longer holds any of them: every step that presses or reads the ATProto sign-in now takes that label from the app itself, and the refused handle is read by the mark the app puts on a message it means as an alert, together with no session and the handle field offered again. The whole review-app suite was run that way with only the behaviour this feature still owes left failing.",
+"F714": "It is wording, and no test of this app may pin user-facing wording: a phrase assertion over the sign-in copy is forbidden, so the behaviour is read by a scenario and the words by a reader. The evidence needed is a reading of the first page and of each refusal message it can show. So that the words can be changed without breaking a test, the suite no longer holds any of them: every step that presses or reads the ATProto sign-in takes that label from the app itself, and the refused handle is read by the mark the app puts on a message it means as an alert, together with no session and the handle field offered again. Two test binaries include that step vocabulary, the review app's and the command line's, so the command-line package names the view crate among its test-only dependencies to read the same label; the layering check passes with it and no production path reaches it. Read that way, the whole workspace passes its lint gate with warnings denied, the layering check, and both suites.",
 "F72": "Sets and clears the new host-only state cookie, with the same Secure, HttpOnly and SameSite posture.",
 "F73": "The real openlore-review-app binary served over HTTP at its public origin (hand-rolled hyper, crates/openlore-review-app/src/http.rs), reached as the repository acceptance harness reaches it (tests/acceptance/support/review_app/app.rs). Its page surface is routes::signin::page_route.",
 "F74": "review_ports::SessionPort — browser sessions, now carrying an authority and the GitHub account that opened them",
