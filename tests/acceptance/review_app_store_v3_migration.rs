@@ -3,9 +3,14 @@
 //! app that wrote it, and the session she already holds can still write to her
 //! own repo.
 //!
-//! The two parties change apart: the file is written by the build at this
-//! commit and read back by the build that opens it afterwards, which is why
-//! this is observed as a contract rather than inside one run of one build.
+//! Two readings are observed here: the app she is using stops and starts again
+//! on her file, so the session she already holds and everything she had are
+//! still there; and a second app that never wrote the file opens a copy of it
+//! and finds the same rows. Both readers are the build at this commit, so a
+//! loss that only a later upgrade step could cause is NOT observed here and is
+//! recorded as untested, with the frozen file from an older build as the party
+//! that is still missing.
+//!
 //! Everything is read through the app's own pages and her own PDS; nothing
 //! here opens the store file.
 
@@ -94,7 +99,36 @@ fn everything_she_has_survives_the_app_that_reads_her_file_next() {
         claim_subjects(&world, Persona::Priya).len() >= 2,
         "WHAT: the session she already held wrote nothing to her repo.\n\
          WHY: a session she opened with her ATProto account may publish, and \
-         the upgrade does not take that away.\n\
+         reopening her file does not take that away.\n\
          HOW: keep what each existing session is allowed to do."
+    );
+
+    // A reader that never wrote the file: another app opens a copy of it.
+    let carried = what_she_has(&world, &mut browser);
+    let ReviewWorld {
+        github,
+        atproto,
+        app,
+    } = world;
+    let left_behind = app.stop_keeping_state();
+    let reopened = ReviewWorld {
+        app: ReviewApp::start_on_store(
+            settings_for(&github, &atproto),
+            &left_behind.path().join("data"),
+        ),
+        github,
+        atproto,
+    };
+    let mut elsewhere = given_signed_in(&reopened, Persona::Priya);
+
+    assert_eq!(
+        what_she_has(&reopened, &mut elsewhere),
+        carried,
+        "WHAT: an app that opens her file without having written it does not \
+         find what she has.\n\
+         WHY: her file outlives the app that wrote it; whoever reads it next \
+         reads all of it.\n\
+         HOW: read every account, choice, imported repo, suggestion and \
+         published claim out of the file as it stands."
     );
 }

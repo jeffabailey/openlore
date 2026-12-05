@@ -27,7 +27,8 @@ use super::domain::Persona;
 use super::html;
 use super::repos_and_accounts::Account;
 use super::world::{
-    given_signed_in, removes_bluesky_link_from_social_accounts, removes_did_from_bio, ReviewWorld,
+    given_signed_in, removes_bluesky_link_from_social_accounts, removes_did_from_bio,
+    when_verifies_github, ReviewWorld,
 };
 
 /// The action the GitHub page offers to prove an account through GitHub.
@@ -127,6 +128,34 @@ pub fn when_asks_to_connect_github(browser: &mut Browser) -> &Page {
 /// WHEN she approves the authorization on GitHub's screen and comes back.
 pub fn when_approves_at_github(browser: &mut Browser) -> &Page {
     browser.press(AUTHORIZE_AT_GITHUB)
+}
+
+/// The approval GitHub's screen offers, kept so it can be used again.
+pub fn the_approval_on(screen: &Page) -> super::html::Form {
+    html::forms(&screen.html)
+        .into_iter()
+        .find(|form| {
+            form.buttons
+                .iter()
+                .any(|(label, _, _)| html::label_matches(label, AUTHORIZE_AT_GITHUB))
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "WHAT: GitHub's screen offers nothing to approve.\n\
+                 WHY: she decides at GitHub.\n\
+                 HOW: send her to GitHub's authorize screen.\n\
+                 --- screen {} ---\n{}",
+                screen.url,
+                screen.text()
+            )
+        })
+}
+
+/// WHEN the same authorization is approved a second time at GitHub, so GitHub
+/// hands out a fresh return that GitHub itself would still honour.
+pub fn when_approves_again_at_github<'b>(browser: &'b mut Browser, screen: &Page) -> &'b Page {
+    let approval = the_approval_on(screen);
+    browser.submit(&approval, Some(AUTHORIZE_AT_GITHUB))
 }
 
 /// WHEN she declines on GitHub's screen and comes back.
@@ -259,7 +288,39 @@ pub fn then_the_account_is_hers_with_nothing_left_to_prove(page: &Page, persona:
 /// THEN her GitHub account is not hers as far as the app is concerned: either
 /// it is not listed at all, or its standing still asks her to prove it.
 pub fn then_the_account_is_not_hers(page: &Page, persona: Persona) {
-    let name = format!("github.com/{}", persona.github_login());
+    then_the_login_is_not_hers(page, persona.github_login())
+}
+
+/// GIVEN another GitHub account of hers, listed because its bio names her DID.
+pub fn given_another_account_of_hers_proven_by_its_bio(
+    world: &GithubSignInWorld,
+    browser: &mut Browser,
+    persona: Persona,
+    login: &str,
+) {
+    world
+        .app
+        .github
+        .set_bio(login, Some(&format!("Work account. {}", persona.did())));
+    when_verifies_github(browser, login);
+    assert!(
+        browser.page.shows("Verified:"),
+        "WHAT: github.com/{login} was not accepted as hers from its bio.\n\
+         WHY: this scenario needs a second account of hers that the bio proved.\n\
+         HOW: accept a bio that names the signed-in DID.\n--- page ---\n{}",
+        browser.page.text()
+    );
+}
+
+/// WHEN that account's GitHub profile stops naming her at all.
+pub fn when_that_profile_stops_naming_her(world: &GithubSignInWorld, login: &str) {
+    world.app.github.set_bio(login, Some("Work account."));
+    world.app.github.set_social_accounts(login, Vec::new());
+}
+
+/// THEN `login` is not hers as far as the app is concerned.
+pub fn then_the_login_is_not_hers(page: &Page, login: &str) {
+    let name = format!("github.com/{login}");
     let listed_as_hers = html::elements(&page.html, "li")
         .into_iter()
         .map(html::visible_text)

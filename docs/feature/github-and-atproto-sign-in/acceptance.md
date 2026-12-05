@@ -68,25 +68,25 @@ A gate that counted the connection as proof for every account of that owner, rat
 P1
 
 ```text
-After the connection is made, the same return link from GitHub is opened a second time in her browser.
+After the connection is made, she approves the very same authorization a second time at GitHub, so GitHub hands her browser a fresh return it would still honour, and she comes back with it.
 ```
 
 ```text
-Nothing is read from GitHub again, what her GitHub page says about that account is exactly what it said before, and the account is listed once.
+Who she is at GitHub was read only once in the whole visit, her GitHub page says about that account exactly what it said before, and the account is listed once.
 ```
 
 ```text
-A return from GitHub that has already done its work cannot be used again to change anything.
+One approval connects the account once; coming back again with it changes nothing.
 ```
 
 ##### Disposition
 
 Tested
 
-tests\/acceptance\/review\_app\_github\_connect\.rs\:\:the\_same\_return\_from\_github\_cannot\_be\_used\_a\_second\_time
+tests\/acceptance\/review\_app\_github\_connect\.rs\:\:a\_second\_return\_for\_the\_same\_approval\_connects\_nothing\_more
 
 ```text
-A return kept past ten minutes could still be accepted on its first use; this scenario observes only the second use.
+A return kept past ten minutes could still be honoured on its first use; only a second use is observed. The refusal could also come from the browser no longer carrying what it carried the first time rather than from the app remembering that this authorization is spent.
 ```
 
 ###### Obligations
@@ -207,15 +207,15 @@ nw\-solution\-architect\, design owner of github\-and\-atproto\-sign\-in \(expec
 P1
 
 ```text
-She has a verified GitHub account, a saved choice of repos, a repo she does not own, a finished scan with pending suggestions and one published claim; then the app that wrote her file stops and the file is opened again by the app that reads it next.
+She has a verified GitHub account, a saved choice of repos, a repo she does not own, a finished scan with pending suggestions and one published claim; the app she is using then stops and opens her file again, and after that a second app that never wrote the file opens a copy of it.
 ```
 
 ```text
-Her accounts, her choice of repos, the repo she does not own, her pending suggestions and her published claim are exactly what they were; she is not asked to sign in again; and the session she already held publishes another claim to her own repo.
+Her accounts, her choice of repos, the repo she does not own, her pending suggestions and her published claims are exactly what they were, in both readings; she is not asked to sign in again in the session she already held, and that session publishes another claim to her own repo.
 ```
 
 ```text
-An upgrade takes nothing of hers away, and she carries on in the session she already had.
+Nothing of hers is lost when the app that reads her work is not the app that saved it, and she carries on in the session she already had.
 ```
 
 ##### Disposition
@@ -225,10 +225,95 @@ Tested
 tests\/acceptance\/review\_app\_store\_v3\_migration\.rs\:\:everything\_she\_has\_survives\_the\_app\_that\_reads\_her\_file\_next
 
 ```text
-The file is written and read back by the build at this commit, so a loss that only a later upgrade step introduces becomes visible once that step exists; a file frozen from an older build is the stronger party. A session that kept its right to publish by being made again, rather than carried over, would also pass.
+Both readers here are the build of today, so a loss that only a later upgrade step introduces is not observed by this row; the row below records that missing party and its owner. A session that kept its right to publish by being made again, rather than carried over, would also pass.
 ```
 
 ###### Obligations
+
+
+##### Covers
+
+P1
+
+```text
+A file saved by an older build of the app, kept as it was, is opened by the build that carries the upgrade; among its rows are sessions that people were already holding.
+```
+
+```text
+Every row of that older file is read whole by the new build, and each session that was already open is still allowed exactly what it was allowed before, which for a session opened with an ATProto account includes writing to that person's own repo.
+```
+
+```text
+People who were using the app before the upgrade lose nothing and can carry on, including everyone whose session was open when it happened.
+```
+
+##### Disposition
+
+NotTested
+
+```text
+The older file has to come from an older build. Freezing one needs the environment-gated store-fixture regenerator and a committed fixture beside the kept first-version file, neither of which this role may write or commit; and what a session is allowed to do after the upgrade can only be told apart from a default once the second slice gives a session opened at GitHub fewer rights than one opened with ATProto. The row above observes what today's build can show: a stop and start, and a second app reading a copy of the file it never wrote.
+```
+
+nw\-functional\-software\-crafter for the frozen older\-build file through the existing regenerator and the test target\, with nw\-solution\-architect as the design owner of the migration contract and of the first public surface that tells one session\'s rights from another
+
+##### Covers
+
+P1
+
+```text
+She has two GitHub accounts: the one she connected at GitHub, and a work account that her bio once proved and whose profile now names her nowhere. She tries to publish a suggestion about a repo of that work account.
+```
+
+```text
+Nothing is written to her repo, and she is told that it is the work account whose proof is missing.
+```
+
+```text
+Saying yes at GitHub for one account proves that account only; a repo of an account nothing proves still cannot be published.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_github\_connect\.rs\:\:connecting\_one\_account\_does\_not\_prove\_another\_account\_of\_hers
+
+```text
+A gate that refused every account other than the connected one, even one whose own bio still proves it, would also pass here; the accounts that keep their profile proof are covered by the scenarios that already exist for them.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P1
+
+```text
+After Priya connected her GitHub account, another person signed in to the app with her own account approves a connection at GitHub while GitHub knows her as Priya's GitHub account.
+```
+
+```text
+The account does not become hers, and what Priya's page says about it is exactly what it said before.
+```
+
+```text
+An account one person has proven stays that person's alone; nobody else can take it over by saying yes at GitHub.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_github\_connect\.rs\:\:another\_person\_cannot\_take\_over\_an\_account\_already\_proven
+
+```text
+The refusal could come from the account being listed already rather than from it belonging to another person; an account proven by that other person's bio alone is not tried here.
+```
+
+###### Obligations
+
 
 
 ## Expectations

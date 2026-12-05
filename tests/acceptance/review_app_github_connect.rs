@@ -97,53 +97,46 @@ fn she_publishes_a_claim_about_that_repo_with_her_bio_still_empty() {
 }
 
 /// ```gherkin
-/// Scenario: The same return from GitHub cannot be used a second time
+/// Scenario: A second return for the same approval connects nothing more
 ///   Given she connected github.com/priyaraman at GitHub
-///   When the same return link from GitHub is opened again in her browser
-///   Then the account is listed once and nothing is connected a second time
+///   When she approves that same authorization again at GitHub, which hands out a fresh return,
+///        and comes back with it
+///   Then who she is was read only once, the account is listed once, and what her GitHub page
+///        says about it is exactly what it said before
 /// ```
 #[test]
-fn the_same_return_from_github_cannot_be_used_a_second_time() {
+fn a_second_return_for_the_same_approval_connects_nothing_more() {
     let world = given_github_can_be_connected(Persona::Priya);
-    let mut browser = given_github_account_connected(&world, Persona::Priya);
+    let mut browser = given_signed_in_with_nothing_in_her_github_profile(&world, Persona::Priya);
+    when_asks_to_connect_github(&mut browser);
+    let screen = browser.page.clone();
+    when_approves_at_github(&mut browser);
+    then_the_account_is_hers_with_nothing_left_to_prove(&browser.page, Persona::Priya);
     let login = Persona::Priya.github_login();
     let before = standing_of_account(browser.open("/github"), login);
-    let links = return_links(&world.github_sign_in);
-    let used_once = links
-        .last()
-        .cloned()
-        .expect("GitHub handed her browser a return link");
 
-    browser.open(&used_once);
+    when_approves_again_at_github(&mut browser, &screen);
 
     then_who_she_is_was_read_once(&world);
     let after = standing_of_account(browser.open("/github"), login);
     assert_eq!(
         after, before,
-        "WHAT: what the page says about github.com/{login} changed when the \
-         spent return was opened again.\n\
-         WHY: a second return changes nothing at all.\n\
-         HOW: refuse a spent return before it records anything."
+        "WHAT: what the page says about github.com/{login} changed on a second \
+         return for the same approval.\n\
+         WHY: one approval connects the account once and nothing after it \
+         changes anything.\n\
+         HOW: honour a GitHub authorization once and refuse it afterwards."
     );
     assert_eq!(
         accounts_listed_for(&browser.page, login),
         1,
         "WHAT: github.com/{login} is listed {} times.\n\
-         WHY: replaying a return must add no second account.\n\
-         HOW: refuse a spent return before it records anything.\n--- page ---\n{}",
+         WHY: a second return must add no second account.\n\
+         HOW: refuse a spent authorization before it records anything.\n\
+         --- page ---\n{}",
         accounts_listed_for(&browser.page, login),
         browser.page.text()
     );
-}
-
-/// How many of the listed accounts name `login`.
-fn accounts_listed_for(page: &Page, login: &str) -> usize {
-    let name = format!("github.com/{login}");
-    html::elements(&page.html, "li")
-        .into_iter()
-        .map(html::visible_text)
-        .filter(|text| text.contains(&name))
-        .count()
 }
 
 /// ```gherkin
@@ -191,4 +184,93 @@ fn saying_no_at_github_connects_nothing() {
     then_the_account_is_not_hers(&browser.page, Persona::Priya);
     then_the_account_is_not_hers(browser.open("/github"), Persona::Priya);
     then_the_app_never_learned_who_she_is(&world);
+}
+
+/// ```gherkin
+/// Scenario: Connecting one account does not prove another account of hers
+///   Given Priya connected github.com/priyaraman at GitHub
+///   And her work account github.com/dvolkov, once proven by its bio, is named by nothing in its profile
+///   When she publishes a suggestion about a repo of that work account
+///   Then the publish is refused, naming that account, and her repo holds no such record
+/// ```
+#[test]
+fn connecting_one_account_does_not_prove_another_account_of_hers() {
+    let world = given_github_can_be_connected(Persona::Priya);
+    let other = Persona::Dmitri.github_login();
+    let mut browser = given_signed_in_with_nothing_in_her_github_profile(&world, Persona::Priya);
+    given_another_account_of_hers_proven_by_its_bio(&world, &mut browser, Persona::Priya, other);
+    let scan = when_scan_finishes(&mut browser);
+    assert_eq!(
+        scan, "completed",
+        "the scan of both her accounts must finish:\n{}",
+        browser.page.text()
+    );
+    when_that_profile_stops_naming_her(&world, other);
+    when_asks_to_connect_github(&mut browser);
+    when_approves_at_github(&mut browser);
+    let claims_before = claims_in_pds(&world.app, Persona::Priya).len();
+
+    when_previews_approval(&mut browser, dmitri::FERRITE_DEPENDENCY_PINNING);
+    let refusal = browser.page.text();
+    let refusal = if browser.page.offers("Publish to my repo") {
+        when_confirms_publish(&mut browser).text()
+    } else {
+        refusal
+    };
+
+    assert_eq!(
+        claims_in_pds(&world.app, Persona::Priya).len(),
+        claims_before,
+        "WHAT: a claim about {other}'s repo reached her own repo.\n\
+         WHY: the account she connected at GitHub is the only one that \
+         connection proves; this repo belongs to an account nothing proves.\n\
+         HOW: read the proof of the account that owns the repo in this request."
+    );
+    assert!(
+        refusal.contains(other),
+        "WHAT: she is not told which account is no longer proven.\n\
+         WHY: she can only fix what she is told about.\n\
+         HOW: name that account and what is missing for it.\n\
+         --- page ---\n{refusal}"
+    );
+}
+
+/// ```gherkin
+/// Scenario: Another person cannot take over an account already proven
+///   Given Priya connected github.com/priyaraman at GitHub
+///   When Aisha, signed in with her own account, connects at GitHub while GitHub knows her as priyaraman
+///   Then the account is not hers, and Priya's page says about it exactly what it said before
+/// ```
+#[test]
+fn another_person_cannot_take_over_an_account_already_proven() {
+    let world = given_github_can_be_connected(Persona::Priya);
+    let login = Persona::Priya.github_login();
+    let mut priya = given_github_account_connected(&world, Persona::Priya);
+    let hers_before = standing_of_account(priya.open("/github"), login);
+    let mut aisha = given_signed_in(&world.app, Persona::Aisha);
+
+    when_asks_to_connect_github(&mut aisha);
+    when_approves_at_github(&mut aisha);
+
+    then_the_login_is_not_hers(&aisha.page, login);
+    then_the_login_is_not_hers(aisha.open("/github"), login);
+    assert_eq!(
+        standing_of_account(priya.open("/github"), login),
+        hers_before,
+        "WHAT: what Priya's page says about github.com/{login} changed when \
+         somebody else approved at GitHub as that account.\n\
+         WHY: an account one person has proven stays hers alone.\n\
+         HOW: refuse a connection of an account another account holds, and \
+         change nothing of that other person's."
+    );
+}
+
+/// How many of the listed accounts name `login`.
+fn accounts_listed_for(page: &Page, login: &str) -> usize {
+    let name = format!("github.com/{login}");
+    html::elements(&page.html, "li")
+        .into_iter()
+        .map(html::visible_text)
+        .filter(|text| text.contains(&name))
+        .count()
 }
