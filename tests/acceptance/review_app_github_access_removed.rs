@@ -22,18 +22,21 @@ use review_app::*;
 /// ```gherkin
 /// Scenario: Removing her GitHub account ends every session it opened
 ///   Given Priya is signed in with that GitHub account in two browsers and with her
-///         ATProto account in a third, with her suggestions waiting for her
+///         ATProto account in a third, with work waiting on her queue from that
+///         account and from her work account
 ///   When she removes that GitHub account from her accounts and confirms
 ///   Then both browsers she opened with that GitHub account open nothing and ask her
 ///        to sign in
-///   And the browser she opened with her ATProto account is still hers, queue and all
+///   And the browser she opened with her ATProto account is still hers, with the
+///       work her other account found still waiting for her
 /// ```
 #[test]
 fn removing_her_github_account_ends_the_sessions_it_opened() {
     let world = given_github_can_be_connected(Persona::Priya);
     let mut both = given_signed_in_both_ways(&world, Persona::Priya);
     let mut also_with_github = given_signed_in_with_github(&world, Persona::Priya);
-    let waiting_for_her = pending_on_queue(&mut both.with_atproto);
+    let from_her_work_account =
+        given_her_work_account_is_scanned_too(&world, &mut both.with_atproto);
 
     when_removes_account(&mut both.with_atproto, account_of(Persona::Priya));
 
@@ -48,14 +51,15 @@ fn removing_her_github_account_ends_the_sessions_it_opened() {
          --- page ---\n{}",
         both.with_atproto.page.text()
     );
-    let hers_now = pending_on_queue(&mut both.with_atproto);
+    let hers_now = sorted(pending_on_queue(&mut both.with_atproto));
     assert_eq!(
-        hers_now, waiting_for_her,
-        "WHAT: her queue holds {hers_now:?}, not the {waiting_for_her:?} it \
-         held.\n\
-         WHY: removing an account she proved takes away that account's access, \
-         not the work she has done.\n\
-         HOW: leave her suggestions as they are."
+        hers_now, from_her_work_account,
+        "WHAT: her queue holds {hers_now:?}, not the {from_her_work_account:?} \
+         her work account found for her.\n\
+         WHY: removing one account she proved takes away that account's \
+         access and the suggestions it found, and nothing else of hers: the \
+         work waiting from the account she keeps is still hers to review.\n\
+         HOW: with the account, delete only the suggestions it found."
     );
 }
 

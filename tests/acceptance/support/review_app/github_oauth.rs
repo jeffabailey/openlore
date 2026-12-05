@@ -17,6 +17,7 @@
 use openlore_test_support::fake_github::{
     ConsentPrompt, FakeGithubOauth, GithubIdentity, OauthRequest,
 };
+use openlore_test_support::{GithubAccount, GithubRepo};
 
 use super::app::{
     AppSettings, GITHUB_OAUTH_BASE_VAR, GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_CLIENT_ID_VAR,
@@ -766,6 +767,83 @@ pub fn given_signed_in_both_ways(world: &GithubSignInWorld, persona: Persona) ->
         with_github,
         with_atproto,
     }
+}
+
+/// The repos of her work account these scenarios let the app scan.
+const HER_WORK_REPOS: [super::repos_and_accounts::Repo; 2] = [
+    super::repos_and_accounts::repos::INGEST_BENCH,
+    super::repos_and_accounts::repos::TIDAL_SDK,
+];
+
+/// GIVEN her other GitHub account — her work account — is hers too and its
+/// repos have been scanned, so her queue holds work from two accounts, not
+/// one. What her work account put on the queue is returned, so a scenario
+/// that takes the first account away can read that this is what is left.
+pub fn given_her_work_account_is_scanned_too(
+    world: &GithubSignInWorld,
+    browser: &mut Browser,
+) -> Vec<String> {
+    use super::repos_and_accounts::{
+        given_saved_choice, puts_did_in_account_bio, then_sees_account_verified, when_adds_account,
+    };
+    // At GitHub she also holds a work account, with work of its own on it.
+    world.app.github.register(
+        GithubAccount::new(Account::PriyaTidal.login(), Account::PriyaTidal.id())
+            .repo(
+                GithubRepo::owned(HER_WORK_REPOS[0].name)
+                    .stars(30)
+                    .with_ci_and_tests(),
+            )
+            .repo(
+                GithubRepo::owned(HER_WORK_REPOS[1].name)
+                    .stars(25)
+                    .with_docs(),
+            ),
+    );
+    puts_did_in_account_bio(&world.app, Account::PriyaTidal);
+    when_adds_account(browser, Account::PriyaTidal);
+    then_sees_account_verified(&browser.page, Account::PriyaTidal, Persona::Priya);
+    given_saved_choice(browser, Account::PriyaTidal, &HER_WORK_REPOS);
+    let scan = when_scan_finishes(browser);
+    assert_eq!(
+        scan,
+        "completed",
+        "WHAT: the scan of her work account ended as {scan:?}.\n\
+         WHY: these scenarios need work waiting from an account she is not \
+         about to remove, or nothing shows that her other work stays.\n\
+         HOW: let a second connected account's repos be scanned.\n\
+         --- queue ---\n{}",
+        browser.page.text()
+    );
+    let from_her_work_account = work_account_suggestions(browser);
+    let everything = sorted(super::world::pending_on_queue(browser));
+    assert!(
+        !from_her_work_account.is_empty() && from_her_work_account != everything,
+        "WHAT: her queue holds {everything:?}, of which {from_her_work_account:?} \
+         came from her work account.\n\
+         WHY: the scenario needs suggestions from both accounts: from the one \
+         she removes, so the removal has something to take away, and from the \
+         one she keeps, so what stays can be read.\n\
+         HOW: let both accounts' repos be scanned before the removal."
+    );
+    from_her_work_account
+}
+
+/// What her work account's repos put on her queue, in one order.
+pub fn work_account_suggestions(browser: &mut Browser) -> Vec<String> {
+    sorted(
+        HER_WORK_REPOS
+            .iter()
+            .flat_map(|repo| super::repos_and_accounts::phrases_about(browser, *repo))
+            .collect(),
+    )
+}
+
+/// The same phrases in one order, so two readings of a queue compare.
+pub fn sorted(mut phrases: Vec<String>) -> Vec<String> {
+    phrases.sort();
+    phrases.dedup();
+    phrases
 }
 
 /// WHEN she asks the app to forget her account and confirms.

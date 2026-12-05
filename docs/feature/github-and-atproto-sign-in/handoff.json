@@ -521,12 +521,12 @@
 "L6/F158",
 "L6/F159"
 ],
-"still_passes_if": "F695",
+"still_passes_if": "F712",
 "test": "tests/acceptance/review_app_github_access_removed.rs::removing_her_github_account_ends_the_sessions_it_opened"
 },
-"expected": "F693",
-"stimulus": "F692",
-"user_result": "F694"
+"expected": "F710",
+"stimulus": "F709",
+"user_result": "F711"
 },
 {
 "covers": [
@@ -692,7 +692,7 @@
 "C": 4,
 "D": 19,
 "E": 15,
-"F": 708,
+"F": 712,
 "K": 19,
 "L": 11,
 "N": 8,
@@ -4135,10 +4135,6 @@
 "F69": "The acceptance harness supplies both, pointed at the hermetic double.",
 "F690": "Nothing in the app can reach across from one person's rows to another's.",
 "F691": "It reads the statements, not what they do, so whether a removal actually ends the right sessions is read by the store's own removal tests and by the scenarios.",
-"F692": "Priya is signed in with that GitHub account in two browsers and with her ATProto account in a third, with the suggestions of her finished scan waiting for her. In the third she removes that GitHub account from her accounts and confirms.",
-"F693": "Both browsers she opened with that GitHub account open nothing any more and ask her to sign in; the browser she opened with her ATProto account is still hers, with the same suggestions waiting.",
-"F694": "Taking a GitHub account's access away shuts out every browser it let in, at once, and costs her nothing of her own.",
-"F695": "Both sessions it ends here were opened with the same GitHub account of the same person, so a build that also ended what another of her accounts had opened would pass; one owner's rows against another's are read by the store's own removal test. An app that ended these sessions by signing out every session in the app would fail, because her ATProto browser is read back as still hers.",
 "F696": "Two people, each with a GitHub account of her own and suggestions of her own, some still waiting, some turned down, some published; one of them removes her account.",
 "F697": "That account's rows are gone and the suggestions that were waiting on it go with them, while what she turned down and what she published stay, and every row of the other person is untouched.",
 "F698": "Removing an account clears what was waiting on it, keeps the record of what she decided, and costs the other person nothing.",
@@ -4154,7 +4150,11 @@
 "F706": "The page asks for an ATProto handle on any server and offers another provider as its example, and no message tells him he must use Bluesky.",
 "F707": "A person who is not on Bluesky can see, from the page itself, that the app is for him too.",
 "F708": "It is wording, and no test of this feature may pin user-facing wording: a phrase or regex assertion over the sign-in copy is forbidden, so the behaviour is read by a scenario and the words by a reader. The evidence needed is a reading of the first page and of each refusal message it can show.",
+"F709": "Priya is signed in with that GitHub account in two browsers and with her ATProto account in a third. Two GitHub accounts of hers have been scanned, so her queue holds work found through the account she is about to remove and work found through her work account. In the third browser she removes that first GitHub account from her accounts and confirms.",
 "F71": "The session cookie keeps its name, prefix and flags; only the row behind it gains columns.",
+"F710": "Both browsers she opened with that GitHub account open nothing any more and ask her to sign in; the browser she opened with her ATProto account is still hers, and her queue holds exactly the work her work account found for her.",
+"F711": "Taking a GitHub account's access away shuts out every browser it let in, at once, and costs her nothing beyond that account: the work waiting from the account she keeps is still hers to review.",
+"F712": "Both sessions it ends here were opened with the same GitHub account of the same person, so a build that also ended what another of her accounts had opened would pass; one owner's rows against another's are read by the store's own removal test. An app that ended these sessions by signing out every session in the app would fail, because her ATProto browser is read back as still hers. What the row reads back of her queue is what the accepted removal rule already promises: the removed account's waiting suggestions go with it and her other account's stay. It does not read that her declined and published records survive, which the store's own removal test reads, and the work account's own sign-in is not exercised: the second account is proved by its profile, not through GitHub's screen.",
 "F72": "Sets and clears the new host-only state cookie, with the same Secure, HttpOnly and SameSite posture.",
 "F73": "The real openlore-review-app binary served over HTTP at its public origin (hand-rolled hyper, crates/openlore-review-app/src/http.rs), reached as the repository acceptance harness reaches it (tests/acceptance/support/review_app/app.rs). Its page surface is routes::signin::page_route.",
 "F74": "review_ports::SessionPort — browser sessions, now carrying an authority and the GitHub account that opened them",

@@ -950,13 +950,13 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>P5</p>
 
-<pre><code>Priya is signed in with that GitHub account in two browsers and with her ATProto account in a third, with the suggestions of her finished scan waiting for her. In the third she removes that GitHub account from her accounts and confirms.
+<pre><code>Priya is signed in with that GitHub account in two browsers and with her ATProto account in a third. Two GitHub accounts of hers have been scanned, so her queue holds work found through the account she is about to remove and work found through her work account. In the third browser she removes that first GitHub account from her accounts and confirms.
 </code></pre>
 
-<pre><code>Both browsers she opened with that GitHub account open nothing any more and ask her to sign in; the browser she opened with her ATProto account is still hers, with the same suggestions waiting.
+<pre><code>Both browsers she opened with that GitHub account open nothing any more and ask her to sign in; the browser she opened with her ATProto account is still hers, and her queue holds exactly the work her work account found for her.
 </code></pre>
 
-<pre><code>Taking a GitHub account&#x27;s access away shuts out every browser it let in, at once, and costs her nothing of her own.
+<pre><code>Taking a GitHub account&#x27;s access away shuts out every browser it let in, at once, and costs her nothing beyond that account: the work waiting from the account she keeps is still hers to review.
 </code></pre>
 
 <h5>Disposition</h5>
@@ -965,7 +965,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>tests/acceptance/review_app_github_access_removed.rs::removing_her_github_account_ends_the_sessions_it_opened</p>
 
-<pre><code>Both sessions it ends here were opened with the same GitHub account of the same person, so a build that also ended what another of her accounts had opened would pass; one owner&#x27;s rows against another&#x27;s are read by the store&#x27;s own removal test. An app that ended these sessions by signing out every session in the app would fail, because her ATProto browser is read back as still hers.
+<pre><code>Both sessions it ends here were opened with the same GitHub account of the same person, so a build that also ended what another of her accounts had opened would pass; one owner&#x27;s rows against another&#x27;s are read by the store&#x27;s own removal test. An app that ended these sessions by signing out every session in the app would fail, because her ATProto browser is read back as still hers. What the row reads back of her queue is what the accepted removal rule already promises: the removed account&#x27;s waiting suggestions go with it and her other account&#x27;s stay. It does not read that her declined and published records survive, which the store&#x27;s own removal test reads, and the work account&#x27;s own sign-in is not exercised: the second account is proved by its profile, not through GitHub&#x27;s screen.
 </code></pre>
 
 <h6>Obligations</h6>
