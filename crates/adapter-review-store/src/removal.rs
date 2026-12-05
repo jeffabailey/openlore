@@ -1,6 +1,7 @@
 //! `ScopeRemovalPort` (ADR-088 §8, D-RRA-17): removing an account deletes
 //! its `github_accounts` row, its `repo_choices` rows (re-adding starts
-//! fresh, US-RRA-008) and its `pending` suggestions, in ONE transaction;
+//! fresh, US-RRA-008), the web sessions that account opened (ADR-003 §1)
+//! and its `pending` suggestions, in ONE transaction;
 //! removing an import deletes its `imported_repos` row and its `pending`
 //! suggestions the same way (US-RRA-009).
 //! The `DELETE` on `suggestions` names `state = 'pending'`: declined,
@@ -19,6 +20,13 @@ const DELETE_ACCOUNT: &str = "DELETE FROM github_accounts
 
 const DELETE_ACCOUNT_CHOICE: &str = "DELETE FROM repo_choices
     WHERE owner_did = ? AND github_user_id = ?";
+
+// The sessions that GitHub account opened (ADR-003 §1) end WITH it, in the
+// same transaction: whoever holds the account cannot keep an open browser
+// after she takes it away. Scoped by the owner AND the opener, so her
+// ATProto sessions and the sessions of her other accounts are untouched.
+const DELETE_ACCOUNT_SESSIONS: &str = "DELETE FROM web_sessions
+    WHERE owner_did = ? AND opened_github_user_id = ?";
 
 /// An import leaves "Repos you don't own" (a BR-RRA-5 move, `imports.rs`).
 pub(crate) const DELETE_IMPORT: &str = "DELETE FROM imported_repos
@@ -85,6 +93,7 @@ pub(crate) fn remove_account_rows(
         return Ok(AccountRemoval::NotListed);
     }
     delete(DELETE_ACCOUNT_CHOICE)?;
+    delete(DELETE_ACCOUNT_SESSIONS)?;
     let deleted_pending = delete(DELETE_ACCOUNT_PENDING)?;
     Ok(AccountRemoval::Removed { deleted_pending })
 }

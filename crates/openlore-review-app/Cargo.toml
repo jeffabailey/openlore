@@ -89,6 +89,11 @@ path = "../../tests/acceptance/review_app_github_sign_in.rs"
 harness = true
 
 [[test]]
+name = "review_app_github_access_removed"
+path = "../../tests/acceptance/review_app_github_access_removed.rs"
+harness = true
+
+[[test]]
 name = "review_app_core"
 path = "../../tests/acceptance/review_app_core.rs"
 harness = true

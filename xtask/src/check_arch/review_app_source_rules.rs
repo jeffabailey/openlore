@@ -57,6 +57,15 @@ pub fn classify_review_store_sql_literal(file_name: &str, literal: &str) -> Opti
             excerpt_of(literal)
         ));
     }
+    // A removal ends the sessions ONE GitHub account opened (ADR-003 §1),
+    // so its session DELETE must name the opener as well as the owner —
+    // without it the same statement would end every session of hers.
+    if is_removal && sql.contains("web_sessions") && !sql.contains("opened_github_user_id") {
+        return Some(format!(
+            "a removal DELETE on web_sessions does not name opened_github_user_id: {}",
+            excerpt_of(literal)
+        ));
+    }
     let deletes_suggestions = sql.contains("suggestions");
     (is_removal && deletes_suggestions && !sql.contains("state = 'pending'")).then(|| {
         format!(

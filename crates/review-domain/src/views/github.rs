@@ -378,12 +378,47 @@ fn pending_suggestions(count: usize) -> String {
     format!("{count} pending suggestion{plural}")
 }
 
-/// The removal confirm (AC-008.1): what removing `login` deletes and what it
-/// keeps. Nothing is deleted here; Cancel goes back unchanged.
+/// Whether the browser she is confirming in is one of the sessions this
+/// removal ends (ADR-003 §1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThisBrowser {
+    /// She opened THIS browser with the account she is removing, so
+    /// pressing Remove signs her out here as well.
+    OpenedByThisAccount,
+    /// She is signed in here another way, so this browser stays hers.
+    Stays,
+}
+
+impl ThisBrowser {
+    /// Which it is: the account that opened her session, if a GitHub
+    /// account did, against the account she is removing.
+    pub fn of(opened_by: Option<u64>, removing: u64) -> Self {
+        if opened_by == Some(removing) {
+            Self::OpenedByThisAccount
+        } else {
+            Self::Stays
+        }
+    }
+}
+
+/// What removing an account does to the browsers it opened (ADR-003 §1).
+pub const REMOVAL_ENDS_ITS_SESSIONS: &str =
+    "Every browser signed in with this GitHub account is signed out at once.";
+
+/// What it does to the browser she is confirming in, when that is one of
+/// them.
+pub const REMOVAL_ENDS_THIS_BROWSER: &str =
+    "That includes this one: to come back you sign in with your ATProto account, or with \
+     another GitHub account you have proved.";
+
+/// The removal confirm (AC-008.1): what removing `login` deletes, what it
+/// ends and what it keeps. Nothing is deleted here; Cancel goes back
+/// unchanged.
 pub fn remove_account_confirm_page(
     login: &str,
     github_user_id: u64,
     pending: usize,
+    this_browser: ThisBrowser,
     csrf_token: &str,
 ) -> String {
     page(
@@ -397,6 +432,12 @@ pub fn remove_account_confirm_page(
                 }
             }
             p { "Its repos are no longer scanned. Nothing is written to your Bluesky repo." }
+            p {
+                (REMOVAL_ENDS_ITS_SESSIONS)
+                @if this_browser == ThisBrowser::OpenedByThisAccount {
+                    " " (REMOVAL_ENDS_THIS_BROWSER)
+                }
+            }
             form method="post" action=(CONFIRM_REMOVE_ACCOUNT_ACTION) {
                 (csrf_field(csrf_token))
                 input type="hidden" name=(super::ACCOUNT_ID_FIELD) value=(github_user_id);

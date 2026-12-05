@@ -584,6 +584,7 @@ pub(crate) fn remove_account_confirm(app: &App, request: &PageRequest) -> Reply 
             &account.github_login,
             account.github_user_id,
             pending,
+            views::ThisBrowser::of(session.opened_github_user_id, account.github_user_id),
             &csrf_token_for(&cookie_value),
         ),
     )

@@ -54,10 +54,11 @@ mod tests {
     use crate::DataKey;
     use proptest::prelude::*;
     use review_ports::{
-        GithubAccountsWrite, GithubLinkPort, ImportedRepo, ImportedReposWrite, KpiCounterPort,
-        NewWebSession, PlanRowStatus, PlannedScanRepo, RepoChoiceWrite, RepoSource,
-        ReviewStateRead, ReviewStateWrite, SavedRepoChoice, ScanPlanRow, ScanRunPort,
-        SecretStorePort, SessionPort, Suggestion, SuggestionKey, SuggestionSource,
+        GithubAccountsWrite, GithubAuthRequestPort, GithubLinkPort, ImportedRepo,
+        ImportedReposWrite, KpiCounterPort, NewWebSession, PlanRowStatus, PlannedScanRepo,
+        RepoChoiceWrite, RepoSource, ReviewStateRead, ReviewStateWrite, SavedRepoChoice,
+        ScanPlanRow, ScanRunPort, SecretStorePort, SessionPort, Suggestion, SuggestionKey,
+        SuggestionSource,
     };
 
     /// Every owner table, dumped whole (byte-for-byte rows, sorted).
@@ -132,6 +133,17 @@ mod tests {
             .unwrap();
         store
             .put_auth_request(&format!("state-{owner}"), "iss", Some(owner), b"req")
+            .unwrap();
+        // A GitHub authorization in flight (ADR-003 §2): what she left at
+        // GitHub's screen must not survive her being forgotten either.
+        store
+            .start_github_auth(
+                &format!("gh-state-{owner}"),
+                "connect",
+                Some(owner),
+                1_700_000_600,
+                1_700_000_000,
+            )
             .unwrap();
         store
             .add_or_reverify(
