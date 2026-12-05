@@ -11,21 +11,24 @@ memory gate, enabling and then test-firing the alarms, `REVIEW_APP_LIVE`, the an
 the one ordered [Go-live checklist](../README.md#go-live-checklist) in `deploy/README.md`, shared
 with the indexer. This file does not carry its own sequence.
 
-Day to day (laptop, `AWS_PROFILE=jeff`, with `gh`, `cosign`, `jq` and `crane` or `docker buildx`):
+Day to day (laptop, with `gh`, `cosign`, `jq` and `crane` or `docker buildx`). Run the script
+through `deploy/ops.sh`: it sets the `jeff` profile and `us-east-1`, and reads GHCR anonymously,
+so the macOS keychain cannot stop the deploy. A release tag does not deploy the review app; run
+`deploy` after each release.
 
 ```sh
-deploy/review-app/deploy.sh deploy <40-hex git sha>   # CI green + cosign verify, then Recreate by digest
-deploy/review-app/deploy.sh status                    # container, last logs, releases, host.health
-deploy/review-app/deploy.sh rollback [--restore-db]   # previous digest from /pds/app/state/releases
-deploy/review-app/deploy.sh redeploy | stop | install
+deploy/ops.sh review-app deploy <40-hex git sha>   # CI green + cosign verify, then Recreate by digest
+deploy/ops.sh review-app status                    # container, last logs, releases, host.health
+deploy/ops.sh review-app rollback [--restore-db]   # previous digest from /pds/app/state/releases
+deploy/ops.sh review-app redeploy | stop | install
 ```
 
 - `install` fails closed: it refuses unless containers cannot reach IMDS and the PDS Caddy
   imports `/etc/caddy/sites/*.caddy` from the `/pds/caddy/sites` mount; it never creates that
   directory.
-- After an instance replacement, run `deploy/review-app/deploy.sh redeploy` (go-live checklist,
+- After an instance replacement, run `deploy/ops.sh review-app redeploy` (go-live checklist,
   step 6).
-- When an alarm fires: `deploy/review-app/deploy.sh status`, then
+- When an alarm fires: `deploy/ops.sh review-app status`, then
   `docs/feature/bluesky-claim-review-app/devops/monitoring-alerting.md` §2.
 - KPI sums and forgetting a person go through the loopback admin listener (`GET /admin/kpi`,
   `POST /admin/purge`; kpi-instrumentation §4). There is no `deploy.sh` mode for them.

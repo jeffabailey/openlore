@@ -90,6 +90,15 @@ need() {
   done
 }
 
+# CI signs with cosign 2, which writes a legacy `.sig` tag. cosign 3 reads only the new bundle
+# format unless told otherwise, so try the default, then the legacy format. Both require the same
+# CI identity and issuer.
+cosign_verify() { # $1 = image@digest
+  local identity=(--certificate-identity-regexp "$CERT_IDENTITY_RE" --certificate-oidc-issuer "$OIDC_ISSUER")
+  cosign verify "$1" "${identity[@]}" >/dev/null 2>&1 ||
+    cosign verify --new-bundle-format=false "$1" "${identity[@]}" >/dev/null
+}
+
 resolve_digest() { # $1 = git sha -> prints the digest CI pushed as sha-<sha>
   local ref="$IMAGE:sha-$1" digest
   if command -v crane >/dev/null 2>&1; then
@@ -138,9 +147,7 @@ ci_green() { # $1 = git sha
 
 verify_signature() { # $1 = digest
   echo "verifying the signature on $IMAGE@$1"
-  cosign verify "$IMAGE@$1" \
-    --certificate-identity-regexp "$CERT_IDENTITY_RE" \
-    --certificate-oidc-issuer "$OIDC_ISSUER" >/dev/null ||
+  cosign_verify "$IMAGE@$1" ||
     die "refusing $IMAGE@$1: no valid CI signature"
 }
 
