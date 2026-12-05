@@ -3,11 +3,12 @@
 //! `max_accounts` of them, and a verified GitHub id belongs to one DID only.
 //! Both limits are checked again inside the add's own transaction.
 
-use duckdb::{params, Connection, OptionalExt};
+use duckdb::{params, Connection};
 use ports::claim_domain::authority::OauthProof;
 use review_ports::{
     AccountAdmission, AccountAdmitted, AccountListingNote, AccountRefusal, AccountStatusWrite,
-    GithubAccountsRead, GithubAccountsWrite, GithubLink, KpiTally, ReviewStoreError,
+    ConnectedOwner, GithubAccountsRead, GithubAccountsWrite, GithubLink, KpiTally,
+    ReviewStoreError,
 };
 
 use crate::secrets::port_error;
@@ -29,10 +30,13 @@ const COUNT_VERIFIED_BY_OTHER_OWNERS: &str = "SELECT count(*) FROM github_accoun
 
 // Who may sign in with a GitHub account: the DID the account was CONNECTED
 // to (ADR-002 §1). A bio-verified row is not a connection and answers
-// nothing, so an account nobody connected opens no session.
-const READ_CONNECTED_OWNER: &str = "SELECT owner_did FROM github_accounts
+// nothing, so an account nobody connected opens no session. TWO rows are
+// read, not one: a second row means the one-owner invariant is broken, and
+// the door has to see that instead of being handed the oldest row as if it
+// were the owner.
+const READ_CONNECTED_OWNERS: &str = "SELECT owner_did FROM github_accounts
     WHERE github_user_id = ? AND oauth_proven_at IS NOT NULL
-    ORDER BY oauth_proven_at LIMIT 1";
+    ORDER BY oauth_proven_at LIMIT 2";
 
 const REVERIFY: &str = "UPDATE github_accounts
     SET github_login_seen = ?, status = 'verified', verified_at = now(),
@@ -178,12 +182,20 @@ impl GithubAccountsRead for ReviewStore {
     fn oauth_connected_owner(
         &self,
         github_user_id: u64,
-    ) -> Result<Option<String>, ReviewStoreError> {
+    ) -> Result<ConnectedOwner, ReviewStoreError> {
         self.with_connection(|conn| {
             let id = to_db_id(github_user_id)?;
-            conn.query_row(READ_CONNECTED_OWNER, params![id], |row| row.get(0))
-                .optional()
-                .map_err(db_error)
+            let mut read = conn.prepare(READ_CONNECTED_OWNERS).map_err(db_error)?;
+            let owners = read
+                .query_map(params![id], |row| row.get::<_, String>(0))
+                .map_err(db_error)?
+                .collect::<Result<Vec<String>, _>>()
+                .map_err(db_error)?;
+            Ok(match owners.as_slice() {
+                [] => ConnectedOwner::NobodyConnected,
+                [owner] => ConnectedOwner::Owner(owner.clone()),
+                _ => ConnectedOwner::Several,
+            })
         })
         .map_err(port_error)
     }

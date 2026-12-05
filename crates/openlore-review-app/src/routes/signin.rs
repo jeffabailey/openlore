@@ -456,7 +456,9 @@ fn failure_status(failure: SignInFailure) -> StatusCode {
     match failure {
         SignInFailure::Cancelled => StatusCode::OK,
         SignInFailure::TemporarilyUnavailable => StatusCode::SERVICE_UNAVAILABLE,
-        SignInFailure::AccountMismatch | SignInFailure::GithubNotConnected => StatusCode::FORBIDDEN,
+        SignInFailure::AccountMismatch
+        | SignInFailure::GithubNotConnected
+        | SignInFailure::GithubConnectedToSeveral => StatusCode::FORBIDDEN,
         SignInFailure::HandleNotFound
         | SignInFailure::ExchangeFailed
         | SignInFailure::ReturnNotRecognised => StatusCode::BAD_REQUEST,

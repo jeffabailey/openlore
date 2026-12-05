@@ -280,18 +280,14 @@ pub fn may_sign(
     let (owner_id, owner_login) = owner_account_named(listed, repo)?;
     match owner_proof {
         OwnerProofRead::Unfinished => Err(SigningRefusal::Unfinished),
-        OwnerProofRead::Proof {
-            bio,
-            social_accounts,
-            resolutions,
-            oauth,
-        } if oauth.proves() => {
+        OwnerProofRead::Proof { oauth, .. } if oauth.proves() => {
             // The connection the person made at GitHub proves the account
             // as much as a profile source does: one of three sources names
             // the signer, so the permit is minted. It is read first because
             // it costs no GitHub request, not because it outranks the
-            // others — the three are a disjunction (L3).
-            let _ = (bio, social_accounts, resolutions);
+            // others — the three are a disjunction (L3). The profile
+            // sources this arm does not read are left unbound for that
+            // reason: nothing about them changes the permit.
             Ok(permit(signer, subject, PermitBasis::Owner(owner_id)))
         }
         OwnerProofRead::Proof {

@@ -266,6 +266,7 @@ fn refusal_reason(failure: SignInFailure) -> &'static str {
         SignInFailure::AccountMismatch => "account_mismatch",
         SignInFailure::ReturnNotRecognised => "return_not_recognised",
         SignInFailure::GithubNotConnected => "github_not_connected",
+        SignInFailure::GithubConnectedToSeveral => "github_connected_to_several",
     }
 }
 

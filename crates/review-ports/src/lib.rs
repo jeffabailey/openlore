@@ -267,8 +267,8 @@ impl NewWebSession {
     /// came through, and says it explicitly (K16).
     pub fn authority(&self) -> &'static str {
         match self {
-            Self::Atproto { .. } => "atproto",
-            Self::Github { .. } => "github",
+            Self::Atproto { .. } => ATPROTO_AUTHORITY,
+            Self::Github { .. } => GITHUB_AUTHORITY,
         }
     }
 
@@ -280,6 +280,14 @@ impl NewWebSession {
         }
     }
 }
+
+/// The stored name of the ATProto door. It is also what a row carrying no
+/// name of its own means: before v3 her own sign-in was the only way in
+/// (L7), so a null authority is one of these.
+pub const ATPROTO_AUTHORITY: &str = "atproto";
+
+/// The stored name of the GitHub door (ADR-005 §1).
+pub const GITHUB_AUTHORITY: &str = "github";
 
 /// A live browser session, as its row names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -374,15 +382,29 @@ pub trait GithubAccountsRead: Send + Sync {
         github_user_id: u64,
     ) -> Result<bool, ReviewStoreError>;
 
-    /// The one DID that connected `github_user_id` through GitHub OAuth
-    /// (ADR-002 §1), and nothing where no DID has: the GitHub door asks
-    /// this and opens a session for exactly that DID. A bio-verified row is
-    /// NOT a connection, so it opens nothing; at most one DID can hold the
-    /// id (L4), so there is at most one answer.
+    /// Who connected `github_user_id` through GitHub OAuth (ADR-002 §1), as
+    /// the rows answer: the GitHub door asks this and opens a session only
+    /// for a single answer. A bio-verified row is NOT a connection, so it
+    /// opens nothing.
     fn oauth_connected_owner(
         &self,
         github_user_id: u64,
-    ) -> Result<Option<String>, ReviewStoreError>;
+    ) -> Result<ConnectedOwner, ReviewStoreError>;
+}
+
+/// Who a GitHub account opens, as the rows answer it. At most one DID may
+/// hold a GitHub id (ADR-002 §1, L4); `Several` is that invariant broken,
+/// and it is an answer of its own so that no reader can mistake it for the
+/// one owner by taking the first row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConnectedOwner {
+    /// Exactly one DID connected it: the door opens that DID's session.
+    Owner(String),
+    /// No DID connected it: there is no account here to open.
+    NobodyConnected,
+    /// More than one DID answers for the same GitHub id, so which one the
+    /// account proves is unknown: the door opens nothing.
+    Several,
 }
 
 /// A GitHub authorization the app started and is waiting for (ADR-003 §2),

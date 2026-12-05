@@ -79,6 +79,12 @@ pub fn sign_in_failure_message(failure: SignInFailure) -> &'static str {
         SignInFailure::ReturnNotRecognised => {
             "That sign-in link has expired or was already used. Nothing changed."
         }
+        SignInFailure::GithubConnectedToSeveral => {
+            "That GitHub account is connected to more than one OpenLore account, so we cannot \
+             tell which one it opens. Nothing changed, and nothing was opened. Sign in with \
+             your ATProto handle below, then remove that GitHub account from every OpenLore \
+             account but the one it belongs to."
+        }
         SignInFailure::GithubNotConnected => {
             "That GitHub account is not connected to an OpenLore account, so there is nothing \
              to open. Nothing changed. Sign in with your ATProto handle below, then connect \

@@ -16,7 +16,7 @@ use review_domain::github_auth::{
 };
 use review_domain::signin::SignInFailure;
 use review_domain::views::{self, OwnershipOutcome};
-use review_ports::{NewWebSession, WebSession};
+use review_ports::{ConnectedOwner, NewWebSession, WebSession};
 
 use crate::http::{App, PageRequest, Reply};
 use crate::limiter::unix_now_secs;
@@ -206,13 +206,23 @@ async fn sign_in(app: &App, request: &PageRequest, code: &str) -> Reply {
         Err(_) => return refused(app, request, GithubAuthRefusal::GithubUnavailable).await,
     };
     match app.links.oauth_connected_owner(identity.id) {
-        Ok(Some(owner_did)) => open_session(app, &owner_did, identity.id),
-        Ok(None) => {
-            emit(LogEvent::SignInRefused(SignInFailure::GithubNotConnected));
-            with_cleared_state(failed(app, SignInFailure::GithubNotConnected))
+        Ok(ConnectedOwner::Owner(owner_did)) => open_session(app, &owner_did, identity.id),
+        Ok(ConnectedOwner::NobodyConnected) => {
+            refuse_sign_in(app, SignInFailure::GithubNotConnected)
         }
+        // Several DIDs answer for the one GitHub account, so which one it
+        // proves is unknown (ADR-002 §1 broken): no session is opened for
+        // either of them, and she is told what stands in the way.
+        Ok(ConnectedOwner::Several) => refuse_sign_in(app, SignInFailure::GithubConnectedToSeveral),
         Err(_) => refused(app, request, GithubAuthRefusal::GithubUnavailable).await,
     }
+}
+
+/// A GitHub sign-in that opens nothing: the reason is recorded and shown,
+/// and the authorization's own state cookie is cleared with it.
+fn refuse_sign_in(app: &App, failure: SignInFailure) -> Reply {
+    emit(LogEvent::SignInRefused(failure));
+    with_cleared_state(failed(app, failure))
 }
 
 /// Her session, opened by the GitHub account that proved who she is: a

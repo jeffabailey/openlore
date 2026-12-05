@@ -114,6 +114,10 @@ pub enum SignInFailure {
     /// The GitHub account that approved the sign-in is connected to no
     /// account here (ADR-002 §1), so there is no account to open.
     GithubNotConnected,
+    /// That GitHub account is connected to more than one account here, so
+    /// which one it proves is unknown (ADR-002 §1 says one): rather than
+    /// open one of them, the door opens nothing.
+    GithubConnectedToSeveral,
 }
 
 /// Which OAuth permission set the deployment asks for (ADR-073).

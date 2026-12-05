@@ -33,9 +33,15 @@ const START_WEB_SESSION: &str = "INSERT INTO web_sessions
 
 // A row written before v3 carries no authority of its own: it is one of the
 // ATProto sessions that were the only kind (L7), which is what the v3
-// migration gave them and what this read answers for any that is still null.
+// migration gave them and what this read answers for any that is still
+// null. The name is read as the nullable column it is and the default is
+// applied in Rust, NOT by a SQL COALESCE: on a migrated file whose column
+// statistics say the column holds no nulls, DuckDB simplifies
+// COALESCE(w.authority, 'atproto') to w.authority, and a row later left
+// null then fails the read instead of answering (observed 2026-12-05 by
+// the v1-to-v2 migration property, which nulls rows after the upgrade).
 const RESOLVE_WEB_SESSION: &str = "SELECT w.owner_did, a.handle_last_seen, w.csrf_token_hash,
-        COALESCE(w.authority, 'atproto'), w.opened_github_user_id
+        w.authority, w.opened_github_user_id
     FROM web_sessions w JOIN accounts a ON a.owner_did = w.owner_did
     WHERE w.session_hash = ? AND w.expires_at > to_timestamp(?)";
 
@@ -92,11 +98,13 @@ impl SessionPort for ReviewStore {
         self.with_connection(|conn| {
             conn.query_row(RESOLVE_WEB_SESSION, params![session_hash, now], |row| {
                 let opened: Option<i64> = row.get(4)?;
+                let authority: Option<String> = row.get(3)?;
                 Ok(WebSession {
                     owner_did: row.get(0)?,
                     handle: row.get(1)?,
                     csrf_hash: row.get(2)?,
-                    authority: row.get(3)?,
+                    authority: authority
+                        .unwrap_or_else(|| review_ports::ATPROTO_AUTHORITY.to_string()),
                     opened_github_user_id: opened.and_then(|id| u64::try_from(id).ok()),
                 })
             })
