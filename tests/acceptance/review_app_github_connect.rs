@@ -54,7 +54,8 @@ fn she_publishes_a_claim_about_that_repo_with_her_bio_still_empty() {
     let mut browser = given_github_account_connected(&world, Persona::Priya);
     let scan = when_scan_finishes(&mut browser);
     assert_eq!(
-        scan, "completed",
+        scan,
+        "completed",
         "WHAT: the scan ended as {scan:?}.\n\
          WHY: the account she proved at GitHub is hers, so her repos are read.\n\
          HOW: count a GitHub connection as proof wherever the bio counted.\n\
@@ -74,7 +75,12 @@ fn she_publishes_a_claim_about_that_repo_with_her_bio_still_empty() {
         DEFAULT_CONFIDENCE.basis_points,
     );
     assert!(
-        preview.contains(&record.value["subject"].as_str().unwrap_or_default().to_string()),
+        preview.contains(
+            &record.value["subject"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string()
+        ),
         "WHAT: the preview did not name the subject that was written.\n\
          WHY: she publishes what she was shown.\n\
          HOW: write the previewed record.\n--- preview ---\n{preview}"
@@ -201,7 +207,8 @@ fn connecting_one_account_does_not_prove_another_account_of_hers() {
     given_another_account_of_hers_proven_by_its_bio(&world, &mut browser, Persona::Priya, other);
     let scan = when_scan_finishes(&mut browser);
     assert_eq!(
-        scan, "completed",
+        scan,
+        "completed",
         "the scan of both her accounts must finish:\n{}",
         browser.page.text()
     );

@@ -1343,9 +1343,7 @@ fn route(state: &GhState, req: HttpRequest) -> HttpResponse {
                 json_with_headers(200, &served_profile(state, a), &headers)
             }
             None => {
-                state
-                    .refused_identity_reads
-                    .fetch_add(1, Ordering::SeqCst);
+                state.refused_identity_reads.fetch_add(1, Ordering::SeqCst);
                 json_with_headers(
                     401,
                     &serde_json::json!({"message": "Bad credentials",

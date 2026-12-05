@@ -196,6 +196,7 @@ fn permit_for(did: &str, subject: &str) -> ports::claim_domain::authority::Signi
             bio: Some(did),
             social_accounts: &[],
             resolutions: &[],
+            oauth: ports::claim_domain::authority::OauthProof::Absent,
         },
     )
     .expect("a listed user owner whose bio holds the DID")

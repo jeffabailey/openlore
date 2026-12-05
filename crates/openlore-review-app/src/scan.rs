@@ -347,6 +347,10 @@ async fn check_account(app: &App, owner_did: &str, account: &GithubLink) -> Chec
                 owner_did,
                 &observed,
                 Some(account.github_user_id),
+                // The connection she made at GitHub proves the account to
+                // the scan exactly as it proves it to the publish gate
+                // (ADR-002 §1): a profile edit cannot un-prove it.
+                account.oauth,
                 social,
                 resolve,
             )

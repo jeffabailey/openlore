@@ -2755,26 +2755,29 @@ impl FakeGithubOauth {
             (l, format!("http://{addr}"))
         });
         let st = state.clone();
-        let task = runtime.spawn(async move {
-            use hyper::server::conn::http1;
-            use hyper_util::rt::TokioIo;
-            loop {
-                let (stream, _) = match listener.accept().await {
-                    Ok(io) => io,
-                    Err(_) => return,
-                };
-                let st2 = st.clone();
-                tokio::spawn(async move {
-                    let svc = hyper::service::service_fn(move |req| {
-                        let st3 = st2.clone();
-                        async move { Ok::<_, std::convert::Infallible>(oauth_route(&st3, req).await) }
+        let task =
+            runtime.spawn(async move {
+                use hyper::server::conn::http1;
+                use hyper_util::rt::TokioIo;
+                loop {
+                    let (stream, _) = match listener.accept().await {
+                        Ok(io) => io,
+                        Err(_) => return,
+                    };
+                    let st2 = st.clone();
+                    tokio::spawn(async move {
+                        let svc = hyper::service::service_fn(move |req| {
+                            let st3 = st2.clone();
+                            async move {
+                                Ok::<_, std::convert::Infallible>(oauth_route(&st3, req).await)
+                            }
+                        });
+                        let _ = http1::Builder::new()
+                            .serve_connection(TokioIo::new(stream), svc)
+                            .await;
                     });
-                    let _ = http1::Builder::new()
-                        .serve_connection(TokioIo::new(stream), svc)
-                        .await;
-                });
-            }
-        });
+                }
+            });
         Self {
             state,
             base_url,
@@ -2817,7 +2820,10 @@ impl FakeGithubOauth {
 
     /// The requests answered after `mark`.
     pub fn requests_since(&self, mark: u64) -> Vec<OauthRequest> {
-        self.requests().into_iter().filter(|r| r.seq > mark).collect()
+        self.requests()
+            .into_iter()
+            .filter(|r| r.seq > mark)
+            .collect()
     }
 
     /// How many times a code was exchanged for a user token.
@@ -2873,13 +2879,8 @@ async fn oauth_route(
             .iter()
             .find_map(|prefix| raw.strip_prefix(prefix).map(str::to_string))
     });
-    let carried_user_token = token
-        .as_ref()
-        .is_some_and(|t| state.tokens.holds(t));
-    let seq = state
-        .seq
-        .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
-        + 1;
+    let carried_user_token = token.as_ref().is_some_and(|t| state.tokens.holds(t));
+    let seq = state.seq.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     state.requests.lock().unwrap().push(OauthRequest {
         seq,
         method: method.clone(),
@@ -2898,9 +2899,11 @@ async fn oauth_route(
         }
         ("POST", "/login/oauth/approve") => approve(state, &parse_form(&body)),
         ("POST", "/login/oauth/deny") => deny(state, &parse_form(&body)),
-        ("POST", "/login/oauth/access_token") => {
-            exchange(state, &parse_form(&body), accept.contains("application/json"))
-        }
+        ("POST", "/login/oauth/access_token") => exchange(
+            state,
+            &parse_form(&body),
+            accept.contains("application/json"),
+        ),
         _ => json(404, serde_json::json!({ "message": "Not Found" })),
     }
 }
@@ -2921,10 +2924,7 @@ fn authorize_screen(
     };
     let known_id = state.client_id.lock().unwrap().clone();
     if !known_id.is_empty() && prompt.client_id != known_id {
-        return crate::review_http::json(
-            404,
-            serde_json::json!({ "message": "Not Found" }),
-        );
+        return crate::review_http::json(404, serde_json::json!({ "message": "Not Found" }));
     }
     if prompt.redirect_uri.is_empty() {
         return crate::review_http::json(
@@ -2986,10 +2986,7 @@ fn approve(
 ) -> crate::review_http::HttpResponse {
     let state_value = form.get("state").cloned().unwrap_or_default();
     let Some(prompt) = prompt_for(state, &state_value) else {
-        return crate::review_http::json(
-            404,
-            serde_json::json!({ "message": "Not Found" }),
-        );
+        return crate::review_http::json(404, serde_json::json!({ "message": "Not Found" }));
     };
     let issued = state.returns.lock().unwrap().len() + 1;
     let code = format!("gho_code_{issued}");

@@ -444,7 +444,7 @@ pub fn plan_freshness(expires_at: i64, now: i64) -> PlanFreshness {
 /// where `did`'s listed account owns `subject`'s repo and its bio holds `did`.
 #[cfg(test)]
 pub(crate) fn test_permit(did: &str, subject: &str) -> SigningPermit {
-    use ports::claim_domain::authority::{may_sign, OwnerProofRead, RepoRead};
+    use ports::claim_domain::authority::{may_sign, OauthProof, OwnerProofRead, RepoRead};
     use ports::{RepoFacts, RepoOwnerKind};
     let owner_account = 4_210_001;
     let facts = RepoFacts {
@@ -465,6 +465,7 @@ pub(crate) fn test_permit(did: &str, subject: &str) -> SigningPermit {
             bio: Some(did),
             social_accounts: &[],
             resolutions: &[],
+            oauth: OauthProof::Absent,
         },
     )
     .expect("a listed user owner whose bio holds the DID")

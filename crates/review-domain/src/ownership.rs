@@ -5,6 +5,7 @@
 //! way to obtain a [`VerifiedOwnership`] — the capability a scan needs — is
 //! [`prove_ownership`] returning it for a passing check.
 
+use ports::claim_domain::authority::OauthProof;
 use ports::claim_domain::identity_link::{
     account_named_by, check_link_with_social, GithubObservation, HandleResolution,
     MalformedObservation, ProofCheck, SocialRead,
@@ -142,12 +143,14 @@ pub fn prove_ownership(
     }
 }
 
-/// Prove that `account` belongs to `session_did` from BOTH public sources
-/// (ADR-ADR-002), for the paths that read them in the same request: the bio
-/// as [`prove_ownership`] reads it, else the Bluesky profile link of the
-/// profile's social accounts, resolved to the DID. The bio is read first
-/// because it costs nothing, so a bio that holds the DID needs no second
-/// source at all; the order changes cost, never which DID proves.
+/// Prove that `account` belongs to `session_did` from every source this
+/// surface has (ADR-ADR-002, ADR-002 §1), for the paths that read them in
+/// the same request: the bio as [`prove_ownership`] reads it, else the
+/// GitHub connection `oauth` records for that account, else the Bluesky
+/// profile link of the profile's social accounts, resolved to the DID. The
+/// bio and the connection are free to the caller that already holds them,
+/// so a proven account asks GitHub for no second source at all; the order
+/// changes cost, never which DID proves.
 ///
 /// The refusals are exactly [`prove_ownership`]'s: when NO source proves
 /// the link, what the bio said about it is what the person is told, because
@@ -158,6 +161,7 @@ pub fn prove_ownership_from_sources<E>(
     session_did: &str,
     account: &GithubAccount<'_>,
     linked_user_id: Option<u64>,
+    oauth: OauthProof,
     social: SocialRead<E>,
     resolve: impl FnMut(&str) -> HandleResolution,
 ) -> Result<VerifiedOwnership, OwnershipRefusal> {
@@ -166,6 +170,16 @@ pub fn prove_ownership_from_sources<E>(
         Err(refusal) if refusal.disproves_ownership() => refusal,
         Err(unreadable) => return Err(unreadable),
     };
+    // The account named itself and is the recorded one (the refusal above
+    // disproves ownership, so neither of those failed): the connection she
+    // made at GitHub proves it, whatever its profile says now (ADR-002 §1).
+    if oauth.proves() {
+        return Ok(VerifiedOwnership {
+            owner_did: session_did.to_string(),
+            github_login: account.login.to_string(),
+            github_user_id: account.user_id,
+        });
+    }
     let observation = GithubObservation {
         login: account.login.to_string(),
         user_id: account.user_id,

@@ -11,7 +11,7 @@ use crate::secrets::port_error;
 use crate::{db_error, in_transaction, kpi, ReviewStore, StoreError};
 
 /// Every row the app holds about one owner, children before the account.
-const PURGE_OWNER: [&str; 12] = [
+const PURGE_OWNER: [&str; 13] = [
     "DELETE FROM plans WHERE owner_did = ?",
     "DELETE FROM suggestions WHERE owner_did = ?",
     "DELETE FROM scan_run_repos WHERE owner_did = ?",
@@ -21,6 +21,7 @@ const PURGE_OWNER: [&str; 12] = [
     "DELETE FROM github_accounts WHERE owner_did = ?",
     "DELETE FROM github_links WHERE owner_did = ?",
     "DELETE FROM oauth_auth_requests WHERE owner_did_expected = ?",
+    "DELETE FROM github_auth_requests WHERE owner_did_expected = ?",
     "DELETE FROM oauth_sessions WHERE owner_did = ?",
     "DELETE FROM web_sessions WHERE owner_did = ?",
     "DELETE FROM accounts WHERE owner_did = ?",
@@ -60,7 +61,7 @@ mod tests {
     };
 
     /// Every owner table, dumped whole (byte-for-byte rows, sorted).
-    const UNIVERSE: [&str; 13] = [
+    const UNIVERSE: [&str; 14] = [
         "accounts",
         "github_links",
         "github_accounts",
@@ -71,6 +72,7 @@ mod tests {
         "scan_runs",
         "plans",
         "oauth_auth_requests",
+        "github_auth_requests",
         "oauth_sessions",
         "web_sessions",
         "kpi_counters",

@@ -4,6 +4,7 @@
 //! Both limits are checked again inside the add's own transaction.
 
 use duckdb::{params, Connection};
+use ports::claim_domain::authority::OauthProof;
 use review_ports::{
     AccountAdmission, AccountAdmitted, AccountListingNote, AccountRefusal, AccountStatusWrite,
     GithubAccountsRead, GithubAccountsWrite, GithubLink, KpiTally, ReviewStoreError,
@@ -12,11 +13,19 @@ use review_ports::{
 use crate::secrets::port_error;
 use crate::{db_error, ReviewStore, StoreError};
 
-const READ_ACCOUNTS: &str = "SELECT github_login_seen, github_user_id, status
+// The fourth column answers the connection as the proof it is: the DID the
+// row was connected FOR where `oauth_proven_at` holds a time, and nothing
+// where it does not — so the read builds the evidence from the row, and no
+// caller has to turn a timestamp into a judgement.
+const READ_ACCOUNTS: &str = "SELECT github_login_seen, github_user_id, status,
+        CASE WHEN oauth_proven_at IS NULL THEN NULL ELSE owner_did END
     FROM github_accounts WHERE owner_did = ? ORDER BY added_at, github_user_id";
 
+// A recorded connection is a claim on the GitHub id exactly as a verified
+// status is (ADR-002 §1): either one makes the id another DID's.
 const COUNT_VERIFIED_BY_OTHER_OWNERS: &str = "SELECT count(*) FROM github_accounts
-    WHERE github_user_id = ? AND status = 'verified' AND owner_did <> ?";
+    WHERE github_user_id = ? AND owner_did <> ?
+      AND (status = 'verified' OR oauth_proven_at IS NOT NULL)";
 
 const REVERIFY: &str = "UPDATE github_accounts
     SET github_login_seen = ?, status = 'verified', verified_at = now(),
@@ -27,6 +36,21 @@ const INSERT_VERIFIED: &str = "INSERT INTO github_accounts
     (owner_did, github_user_id, github_login_seen, status, verified_at, last_checked_at,
      last_verdict, added_at)
     VALUES (?, ?, ?, 'verified', now(), now(), 'verified', now())";
+
+// The connect's two statements (ADR-002 §1). The connection is recorded
+// beside the same verified status a passing profile check writes, so every
+// reader of `status` — the scan's gate, the page, the KPI counts — keeps
+// working unchanged, and `oauth_proven_at` is what makes it proof that no
+// later profile edit can take away.
+const INSERT_CONNECTED: &str = "INSERT INTO github_accounts
+    (owner_did, github_user_id, github_login_seen, status, verified_at, last_checked_at,
+     last_verdict, added_at, oauth_proven_at)
+    VALUES (?, ?, ?, 'verified', now(), now(), 'oauth_connected', now(), now())";
+
+const RECORD_CONNECTED: &str = "UPDATE github_accounts
+    SET github_login_seen = ?, status = 'verified', verified_at = now(),
+        last_checked_at = now(), last_verdict = 'oauth_connected', oauth_proven_at = now()
+    WHERE owner_did = ? AND github_user_id = ?";
 
 const MARK_UNVERIFIED: &str = "UPDATE github_accounts
     SET status = 'unverified', last_checked_at = now(), last_verdict = ?
@@ -54,10 +78,12 @@ fn listed_accounts(conn: &Connection, owner_did: &str) -> Result<Vec<GithubLink>
         .query_map([owner_did], |row| {
             let id: i64 = row.get(1)?;
             let status: String = row.get(2)?;
+            let proven_for: Option<String> = row.get(3)?;
             Ok(GithubLink {
                 github_login: row.get(0)?,
                 github_user_id: u64::try_from(id).unwrap_or_default(),
                 verified: status == "verified",
+                oauth: OauthProof::of(proven_for.as_deref()),
             })
         })
         .map_err(db_error)?;
@@ -104,6 +130,29 @@ fn admission(
     }
 }
 
+/// The connect's decision, which is NOT the add's: she has just proven the
+/// account at GitHub itself, so an account already on her list keeps its
+/// place and records the connection instead of being refused as already
+/// listed. The two limits are the same ones, in the same transaction.
+fn connect_admission(
+    listed: &[GithubLink],
+    github_user_id: u64,
+    held_elsewhere: bool,
+    max_accounts: usize,
+) -> AccountAdmission {
+    let listed_already = listed
+        .iter()
+        .any(|account| account.github_user_id == github_user_id);
+    match (listed_already, held_elsewhere) {
+        (_, true) => AccountAdmission::Refused(AccountRefusal::HeldByAnotherOwner),
+        (true, false) => AccountAdmission::Admitted(AccountAdmitted::Reverified),
+        (false, false) if listed.len() >= max_accounts => {
+            AccountAdmission::Refused(AccountRefusal::AtLimit)
+        }
+        (false, false) => AccountAdmission::Admitted(AccountAdmitted::Added),
+    }
+}
+
 impl GithubAccountsRead for ReviewStore {
     fn github_accounts(&self, owner_did: &str) -> Result<Vec<GithubLink>, ReviewStoreError> {
         self.with_connection(|conn| listed_accounts(conn, owner_did))
@@ -145,6 +194,38 @@ impl GithubAccountsWrite for ReviewStore {
                     .map_err(db_error)?,
                 AccountAdmission::Admitted(AccountAdmitted::Reverified) => conn
                     .execute(REVERIFY, params![github_login, owner_did, id])
+                    .map_err(db_error)?,
+                AccountAdmission::Refused(_) => 0,
+            };
+            Ok(decided)
+        })
+        .map_err(port_error)
+    }
+
+    fn connect_account(
+        &self,
+        owner_did: &str,
+        github_login: &str,
+        github_user_id: u64,
+        max_accounts: usize,
+        tally: KpiTally<'_>,
+    ) -> Result<AccountAdmission, ReviewStoreError> {
+        let admitted =
+            |admission: &AccountAdmission| matches!(admission, AccountAdmission::Admitted(_));
+        self.with_tally(tally, admitted, |conn| {
+            let id = to_db_id(github_user_id)?;
+            let decided = connect_admission(
+                &listed_accounts(conn, owner_did)?,
+                github_user_id,
+                held_by_another_owner(conn, owner_did, github_user_id)?,
+                max_accounts,
+            );
+            match decided {
+                AccountAdmission::Admitted(AccountAdmitted::Added) => conn
+                    .execute(INSERT_CONNECTED, params![owner_did, id, github_login])
+                    .map_err(db_error)?,
+                AccountAdmission::Admitted(AccountAdmitted::Reverified) => conn
+                    .execute(RECORD_CONNECTED, params![github_login, owner_did, id])
                     .map_err(db_error)?,
                 AccountAdmission::Refused(_) => 0,
             };
@@ -252,7 +333,10 @@ mod tests {
         ) {
             let store = ReviewStore::open_in_memory(DataKey::generate()).unwrap();
             let (priya, sam) = ("did:plc:priya", "did:plc:sam");
-            let link = |verified| Some(GithubLink { github_login: login.clone(), github_user_id: id, verified });
+            let link = |verified| Some(GithubLink {
+                github_login: login.clone(), github_user_id: id, verified,
+                oauth: OauthProof::Absent,
+            });
             let held = AccountAdmission::Refused(AccountRefusal::HeldByAnotherOwner);
 
             prop_assert_eq!(add(&store, priya, &login, id), ADDED);
@@ -287,6 +371,7 @@ mod tests {
                     github_login: format!("gh{i}"),
                     github_user_id: *id,
                     verified: unverified != Some(i),
+                    oauth: OauthProof::Absent,
                 }).collect()
             };
             for (i, id) in ids[..MAX].iter().enumerate() {

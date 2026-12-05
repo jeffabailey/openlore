@@ -11,6 +11,7 @@
 
 mod expiry;
 mod github_accounts;
+mod github_auth;
 mod github_links;
 mod imports;
 mod kpi;
@@ -365,7 +366,7 @@ impl ReviewStore {
     ) -> Result<Self, StoreError> {
         let conn = open_file(path, caps)?;
         let conn = match schema_verdict(recorded_version(&conn)?) {
-            SchemaVerdict::MigrateFromV1 => {
+            SchemaVerdict::Migrate { .. } => {
                 keep_v1_copy(conn, path)?;
                 open_file(path, caps)?
             }
@@ -722,7 +723,7 @@ fn open_file(path: &Path, caps: DuckDbCaps) -> Result<Connection, StoreError> {
 }
 
 /// Bring a connection to this build's schema, or refuse it. A fresh file is
-/// created as v1 and takes the same v1 → v2 step a migrated file takes.
+/// created as v1 and takes the same chain a migrated file takes.
 fn migrate(conn: &Connection, fault: Option<MigrationFault>) -> Result<(), StoreError> {
     match schema_verdict(recorded_version(conn)?) {
         SchemaVerdict::Current => Ok(()),
@@ -732,9 +733,9 @@ fn migrate(conn: &Connection, fault: Option<MigrationFault>) -> Result<(), Store
             }
             conn.execute(schema::RECORD_SCHEMA_VERSION, [V1])
                 .map_err(db_error)?;
-            migrate_v1_to_v2(conn, fault)
+            run_migration(conn, &schema::CHAIN, fault)
         }
-        SchemaVerdict::MigrateFromV1 => migrate_v1_to_v2(conn, fault),
+        SchemaVerdict::Migrate { steps } => run_migration(conn, steps, fault),
         SchemaVerdict::TooNew { found } => Err(StoreError::SchemaTooNew {
             found,
             supported: SCHEMA_VERSION,
@@ -743,12 +744,19 @@ fn migrate(conn: &Connection, fault: Option<MigrationFault>) -> Result<(), Store
     }
 }
 
-/// The whole v1 → v2 step in ONE transaction, ending with the version
-/// (ADR-088 §1): cut off anywhere before COMMIT, the file is still v1.
-fn migrate_v1_to_v2(conn: &Connection, fault: Option<MigrationFault>) -> Result<(), StoreError> {
+/// The whole owed chain in ONE transaction, ending with the version
+/// (ADR-088 §1): cut off anywhere before COMMIT, the file still records the
+/// version it arrived with.
+fn run_migration(
+    conn: &Connection,
+    steps: &[schema::MigrationStep],
+    fault: Option<MigrationFault>,
+) -> Result<(), StoreError> {
     in_transaction(conn, |conn| {
-        for step in schema::V1_TO_V2 {
-            conn.execute_batch(step).map_err(db_error)?;
+        for step in steps {
+            for ddl in step.statements() {
+                conn.execute_batch(ddl).map_err(db_error)?;
+            }
         }
         conn.execute(schema::RECORD_SCHEMA_VERSION, [SCHEMA_VERSION])
             .map_err(db_error)?;

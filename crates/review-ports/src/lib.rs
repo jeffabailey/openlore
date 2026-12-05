@@ -10,6 +10,7 @@
 
 use async_trait::async_trait;
 
+use ports::claim_domain::authority::OauthProof;
 use ports::{ProbeOutcome, ResolvedIdentity};
 
 /// What the user's PDS sent to the sign-in return address after approval.
@@ -255,6 +256,10 @@ pub struct GithubLink {
     pub github_user_id: u64,
     /// `false` once a re-check failed: verify again before any scan.
     pub verified: bool,
+    /// Whether this account was connected to the DID through GitHub OAuth
+    /// (ADR-002 §1), as the row records it. The store adapter is the only
+    /// producer of the value: it is read, never asserted by a caller.
+    pub oauth: OauthProof,
 }
 
 /// An account that may join the owner's list (D-RRA-15).
@@ -298,6 +303,41 @@ pub trait GithubAccountsRead: Send + Sync {
     ) -> Result<bool, ReviewStoreError>;
 }
 
+/// A GitHub authorization the app started and is waiting for (ADR-003 §2),
+/// keyed by the hash of its state secret: why it was started, for whom, and
+/// when it stops being answerable. Single-use: taking it spends it, whatever
+/// the return then says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GithubAuthRow {
+    /// The stored purpose name, read back by the pure parser
+    /// (`review_domain::github_auth::purpose_of`).
+    pub purpose: String,
+    /// The DID a connect was started for; `None` for a sign-in.
+    pub owner_did_expected: Option<String>,
+    /// Unix seconds at which it stops being answerable.
+    pub expires_at: i64,
+}
+
+/// The GitHub authorizations in flight (ADR-003 §2).
+pub trait GithubAuthRequestPort: Send + Sync {
+    /// Keep a started authorization under `state_hash` until `expires_at`,
+    /// and sweep the rows of this owner (and the ownerless sign-in rows)
+    /// that `now` has left behind.
+    fn start_github_auth(
+        &self,
+        state_hash: &str,
+        purpose: &str,
+        owner_did_expected: Option<&str>,
+        expires_at: i64,
+        now: i64,
+    ) -> Result<(), ReviewStoreError>;
+
+    /// Take the authorization `state_hash` names: the row goes whatever the
+    /// return says, so a second return for the same approval finds nothing.
+    fn take_github_auth(&self, state_hash: &str)
+        -> Result<Option<GithubAuthRow>, ReviewStoreError>;
+}
+
 /// Adds a proven account to a DID's list, or verifies a listed one again
 /// (held by the GitHub step's route only).
 pub trait GithubAccountsWrite: Send + Sync {
@@ -307,6 +347,21 @@ pub trait GithubAccountsWrite: Send + Sync {
     /// verified DID per GitHub id. A refusal changes nothing; `tally` is
     /// added only when the account was admitted.
     fn add_or_reverify(
+        &self,
+        owner_did: &str,
+        github_login: &str,
+        github_user_id: u64,
+        max_accounts: usize,
+        tally: KpiTally<'_>,
+    ) -> Result<AccountAdmission, ReviewStoreError>;
+
+    /// Record that `github_user_id` was connected to `owner_did` at GitHub
+    /// (ADR-002 §1): the account joins the DID's list, or keeps its place in
+    /// it, and the connection is recorded as the proof it is. The same two
+    /// limits hold in the same transaction, counting a recorded connection
+    /// as a claim on the account: at most `max_accounts` per DID, and one
+    /// DID per GitHub id. A refusal changes nothing.
+    fn connect_account(
         &self,
         owner_did: &str,
         github_login: &str,

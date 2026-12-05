@@ -6,7 +6,7 @@ use hyper::StatusCode;
 use std::collections::BTreeMap;
 
 use ports::claim_domain::authority::{
-    may_sign, owner_to_read, refusal_to_explain, OwnerProofRead, PermitBasis, RepoRead,
+    may_sign, owner_to_read, refusal_to_explain, OauthProof, OwnerProofRead, PermitBasis, RepoRead,
     SigningPermit, SigningRefusal,
 };
 use ports::claim_domain::identity_link::{GithubObservation, HandleResolution, SocialAccount};
@@ -457,6 +457,10 @@ enum ProofAnswer {
     Proof {
         bio: Option<String>,
         social_accounts: Vec<SocialAccount>,
+        /// The GitHub connection the store records for that account
+        /// (ADR-002 §1), read with the owner's accounts at the start of
+        /// this request: it costs no GitHub request.
+        oauth: OauthProof,
         /// The answer the public resolver gave for each handle the pure
         /// plan named — read once per account in this request and shared
         /// across the whole batch (ADR-089 §4), so a 25-suggestion page
@@ -473,10 +477,12 @@ impl ProofAnswer {
                 bio,
                 social_accounts,
                 resolutions,
+                oauth,
             } => OwnerProofRead::Proof {
                 bio: bio.as_deref(),
                 social_accounts,
                 resolutions,
+                oauth: *oauth,
             },
             Self::Unfinished => OwnerProofRead::Unfinished,
         }
@@ -687,15 +693,39 @@ impl<'a> PublishChecks<'a> {
         if let Some(known) = self.bios.get(&owner_id) {
             return known.clone();
         }
+        let oauth = self.oauth_of(owner_id);
+        // She proved this account at GitHub itself, so NOTHING in its
+        // profile has to be read to decide: the connection is the proof
+        // (ADR-002 §1), and the gate costs no GitHub request for it.
+        if oauth.proves() {
+            let answer = ProofAnswer::Proof {
+                bio: None,
+                social_accounts: Vec::new(),
+                resolutions: Vec::new(),
+                oauth,
+            };
+            self.bios.insert(owner_id, answer.clone());
+            return answer;
+        }
         if !self.github_read_admitted() {
             return ProofAnswer::Unfinished;
         }
         let answer = match self.app.github.read_person_by_id(owner_id).await {
-            Ok(profile) => self.proof_sources_of(&profile).await,
+            Ok(profile) => self.proof_sources_of(&profile, oauth).await,
             Err(_) => ProofAnswer::Unfinished,
         };
         self.bios.insert(owner_id, answer.clone());
         answer
+    }
+
+    /// The connection recorded for one of the owner's accounts, from the
+    /// accounts this request already read.
+    fn oauth_of(&self, github_user_id: u64) -> OauthProof {
+        self.accounts
+            .iter()
+            .find(|account| account.github_user_id == github_user_id)
+            .map(|account| account.oauth)
+            .unwrap_or_default()
     }
 
     /// BOTH public sources of one owner account, from the body this request
@@ -704,7 +734,11 @@ impl<'a> PublishChecks<'a> {
     /// request at most and none at all when the bio proves it. A
     /// social-accounts read the request could not make decides nothing
     /// either way (`Unfinished`, fail closed).
-    async fn proof_sources_of(&self, profile: &GithubAccountProfile) -> ProofAnswer {
+    async fn proof_sources_of(
+        &self,
+        profile: &GithubAccountProfile,
+        oauth: OauthProof,
+    ) -> ProofAnswer {
         let bio = profile.bio.clone();
         let observed = GithubObservation {
             login: profile.login.clone(),
@@ -722,6 +756,7 @@ impl<'a> PublishChecks<'a> {
                 bio,
                 social_accounts,
                 resolutions,
+                oauth,
             },
             None => ProofAnswer::Unfinished,
         }

@@ -1,6 +1,7 @@
-//! The `review-app.duckdb` schema (ADR-074, data-models §3; v2: ADR-088)
-//! and the schema-version gate. Expand-only: a v1 file is migrated forward
-//! once, a file written by a NEWER app is refused rather than read with a
+//! The `review-app.duckdb` schema (ADR-074, data-models §3; v2: ADR-088;
+//! v3: ADR-004) and the schema-version gate. Expand-only: an older file this
+//! build knows is migrated forward once, through every step it still owes,
+//! and a file written by a NEWER app is refused rather than read with a
 //! stale understanding.
 //!
 //! Every owner table is keyed by owner_did. kpi_counters carries no owner.
@@ -8,9 +9,10 @@
 //! them one by one.
 
 /// The schema version this build reads and writes.
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
-/// The one older version this build migrates forward (ADR-088 §1).
+/// The oldest version this build migrates forward (ADR-088 §1); every
+/// version from here to [`SCHEMA_VERSION`] takes the steps it still owes.
 pub const V1: i64 = 1;
 
 pub(crate) const CREATE_SCHEMA_VERSION: &str =
@@ -174,10 +176,10 @@ const ADD_SUGGESTION_OUTSIDE_DEFAULT: &str =
     "ALTER TABLE suggestions ADD COLUMN outside_default VARCHAR";
 const ADD_SCAN_RUN_SUMMARY: &str = "ALTER TABLE scan_runs ADD COLUMN summary VARCHAR";
 
-/// The v1 → v2 step (ADR-088 §1-§6), in order; the caller runs it in ONE
-/// transaction and records [`SCHEMA_VERSION`] last. The kept `github_links`
-/// is read by the copy and the backfill, never written.
-pub(crate) const V1_TO_V2: [&str; 11] = [
+/// The v1 → v2 step (ADR-088 §1-§6), in order; the caller runs the chain it
+/// belongs to in ONE transaction and records [`SCHEMA_VERSION`] last. The
+/// kept `github_links` is read by the copy and the backfill, never written.
+const V1_TO_V2: [&str; 11] = [
     CREATE_GITHUB_ACCOUNTS,
     CREATE_REPO_CHOICES,
     CREATE_IMPORTED_REPOS,
@@ -191,6 +193,75 @@ pub(crate) const V1_TO_V2: [&str; 11] = [
     crate::github_links::BACKFILL_SUGGESTION_SOURCE,
 ];
 
+/// ADR-003 §2: the GitHub authorizations in flight, keyed by the hash of
+/// their state secret, so a reader of the file cannot replay one. Shaped
+/// like the ATProto `oauth_auth_requests` beside it: `owner_did_expected`
+/// names the DID a connect was started for and is NULL for a sign-in.
+const CREATE_GITHUB_AUTH_REQUESTS: &str = "CREATE TABLE IF NOT EXISTS github_auth_requests (
+    state_hash VARCHAR PRIMARY KEY,
+    purpose VARCHAR NOT NULL CHECK (purpose IN ('signin', 'connect')),
+    owner_did_expected VARCHAR,
+    created_at TIMESTAMPTZ NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL)";
+
+/// ADR-003 §1: the authority a session was opened with. Every row that
+/// existed before this step was opened with an ATProto account, which is
+/// what the default records, for the rows already there and for any v2
+/// writer; no row ever changes the value it was written with. Slice S2 is
+/// the first reader.
+///
+/// DuckDB adds a column with a DEFAULT but not with a NOT NULL (`Parser
+/// Error: Adding columns with constraints not yet supported`), so the
+/// column is nullable in the file and the reader is total over the absent
+/// value, as it is over an unknown one.
+const ADD_SESSION_AUTHORITY: &str =
+    "ALTER TABLE web_sessions ADD COLUMN authority VARCHAR DEFAULT 'atproto'";
+
+/// ADR-003 §4: which GitHub account opened the session, so removing that
+/// account can end the sessions it opened. NULL for an ATProto session.
+const ADD_SESSION_OPENED_BY: &str =
+    "ALTER TABLE web_sessions ADD COLUMN opened_github_user_id BIGINT";
+
+/// ADR-002 §1: when this DID connected this GitHub account at GitHub. A
+/// recorded authentication, not a cached verdict about a mutable field.
+const ADD_ACCOUNT_OAUTH_PROVEN_AT: &str =
+    "ALTER TABLE github_accounts ADD COLUMN oauth_proven_at TIMESTAMPTZ";
+
+/// The v2 → v3 step (ADR-004 §1), in order: expand-only, so every row a v2
+/// build wrote is read whole by this build.
+const V2_TO_V3: [&str; 4] = [
+    CREATE_GITHUB_AUTH_REQUESTS,
+    ADD_SESSION_AUTHORITY,
+    ADD_SESSION_OPENED_BY,
+    ADD_ACCOUNT_OAUTH_PROVEN_AT,
+];
+
+/// One step of the migration chain: the DDL that takes a file from the
+/// version it is recorded at to the next one this build knows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MigrationStep {
+    /// ADR-088 §1-§6.
+    V1ToV2,
+    /// ADR-004 §1: the session's authority and the GitHub connection.
+    V2ToV3,
+}
+
+impl MigrationStep {
+    /// The statements this step runs, in order.
+    pub(crate) fn statements(self) -> &'static [&'static str] {
+        match self {
+            Self::V1ToV2 => &V1_TO_V2,
+            Self::V2ToV3 => &V2_TO_V3,
+        }
+    }
+}
+
+/// Every step this build knows, oldest first: `CHAIN[i]` takes a file
+/// recorded at version `V1 + i` to `V1 + i + 1`. Adding a version is one
+/// entry here, never a new verdict case.
+pub(crate) const CHAIN: [MigrationStep; (SCHEMA_VERSION - V1) as usize] =
+    [MigrationStep::V1ToV2, MigrationStep::V2ToV3];
+
 /// What the recorded schema version means for this build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SchemaVerdict {
@@ -198,20 +269,24 @@ pub enum SchemaVerdict {
     Fresh,
     /// Exactly this build's version.
     Current,
-    /// Written by the v1 app: back it up, then migrate it forward once.
-    MigrateFromV1,
+    /// Written by an older app this build knows: back it up, then run these
+    /// steps, in this order, to bring it to [`SCHEMA_VERSION`].
+    Migrate { steps: &'static [MigrationStep] },
     /// Written by a newer build: refuse, never downgrade-read.
     TooNew { found: i64 },
     /// A version this build never wrote: refuse.
     Unknown { found: i64 },
 }
 
-/// Classify the recorded schema version (pure).
+/// Classify the recorded schema version (pure): a version between [`V1`] and
+/// this build's answers the steps still owed, from that version on.
 pub fn schema_verdict(recorded: Option<i64>) -> SchemaVerdict {
     match recorded {
         None => SchemaVerdict::Fresh,
         Some(v) if v == SCHEMA_VERSION => SchemaVerdict::Current,
-        Some(V1) => SchemaVerdict::MigrateFromV1,
+        Some(v) if (V1..SCHEMA_VERSION).contains(&v) => SchemaVerdict::Migrate {
+            steps: &CHAIN[(v - V1) as usize..],
+        },
         Some(v) if v > SCHEMA_VERSION => SchemaVerdict::TooNew { found: v },
         Some(v) => SchemaVerdict::Unknown { found: v },
     }
@@ -235,9 +310,9 @@ mod tests {
         }
     }
 
-    /// bypass: literal versions around the current one (2). v1 is migrated
-    /// (ADR-088); any other older version is one this build never wrote
-    /// (unknown), not "too new".
+    /// bypass: literal versions around the current one (3). v1 takes both
+    /// steps and v2 the last one (ADR-088, ADR-004); any other older
+    /// version is one this build never wrote (unknown), not "too new".
     #[test]
     fn v1_migrates_an_older_version_is_unknown_and_a_newer_one_too_new() {
         assert_eq!(schema_verdict(Some(0)), SchemaVerdict::Unknown { found: 0 });
@@ -245,9 +320,20 @@ mod tests {
             schema_verdict(Some(-3)),
             SchemaVerdict::Unknown { found: -3 }
         );
-        assert_eq!(schema_verdict(Some(1)), SchemaVerdict::MigrateFromV1);
-        assert_eq!(schema_verdict(Some(2)), SchemaVerdict::Current);
-        assert_eq!(schema_verdict(Some(3)), SchemaVerdict::TooNew { found: 3 });
+        assert_eq!(
+            schema_verdict(Some(1)),
+            SchemaVerdict::Migrate {
+                steps: &[MigrationStep::V1ToV2, MigrationStep::V2ToV3]
+            }
+        );
+        assert_eq!(
+            schema_verdict(Some(2)),
+            SchemaVerdict::Migrate {
+                steps: &[MigrationStep::V2ToV3]
+            }
+        );
+        assert_eq!(schema_verdict(Some(3)), SchemaVerdict::Current);
+        assert_eq!(schema_verdict(Some(4)), SchemaVerdict::TooNew { found: 4 });
         assert_eq!(schema_verdict(None), SchemaVerdict::Fresh);
     }
 }

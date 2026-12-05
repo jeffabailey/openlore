@@ -17,12 +17,12 @@ use adapter_atproto_oauth::{ClientKey, OAuthClientAdapter, Upstreams};
 use adapter_github::client::{
     token_days_left, token_expiry_needs_warning, TOKEN_EXPIRATION_HEADER,
 };
-use adapter_github::GithubAdapter;
+use adapter_github::{GithubAdapter, GithubIdentityOAuth};
 use adapter_review_store::{DataKey, DuckDbCaps, ReviewStore, StoreFaults};
 #[cfg(debug_assertions)]
 use adapter_review_store::{MigrationFault, ScanWriteFault};
 use ports::claim_domain::authority::SigningRefusal;
-use ports::ProbeOutcome;
+use ports::{GithubIdentityOAuthPort, ProbeOutcome};
 use review_domain::budget::{admit_page_requests, PageReadAdmission};
 use review_domain::kpi::{
     account_check_event, approval_events, decline_events, outside_default_events,
@@ -40,7 +40,7 @@ use serde_json::{json, Map, Value};
 
 use crate::config::{
     parse_config, parse_data_key, parse_secrets, AppConfig, BuildProfile, DataKeyMaterial,
-    GithubToken, RawSecrets, TestFault, DEFAULT_OAUTH_SCOPES,
+    GithubToken, RawSecrets, TestFault, DEFAULT_OAUTH_SCOPES, GITHUB_OAUTH_CLIENT_SECRET_FILE,
 };
 use crate::http::{self, App, Surface};
 use crate::limiter::{ScanLimiter, ShareAllowance};
@@ -111,6 +111,14 @@ pub(crate) enum LogEvent<'a> {
     AccountRemoved,
     /// A GitHub ownership check did not pass (the refusal's label only).
     GithubVerifyRefused(&'static str),
+    /// An owner was sent to GitHub to prove an account (ADR-002 §1; never
+    /// whose, which account or any state value).
+    GithubConnectStarted,
+    /// A return from GitHub connected nothing (the reason's label only: a
+    /// state is a secret and is never logged).
+    GithubConnectRefused(&'static str),
+    /// An owner's GitHub connection was recorded (never whose or which).
+    GithubConnected,
     /// An owner's confirmed identity link landed (never whose or which).
     GithubLinkPublished,
     /// A link confirm wrote nothing (the reason's label only, U-29).
@@ -176,6 +184,11 @@ fn counters_of(event: &LogEvent<'_>) -> Vec<KpiEvent> {
         LogEvent::SignInRefused(failure) => vec![sign_in_refusal_event(*failure)],
         LogEvent::GithubVerified => vec![KpiEvent::GithubVerifyOk],
         LogEvent::GithubVerifyRefused(_) => vec![KpiEvent::GithubVerifyFail],
+        // An account proven at GitHub counts as the same proof of the same
+        // account: the KPI asks how many owners got through the step, not
+        // which of the two ways they used (KPI-RRA-2).
+        LogEvent::GithubConnected => vec![KpiEvent::GithubVerifyOk],
+        LogEvent::GithubConnectRefused(_) => vec![KpiEvent::GithubVerifyFail],
         LogEvent::AccountAddStarted => vec![KpiEvent::AccountAddStarted],
         LogEvent::AccountAdded => vec![KpiEvent::AccountAddVerified],
         LogEvent::AccountRemoved => vec![KpiEvent::AccountRemoved],
@@ -319,6 +332,13 @@ fn describe(event: LogEvent<'_>) -> (Level, &'static str, Vec<(&'static str, Val
         ),
         LogEvent::SecretsRekeyed(rows) => (Info, "secrets.rekeyed", vec![("rows", json!(rows))]),
         LogEvent::GithubVerified => (Info, "github.verified", vec![]),
+        LogEvent::GithubConnectStarted => (Info, "github.connect.started", vec![]),
+        LogEvent::GithubConnected => (Info, "github.connect.verified", vec![]),
+        LogEvent::GithubConnectRefused(reason) => (
+            Info,
+            "github.connect.refused",
+            vec![("reason", json!(reason))],
+        ),
         LogEvent::AccountAddStarted => (Info, "account.add.started", vec![]),
         LogEvent::AccountAdded => (Info, "account.add.verified", vec![]),
         LogEvent::AccountRemoved => (Info, "account.removed", vec![]),
@@ -404,6 +424,9 @@ struct Wired {
     store: Arc<ReviewStore>,
     identity: Arc<IdentityLookup>,
     github_token: GithubToken,
+    /// GitHub's sign-in side, wired ONLY where this deployment has a GitHub
+    /// application: no application, no door (ADR-003 §1).
+    github_oauth: Option<Arc<GithubIdentityOAuth>>,
     mapping: SignalPredicateMapping,
 }
 
@@ -580,12 +603,14 @@ fn wire(env: &BTreeMap<String, String>) -> Result<Wired, Refusal> {
         &config.plc_url,
         config.atproto_address_policy,
     ));
+    let github_oauth = github_sign_in_side(&config, secrets.github_oauth_client_secret)?;
     Ok(Wired {
         config,
         oauth,
         store,
         identity,
         github_token: secrets.github_token,
+        github_oauth,
         mapping,
     })
 }
@@ -699,6 +724,35 @@ async fn github_token_arm(api_base: &str, token: &GithubToken) -> Result<(), Ref
     }
 }
 
+/// GitHub's sign-in side, wired from the application this deployment is
+/// (ADR-003 §1). The id and the secret are one credential in two places, so
+/// they are paired HERE and nowhere else:
+///
+/// * no client id — this deployment offers no GitHub door, and the secret
+///   file, present or not, configures nothing: it serves without it;
+/// * a client id and no secret — startup is REFUSED: the door is configured
+///   but every approval behind it would fail at the exchange, which is a
+///   configuration defect, not a thing to discover in production.
+fn github_sign_in_side(
+    config: &AppConfig,
+    client_secret: Option<GithubToken>,
+) -> Result<Option<Arc<GithubIdentityOAuth>>, Refusal> {
+    match (&config.github_oauth_client_id, client_secret) {
+        (None, _) => Ok(None),
+        (Some(_), None) => Err(refusal(Probe::Secrets)(format!(
+            "{GITHUB_OAUTH_CLIENT_SECRET_FILE} is not set, but a GitHub application is \
+             configured: write the application's client secret to that file in the secrets \
+             directory, or unset GITHUB_OAUTH_CLIENT_ID to serve without the GitHub door"
+        ))),
+        (Some(client_id), Some(secret)) => Ok(Some(Arc::new(GithubIdentityOAuth::new(
+            config.github_oauth_base.as_str(),
+            config.github_api_base.as_str(),
+            client_id.as_str(),
+            secret.expose(),
+        )))),
+    }
+}
+
 /// A token close to expiry still serves; the operator is warned (A-8).
 fn warn_if_token_expiring(headers: &reqwest::header::HeaderMap) {
     let now = crate::limiter::unix_now_secs();
@@ -732,6 +786,7 @@ fn read_secrets(dir: &Path) -> RawSecrets {
         client_jwk: read("client-jwk"),
         data_key: read("data-key"),
         github_token: read("github-token"),
+        github_oauth_client_secret: read(GITHUB_OAUTH_CLIENT_SECRET_FILE),
         log_salt: read("log-salt"),
     }
 }
@@ -774,6 +829,10 @@ fn app(wired: Wired) -> App {
         oauth: wired.oauth,
         sessions: wired.store.clone(),
         github: Arc::new(github),
+        github_oauth: wired
+            .github_oauth
+            .map(|oauth| oauth as Arc<dyn GithubIdentityOAuthPort>),
+        github_auth: wired.store.clone(),
         links: wired.store.clone(),
         accounts_write: wired.store.clone(),
         account_status: wired.store.clone(),

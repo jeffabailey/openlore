@@ -298,6 +298,7 @@ mod tests {
                 bio: Some(OWNER),
                 social_accounts: &[],
                 resolutions: &[],
+                oauth: ports::claim_domain::authority::OauthProof::Absent,
             };
             let (repo, bio) = match self.answers[subject] {
                 Answer::Holds => (RepoRead::Found(&facts), owner_bio),

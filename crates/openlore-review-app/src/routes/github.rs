@@ -10,10 +10,12 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use hyper::StatusCode;
+use ports::claim_domain::authority::OauthProof;
 use ports::claim_domain::identity_link::{LinkRecord, SocialRead};
 use ports::claim_domain::RecordOrigin;
 use ports::{GithubAccountProfile, GithubError, ListedRepo};
 use review_domain::budget::{budget_allows, HOUR_SECS, VERIFY_ATTEMPTS_PER_HOUR};
+use review_domain::github_auth::GithubAuthRefusal;
 use review_domain::kpi::{utc_day, AccountAddRefused, KpiEvent};
 use review_domain::ownership::{
     is_github_login, prove_ownership_from_sources, GithubAccount, OwnershipRefusal,
@@ -274,7 +276,7 @@ async fn listings_for_moves(
     profile: &GithubAccountProfile,
     sources: &proof_sources::ProofSources,
 ) -> Option<Listings> {
-    let proven = proven_from_sources(owner_did, profile, sources).is_ok();
+    let proven = proven_from_sources(app, owner_did, profile, sources).is_ok();
     if !proven || import_ids(app, owner_did).is_empty() {
         return None;
     }
@@ -312,7 +314,7 @@ fn check_bio(
         // decided non-proof still does.
         sources
             .ok_or(OwnershipRefusal::GithubUnavailable)
-            .and_then(|sources| proven_from_sources(&session.owner_did, &profile, sources))
+            .and_then(|sources| proven_from_sources(app, &session.owner_did, &profile, sources))
             .map_err(|refusal| {
                 unverify_if_listed(app, session, &listed, &profile, &refusal);
                 NotVerified::Check(refusal)
@@ -345,6 +347,7 @@ fn check_bio(
 /// not read is GithubUnavailable: nothing is proven and nothing is
 /// disproven (fail closed).
 fn proven_from_sources(
+    app: &App,
     owner_did: &str,
     profile: &GithubAccountProfile,
     sources: &proof_sources::ProofSources,
@@ -356,9 +359,77 @@ fn proven_from_sources(
         owner_did,
         &account_of(profile),
         None,
+        // An account she already proved at GitHub stays proven when she
+        // presses Verify, whatever its profile says now (ADR-002 §1).
+        oauth_proof_of(app, owner_did, profile.id),
         SocialRead::<()>::Accounts(accounts.to_vec()),
         sources.resolver(),
     )
+}
+
+/// The GitHub connection the store records for this owner's account
+/// `github_user_id`, if any: read, never asserted here.
+fn oauth_proof_of(app: &App, owner_did: &str, github_user_id: u64) -> OauthProof {
+    listed_accounts(app, owner_did)
+        .into_iter()
+        .find(|account| account.github_user_id == github_user_id)
+        .map(|account| account.oauth)
+        .unwrap_or_default()
+}
+
+/// An approval at GitHub, recorded (ADR-002 §1): this route stays the ONE
+/// holder of the accounts write, so the connect comes here to be written.
+/// The write happens under the owner's scope, so it never interleaves with
+/// an account removal or another change of her list (ADR-088 §10), and the
+/// same two limits hold as for any account: at most
+/// [`MAX_GITHUB_ACCOUNTS`], and one DID per GitHub account.
+pub(crate) async fn record_connection(
+    app: &App,
+    session: &WebSession,
+    cookie_value: &str,
+    identity: &GithubAccountProfile,
+) -> Reply {
+    let login = identity.login.clone();
+    let shown = match app.scope_locks.hold(&session.owner_did).await {
+        Err(ScopeBusy) => OwnershipOutcome::ScopeBusy,
+        Ok(scope_guard) => {
+            let counted = Counted::of(&LogEvent::GithubConnected);
+            let written = app.accounts_write.connect_account(
+                &session.owner_did,
+                &login,
+                identity.id,
+                MAX_GITHUB_ACCOUNTS,
+                counted.tally(),
+            );
+            drop(scope_guard);
+            connected(app, written)
+        }
+    };
+    let message = views::ownership_message(shown, &login, &session.owner_did, &session.handle);
+    github_page(app, session, cookie_value, Some((shown, &message))).await
+}
+
+/// What the connect's write did, as her page says it.
+fn connected(
+    app: &App,
+    written: Result<AccountAdmission, ReviewStoreError>,
+) -> OwnershipOutcome<'static> {
+    match written {
+        Ok(AccountAdmission::Admitted(_)) => {
+            emit(LogEvent::GithubConnected);
+            OwnershipOutcome::Connected
+        }
+        Ok(AccountAdmission::Refused(refusal)) => {
+            observe(
+                app,
+                LogEvent::AccountAddRefused(AccountAddRefused::of_listing(refusal)),
+            );
+            OwnershipOutcome::NotAdded(refusal)
+        }
+        // Her approval was real; the app could not keep it. Nothing was
+        // recorded, so she is told to connect again.
+        Err(_) => OwnershipOutcome::NotConnected(GithubAuthRefusal::GithubUnavailable),
+    }
 }
 
 /// The pure account admission (CORE-RRA-8) on the owner's list as read now.
@@ -594,6 +665,7 @@ pub(crate) async fn github_page(
             notice,
             &accounts,
             &active_links,
+            app.github_oauth.is_some(),
         ),
     )
 }

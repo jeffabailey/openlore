@@ -61,9 +61,50 @@ pub enum RepoRead<'a> {
     Unfinished,
 }
 
-/// What reading the repo owner's profile in this request found: the two
-/// public sources a proof may rest on, and the resolver answers the request
-/// shell collected for them — all read in the SAME request.
+/// Whether the repo owner's account was connected to a DID through GitHub
+/// OAuth, as the row read in THIS request records it (ADR-002 §1).
+///
+/// This is not a cached verdict about a field GitHub can change behind the
+/// cache (the bio is): it is a recorded authentication THIS app performed,
+/// a fact about a past event that nothing outside can change and no GitHub
+/// endpoint will answer a question about. That is why a recorded connection
+/// is proof where a stored bio status is not (ADR-089 BR-RRA-2, amended).
+///
+/// Built only by adapters and test support from a read of the row
+/// (`authority_evidence_only_from_adapters`), never from a page parameter:
+/// otherwise anyone could claim ownership of any repo owner's account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OauthProof {
+    /// The owner account row records a GitHub connection for the DID the
+    /// row belongs to.
+    Proven,
+    /// No connection is recorded for that DID and that account.
+    #[default]
+    Absent,
+}
+
+impl OauthProof {
+    /// `Proven` when the row read for the repo owner's account in this
+    /// request names the DID it was connected for, `Absent` when it names
+    /// none. The row is read for the signer's own accounts, so a named DID
+    /// is the signer's (one DID holds a GitHub id, ADR-002 §2).
+    pub fn of(owner_proven_did: Option<&str>) -> Self {
+        match owner_proven_did {
+            Some(did) if !did.is_empty() => Self::Proven,
+            _ => Self::Absent,
+        }
+    }
+
+    /// `true` when the connection proves the account.
+    pub fn proves(self) -> bool {
+        matches!(self, Self::Proven)
+    }
+}
+
+/// What reading the repo owner's profile in this request found: the three
+/// sources a proof may rest on — the recorded GitHub connection and the two
+/// public profile sources — and the resolver answers the request shell
+/// collected for them. All read in the SAME request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OwnerProofRead<'a> {
     /// The owner's bio now (`None`: blank), the social accounts the profile
@@ -76,6 +117,10 @@ pub enum OwnerProofRead<'a> {
         bio: Option<&'a str>,
         social_accounts: &'a [SocialAccount],
         resolutions: &'a [(String, HandleResolution)],
+        /// The GitHub connection recorded for this owner account, read from
+        /// the store in this request. It costs no GitHub request, so a
+        /// proven account needs no profile read at all.
+        oauth: OauthProof,
     },
     /// Not read, rate limited or unreachable.
     Unfinished,
@@ -217,11 +262,13 @@ pub fn owner_to_read(listed: &[u64], repo: RepoRead<'_>) -> Option<u64> {
 /// May `signer` publish an assertion about `subject`? Only when GitHub still
 /// serves the repo under `subject`'s `owner/name` (letter case aside), its
 /// current owner is a user, is one of the signer's `listed` GitHub ids and
-/// one of that owner's two public proof sources, read now in the same
-/// request, names the signer's DID: the bio as an exact token, or a Bluesky
-/// profile link of the profile's social accounts in DID form, byte-equal.
-/// The two sources are a DISJUNCTION: neither takes precedence, and two
-/// sources naming different DIDs is no conflict (both are owner assertions).
+/// one of that owner's THREE proof sources, read now in the same request,
+/// names the signer's DID: the GitHub connection recorded for that account
+/// (ADR-002), the bio as an exact token, or a Bluesky profile link of the
+/// profile's social accounts in DID form, byte-equal. The three sources are
+/// a DISJUNCTION: none takes precedence, and two sources naming different
+/// DIDs is no conflict (both are owner assertions). The connection is read
+/// first only because it costs no GitHub request.
 pub fn may_sign(
     signer: &str,
     subject: &str,
@@ -237,6 +284,21 @@ pub fn may_sign(
             bio,
             social_accounts,
             resolutions,
+            oauth,
+        } if oauth.proves() => {
+            // The connection the person made at GitHub proves the account
+            // as much as a profile source does: one of three sources names
+            // the signer, so the permit is minted. It is read first because
+            // it costs no GitHub request, not because it outranks the
+            // others — the three are a disjunction (L3).
+            let _ = (bio, social_accounts, resolutions);
+            Ok(permit(signer, subject, PermitBasis::Owner(owner_id)))
+        }
+        OwnerProofRead::Proof {
+            bio,
+            social_accounts,
+            resolutions,
+            oauth: _,
         } => {
             // The SAME pure decider the CLI check runs, over the same reads
             // and the same resolver answers: the publish gate and the CLI
@@ -1170,6 +1232,7 @@ mod tests {
                     bio: Some(DID),
                     social_accounts: &[],
                     resolutions: &[],
+                    oauth: OauthProof::Absent,
                 },
             )
             .unwrap_err()
@@ -1210,6 +1273,7 @@ mod tests {
                 bio: Some(DID),
                 social_accounts: &[],
                 resolutions: &[],
+                oauth: OauthProof::Absent,
             },
         );
         assert_eq!(permit.map(|p| p.basis()), Ok(PermitBasis::Owner(1)));
@@ -2415,6 +2479,7 @@ mod authority_file_tests {
                     bio: world.bio.text().as_deref(),
                     social_accounts: &accounts,
                     resolutions: &resolutions,
+                    oauth: OauthProof::Absent,
                 },
             )
         }

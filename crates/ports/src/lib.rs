@@ -540,6 +540,34 @@ pub trait ClockPort {
 /// Harvest returns already-fetched [`Signal`]s ready for the pure
 /// `scraper-domain::derive_candidates` (step 01-02) — no derivation happens
 /// in the adapter.
+/// GitHub's own sign-in side (ADR-003 §1): the screen a person approves, and
+/// the ONE exchange that answers who approved it.
+///
+/// A port of its own beside [`GithubPort`]: the authorize and token endpoints
+/// are served on `github.com`, not on the API base, and the credential is the
+/// app's OAuth client secret, not the server PAT. The permission asked for is
+/// IDENTITY ONLY: the authorization names no scope, and the user access token
+/// the exchange buys is spent on exactly one identity read inside the adapter
+/// and dropped — no method here answers a token, so no caller can hold one.
+#[async_trait]
+pub trait GithubIdentityOAuthPort: Send + Sync {
+    /// Where to send the browser to approve an identity-only authorization
+    /// bound to `state`, coming back to `redirect_uri`.
+    fn authorize_url(&self, state: &str, redirect_uri: &str) -> String;
+
+    /// Who approved the authorization `code` was issued for: exactly one
+    /// code-for-token exchange, then exactly one read of that token's own
+    /// account, strictly reshaped as every other account read is. A body
+    /// carrying no positive numeric id or no login is
+    /// [`GithubError::ApiShape`]; a refused exchange or identity read is the
+    /// error GitHub gave — no identity, no link, no session.
+    async fn identity_of_code(
+        &self,
+        code: &str,
+        redirect_uri: &str,
+    ) -> Result<GithubAccountProfile, GithubError>;
+}
+
 #[async_trait]
 pub trait GithubPort: Send + Sync {
     /// Earned-Trust probe — see ADR-009 + `probe.rs`. The `adapter-github`

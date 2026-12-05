@@ -3,6 +3,7 @@
 use maud::html;
 
 use super::*;
+use crate::github_auth::GithubAuthRefusal;
 use crate::link_plan::{LinkPlan, LinkRefusal};
 use crate::ownership::OwnershipRefusal;
 use crate::repo_scope::MAX_GITHUB_ACCOUNTS;
@@ -11,6 +12,13 @@ use review_ports::{AccountRefusal, GithubLink};
 
 /// The label of the button that checks the bio.
 pub const VERIFY_LABEL: &str = "Verify";
+
+/// The label of the button that proves an account at GitHub itself
+/// (ADR-002 §1), instead of by editing a profile.
+pub const CONNECT_GITHUB_LABEL: &str = "Connect GitHub";
+
+/// Where that button starts the authorization.
+pub const CONNECT_GITHUB_ACTION: &str = "/github/connect";
 
 /// The verified owner's offer to publish the link (Q-GDL-D1).
 pub const PUBLISH_LINK_LABEL: &str = "Publish this link";
@@ -45,6 +53,11 @@ pub const LINK_PUBLIC_NOTICE: &str = "This link is public: anyone can read it in
 pub enum OwnershipOutcome<'a> {
     Verified,
     Refused(&'a OwnershipRefusal),
+    /// She approved at GitHub and the account is now hers (ADR-002 §1).
+    Connected,
+    /// The return from GitHub connected nothing, for this reason; nothing
+    /// changed either way.
+    NotConnected(GithubAuthRefusal),
     /// The account cannot join the owner's list; nothing changed.
     NotAdded(AccountRefusal),
     /// The account left the list with its `deleted_pending` pending
@@ -68,6 +81,13 @@ pub fn ownership_message(
         OwnershipOutcome::Verified => {
             return format!("Verified: github.com/{login} belongs to @{handle}")
         }
+        OwnershipOutcome::Connected => {
+            return format!(
+                "Connected: github.com/{login} belongs to @{handle}. You proved it at GitHub, \
+                 so there is nothing to put in its profile."
+            )
+        }
+        OwnershipOutcome::NotConnected(refusal) => return not_connected_message(refusal),
         OwnershipOutcome::NotAdded(refusal) => {
             return account_refusal_message(refusal, login, handle)
         }
@@ -130,6 +150,29 @@ pub fn ownership_message(
     }
 }
 
+/// Why a return from GitHub connected nothing, and what she can do. A
+/// return that is not hers to spend, one that has already been spent and one
+/// that is too old read the same on purpose: she is told what to do next and
+/// nothing about anybody else's authorization.
+fn not_connected_message(refusal: GithubAuthRefusal) -> String {
+    match refusal {
+        GithubAuthRefusal::NotInFlight
+        | GithubAuthRefusal::Expired
+        | GithubAuthRefusal::NotThisBrowser => format!(
+            "That GitHub approval has expired or was already used, so nothing was connected. \
+             Press {CONNECT_GITHUB_LABEL} to start again."
+        ),
+        GithubAuthRefusal::Declined => format!(
+            "You said no at GitHub, so nothing was connected. Press {CONNECT_GITHUB_LABEL} if \
+             you want to try again."
+        ),
+        GithubAuthRefusal::GithubUnavailable => format!(
+            "GitHub could not say who approved it, so nothing was connected. Please wait a few \
+             minutes, then press {CONNECT_GITHUB_LABEL} again. Nothing was lost."
+        ),
+    }
+}
+
 /// Why an account cannot join the owner's list, and the fix (AC-003.3-3.5).
 /// An account already listed had its bio checked again, and it passed.
 fn account_refusal_message(refusal: AccountRefusal, login: &str, handle: &str) -> String {
@@ -156,9 +199,11 @@ pub const HELD_BY_ANOTHER_MESSAGE: &str =
 fn outcome_role(outcome: OwnershipOutcome<'_>) -> &'static str {
     match outcome {
         OwnershipOutcome::Verified
+        | OwnershipOutcome::Connected
         | OwnershipOutcome::NotAdded(AccountRefusal::AlreadyListed)
         | OwnershipOutcome::Removed { .. } => "status",
         OwnershipOutcome::Refused(_)
+        | OwnershipOutcome::NotConnected(_)
         | OwnershipOutcome::NotAdded(_)
         | OwnershipOutcome::ScopeBusy => "alert",
     }
@@ -184,6 +229,10 @@ pub fn github_step_page(
         &[],
         verified_login,
         active_links,
+        // This page is the step as a deployment with NO GitHub application
+        // serves it: nothing here can offer what such a deployment cannot
+        // do. The accounts page is what the app serves (ADR-003 §1).
+        false,
     )
 }
 
@@ -197,6 +246,7 @@ pub fn github_accounts_page(
     notice: Option<(OwnershipOutcome<'_>, &str)>,
     accounts: &[GithubLink],
     active_links: &[LinkRecord],
+    github_connect: bool,
 ) -> String {
     let verified_login = accounts
         .iter()
@@ -209,6 +259,7 @@ pub fn github_accounts_page(
         accounts,
         verified_login,
         active_links,
+        github_connect,
     )
 }
 
@@ -219,6 +270,7 @@ fn github_page(
     accounts: &[GithubLink],
     verified_login: Option<&str>,
     active_links: &[LinkRecord],
+    github_connect: bool,
 ) -> String {
     page(
         "Prove your GitHub account",
@@ -226,6 +278,22 @@ fn github_page(
             h1 { "Prove your GitHub account is yours" }
             @if let Some((outcome, message)) = notice {
                 p role=(outcome_role(outcome)) { (message) }
+            }
+            // Proving it at GitHub itself asks nothing of her profile, so
+            // it is offered first and before the DID she would otherwise
+            // have to copy (ADR-002 §1). It is offered ONLY where this
+            // deployment has a GitHub application configured: a door that
+            // leads nowhere is worse than no door.
+            @if github_connect {
+                p {
+                    "The quickest way: sign in to GitHub and approve. OpenLore asks GitHub only \
+                     who you are — nothing about your code — and nothing has to change in your \
+                     GitHub profile."
+                }
+                form method="post" action=(CONNECT_GITHUB_ACTION) {
+                    (csrf_field(csrf_token))
+                    button type="submit" { (CONNECT_GITHUB_LABEL) }
+                }
             }
             // The copyable DID block stays: BOTH ways of proving the account
             // need it — the DID-form profile link and the bio fallback.
@@ -280,7 +348,11 @@ fn account_list(accounts: &[GithubLink], csrf_token: &str) -> Markup {
             @for account in accounts {
                 li {
                     "github.com/" (account.github_login) " — "
-                    @if account.verified {
+                    @if account.oauth.proves() {
+                        // She proved it at GitHub itself, so this row asks
+                        // nothing of her profile, whatever the profile says.
+                        "proven at GitHub"
+                    } @else if account.verified {
                         "verified"
                     } @else {
                         // Neither source proves it (ADR-ADR-002); the

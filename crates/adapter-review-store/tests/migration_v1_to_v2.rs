@@ -204,7 +204,8 @@ fn the_update_keeps_every_row_copies_links_and_backfills_sources() {
         Some(GithubLink {
             github_login: "priyaraman".into(),
             github_user_id: 4_210_001,
-            verified: true
+            verified: true,
+            oauth: ports::claim_domain::authority::OauthProof::Absent
         })
     );
     assert_eq!(store.github_link(SAM).expect("read"), None);
@@ -213,7 +214,7 @@ fn the_update_keeps_every_row_copies_links_and_backfills_sources() {
     assert_eq!(v1_rows(&path), before, "every v1 row kept as it was");
     assert_eq!(
         single(&path, "SELECT max(version) FROM schema_version"),
-        ["BigInt(2)"]
+        ["BigInt(3)"]
     );
     for table in V2_TABLES {
         single(&path, &format!("SELECT count(*) FROM {table}"));
@@ -324,7 +325,7 @@ fn a_start_cut_off_before_commit_leaves_v1_and_the_next_start_migrates() {
     drop(store);
     assert_eq!(
         single(&path, "SELECT max(version) FROM schema_version"),
-        ["BigInt(2)"]
+        ["BigInt(3)"]
     );
     assert_eq!(
         backups(dir.path()),

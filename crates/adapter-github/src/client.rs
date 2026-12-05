@@ -37,6 +37,15 @@ pub const GITHUB_TOKEN_ENV: &str = "GITHUB_TOKEN";
 /// `OPENLORE_PDS_ENDPOINT` and slice-03's `OPENLORE_PEER_PDS_ENDPOINT`).
 pub const GITHUB_API_BASE_ENV: &str = "OPENLORE_GITHUB_API_BASE";
 
+/// The real base of GitHub's own sign-in side (ADR-003 §1), which is NOT
+/// the API base: `/login/oauth/authorize` and `/login/oauth/access_token`
+/// are served on `github.com`.
+pub const DEFAULT_GITHUB_OAUTH_BASE: &str = "https://github.com";
+
+/// Env var name for the sign-in-side test seam, so an acceptance scenario
+/// drives the authorize screen and the exchange against its own GitHub.
+pub const GITHUB_OAUTH_BASE_ENV: &str = "OPENLORE_GITHUB_OAUTH_BASE";
+
 /// The adapter's auth posture, derived from the optional `GITHUB_TOKEN`.
 ///
 /// Deliberately NOT `Debug`/`Display`-deriving over the secret: the token
@@ -137,6 +146,55 @@ pub fn resolve_api_base() -> String {
         _ => DEFAULT_GITHUB_API_BASE.to_string(),
     };
     strip_trailing_slashes(raw)
+}
+
+/// Resolve the base of GitHub's sign-in side: the
+/// `OPENLORE_GITHUB_OAUTH_BASE` test seam when set + non-empty, else the
+/// real `https://github.com`. Trailing slashes stripped, as the API base is.
+pub fn resolve_oauth_base() -> String {
+    let raw = match std::env::var(GITHUB_OAUTH_BASE_ENV) {
+        Ok(base) if !base.is_empty() => base,
+        _ => DEFAULT_GITHUB_OAUTH_BASE.to_string(),
+    };
+    strip_trailing_slashes(raw)
+}
+
+/// Where to send the browser to approve an IDENTITY-ONLY authorization
+/// (ADR-003 §1): the app's id, the return address, the state it must come
+/// back with, and an EMPTY `scope`, which is what asks for no permission on
+/// her account at all. PURE.
+pub fn authorize_url(oauth_base: &str, client_id: &str, state: &str, redirect_uri: &str) -> String {
+    let base = format!(
+        "{}/login/oauth/authorize",
+        strip_trailing_slashes(oauth_base.to_string())
+    );
+    reqwest::Url::parse_with_params(
+        &base,
+        &[
+            ("client_id", client_id),
+            ("redirect_uri", redirect_uri),
+            ("state", state),
+            ("scope", ""),
+        ],
+    )
+    .map(String::from)
+    .unwrap_or(base)
+}
+
+/// Read the ONE user access token an exchange answered, strictly: a body
+/// naming an `error` is that refusal in words, and a body without a
+/// non-blank `access_token` string is contract drift. The token is returned
+/// for the caller to spend once and drop; it is never logged (the error
+/// text carries GitHub's own words, never the body). PURE.
+pub fn parse_access_token(body: &serde_json::Value) -> Result<String, String> {
+    if let Some(error) = text(body, "error") {
+        let detail = text(body, "error_description").unwrap_or_else(|| error.clone());
+        return Err(format!("GitHub refused the exchange: {error} ({detail})"));
+    }
+    match text(body, "access_token") {
+        Some(token) if !token.trim().is_empty() => Ok(token),
+        _ => Err("the exchange answered no `access_token` string".to_string()),
+    }
 }
 
 /// Strip trailing `/` so `base + "/path"` joins cleanly.

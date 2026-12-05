@@ -938,6 +938,105 @@ fn is_too_large_refusal(body: &serde_json::Value) -> bool {
         .is_some_and(|message| message.contains("too large"))
 }
 
+/// GitHub's own sign-in side (ADR-003 §1), as its own adapter beside
+/// [`GithubAdapter`]: it holds the app's OAuth client secret and NO server
+/// PAT, so by construction no request it makes can carry the PAT, and the
+/// user access token it buys is spent on ONE identity read inside
+/// [`Self::identity_of_code`] and dropped there — no field holds it and no
+/// method answers it.
+pub struct GithubIdentityOAuth {
+    /// Where the authorize screen and the exchange live (`https://github.com`
+    /// or the test seam). No trailing slash.
+    oauth_base: String,
+    /// Where the one identity read goes: the API base, not the sign-in side.
+    api_base: String,
+    /// The app's public client id.
+    client_id: String,
+    /// The app's client secret: sent ONLY in the exchange's request body,
+    /// never logged (no accessor renders it).
+    client_secret: String,
+}
+
+impl GithubIdentityOAuth {
+    /// The sign-in side bound to these bases and this app.
+    pub fn new(
+        oauth_base: impl Into<String>,
+        api_base: impl Into<String>,
+        client_id: impl Into<String>,
+        client_secret: impl Into<String>,
+    ) -> Self {
+        Self {
+            oauth_base: client::strip_trailing_slashes(oauth_base.into()),
+            api_base: client::strip_trailing_slashes(api_base.into()),
+            client_id: client_id.into(),
+            client_secret: client_secret.into(),
+        }
+    }
+
+    /// The ONE exchange: this code, named with the app's id and secret, buys
+    /// one user access token. `Accept: application/json` is what makes the
+    /// endpoint answer JSON rather than a form body.
+    async fn user_token(
+        &self,
+        http: &reqwest::Client,
+        code: &str,
+        redirect_uri: &str,
+    ) -> Result<String, GithubError> {
+        let response = http
+            .post(format!("{}/login/oauth/access_token", self.oauth_base))
+            .header(reqwest::header::ACCEPT, "application/json")
+            .form(&[
+                ("client_id", self.client_id.as_str()),
+                ("client_secret", self.client_secret.as_str()),
+                ("code", code),
+                ("redirect_uri", redirect_uri),
+            ])
+            .send()
+            .await
+            .map_err(|e| GithubError::Network(format!("the exchange with GitHub failed: {e}")))?;
+        if !response.status().is_success() {
+            return Err(GithubError::Network(format!(
+                "GitHub answered the exchange with {}",
+                response.status().as_u16()
+            )));
+        }
+        let body = json_body(response).await?;
+        client::parse_access_token(&body).map_err(GithubError::ApiShape)
+    }
+}
+
+#[async_trait]
+impl ports::GithubIdentityOAuthPort for GithubIdentityOAuth {
+    fn authorize_url(&self, state: &str, redirect_uri: &str) -> String {
+        client::authorize_url(&self.oauth_base, &self.client_id, state, redirect_uri)
+    }
+
+    async fn identity_of_code(
+        &self,
+        code: &str,
+        redirect_uri: &str,
+    ) -> Result<GithubAccountProfile, GithubError> {
+        let http = client::build_client()
+            .map_err(|e| GithubError::Network(format!("could not build HTTP client: {e}")))?;
+        // The token lives for these few lines only: one read of the account
+        // it belongs to, then it is dropped with this scope (ADR-003 §1).
+        let token = self.user_token(&http, code, redirect_uri).await?;
+        let url = format!("{}/user", self.api_base);
+        let response = http
+            .get(&url)
+            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+            .header(reqwest::header::AUTHORIZATION, format!("token {token}"))
+            .send()
+            .await
+            .map_err(|e| GithubError::Network(format!("request to GitHub failed: {e}")))?;
+        if !response.status().is_success() {
+            return Err(classify_refusal(response, "the approving account").await);
+        }
+        let body = json_body(response).await?;
+        client::parse_account_profile(&body).map_err(GithubError::ApiShape)
+    }
+}
+
 /// A 2xx body as JSON; anything else is a response-shape change.
 async fn json_body(response: reqwest::Response) -> Result<serde_json::Value, GithubError> {
     response

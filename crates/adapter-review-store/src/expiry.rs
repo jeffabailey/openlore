@@ -4,6 +4,8 @@
 
 use duckdb::Connection;
 
+use review_ports::GithubAuthRow;
+
 use crate::{db_error, StoreError};
 
 const REMOVE_AUTH_REQUEST: &str = "DELETE FROM oauth_auth_requests WHERE state = ?";
@@ -14,6 +16,18 @@ const TAKE_PLAN: &str = "DELETE FROM plans
     WHERE owner_did = ? AND plan_id = ? AND kind = ?
     RETURNING suggestion_key, plan, expires_at";
 const END_WEB_SESSION: &str = "DELETE FROM web_sessions WHERE session_hash = ? AND owner_did = ?";
+
+/// A GitHub authorization leaves the store as it is answered (ADR-003 §2):
+/// taken exactly once, by the ONE return that carries its state.
+const TAKE_GITHUB_AUTH: &str = "DELETE FROM github_auth_requests
+    WHERE state_hash = ?
+    RETURNING purpose, owner_did_expected, expires_at";
+
+/// The authorizations of ONE owner (and the ownerless sign-in rows, which
+/// name no owner to be scoped to) that are no longer answerable.
+const SWEEP_GITHUB_AUTH: &str = "DELETE FROM github_auth_requests
+    WHERE expires_at <= to_timestamp(?)
+      AND (owner_did_expected = ? OR owner_did_expected IS NULL)";
 
 pub(crate) fn remove_auth_request(conn: &Connection, state: &str) -> Result<(), StoreError> {
     conn.execute(REMOVE_AUTH_REQUEST, [state])
@@ -58,4 +72,35 @@ pub(crate) fn take_plan(
         })
         .map_err(db_error)?;
     rows.next().transpose().map_err(db_error)
+}
+
+/// Remove and return the authorization `state_hash` names, if any.
+pub(crate) fn take_github_auth(
+    conn: &Connection,
+    state_hash: &str,
+) -> Result<Option<GithubAuthRow>, StoreError> {
+    let mut statement = conn.prepare(TAKE_GITHUB_AUTH).map_err(db_error)?;
+    let mut rows = statement
+        .query_map([state_hash], |row| {
+            Ok(GithubAuthRow {
+                purpose: row.get(0)?,
+                owner_did_expected: row.get(1)?,
+                expires_at: crate::scan_runs::unix_secs_of(&row.get::<_, duckdb::types::Value>(2)?)
+                    .unwrap_or_default(),
+            })
+        })
+        .map_err(db_error)?;
+    rows.next().transpose().map_err(db_error)
+}
+
+/// Forget the authorizations of this owner that `now` has left behind. A
+/// sign-in names no owner, so those rows are swept by whoever starts one.
+pub(crate) fn sweep_github_auth(
+    conn: &Connection,
+    owner_did_expected: Option<&str>,
+    now: i64,
+) -> Result<(), StoreError> {
+    conn.execute(SWEEP_GITHUB_AUTH, duckdb::params![now, owner_did_expected])
+        .map(drop)
+        .map_err(db_error)
 }

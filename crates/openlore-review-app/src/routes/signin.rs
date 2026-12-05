@@ -19,7 +19,8 @@ use sha2::{Digest, Sha256};
 use crate::http::{App, PageRequest, Reply};
 use crate::limiter::unix_now_secs;
 use crate::routes::{
-    github, github_link, imports, profile, publish, repos, retract, review, scan, settings, share,
+    github, github_link, github_oauth, imports, profile, publish, repos, retract, review, scan,
+    settings, share,
 };
 use crate::wiring::{emit, observe, Counted, LogEvent};
 
@@ -38,6 +39,10 @@ pub(crate) enum PageRoute {
     SignOut,
     GithubStep,
     VerifyGithub,
+    /// She asks to prove an account at GitHub itself (ADR-002 §1).
+    ConnectGithub,
+    /// GitHub sends her back with her answer (ADR-003 §2).
+    GithubReturn,
     PreviewLink,
     PublishLink,
     RemoveAccountConfirm,
@@ -76,6 +81,8 @@ pub(crate) fn page_route(method: &Method, path: &str) -> Option<PageRoute> {
         ("POST", "/signout") => Some(PageRoute::SignOut),
         ("GET", "/github") => Some(PageRoute::GithubStep),
         ("POST", "/github") => Some(PageRoute::VerifyGithub),
+        ("POST", views::CONNECT_GITHUB_ACTION) => Some(PageRoute::ConnectGithub),
+        ("GET", "/github/oauth/callback") => Some(PageRoute::GithubReturn),
         ("POST", "/github/link") => Some(PageRoute::PreviewLink),
         ("POST", views::LINK_CONFIRM_ACTION) => Some(PageRoute::PublishLink),
         ("POST", views::REMOVE_ACCOUNT_ACTION) => Some(PageRoute::RemoveAccountConfirm),
@@ -113,6 +120,7 @@ pub(crate) async fn handle(app: &Arc<App>, route: PageRoute, request: &PageReque
         PageRoute::SignIn if same_origin => begin_sign_in(app, request).await,
         PageRoute::SignOut if same_origin => sign_out(app, request),
         PageRoute::VerifyGithub if same_origin => github::verify(app, request).await,
+        PageRoute::ConnectGithub if same_origin => github_oauth::start_connect(app, request).await,
         PageRoute::PreviewLink if same_origin => github_link::preview_link(app, request).await,
         PageRoute::PublishLink if same_origin => github_link::publish_link(app, request).await,
         PageRoute::RemoveAccountConfirm if same_origin => {
@@ -144,6 +152,7 @@ pub(crate) async fn handle(app: &Arc<App>, route: PageRoute, request: &PageReque
         PageRoute::SignIn
         | PageRoute::SignOut
         | PageRoute::VerifyGithub
+        | PageRoute::ConnectGithub
         | PageRoute::PreviewLink
         | PageRoute::PublishLink
         | PageRoute::RemoveAccountConfirm
@@ -168,6 +177,10 @@ pub(crate) async fn handle(app: &Arc<App>, route: PageRoute, request: &PageReque
         PageRoute::Settings => settings::settings(app, request),
         PageRoute::ForgetMePreview => settings::forget_me_preview(app, request),
         PageRoute::PdsReturn => pds_return(app, request).await,
+        // GitHub's redirect carries no `Origin`, as the PDS return does
+        // not: what makes it hers is the state the browser carries, not
+        // the header (ADR-003 §2).
+        PageRoute::GithubReturn => github_oauth::callback(app, request).await,
         PageRoute::Review => review::review(app, request),
         PageRoute::GithubStep => github::github_step(app, request).await,
         PageRoute::ScanStatus => scan::scan_status(app, request),
@@ -378,7 +391,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn sha256_hex(text: &str) -> String {
+pub(crate) fn sha256_hex(text: &str) -> String {
     hex(&Sha256::digest(text.as_bytes()))
 }
 

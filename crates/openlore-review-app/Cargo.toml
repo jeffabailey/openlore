@@ -141,6 +141,28 @@ name = "review_app_repos_and_accounts_fixture"
 path = "../../tests/acceptance/review_app_repos_and_accounts_fixture.rs"
 harness = true
 
+# github-and-atproto-sign-in S1 (DISTILL 2026-12-05; ADR-002/003/004): proving
+# a GitHub account by signing in to GitHub instead of by editing a profile, and
+# publishing from its repo with nothing in the profile naming a DID.
+[[test]]
+name = "review_app_github_connect"
+path = "../../tests/acceptance/review_app_github_connect.rs"
+harness = true
+
+# Contract test T7: everything a person has survives the build that reads her
+# file next.
+[[test]]
+name = "review_app_store_v3_migration"
+path = "../../tests/acceptance/review_app_store_v3_migration.rs"
+harness = true
+
+# The frozen v2 store regenerator — its own target so scenario runs never
+# include it (env-gated; refuses unless this build writes schema v2).
+[[test]]
+name = "review_app_store_v2_fixture"
+path = "../../tests/acceptance/review_app_store_v2_fixture.rs"
+harness = true
+
 # owner-only-signing (DISTILL 2026-10-20): the slice-4 remainder — the share
 # draft quotes only claims whose authority still holds (UC-21). `#[ignore]`d
 # pending DELIVER; the rest of slice 4 shipped with review-app-repos-and-accounts.

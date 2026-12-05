@@ -15,6 +15,10 @@ const AUTHORITY_EVIDENCE_CRATES: &[&str] = &[
 /// U-OOS-D9).
 const AUTHORITY_EVIDENCE_TYPES: &[&str] = &[
     "RepoFacts",
+    // github-and-atproto-sign-in: the owner tier decides from the recorded
+    // GitHub connection too (ADR-002 §1), so building one is building
+    // evidence — see EVIDENCE_TYPE_HOMES for where it may be built.
+    "OauthProof",
     "GithubAccountProfile",
     // github-proof-social-accounts: the second source the owner tier decides
     // from is evidence too (ADR-ADR-002, the ADR-089 §6 rule extended).
@@ -28,6 +32,22 @@ const AUTHORITY_EVIDENCE_TYPES: &[&str] = &[
     "AuthorityFileSeen",
     "ServedRepoObservation",
 ];
+
+/// Evidence whose ONE producer is not in [`AUTHORITY_EVIDENCE_CRATES`]: the
+/// type, and the single crate that may build it. A recorded GitHub
+/// connection is read from the review store's own row (ADR-002 §1, D9), so
+/// that adapter is its home — and that is the only thing it may build, as
+/// it is not on the general allowlist.
+const EVIDENCE_TYPE_HOMES: &[(&str, &str)] = &[("OauthProof", "crates/adapter-review-store/")];
+
+/// Whether `rel_path` is the home of the evidence `built` names. `built` is
+/// the rendered construction (`` `OauthProof::of(..)` ``), so the type is
+/// matched inside it rather than as a bare segment.
+fn built_at_home(rel_path: &str, built: &str) -> bool {
+    EVIDENCE_TYPE_HOMES
+        .iter()
+        .any(|(ty, home)| rel_path.starts_with(home) && built.contains(ty))
+}
 
 /// The evidence a path builds: `Type` or `Type::Variant` when either names
 /// an evidence type (`Variant` only when the variant itself is capitalised,
@@ -139,6 +159,7 @@ pub fn classify_authority_evidence(rel_path: &str, source: &str) -> Vec<String> 
     collector
         .built
         .into_iter()
+        .filter(|built| !built_at_home(rel_path, built))
         .map(|built| {
             format!(
                 "authority_evidence_only_from_adapters: {rel_path}: builds {built} — only \

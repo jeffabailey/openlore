@@ -15,13 +15,14 @@ use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
-use ports::{GithubPort, IdentityLookupPort, RepoListingPort};
+use ports::{GithubIdentityOAuthPort, GithubPort, IdentityLookupPort, RepoListingPort};
 use review_domain::signin::PermissionMode;
 use review_ports::{
-    AccountListingNote, AccountStatusWrite, ForgetPort, GithubAccountsWrite, GithubLinkPort,
-    ImportedReposRead, ImportedReposWrite, KpiCounterPort, OAuthPort, PublishPlanPort,
-    RepoChoiceRead, RepoChoiceWrite, ReviewStateRead, ReviewStateWrite, ScanPlanRead, ScanRunPort,
-    ScopeMovePort, ScopeRemovalPort, SessionPort, UserRepoReadPort, UserRepoWritePort,
+    AccountListingNote, AccountStatusWrite, ForgetPort, GithubAccountsWrite, GithubAuthRequestPort,
+    GithubLinkPort, ImportedReposRead, ImportedReposWrite, KpiCounterPort, OAuthPort,
+    PublishPlanPort, RepoChoiceRead, RepoChoiceWrite, ReviewStateRead, ReviewStateWrite,
+    ScanPlanRead, ScanRunPort, ScopeMovePort, ScopeRemovalPort, SessionPort, UserRepoReadPort,
+    UserRepoWritePort,
 };
 use scraper_domain::SignalPredicateMapping;
 use tokio::net::TcpListener;
@@ -77,6 +78,11 @@ pub(crate) struct App {
     pub(crate) oauth: Arc<dyn OAuthPort>,
     pub(crate) sessions: Arc<dyn SessionPort>,
     pub(crate) github: Arc<dyn GithubPort>,
+    /// GitHub's own sign-in side (ADR-003 §1), where this deployment has a
+    /// GitHub application; `None` means it offers no GitHub door.
+    pub(crate) github_oauth: Option<Arc<dyn GithubIdentityOAuthPort>>,
+    /// The GitHub authorizations in flight (ADR-003 §2).
+    pub(crate) github_auth: Arc<dyn GithubAuthRequestPort>,
     pub(crate) links: Arc<dyn GithubLinkPort>,
     /// Held by the GitHub step's route only (add and verify again).
     pub(crate) accounts_write: Arc<dyn GithubAccountsWrite>,

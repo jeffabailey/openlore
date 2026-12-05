@@ -144,6 +144,16 @@ impl std::fmt::Display for ConfigError {
     }
 }
 
+/// Env var naming GitHub's sign-in side; the test seam of the scenarios
+/// that drive an authorize screen (ADR-003 §1).
+pub(crate) const GITHUB_OAUTH_BASE_VAR: &str = "OPENLORE_GITHUB_OAUTH_BASE";
+
+/// Env var naming the GitHub application this deployment is.
+pub(crate) const GITHUB_OAUTH_CLIENT_ID_VAR: &str = "GITHUB_OAUTH_CLIENT_ID";
+
+/// The secrets file holding that application's client secret.
+pub(crate) const GITHUB_OAUTH_CLIENT_SECRET_FILE: &str = "github-oauth-client-secret";
+
 /// The validated environment configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AppConfig {
@@ -168,6 +178,13 @@ pub(crate) struct AppConfig {
     pub(crate) secrets_dir: PathBuf,
     pub(crate) oauth_scopes: String,
     pub(crate) github_api_base: String,
+    /// GitHub's own SIGN-IN side (ADR-003 §1), which is not the API base:
+    /// `github.com/login/oauth/*` in production.
+    pub(crate) github_oauth_base: String,
+    /// The application GitHub knows this deployment as, when one is
+    /// configured. Absent means this deployment offers no GitHub sign-in
+    /// door at all; its secret is the `github-oauth-client-secret` file.
+    pub(crate) github_oauth_client_id: Option<String>,
     /// PLC directory base for sign-in's DID lookups.
     pub(crate) plc_url: String,
     /// `resolveHandle` base for sign-in's handle lookups.
@@ -245,6 +262,8 @@ pub(crate) fn parse_config(
             .unwrap_or(DEFAULT_OAUTH_SCOPES)
             .to_string(),
         github_api_base: url("OPENLORE_GITHUB_API_BASE", "https://api.github.com")?,
+        github_oauth_base: url(GITHUB_OAUTH_BASE_VAR, "https://github.com")?,
+        github_oauth_client_id: get(GITHUB_OAUTH_CLIENT_ID_VAR).map(str::to_string),
         plc_url: url("REVIEW_APP_PLC_URL", "https://plc.directory")?,
         handle_resolver_url: url("REVIEW_APP_HANDLE_RESOLVER_URL", "https://bsky.social")?,
         atproto_address_policy: atproto_address_policy(policy),
@@ -398,6 +417,10 @@ pub(crate) struct RawSecrets {
     pub(crate) client_jwk: Option<String>,
     pub(crate) data_key: Option<String>,
     pub(crate) github_token: Option<String>,
+    /// The GitHub application's client secret (ADR-003 §1). Optional here:
+    /// whether it is REQUIRED depends on the configured client id, which
+    /// this pure parser does not see — `wiring::wire` pairs the two.
+    pub(crate) github_oauth_client_secret: Option<String>,
     pub(crate) log_salt: Option<String>,
 }
 
@@ -407,6 +430,8 @@ pub(crate) struct Secrets {
     pub(crate) client_jwk: String,
     pub(crate) data_key: DataKeyMaterial,
     pub(crate) github_token: GithubToken,
+    /// The GitHub application's client secret, when the file holds one.
+    pub(crate) github_oauth_client_secret: Option<GithubToken>,
 }
 
 /// Validate the secrets (pure, total). Every secret is required.
@@ -425,6 +450,11 @@ pub(crate) fn parse_secrets(raw: RawSecrets) -> Result<Secrets, ConfigError> {
         client_jwk,
         data_key: parse_data_key("data-key", &data_key)?,
         github_token: GithubToken(github_token),
+        github_oauth_client_secret: raw
+            .github_oauth_client_secret
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+            .map(GithubToken),
     })
 }
 
@@ -749,6 +779,10 @@ mod tests {
                 client_jwk: jwk.then(|| "{}".to_string()),
                 data_key: key.then(|| r#"{"kid":"d1","key":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="}"#.to_string()),
                 github_token: token.then(|| "ghp_x".to_string()),
+                // Optional by itself: `wiring::github_sign_in_side` pairs
+                // it with the configured client id, which this parser does
+                // not see, so its absence never refuses the secrets.
+                github_oauth_client_secret: None,
                 log_salt: salt.then(|| "salt".to_string()),
             };
             let expected = [(jwk, "client-jwk"), (key, "data-key"), (token, "github-token"), (salt, "log-salt")]

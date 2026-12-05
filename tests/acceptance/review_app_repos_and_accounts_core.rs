@@ -553,6 +553,10 @@ fn sut_may_sign(
             bio: bio.as_deref(),
             social_accounts: &listed_accounts,
             resolutions: &answers,
+            // This view reads the PROFILE only; a GitHub connection is a
+            // stored fact of this owner's account, which this projection
+            // does not carry.
+            oauth: ports::claim_domain::authority::OauthProof::Absent,
         },
         ProfileReadView::Unreachable => OwnerProofRead::Unfinished,
     };
