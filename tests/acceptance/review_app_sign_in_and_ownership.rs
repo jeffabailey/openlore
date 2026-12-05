@@ -16,6 +16,11 @@ mod review_app;
 
 use openlore_test_support::{ConsentPosture, ProfileFlaw, TokenPosture};
 use review_app::*;
+// The app's own words for a sign-in that did not work, looked up by the case
+// they belong to: no test here pins what a person reads, so the message a
+// scenario expects is the one production chose for that case, whatever it says.
+use review_domain::signin::SignInFailure;
+use review_domain::views::sign_in_failure_message;
 
 // =============================================================================
 // US-BRA-000 — reachable at a public address Bluesky can trust
@@ -179,7 +184,8 @@ fn dmitri_signs_in_through_his_self_hosted_pds() {
 /// Scenario: A mistyped handle gets a helpful message
 ///   Given no account has the handle "priyaramen.bsky.social"
 ///   When Priya tries to sign in with it
-///   Then she sees "We couldn't find that Bluesky handle. Check the spelling."
+///   Then she is told, in the app's own words for a handle nobody answers for,
+///        that the sign-in did not work, and is asked for a handle again
 ///   And no authorization was started anywhere and she holds no session
 /// ```
 #[test]
@@ -187,15 +193,21 @@ fn a_mistyped_handle_gets_a_helpful_message_and_starts_nothing() {
     let world = ReviewWorld::new();
     let mut browser = world.browser();
     when_signs_in_with_handle(&mut browser, MISTYPED_HANDLE);
+    let for_a_handle_nobody_answers_for = sign_in_failure_message(SignInFailure::HandleNotFound);
     assert!(
-        shows_a_refusal(&browser.page) && offers_atproto_sign_in(&browser.page),
+        browser.page.shows(for_a_handle_nobody_answers_for)
+            && shows_a_refusal(&browser.page)
+            && offers_atproto_sign_in(&browser.page),
         "WHAT: a handle nobody answers for was not refused in a way she can \
-         see: the page carries no message marked as an alert, or does not ask \
-         her for a handle again.\n\
-         WHY: a mistyped handle must tell her it did not work and leave her \
-         able to try again, instead of failing silently or stranding her.\n\
+         use: the page does not carry the app's own message for that case, \
+         marked as an alert, with a handle field offered again.\n\
+         WHY: she must be told what went wrong with the handle she typed, not \
+         told something else went wrong, and must be left able to try again \
+         instead of failing silently or being stranded.\n\
          HOW: answer such a sign-in with the start page, its handle field and \
-         a message that says what went wrong.\n--- page ---\n{}",
+         the message that belongs to a handle nobody answers for.\n\
+         --- expected ---\n{for_a_handle_nobody_answers_for}\n\
+         --- page ---\n{}",
         browser.page.text()
     );
     assert!(world.atproto.authorizations().is_empty());
