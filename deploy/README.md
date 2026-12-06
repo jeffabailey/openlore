@@ -387,7 +387,9 @@ After any later replacement, this is also where both apps come back:
   `client-jwk` (`openlore-review-app gen-client-jwk`), `data-key`
   (`{"kid":"d1","key":"<base64 32 bytes>"}`, key from `head -c32 /dev/urandom | base64`),
   `github-token` (fine-grained, public repositories read-only, no permissions; note its expiry)
-  and `log-salt` (`openssl rand -base64 32`).
+  and `log-salt` (`openssl rand -base64 32`). Optional: `github-oauth-client-secret`, with
+  `GITHUB_OAUTH_CLIENT_ID` in `review-app/host/compose.yaml`, to turn on GitHub sign-in
+  (`DEPLOYMENT.md`, *Turn on GitHub sign-in*).
 - Indexer: put the production DID list (at least 2 PDS hosts) in
   `/openlore/prod/indexer/repo-dids` (`deploy/indexer/README.md` section 5) and read it back with
   `aws ssm get-parameter`.
