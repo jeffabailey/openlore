@@ -654,11 +654,11 @@ Priya has proved her GitHub account and her queue is full. Somebody else is at G
 ```
 
 ```text
-Both times he is signed in to nothing: his browser holds no cookie of the app, no queue opens for him, and the page asks him for an ATProto handle instead. After each attempt, Priya's accounts and her queue are exactly as they were.
+Both times he is signed in to nothing: his browser holds no cookie of the app, no queue opens for him, and the page asks him for an ATProto handle instead. Both times the page also tells him why, carrying the app's own message for a GitHub account no account here is connected to, marked as a message he is meant to read. After each attempt, Priya's accounts and her queue are exactly as they were.
 ```
 
 ```text
-A GitHub account nobody has connected opens nobody's account, however often it is tried, and takes nothing from the person whose work is already there.
+A GitHub account nobody has connected opens nobody's account, however often it is tried, and the person is told why instead of being left on a page that looks as if his sign-in vanished.
 ```
 
 ##### Disposition
@@ -668,7 +668,7 @@ Tested
 tests\/acceptance\/review\_app\_github\_sign\_in\.rs\:\:a\_github\_account\_nobody\_has\_connected\_opens\_no\_account
 
 ```text
-A refusal that came from not being able to read who he is at GitHub at all, rather than from no account holding his GitHub account, would also pass: the row reads the refusal, not its reason. A build that left something behind on the first refusal and still refused the second would pass as well, as long as nothing it left behind ever opens a session or shows on her pages; what the second attempt rules out is exactly the half-made record that the next attempt completes.
+The message is looked up by its case, not written out, so what it says is still nobody's test to pin and a reader judges the words. A build that left something behind on the first refusal and still refused the second would pass as well, as long as nothing it left behind ever opens a session or shows on her pages; what the second attempt rules out is exactly the half-made record that the next attempt completes. The page he is given is shown in the run, labelled with which attempt it belongs to, so a reader sees what he read.
 ```
 
 ###### Obligations

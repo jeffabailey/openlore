@@ -35,6 +35,7 @@ use super::world::{
     when_confirms_publish, when_opens_retract_preview, when_opens_share_preview,
     when_previews_approval, when_scan_finishes, when_signs_out, when_verifies_github, ReviewWorld,
 };
+use review_domain::signin::SignInFailure;
 
 /// The action the GitHub page offers to prove an account through GitHub.
 pub const CONNECT_GITHUB: &str = "Connect GitHub";
@@ -186,8 +187,8 @@ pub fn given_github_account_connected(world: &GithubSignInWorld, persona: Person
 
 /// What the GitHub page says about one account, in her own words: the item
 /// that names it, with everything the page asks of her for it.
-pub fn standing_of_account(page: &Page, login: &str) -> String {
-    super::world::show("her GitHub page", page);
+pub fn standing_of_account(whose: &str, page: &Page, login: &str) -> String {
+    super::world::show(&format!("the GitHub page {whose}"), page);
     let name = format!("github.com/{login}");
     html::elements(&page.html, "li")
         .into_iter()
@@ -267,7 +268,7 @@ pub fn then_github_asks_only_who_she_is(github_sign_in: &FakeGithubOauth, page: 
 /// profile link.
 pub fn then_the_account_is_hers_with_nothing_left_to_prove(page: &Page, persona: Persona) {
     let login = persona.github_login();
-    let standing = standing_of_account(page, login).to_lowercase();
+    let standing = standing_of_account("she is reading", page, login).to_lowercase();
     assert!(
         ["verified", "proven", "connected"]
             .iter()
@@ -541,10 +542,43 @@ pub fn then_asked_to_sign_in_with_atproto_first(tried: &str, page: &Page) {
     );
 }
 
-/// THEN this browser holds no session and is asked for an ATProto handle.
-pub fn then_signed_in_to_nothing(browser: &mut Browser) {
+/// THEN the page tells him why the sign-in did not work: it carries the app's
+/// own message for a GitHub account no account here is connected to, marked as
+/// a message he is meant to read. The words are production's, looked up by the
+/// case, so this holds whatever they say.
+pub fn then_told_that_github_account_opens_nothing(whose: &str, browser: &mut Browser) {
     let page = browser.open("/").clone();
-    super::world::show("the page a refused sign-in leaves him on", &page);
+    super::world::show(&format!("{whose}: what he is told after approving"), &page);
+    let for_an_account_nobody_connected =
+        review_domain::views::sign_in_failure_message(SignInFailure::GithubNotConnected);
+    assert!(
+        page.shows(for_an_account_nobody_connected) && super::world::shows_a_refusal(&page),
+        "WHAT: after approving at GitHub with an account nobody here has \
+         connected, the page says nothing about it: it carries neither the \
+         app's own message for that case nor any message marked as one he is \
+         meant to read.\n\
+         WHY: he proved a GitHub account and was given nothing; without being \
+         told that no account here is connected to it, he cannot tell a \
+         refusal from a page that lost his sign-in, and does not know that \
+         signing in with his ATProto handle and connecting the account is what \
+         he must do.\n\
+         HOW: answer such a return with the start page carrying that \
+         message.\n\
+         --- expected ---\n{for_an_account_nobody_connected}\n\
+         --- page {} ({}) ---\n{}",
+        page.url,
+        page.status,
+        page.text()
+    );
+}
+
+/// THEN this browser holds no session and is asked for an ATProto handle.
+pub fn then_signed_in_to_nothing(whose: &str, browser: &mut Browser) {
+    let page = browser.open("/").clone();
+    super::world::show(
+        &format!("{whose}: the page a refused sign-in leaves on"),
+        &page,
+    );
     then_asked_to_sign_in_with_atproto_first("sign in with that GitHub account", &page);
     assert!(
         !has_session(browser),
@@ -708,6 +742,12 @@ pub fn then_each_was_asked_for_atproto_sign_in_first(attempts: &[Attempt]) {
     );
     for attempt in attempts {
         let tried = attempt.tried.in_her_words();
+        if let Some(answer) = attempt.answer.as_ref() {
+            super::world::show(
+                &format!("her GitHub browser: the page she is given when she tries to {tried}"),
+                answer,
+            );
+        }
         let page = attempt.answer.as_ref().unwrap_or_else(|| {
             panic!(
                 "WHAT: the app offered her no way to {tried} at all.\n\
@@ -901,8 +941,8 @@ pub fn account_of(persona: Persona) -> Account {
 
 /// THEN the session this browser holds opens nothing any more: it is asked to
 /// sign in again, with her ATProto account.
-pub fn then_her_browser_opens_nothing(browser: &mut Browser) {
-    super::world::show("the page this browser now opens", &browser.page);
+pub fn then_her_browser_opens_nothing(which: &str, browser: &mut Browser) {
+    super::world::show(&format!("{which}: the page it holds now"), &browser.page);
     assert!(
         !has_session(browser),
         "WHAT: this browser still opens her account.\n\
@@ -912,6 +952,7 @@ pub fn then_her_browser_opens_nothing(browser: &mut Browser) {
         browser.page.text()
     );
     let page = browser.open("/").clone();
+    super::world::show(&format!("{which}: what it opens now"), &page);
     then_asked_to_sign_in_with_atproto_first("open her queue again", &page);
 }
 

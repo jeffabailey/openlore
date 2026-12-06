@@ -365,12 +365,12 @@
 "obligations": [
 "L5"
 ],
-"still_passes_if": "F593",
+"still_passes_if": "F761",
 "test": "tests/acceptance/review_app_github_sign_in.rs::a_github_account_nobody_has_connected_opens_no_account"
 },
-"expected": "F591",
+"expected": "F759",
 "stimulus": "F590",
-"user_result": "F592"
+"user_result": "F760"
 },
 {
 "covers": [
@@ -735,7 +735,7 @@
 "C": 4,
 "D": 19,
 "E": 15,
-"F": 758,
+"F": 761,
 "K": 19,
 "L": 11,
 "N": 8,
@@ -4184,9 +4184,6 @@
 "F589": "No public surface hands one browser another browser's session. A scenario can see that her own browser carries a different session afterwards, which it does, but it cannot present the old one again: the browser of this harness only ever sends back what the app gave it, and the browser itself is not an oracle support this role may change.",
 "F59": "Builds WebSession from a row and consumes the NewWebSession sum; both change in this commit.",
 "F590": "Priya has proved her GitHub account and her queue is full. Somebody else is at GitHub now: Sam, whose GitHub account no one has connected to any ATProto account. He presses the GitHub sign-in and approves at GitHub, and then presses it and approves again in the same browser.",
-"F591": "Both times he is signed in to nothing: his browser holds no cookie of the app, no queue opens for him, and the page asks him for an ATProto handle instead. After each attempt, Priya's accounts and her queue are exactly as they were.",
-"F592": "A GitHub account nobody has connected opens nobody's account, however often it is tried, and takes nothing from the person whose work is already there.",
-"F593": "A refusal that came from not being able to read who he is at GitHub at all, rather than from no account holding his GitHub account, would also pass: the row reads the refusal, not its reason. A build that left something behind on the first refusal and still refused the second would pass as well, as long as nothing it left behind ever opens a session or shows on her pages; what the second attempt rules out is exactly the half-made record that the next attempt completes.",
 "F594": "Not a target after all: forgetting the account needs ATProto authority, and that need is one row of the route-authority table in routes/signin.rs, not an edit to this file. The route table being the single place a per-route need is expressed is exactly why; the earlier row was my own duplicate of a decision already made elsewhere.\n",
 "F595": "NewWebSession becomes a two-case sum, WebSession carries the authority and the opening GitHub account, and the accounts reader gains oauth_connected_owner: the one read that answers which DID an OAuth-connected GitHub id belongs to. That read is a method on the existing accounts reader, not a new port: it asks the same question about the same table as the reads already there.\n",
 "F596": "Extended on the REPLY side, not the request side: a reply carries an ordered list of Set-Cookie headers instead of at most one, so a single reply can start the new session and clear the spent state binding in the same response. Without the list, the step-up and the GitHub return would each need two round trips or would leave a spent binding in the browser. The request side already carried the cookies it needed.\n",
@@ -4331,7 +4328,10 @@
 "F756": "Remove and forget differ in what the captures establish about ending the GitHub-opened sessions. In github-access-removed/being_forgotten_ends_every_session_and_leaves_nothing_of_hers the GitHub-opened browser is shown twice under the label \"the page this browser now opens\": first /review (200) with the full signed-in queue, then / (200) with the plain landing page and no \"Signed in as\" line - the session ended and the browser is signed in to nothing. In github-access-removed/removing_her_github_account_ends_the_sessions_it_opened the same label appears twice and both captures are /review (200) carrying the full signed-in queue, \"Signed in as @priyaraman.bsky.social GitHub: github.com/priyaraman (verified) ... 5 new suggestions 3 repos read\"; no capture in that scenario shows a signed-out page for a GitHub-opened browser. The ATProto browser in that scenario shows \"priyaraman OK - priya-tidal OK\" before and \"GitHub: github.com/priya-tidal (verified) ... priya-tidal OK\" after, so the removal of the priyaraman link did happen between those two captures, but the two GitHub-browser captures sit between them without a marker of which side of the removal each belongs to. The two readings - captures taken before the removal, or sessions that survived it - cannot be told apart from the public output, and the suite passes either way. Both scenarios do establish the sign-in half: after the removal and after the forget, GitHub sign-in with that account opens nothing (see the refusal captures).\n",
 "F757": "Sign-in with a handle on a server other than Bluesky (any-atproto-server/a_handle_another_atproto_server_answers_for_signs_in_to_his_own_account). The page his sign-in lands him on is http://127.0.0.1:61599/review (200): \"Your review queue ... Signed in as @rudy.blacksky.app Before anything is scanned, verify that your GitHub account is yours. Verify GitHub ownership Sign out Choose repos Settings\". A handle whose domain is not bsky.social completed sign-in and landed in an account named by his own handle, so the sign-in path does not admit Bluesky-served handles only. Stated plainly: this observation used a stand-in. Everything in the capture is served from 127.0.0.1, so the ATProto server that answered for blacksky.app was a local stand-in, not the real Blacksky deployment; no capture reaches a third-party host. One stand-in server does not establish \"any server\", and the suite holds exactly one such scenario.\n",
 "F758": "Public projection is empty: \"nwdes examine read --workspace <ws>\" with no path and with \".\" both print nothing, and the workspace holds only empty public/ and scratch/ directories. No public document, product brief, sign-in page prose or charter was available to read, so every observation here is my own probe of the declared console script review-app-oracle.\n",
+"F759": "Both times he is signed in to nothing: his browser holds no cookie of the app, no queue opens for him, and the page asks him for an ATProto handle instead. Both times the page also tells him why, carrying the app's own message for a GitHub account no account here is connected to, marked as a message he is meant to read. After each attempt, Priya's accounts and her queue are exactly as they were.",
 "F76": "review_ports::ScopeRemovalPort and review_ports::ForgetPort — removal and purge, which now also end the sessions an account opened",
+"F760": "A GitHub account nobody has connected opens nobody's account, however often it is tried, and the person is told why instead of being left on a page that looks as if his sign-in vanished.",
+"F761": "The message is looked up by its case, not written out, so what it says is still nobody's test to pin and a reader judges the words. A build that left something behind on the first refusal and still refused the second would pass as well, as long as nothing it left behind ever opens a session or shows on her pages; what the second attempt rules out is exactly the half-made record that the next attempt completes. The page he is given is shown in the run, labelled with which attempt it belongs to, so a reader sees what he read.",
 "F77": "review_ports::SecretStorePort — the sealed in-flight authorization rows",
 "F78": "ports::GithubIdentityOAuthPort (new) — the GitHub authorize URL and the one identity exchange",
 "F79": "ports::GithubPort — the public GitHub reads the ownership proof already makes",

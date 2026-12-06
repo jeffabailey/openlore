@@ -71,7 +71,8 @@ fn signing_in_with_github_opens_the_account_she_proved_it_for() {
 ///   Given Priya proved github.com/priyaraman and her queue holds her suggestions
 ///   And Sam is the person signed in at GitHub now, with an account no one has connected
 ///   When Sam presses Sign in with GitHub and approves at GitHub, and then does it again
-///   Then both times he is signed in to nothing and is asked for an ATProto handle instead
+///   Then both times he is signed in to nothing, is told that no account here is
+///        connected to that GitHub account, and is asked for an ATProto handle instead
 ///   And everything of Priya's is exactly as it was, both times
 /// ```
 #[test]
@@ -85,13 +86,15 @@ fn a_github_account_nobody_has_connected_opens_no_account() {
     let mut his = world.app.browser();
     when_asks_to_sign_in_with_github(&mut his);
     when_approves_at_github(&mut his);
-    then_signed_in_to_nothing(&mut his);
+    then_signed_in_to_nothing("Sam's browser, first attempt", &mut his);
+    then_told_that_github_account_opens_nothing("Sam's browser, first attempt", &mut his);
     then_nothing_of_hers_changed(&mut hers, &her_accounts, &waiting_for_her);
 
     when_asks_to_sign_in_with_github(&mut his);
     when_approves_at_github(&mut his);
 
-    then_signed_in_to_nothing(&mut his);
+    then_signed_in_to_nothing("Sam's browser, second attempt", &mut his);
+    then_told_that_github_account_opens_nothing("Sam's browser, second attempt", &mut his);
     then_nothing_of_hers_changed(&mut hers, &her_accounts, &waiting_for_her);
 }
 
@@ -234,6 +237,10 @@ fn a_session_she_opened_with_github_still_runs_her_review_queue() {
          HOW: let a session opened with GitHub see her queue."
     );
     when_declines(&mut browser, priya::QUILL_DOCS_DOCUMENTATION_FIRST);
+    show(
+        "her GitHub browser: the page after she turned a suggestion down",
+        &browser.page,
+    );
     let after_declining = pending_on_queue(&mut browser);
     assert!(
         !after_declining.contains(&priya::QUILL_DOCS_DOCUMENTATION_FIRST.phrase()),
@@ -241,6 +248,10 @@ fn a_session_she_opened_with_github_still_runs_her_review_queue() {
          WHY: turning a suggestion down is hers to do with GitHub alone; \
          nothing of hers is published by it.\n\
          HOW: let a session opened with GitHub decline a suggestion."
+    );
+    show(
+        "her GitHub browser: her queue as a GitHub session reads it",
+        &browser.page,
     );
     let preview = when_edits_and_previews(
         &mut browser,

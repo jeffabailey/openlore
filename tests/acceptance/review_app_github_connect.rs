@@ -119,12 +119,20 @@ fn a_second_return_for_the_same_approval_connects_nothing_more() {
     when_approves_at_github(&mut browser);
     then_the_account_is_hers_with_nothing_left_to_prove(&browser.page, Persona::Priya);
     let login = Persona::Priya.github_login();
-    let before = standing_of_account(browser.open("/github"), login);
+    let before = standing_of_account(
+        "in her own browser, after her connect",
+        browser.open("/github"),
+        login,
+    );
 
     when_approves_again_at_github(&mut browser, &screen);
 
     then_who_she_is_was_read_once(&world);
-    let after = standing_of_account(browser.open("/github"), login);
+    let after = standing_of_account(
+        "in her own browser, after she approved again",
+        browser.open("/github"),
+        login,
+    );
     assert_eq!(
         after, before,
         "WHAT: what the page says about github.com/{login} changed on a second \
@@ -253,16 +261,30 @@ fn another_person_cannot_take_over_an_account_already_proven() {
     let world = given_github_can_be_connected(Persona::Priya);
     let login = Persona::Priya.github_login();
     let mut priya = given_github_account_connected(&world, Persona::Priya);
-    let hers_before = standing_of_account(priya.open("/github"), login);
+    let hers_before = standing_of_account(
+        "in PRIYA's own browser, before Aisha tries",
+        priya.open("/github"),
+        login,
+    );
     let mut aisha = given_signed_in(&world.app, Persona::Aisha);
 
     when_asks_to_connect_github(&mut aisha);
     when_approves_at_github(&mut aisha);
 
     then_the_login_is_not_hers(&aisha.page, login);
-    then_the_login_is_not_hers(aisha.open("/github"), login);
+    show(
+        "in AISHA's own browser, where she came back to",
+        &aisha.page,
+    );
+    let aishas_github = aisha.open("/github").clone();
+    show("in AISHA's own browser, her GitHub page", &aishas_github);
+    then_the_login_is_not_hers(&aishas_github, login);
     assert_eq!(
-        standing_of_account(priya.open("/github"), login),
+        standing_of_account(
+            "in PRIYA's own browser, after Aisha tried",
+            priya.open("/github"),
+            login
+        ),
         hers_before,
         "WHAT: what Priya's page says about github.com/{login} changed when \
          somebody else approved at GitHub as that account.\n\

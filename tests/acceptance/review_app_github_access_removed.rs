@@ -40,8 +40,14 @@ fn removing_her_github_account_ends_the_sessions_it_opened() {
 
     when_removes_account(&mut both.with_atproto, account_of(Persona::Priya));
 
-    then_her_browser_opens_nothing(&mut both.with_github);
-    then_her_browser_opens_nothing(&mut also_with_github);
+    then_her_browser_opens_nothing(
+        "her first GitHub browser, after she removed the account",
+        &mut both.with_github,
+    );
+    then_her_browser_opens_nothing(
+        "her second GitHub browser, after she removed the account",
+        &mut also_with_github,
+    );
     assert!(
         has_session(&mut both.with_atproto),
         "WHAT: the browser she is signed in with her ATProto account in was \
@@ -79,7 +85,7 @@ fn after_she_removes_it_that_github_account_opens_nothing() {
     when_asks_to_sign_in_with_github(&mut whoever);
     when_approves_at_github(&mut whoever);
 
-    then_signed_in_to_nothing(&mut whoever);
+    then_signed_in_to_nothing("whoever holds that GitHub account now", &mut whoever);
     let listed = account_list(&mut both.with_atproto);
     assert!(
         listed.is_empty(),
@@ -104,8 +110,14 @@ fn being_forgotten_ends_every_session_and_leaves_nothing_of_hers() {
 
     when_forgets_her_account(&mut both.with_atproto);
 
-    then_her_browser_opens_nothing(&mut both.with_github);
-    then_her_browser_opens_nothing(&mut both.with_atproto);
+    then_her_browser_opens_nothing(
+        "her GitHub browser, after she was forgotten",
+        &mut both.with_github,
+    );
+    then_her_browser_opens_nothing(
+        "her ATProto browser, after she was forgotten",
+        &mut both.with_atproto,
+    );
     then_the_app_holds_nothing_of_hers(&world, Persona::Priya);
 }
 
@@ -124,7 +136,7 @@ fn after_she_is_forgotten_her_github_account_opens_nothing() {
     when_asks_to_sign_in_with_github(&mut whoever);
     when_approves_at_github(&mut whoever);
 
-    then_signed_in_to_nothing(&mut whoever);
+    then_signed_in_to_nothing("whoever holds that GitHub account now", &mut whoever);
 }
 
 /// ```gherkin
@@ -142,6 +154,9 @@ fn a_return_from_github_brings_nothing_back_after_she_is_forgotten() {
 
     when_approves_at_github(&mut at_github);
 
-    then_her_browser_opens_nothing(&mut at_github);
+    then_her_browser_opens_nothing(
+        "the browser that was still at GitHub when she was forgotten",
+        &mut at_github,
+    );
     then_the_app_holds_nothing_of_hers(&world, Persona::Priya);
 }
