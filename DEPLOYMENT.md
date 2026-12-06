@@ -101,7 +101,7 @@ Type the secret at the prompt. This keeps it out of your shell history and out
 of the terminal output:
 
 ```sh
-read -rs -p 'GitHub client secret: ' V; echo
+printf 'GitHub client secret: '; IFS= read -rs V; echo
 AWS_PROFILE=jeff aws ssm put-parameter --region us-east-1 \
   --type SecureString \
   --name /openlore/prod/review-app/github-oauth-client-secret \

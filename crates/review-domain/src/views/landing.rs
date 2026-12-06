@@ -13,7 +13,7 @@ pub const APP_PURPOSE: &str =
     "Review the philosophy claims OpenLore suggests from your public GitHub repos, \
      and publish only the ones you approve to your own ATProto repo.";
 
-/// The three never-commitments (AC-001.2), shown before the handle field.
+/// The three never-commitments (AC-001.2), shown under the sign-in buttons.
 pub const NEVER_COMMITMENTS: [&str; 3] = [
     "OpenLore never publishes a suggestion you have not approved.",
     "OpenLore never shows your pending or declined suggestions to anyone.",
@@ -99,7 +99,6 @@ pub fn atproto_sign_in_form() -> Markup {
     html! {
         form method="post" action="/signin" {
             label for="handle" { (HANDLE_FIELD_LABEL) }
-            p { (ANY_SERVER_NOTICE) }
             div class="typeahead" {
                 input id="handle" name="handle" type="text" role="combobox"
                     aria-autocomplete="list" aria-expanded="false"
@@ -110,35 +109,43 @@ pub fn atproto_sign_in_form() -> Markup {
                     aria-label="Matching ATProto accounts" hidden {}
             }
             button type="submit" { (SIGN_IN_LABEL) }
+            p { (ANY_SERVER_NOTICE) }
         }
         script src="/assets/handle.js" {}
     }
 }
 
-/// The public landing page: what the app never does, then the handle field.
-/// `failure` explains a sign-in that did not complete.
+/// The heading of the part that says what the app does and never does.
+pub const ABOUT_HEADING: &str = "What OpenLore does";
+
+/// The public landing page: the sign-in doors first, then what the app does
+/// and never does (AC-001.2). `failure` explains a sign-in that did not
+/// complete, above the doors so she sees it where she tries again.
 pub fn landing_page(mode: PermissionMode, failure: Option<SignInFailure>) -> String {
     page(
         "Welcome",
         html! {
             h1 { (APP_NAME) }
-            p { (APP_PURPOSE) }
             @if let Some(failure) = failure {
                 p role="alert" { (sign_in_failure_message(failure)) }
             }
-            ul {
-                @for commitment in NEVER_COMMITMENTS {
-                    li { (commitment) }
-                }
-            }
-            p { (PUBLIC_DATA_NOTICE) }
             @if mode == PermissionMode::BroadFallback {
                 p { (BROAD_PERMISSION_NOTICE) }
             }
             (atproto_sign_in_form())
-            p { (SIGN_IN_WITH_GITHUB_NOTE) }
             form method="post" action=(SIGN_IN_WITH_GITHUB_ACTION) {
                 button type="submit" { (SIGN_IN_WITH_GITHUB_LABEL) }
+                p { (SIGN_IN_WITH_GITHUB_NOTE) }
+            }
+            section aria-labelledby="about" {
+                h2 id="about" { (ABOUT_HEADING) }
+                p { (APP_PURPOSE) }
+                ul {
+                    @for commitment in NEVER_COMMITMENTS {
+                        li { (commitment) }
+                    }
+                }
+                p { (PUBLIC_DATA_NOTICE) }
             }
         },
     )

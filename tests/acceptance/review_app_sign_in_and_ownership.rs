@@ -132,29 +132,40 @@ fn every_page_tells_the_browser_to_use_https_only_and_never_frame_it() {
 /// SI-4
 /// ```gherkin
 /// @US-BRA-001 @AC-001.2 @NFR-BRA-8 @contract-shape:pure-function
-/// Scenario: Priya sees what the app will never do before signing in
+/// Scenario: Priya sees the sign-in first, then what the app will never do
 ///   Given Priya opens the review app for the first time
-///   Then before the handle field she sees that it never publishes unapproved suggestions,
-///        never shows her pending or declined suggestions to anyone, and never posts unless she presses Post
+///   Then the handle field and the GitHub sign-in button come first on the page
+///   And under them, before she signs in, she sees that it never publishes unapproved
+///       suggestions, never shows her pending or declined suggestions to anyone, and never
+///       posts unless she presses Post
 ///   And she sees that only public GitHub data is read
 /// ```
 #[test]
-fn priya_sees_what_the_app_will_never_do_before_she_signs_in() {
+fn priya_sees_the_sign_in_first_then_what_the_app_will_never_do() {
     let world = ReviewWorld::new();
     let mut browser = world.browser();
     let page = browser.open("/").clone();
     let text = page.text();
     let handle_field = page.html.find("name=\"handle\"").expect("a handle field");
-    let before_field = html::visible_text(&page.html[..handle_field]);
+    let github_door = page
+        .html
+        .find("action=\"/github/signin\"")
+        .expect("a GitHub sign-in button");
+    let before_doors = html::visible_text(&page.html[..handle_field.min(github_door)]);
+    let after_doors = html::visible_text(&page.html[handle_field.max(github_door)..]);
     for commitment in ["never publishes", "never shows", "never posts"] {
         assert!(
-            before_field.contains(commitment),
-            "{commitment:?} must precede the handle field:\n{text}"
+            !before_doors.contains(commitment),
+            "{commitment:?} must not push the sign-in down the page:\n{text}"
+        );
+        assert!(
+            after_doors.contains(commitment),
+            "{commitment:?} must follow the sign-in buttons:\n{text}"
         );
     }
     assert!(
-        text.contains("public"),
-        "the public-data banner (NFR-BRA-8):\n{text}"
+        after_doors.contains("public"),
+        "the public-data banner (NFR-BRA-8) follows the sign-in buttons:\n{text}"
     );
 }
 

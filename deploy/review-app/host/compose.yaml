@@ -30,6 +30,7 @@ services:
     command: ["serve"]
     environment:
       APP_ORIGIN: https://app.openlore.jeffbailey.us
+      GITHUB_OAUTH_CLIENT_ID: Ov23lichX2UuHP5sshlX
       LISTEN_ADDR: 0.0.0.0:8080
       REVIEW_DB: /data/review-app.duckdb
       REVIEW_DB_MEMORY_LIMIT_MB: "48"

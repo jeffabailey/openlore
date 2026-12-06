@@ -180,7 +180,7 @@ Then she is back on the start page with "No access granted. Nothing changed."
 ### Acceptance Criteria
 
 - [ ] AC-001.1 Sign-in with a valid handle ends on a page showing "Signed in as @<handle>".
-- [ ] AC-001.2 The landing page shows the three "never" commitments before any input.
+- [ ] AC-001.2 The landing page shows the sign-in first. Under the sign-in buttons, before she signs in, it shows the three "never" commitments.
 - [ ] AC-001.3 Sign-in works for PDSes other than bsky.social (self-hosted).
 - [ ] AC-001.4 An unresolvable handle shows a plain-language message naming the fix.
 - [ ] AC-001.5 Cancel or deny at the PDS returns to start with "No access granted. Nothing changed." and no session.

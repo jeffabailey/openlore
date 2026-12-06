@@ -40,7 +40,7 @@ Scenario: Self-attested claims are first-class
 | AC-000.2 | HTTP redirects to HTTPS | Landing page reachable over HTTPS only |
 | AC-000.3 | Metadata outage → "temporarily unavailable, nothing changed" | Unavailability is explained |
 | AC-001.1 | Valid handle → "Signed in as @<handle>" | Priya signs in |
-| AC-001.2 | The three "never" commitments are shown before input | What the app will never do |
+| AC-001.2 | The sign-in comes first; the three "never" commitments are shown under it, before sign-in | What the app will never do |
 | AC-001.3 | Works for self-hosted PDSes | Dmitri signs in |
 | AC-001.4 | Unresolvable handle → actionable message | Mistyped handle |
 | AC-001.5 | Cancel or deny → "No access granted. Nothing changed.", no session | Cancelling changes nothing |
