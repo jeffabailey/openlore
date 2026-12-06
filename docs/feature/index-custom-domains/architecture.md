@@ -50,6 +50,12 @@ Preconditions also refuse (a) route53_zone_id on the primary while var.phase = t
 Probe 2026-12-06 (local-dev, OpenTofu v1.11.14; CI pins 1.12.6): argv 'tofu init -backend=false -input=false && tofu test' on a minimal root with mock_provider "aws" and override_data for data.terraform_remote_state.prod, fixture descriptors via var.descriptor_file -> exit 0, 'two_names pass, duplicate_refused pass, 2 passed'. Mutant (SANs -> []) -> two_names fail, '1 passed, 1 failed'. Resolves: tofu test can be the real-HCL oracle for L1-L3 without AWS credentials. Executor: tests run in the local-dev VM (this Mac is not AP14Q62T6C4043); the workspace is copied in, not mounted.
 ```
 
+#### D8
+
+```text
+Public addresses for L2 (amended 2026-12-06 after the S1 oracle finding): the tofu-made records are aws_route53_record.index_validation, aws_route53_record.index_alias_a and aws_route53_record.index_alias_aaaa, each for_each keyed by hostname over exactly the names with a route53_zone_id. Output index_dns_by_hand is keyed by exactly the other names. The oracle asserts the key sets of all four, so both directions of the partition are observed.
+```
+
 ### Constraints
 
 #### K1

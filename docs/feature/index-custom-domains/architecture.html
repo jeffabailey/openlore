@@ -197,6 +197,11 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>Probe 2026-12-06 (local-dev, OpenTofu v1.11.14; CI pins 1.12.6): argv &#x27;tofu init -backend=false -input=false &amp;&amp; tofu test&#x27; on a minimal root with mock_provider &quot;aws&quot; and override_data for data.terraform_remote_state.prod, fixture descriptors via var.descriptor_file -&gt; exit 0, &#x27;two_names pass, duplicate_refused pass, 2 passed&#x27;. Mutant (SANs -&gt; []) -&gt; two_names fail, &#x27;1 passed, 1 failed&#x27;. Resolves: tofu test can be the real-HCL oracle for L1-L3 without AWS credentials. Executor: tests run in the local-dev VM (this Mac is not AP14Q62T6C4043); the workspace is copied in, not mounted.
 </code></pre>
 
+<h4>D8</h4>
+
+<pre><code>Public addresses for L2 (amended 2026-12-06 after the S1 oracle finding): the tofu-made records are aws_route53_record.index_validation, aws_route53_record.index_alias_a and aws_route53_record.index_alias_aaaa, each for_each keyed by hostname over exactly the names with a route53_zone_id. Output index_dns_by_hand is keyed by exactly the other names. The oracle asserts the key sets of all four, so both directions of the partition are observed.
+</code></pre>
+
 <h3>Constraints</h3>
 
 <h4>K1</h4>
