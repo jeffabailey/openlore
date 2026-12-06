@@ -160,7 +160,7 @@ enum Holder {
 /// What `cloudfront list-distributions` answers.
 #[derive(Clone, Copy, Debug)]
 enum CloudFrontList {
-    /// One distribution serving `index.openlore.jeffbailey.us`.
+    /// One distribution serving every name the run's descriptor lists.
     Matching,
     /// Succeeded with this JSON body and no matching alias.
     NoMatch(&'static str),
@@ -231,6 +231,9 @@ struct Posture {
     index_head_fails: Option<(u32, &'static str)>,
     /// What `cloudfront list-distributions` answers.
     cloudfront_list: CloudFrontList,
+    /// The operator's descriptor this run reads its names from: a fixture under
+    /// [`DESCRIPTOR_FIXTURES`].
+    descriptor: &'static str,
 }
 
 impl Default for Posture {
@@ -264,18 +267,67 @@ impl Default for Posture {
             live_moves_that_fail: &[],
             index_head_fails: None,
             cloudfront_list: CloudFrontList::Matching,
+            descriptor: "primary_and_apex_by_hand.json",
         }
+    }
+}
+
+/// The descriptor fixtures the tofu test also plans against: example.test names only.
+const DESCRIPTOR_FIXTURES: &str = "deploy/tofu/environments/prod-indexer/tests/fixtures";
+
+const HEALTH_TIMER: &str = "deploy/indexer/host/health-timer.sh";
+
+/// The names one operator's descriptor lists: the index hostname it names first,
+/// then any extra name, and the PDS the deployment sits beside.
+#[derive(Clone, Debug)]
+struct Descriptor {
+    path: PathBuf,
+    index_host: Option<String>,
+    extra_hosts: Vec<String>,
+    pds_host: String,
+}
+
+fn descriptor(fixture: &str) -> Descriptor {
+    let path = root().join(DESCRIPTOR_FIXTURES).join(fixture);
+    let listed: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("a fixture descriptor"))
+            .expect("a fixture descriptor is JSON");
+    let name = |at: &serde_json::Value| at["name"].as_str().map(str::to_string);
+    Descriptor {
+        path,
+        index_host: name(&listed["index_hostname"]),
+        extra_hosts: listed["index_extra_hostnames"]
+            .as_array()
+            .map(|extras| extras.iter().filter_map(name).collect())
+            .unwrap_or_default(),
+        pds_host: listed["pds_hostname"]
+            .as_str()
+            .expect("a fixture descriptor names a PDS")
+            .to_string(),
+    }
+}
+
+impl Descriptor {
+    /// Every name the edge answers on: the index hostname first, then the extras.
+    fn served_names(&self) -> Vec<String> {
+        self.index_host
+            .iter()
+            .cloned()
+            .chain(self.extra_hosts.iter().cloned())
+            .collect()
     }
 }
 
 struct Stubs {
     dir: tempfile::TempDir,
+    descriptor: Descriptor,
 }
 
 impl Stubs {
     fn new(posture: Posture) -> Self {
         let stubs = Self {
             dir: tempfile::tempdir().expect("stub dir"),
+            descriptor: descriptor(posture.descriptor),
         };
         let digest = digest();
         stubs.add("gh", "echo success");
@@ -323,7 +375,7 @@ esac"#
         stubs.add("curl", &curl(posture));
         stubs.add("systemctl", "exit 0");
         stubs.add("docker", "exit 0");
-        stubs.add("aws", &aws(posture, &digest));
+        stubs.add("aws", &aws(posture, &digest, &stubs.descriptor));
         stubs
     }
 
@@ -362,18 +414,25 @@ esac"#
 
     /// Run `deploy.sh <args>` with `input` on stdin.
     fn run(&self, args: &[&str], env: &[(&str, &str)], input: &str) -> Run {
+        self.run_script(DEPLOY, args, env, input)
+    }
+
+    /// Run one of the deployment's scripts, reading the names of this run's
+    /// descriptor, with `input` on stdin.
+    fn run_script(&self, script: &str, args: &[&str], env: &[(&str, &str)], input: &str) -> Run {
         let path = format!(
             "{}:{}",
             self.dir.path().display(),
             std::env::var("PATH").unwrap_or_default()
         );
         let mut child = Command::new("bash")
-            .arg(root().join(DEPLOY))
+            .arg(root().join(script))
             .args(args)
             .env("PATH", path)
             .env("HOME", self.dir.path())
             // `instance_id` reads this first, so a host verb never reaches the real tofu.
             .env("INDEXER_INSTANCE_ID", "i-test")
+            .env("OPENLORE_DESCRIPTOR", &self.descriptor.path)
             .envs(env.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -458,7 +517,7 @@ fn throttled_shell(function: &str, throttled: u32) -> String {
 }
 
 /// AWS, answering what each verb asks.
-fn aws(posture: Posture, digest: &str) -> String {
+fn aws(posture: Posture, digest: &str, descriptor: &Descriptor) -> String {
     let in_ecr = if posture.image_in_ecr {
         "true"
     } else {
@@ -589,7 +648,15 @@ fn aws(posture: Posture, digest: &str) -> String {
         });
     let cloudfront_list = match posture.cloudfront_list {
         CloudFrontList::Matching => {
-            r#"echo '{"DistributionList":{"Items":[{"Id":"EDIST","DomainName":"dedge.cloudfront.net","Aliases":{"Items":["index.openlore.jeffbailey.us"]}}]}}'"#.to_string()
+            let aliases = descriptor
+                .served_names()
+                .iter()
+                .map(|name| format!("\"{name}\""))
+                .collect::<Vec<_>>()
+                .join(",");
+            format!(
+                r#"echo '{{"DistributionList":{{"Items":[{{"Id":"EDIST","DomainName":"dedge.cloudfront.net","Aliases":{{"Items":[{aliases}]}}}}]}}}}'"#
+            )
         }
         CloudFrontList::NoMatch(json) => format!("echo '{json}'"),
         CloudFrontList::Failed(err) => format!("echo '{err}' >&2; exit 254"),
@@ -3084,11 +3151,17 @@ fn resume_brings_the_container_back_before_the_timers_and_runs_no_pass() {
     let sites = tempfile::tempdir().expect("sites dir");
     let base_path = base.path().display().to_string();
     let sites_path = sites.path().display().to_string();
+    let host = Stubs::new(Posture::default());
+    let index_host = host
+        .descriptor
+        .index_host
+        .clone()
+        .expect("the fixture names an index hostname");
     let env = [
         ("INDEXER_BASE_DIR", base_path.as_str()),
         ("INDEXER_CADDY_SITES_DIR", sites_path.as_str()),
+        ("INDEX_HOST", index_host.as_str()),
     ];
-    let host = Stubs::new(Posture::default());
     host.add("install", "exit 0");
     host.add(
         "docker",
@@ -3098,7 +3171,7 @@ fn resume_brings_the_container_back_before_the_timers_and_runs_no_pass() {
   *' ps -q caddy'*) echo pds-caddy-1 ;;
   inspect*) echo '{sites_path}:/etc/caddy/sites' ;;
   *'cat /etc/caddy/Caddyfile'*) echo 'import /etc/caddy/sites/*.caddy' ;;
-  *'caddy adapt'*) echo '"index.openlore.jeffbailey.us"' ;;
+  *'caddy adapt'*) echo '"{index_host}"' ;;
 esac"#
         ),
     );
@@ -3205,4 +3278,130 @@ fn an_empty_or_unmatched_cloudfront_distribution_list_refuses_with_no_distributi
         assert_refused(&run);
         assert!(run.out.contains("no distribution serves"), "{}", run.out);
     });
+}
+
+// =============================================================================
+// Every name the deployment targets comes from the operator's descriptor (L4)
+// =============================================================================
+
+/// The operator's descriptor names the index and the PDS; the deployment targets
+/// those names and no name built into the repository.
+#[test]
+fn the_deployment_targets_the_names_the_operators_descriptor_lists() {
+    let stubs = Stubs::new(Posture::default());
+    let listed = stubs.descriptor.clone();
+    let index_host = listed
+        .index_host
+        .clone()
+        .expect("the fixture names an index hostname");
+
+    let status = stubs.run(&["lambda", "status"], &[], "");
+    assert_eq!(status.status, 0, "{}\n{}", status.out, stubs.calls());
+    let resume = stubs.run(&["resume"], &[], "");
+    assert_eq!(resume.status, 0, "{}\n{}", resume.out, stubs.calls());
+
+    let calls = stubs.calls();
+    assert!(
+        calls.contains(&format!("https://{index_host}")),
+        "WHAT: nothing was asked of https://{index_host}, the index hostname the descriptor names. \
+         WHY: an operator who names their own index hostname expects the deployment to look at that \
+         name. HOW: read INDEX_HOST from the descriptor's index_hostname.name.\n{calls}"
+    );
+    assert!(
+        calls.contains(&format!("https://{}/xrpc/_health", listed.pds_host)),
+        "WHAT: the PDS beside the index was not the one the descriptor names ({}). WHY: the same \
+         descriptor owns the PDS name, so a deployment under other names checks that PDS. HOW: read \
+         PDS_URL from the descriptor's pds_hostname.\n{calls}",
+        listed.pds_host
+    );
+    for extra in &listed.extra_hosts {
+        assert!(
+            !calls.contains(&format!("https://{extra}/")),
+            "WHAT: the deployment targeted the extra name {extra} instead of the index hostname. \
+             WHY: extra names are served by the edge, but the primary is the one name the probe, \
+             the status report and the cut-over use. HOW: target index_hostname.name only.\n{calls}"
+        );
+    }
+}
+
+/// A descriptor that names no index hostname stops the deployment before it
+/// reaches AWS, and says which field is missing.
+#[test]
+fn a_descriptor_that_names_no_index_hostname_stops_the_deployment() {
+    let stubs = Stubs::new(Posture {
+        descriptor: "no_index_hostname.json",
+        ..Posture::default()
+    });
+
+    let run = stubs.run(&["lambda", "status"], &[], "");
+
+    assert_ne!(run.status, 0, "{}\n{}", run.out, stubs.calls());
+    assert_refused(&run);
+    assert!(
+        run.out.contains("index_hostname"),
+        "WHAT: the refusal does not name index_hostname. WHY: the operator must read which \
+         descriptor field to add instead of guessing. HOW: name the missing field and the \
+         descriptor it is missing from.\n{}",
+        run.out
+    );
+    let calls = stubs.calls();
+    assert!(
+        !calls.lines().any(|call| call.starts_with("aws ")),
+        "WHAT: the deployment called AWS with no index hostname to target. WHY: nothing may be \
+         read or changed in an account before the deployment knows which name it serves, and \
+         nothing may fall back to a built-in name. HOW: read the descriptor first and refuse.\n{calls}"
+    );
+}
+
+/// The host health check is told the index hostname at install; without it the
+/// check reports the index not live instead of probing a name of its own.
+#[test]
+fn the_host_health_check_refuses_when_it_was_never_told_the_index_hostname() {
+    let host = Stubs::new(Posture::default());
+    let config = tempfile::tempdir().expect("config dir");
+    let state = tempfile::tempdir().expect("state dir");
+    let env = [
+        ("INDEXER_CONFIG_DIR", config.path().display().to_string()),
+        ("INDEXER_STATE_DIR", state.path().display().to_string()),
+    ];
+    let env: Vec<(&str, &str)> = env
+        .iter()
+        .map(|(key, value)| (*key, value.as_str()))
+        .collect();
+
+    let run = host.run_script(HEALTH_TIMER, &["run"], &env, "");
+
+    assert_ne!(
+        run.status, 0,
+        "WHAT: the health check ended successfully with no index hostname to probe. WHY: a host \
+         that was never told which name it serves cannot report the index live, and the operator \
+         must see the check itself fail. HOW: refuse when the installed index-host file is \
+         missing.\n{}",
+        run.out
+    );
+    let line = run
+        .out
+        .lines()
+        .find(|line| line.contains("indexer.host.health"))
+        .unwrap_or_else(|| {
+            panic!(
+                "WHAT: no indexer.host.health line was written. WHY: the not-live alarm reads that \
+                 line, so a host that cannot probe must still write one. HOW: write the line, with \
+                 not_live 1, before refusing.\n{}",
+                run.out
+            )
+        })
+        .replace(' ', "");
+    assert!(
+        line.contains("\"not_live\":1"),
+        "WHAT: the health line does not report the index as not live. WHY: the alarm that pages \
+         reads not_live, and a host that cannot probe its name is not serving. HOW: set not_live \
+         to 1 when the index-host file is missing.\n{line}"
+    );
+    assert!(
+        line.contains("\"cause\":\"index_host_missing\""),
+        "WHAT: the health line does not say why the index is not live. WHY: whoever is paged must \
+         read that the host was never told its index hostname, not look for an outage. HOW: carry \
+         cause index_host_missing on the line.\n{line}"
+    );
 }

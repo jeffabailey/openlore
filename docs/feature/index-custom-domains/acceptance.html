@@ -156,11 +156,633 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h2>Slices</h2>
 
-<p>None.</p>
+<h3>S1</h3>
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>An operator&#x27;s descriptor names one index hostname and no extra name, and the operator plans the index deployment.
+</code></pre>
+
+<pre><code>The planned certificate&#x27;s primary name, the names that certificate covers and the names the edge answers on are exactly that one name.
+</code></pre>
+
+<pre><code>The index answers over TLS on the operator&#x27;s own name, and on no name they did not choose.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::the_index_is_served_under_the_one_name_the_operator_listed</p>
+
+<pre><code>The deployment also built some second certificate or edge for another name: only the one certificate and the one distribution the index edge uses are observed.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>An operator&#x27;s descriptor names an index hostname and the bare apex of their own domain, both with DNS kept at their own provider, and the operator plans the index deployment.
+</code></pre>
+
+<pre><code>One certificate covers exactly those two names, the edge answers on both, the index hostname stays the primary, and both names are listed as records the operator must add.
+</code></pre>
+
+<pre><code>Search and the health check answer on the operator&#x27;s own name and on the bare apex, once the operator adds the two records the deployment printed.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::the_index_is_served_under_the_operators_own_name_and_the_bare_apex</p>
+
+<pre><code>A printed record is wrong or incomplete: which names need a record is observed, the record contents only after an apply.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>An operator&#x27;s descriptor names ten hostnames in all, the most one certificate carries, and the operator plans the index deployment.
+</code></pre>
+
+<pre><code>The one certificate covers all ten names and the edge answers on all ten.
+</code></pre>
+
+<pre><code>An operator with ten names gets every one of them served; none is silently dropped.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::ten_names_are_served_by_the_one_certificate</p>
+
+<pre><code>The names are served in some other order: the set of names is observed, not their order.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>Every name in the descriptor sits in a hosted zone the deployment itself controls, and the operator plans the deployment at the cut-over.
+</code></pre>
+
+<pre><code>No name is listed for the operator to add by hand, and the edge still answers on every listed name.
+</code></pre>
+
+<pre><code>An operator whose DNS already lives in the deployment&#x27;s own zones has no record to add anywhere.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::names_in_a_zone_the_operator_controls_need_no_record_added_by_hand</p>
+
+<pre><code>The deployment makes no DNS record at all for those names: only the absence of by-hand work is observed here.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>The descriptor keeps the index hostname&#x27;s DNS at the operator&#x27;s own provider and the apex in a hosted zone the deployment controls, and the operator plans the deployment.
+</code></pre>
+
+<pre><code>Only the name kept at the operator&#x27;s own provider is listed for them to add, and the certificate still covers both names.
+</code></pre>
+
+<pre><code>The operator reads exactly which of their names still needs a record from them, and is not asked for the other one.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::only_the_name_outside_a_zone_is_printed_for_the_operator_to_add</p>
+
+<pre><code>The deployment makes no DNS record for the name in its own zone: only the printed list is observed here.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>A name in the descriptor sits in a hosted zone the deployment controls, and the operator plans the deployment.
+</code></pre>
+
+<pre><code>A validation record and address records for that name exist in that zone, and no record exists for a name kept at the operator&#x27;s own provider.
+</code></pre>
+
+<pre><code>A name whose DNS the deployment holds starts answering without the operator touching DNS at all.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>NotTested</p>
+
+<pre><code>The planned records have no public observation: the design states the record half of the by-hand and in-zone split but names no output, and no other public result, that shows which records the plan makes. The oracle can therefore only observe that an in-zone name is absent from the printed by-hand list. An output listing the records made here would make the other half observable.
+</code></pre>
+
+<p>the index edge design owner</p>
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<pre><code>The descriptor names no index hostname at all, and the operator plans the index deployment.
+</code></pre>
+
+<pre><code>Planning stops at the certificate and nothing is planned for any name.
+</code></pre>
+
+<pre><code>An operator who forgot to name their index is told so instead of getting someone else&#x27;s name served.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_a_descriptor_that_names_no_index_hostname</p>
+
+<pre><code>The refusal does not name the missing field: the runner reports which check refused, not the words of its message.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<pre><code>The descriptor carries an index hostname with no characters in it, and the operator plans the index deployment.
+</code></pre>
+
+<pre><code>Planning stops at the certificate and nothing is planned for any name.
+</code></pre>
+
+<pre><code>An empty name is refused as plainly as a missing one, instead of reaching a certificate.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_an_empty_index_hostname</p>
+
+<pre><code>A name that is malformed in some other way, for instance with a space in it, is accepted: this case observes the empty name.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>The descriptor lists the same hostname as the index hostname and again as an extra name, and the operator plans the deployment.
+</code></pre>
+
+<pre><code>Planning stops at the certificate and nothing is planned for any name.
+</code></pre>
+
+<pre><code>A name typed twice is refused before a certificate request that would be rejected anyway.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_the_same_name_listed_twice</p>
+
+<pre><code>Two names that differ only in case are accepted: that is the lower-case rule&#x27;s case.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>The descriptor lists eleven hostnames, one more than a certificate carries, and the operator plans the deployment.
+</code></pre>
+
+<pre><code>Planning stops at the certificate and nothing is planned for any name.
+</code></pre>
+
+<pre><code>An operator over the limit is stopped before an apply that would fail half-way.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_more_names_than_one_certificate_carries</p>
+
+<pre><code>The limit is read from a fixed number rather than the quota of the account in use.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>The descriptor lists a wildcard name covering every host under the operator&#x27;s domain, and the operator plans the deployment.
+</code></pre>
+
+<pre><code>Planning stops at the certificate and nothing is planned for any name.
+</code></pre>
+
+<pre><code>The index is never served under a name the operator did not spell out.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_a_wildcard_name</p>
+
+<pre><code>A wildcard in the middle of a name is accepted: the leading wildcard is the case observed.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>The descriptor lists an extra name written with capital letters, and the operator plans the deployment.
+</code></pre>
+
+<pre><code>Planning stops at the certificate and nothing is planned for any name.
+</code></pre>
+
+<pre><code>A name that DNS would not answer to as written is refused, instead of a certificate nobody can use.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_a_name_that_is_not_lower_case</p>
+
+<pre><code>A name with characters DNS forbids altogether is accepted: this case observes the capital letters.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>The descriptor puts the index hostname into a hosted zone the deployment controls while the deployment is still on trial, and the operator plans it.
+</code></pre>
+
+<pre><code>Planning stops at the certificate and nothing is planned for any name.
+</code></pre>
+
+<pre><code>Live traffic is never moved off the current host by an apply that was only meant to add a name.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_moving_the_primary_into_a_zone_before_the_cut_over</p>
+
+<pre><code>The same descriptor at the cut-over is accepted, which is the neighbouring case, so this one cannot show that the gate is the trial state alone.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>The descriptor names a region the edge cannot take a certificate from, and the operator plans the deployment.
+</code></pre>
+
+<pre><code>Planning stops at the certificate and nothing is planned for any name.
+</code></pre>
+
+<pre><code>An operator in the wrong region reads it at planning instead of at a failed apply.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_a_region_that_cannot_hold_the_edge_certificate</p>
+
+<pre><code>Every other resource would also have been planned in that region: the refusal, not the region of the rest, is observed.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>The operator&#x27;s descriptor names an index hostname, an extra name and the PDS beside it, and the operator asks the deployment for the index status and brings it back up.
+</code></pre>
+
+<pre><code>Every request goes to the index hostname the descriptor names and to the PDS it names; no request goes to an extra name or to any other name.
+</code></pre>
+
+<pre><code>The deployment commands work for an operator whose names are their own, with nothing built in.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>xtask/tests/scale_to_zero_platform.rs::the_deployment_targets_the_names_the_operators_descriptor_lists</p>
+
+<pre><code>A command that is not exercised here keeps a name of its own.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<pre><code>The descriptor names no index hostname, and the operator runs a deployment command.
+</code></pre>
+
+<pre><code>The command stops with a refusal that names the missing descriptor field, and nothing is asked of the cloud account.
+</code></pre>
+
+<pre><code>An operator who forgot the field reads which field to add, and no account is touched in the meantime.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>xtask/tests/scale_to_zero_platform.rs::a_descriptor_that_names_no_index_hostname_stops_the_deployment</p>
+
+<pre><code>The refusal is worded like one of the command&#x27;s other refusals, so an operator reading only the exit status cannot tell them apart.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<pre><code>The host health check runs where the install never left the index hostname behind.
+</code></pre>
+
+<pre><code>The check ends unsuccessfully and writes one health line reporting the index not live, with the missing hostname as the cause.
+</code></pre>
+
+<pre><code>A host that does not know which name it serves pages through the existing alarm instead of reporting health for a name of its own.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>xtask/tests/scale_to_zero_platform.rs::the_host_health_check_refuses_when_it_was_never_told_the_index_hostname</p>
+
+<pre><code>The alarm&#x27;s own wiring is unchanged here: the line is observed, not the page it raises.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>Someone reads every file that runs in the deployment, its tests and its pipeline, looking for the hostnames the operator&#x27;s descriptor lists.
+</code></pre>
+
+<pre><code>No such file names any of them, and the descriptor itself names the index hostname.
+</code></pre>
+
+<pre><code>An operator changes or adds a deployment hostname by editing the descriptor alone.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>xtask/tests/scale_to_zero_ci.rs::no_runtime_file_names_a_descriptor_hostname</p>
+
+<pre><code>A hostname lives in a document for people to read, or in a built artifact rather than a source file.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>The operator applies the deployment, adds the printed records at their own provider, and asks for search and the health check on each configured name over TLS.
+</code></pre>
+
+<pre><code>Every configured name answers over TLS with a certificate that carries exactly the configured names, the bare apex included.
+</code></pre>
+
+<pre><code>Every name the operator chose really answers on the public internet, under a certificate no browser warns about.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>NotTested</p>
+
+<pre><code>The observation needs a real cloud account, a certificate issued by a public authority and records at the operator&#x27;s own DNS provider; before an apply the oracle can observe only the planned names. The design assigns the live check to the apply and to the independent examination that follows it.
+</code></pre>
+
+<p>the operator who applies the deployment</p>
 
 <h2>Expectations</h2>
 
+<h3>Rows</h3>
+
+<h4>E1</h4>
+
+<h5>Promises</h5>
+
+<p>P1</p>
+
+<pre><code>After the operator applies prod-indexer and adds the by-hand DNS records the apply printed, a search request over HTTPS answers on the primary index hostname and on every extra name the descriptor lists, the bare apex name included.
+</code></pre>
+
+<pre><code>The promise&#x27;s oracle does not show how long DNS and certificate issue take before a name starts to answer, nor whether each name returns the same index content rather than only some HTTP success; a name added to the descriptor after the first apply stays out of view.
+</code></pre>
+
+<p>yes</p>
+
 <p>None.</p>
+
+<pre><code>A descriptor with a primary hostname, at least one extra name and an apex name, plus the public HTTPS responses captured per name.
+</code></pre>
+
+<h4>E2</h4>
+
+<h5>Promises</h5>
+
+<p>P1</p>
+
+<pre><code>/healthz answers over HTTPS with a healthy response on every name the descriptor configures, apex included, and not only on the primary hostname.
+</code></pre>
+
+<pre><code>The oracle does not show what /healthz reports when the index behind it is unhealthy, so a name that answers says nothing about whether the health answer is truthful.
+</code></pre>
+
+<p>yes</p>
+
+<p>None.</p>
+
+<pre><code>The /healthz response body and status captured over HTTPS for each configured name.
+</code></pre>
+
+<h4>E3</h4>
+
+<h5>Promises</h5>
+
+<p>P1</p>
+
+<pre><code>The certificate served on a configured name covers exactly the descriptor&#x27;s names: every configured name is present and no other name is included, so no client warns about a name mismatch on any of them.
+</code></pre>
+
+<pre><code>The oracle does not show certificate renewal, the choice between an apex entry and a wildcard, or what happens to the certificate when the operator removes a name from the descriptor.
+</code></pre>
+
+<p>yes</p>
+
+<p>None.</p>
+
+<pre><code>The served certificate subject and subject alternative names captured from a public TLS handshake on at least one configured name.
+</code></pre>
+
+<h4>E4</h4>
+
+<h5>Promises</h5>
+
+<p>P1</p>
+
+<pre><code>For each configured name whose DNS is not in a Route 53 zone the operator controls, the apply output states the exact record the operator must add by hand; names inside a Route 53 zone need no manual record.
+</code></pre>
+
+<pre><code>The oracle does not show that a printed record is complete enough to work at a real external registrar, nor what the operator sees when a by-hand record is wrong, absent or added late.
+</code></pre>
+
+<p>yes</p>
+
+<p>None.</p>
+
+<pre><code>Captured apply output for a descriptor that mixes a Route 53 name with a name outside any controlled zone.
+</code></pre>
+
+<h4>E5</h4>
+
+<h5>Promises</h5>
+
+<p>P1</p>
+
+<pre><code>The operator can change or add a deployment hostname by editing the descriptor alone: no other repository file, example or built-in default has to be touched for the new name to be served and for the old one to stop being advertised.
+</code></pre>
+
+<pre><code>Finite public observation cannot establish the global absence of a deployment hostname elsewhere in the repository or in a built artifact; this absence claim is referable to candidate review, and a served response can show only that one rename took effect.
+</code></pre>
+
+<p>yes</p>
+
+<p>None.</p>
+
+<pre><code>One observed rename driven by the descriptor only, plus a statement of which files the examiner could and could not inspect publicly.
+</code></pre>
+
+<h4>E6</h4>
+
+<h5>Promises</h5>
+
+<p>P2</p>
+
+<pre><code>With a descriptor that names no index hostname, planning prod-indexer stops with a failure whose message names the missing descriptor field, so the operator reads what to add.
+</code></pre>
+
+<pre><code>The oracle does not show the message for a hostname that is present but empty or malformed, and it does not show that the refusal happens before any cloud resource is changed.
+</code></pre>
+
+<p>yes</p>
+
+<p>yes</p>
+
+<pre><code>Captured plan output and exit status for a descriptor with the index hostname removed, run apart from the configured-name observations.
+</code></pre>
+
+<h4>E7</h4>
+
+<h5>Promises</h5>
+
+<p>P2</p>
+
+<pre><code>With that same descriptor, running deploy.sh stops with a failure that names the missing descriptor field instead of deploying anything.
+</code></pre>
+
+<pre><code>The oracle does not show deploy.sh behaviour when the hostname is present but DNS or the certificate is not yet ready, nor whether this refusal is distinguishable from its other failures.
+</code></pre>
+
+<p>yes</p>
+
+<p>yes</p>
+
+<pre><code>Captured deploy.sh output and exit status for the same hostname-less descriptor, run apart from the configured-name observations.
+</code></pre>
+
+<h4>E8</h4>
+
+<h5>Promises</h5>
+
+<p>P2</p>
+
+<pre><code>Nothing falls back to a built-in hostname: with no hostname in the descriptor the operator never finds the index reachable, or configured, under a name they did not choose.
+</code></pre>
+
+<pre><code>A finite probe of candidate fallback names cannot prove that no built-in default exists anywhere; absence is observable only for the names the examiner thought to try.
+</code></pre>
+
+<p>yes</p>
+
+<p>yes</p>
+
+<pre><code>Probes of plausible default names after the refused plan or deploy, plus the list of names actually tried.
+</code></pre>
 
 <h2>Charter</h2>
 

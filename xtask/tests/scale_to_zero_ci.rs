@@ -2921,3 +2921,106 @@ fn deploy_check_workflow_scans_indexer_and_prod_indexer_for_latest_image_referen
         );
     }
 }
+
+// =============================================================================
+// The descriptor owns every name the deployment answers on (T1)
+// =============================================================================
+
+/// The trees that run: tofu roots, the deployment scripts and host files, the CI
+/// workflows and the tests themselves. Markdown is history and is read by people.
+const RUNTIME_TREES: [&str; 4] = [
+    "deploy/tofu",
+    "deploy/indexer",
+    ".github/workflows",
+    "xtask/tests",
+];
+
+/// Every hostname the operator's descriptor lists for the index.
+fn descriptor_hostnames() -> Vec<String> {
+    let descriptor: serde_json::Value =
+        serde_json::from_str(&read("deploy/environments/prod.json"))
+            .expect("the environment descriptor is JSON");
+    let primary = descriptor["index_hostname"]["name"]
+        .as_str()
+        .unwrap_or_else(|| {
+            panic!(
+                "WHAT: the environment descriptor names no index_hostname.name. \
+             WHY: the descriptor is the one place a deployment's hostnames live, so an operator \
+             changes a name by editing it alone and nothing falls back to a built-in name. \
+             HOW: add index_hostname {{\"name\": ..., \"route53_zone_id\": ...}} to \
+             deploy/environments/prod.json, and index_extra_hostnames for any further name."
+            )
+        });
+    let mut names = vec![primary.to_string()];
+    if let Some(extras) = descriptor["index_extra_hostnames"].as_array() {
+        for extra in extras {
+            if let Some(name) = extra["name"].as_str() {
+                names.push(name.to_string());
+            }
+        }
+    }
+    names
+}
+
+/// Every text file under a tree that runs, Markdown aside, and no dot-directory
+/// (a provider cache is not source).
+fn files_that_run(tree: &str) -> Vec<PathBuf> {
+    fn walk(at: &Path, found: &mut Vec<PathBuf>) {
+        let entries = match std::fs::read_dir(at) {
+            Ok(entries) => entries,
+            Err(_) => return,
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') {
+                continue;
+            }
+            if path.is_dir() {
+                walk(&path, found);
+            } else if path.extension().is_none_or(|ext| ext != "md") {
+                found.push(path);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(&workspace().join(tree), &mut found);
+    found.sort();
+    found
+}
+
+#[test]
+fn no_runtime_file_names_a_descriptor_hostname() {
+    let names = descriptor_hostnames();
+    let mut named_elsewhere: Vec<String> = Vec::new();
+    for tree in RUNTIME_TREES {
+        for path in files_that_run(tree) {
+            let bytes = std::fs::read(&path).unwrap_or_default();
+            let text = match String::from_utf8(bytes) {
+                Ok(text) => text,
+                Err(_) => continue,
+            };
+            let shown = path
+                .strip_prefix(workspace())
+                .unwrap_or(&path)
+                .display()
+                .to_string();
+            for name in &names {
+                if text.contains(name.as_str()) {
+                    named_elsewhere.push(format!("{shown} names {name}"));
+                }
+            }
+        }
+    }
+    assert!(
+        named_elsewhere.is_empty(),
+        "WHAT: {} file(s) that run name a hostname the descriptor lists:\n{}\nWHY: an operator \
+         deploying under their own names must be able to change them by editing the descriptor \
+         alone; a name repeated anywhere else leaks one deployment's domain into every other one. \
+         HOW: read the name from deploy/environments/<env>.json at the point of use (tofu from the \
+         descriptor, deploy.sh with jq, the host from the file host_install writes, a test from a \
+         fixture descriptor) and delete the literal.",
+        named_elsewhere.len(),
+        named_elsewhere.join("\n")
+    );
+}

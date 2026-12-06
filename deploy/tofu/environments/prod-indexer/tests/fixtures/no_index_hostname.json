@@ -1,0 +1,12 @@
+{
+  "environment": "fixture",
+  "atproto_namespace": "org.openlore",
+  "pds_hostname": "pds.example.test",
+  "handle": "operator.pds.example.test",
+  "tofu_state_key": "openlore/pds/fixture.tfstate",
+  "lifecycle": "persistent",
+  "aws_region": "us-east-1",
+  "instance_type": "t4g.micro",
+  "data_volume_gb": 5,
+  "contact_ssm_parameter": "/openlore/fixture/acme-contact-email"
+}
