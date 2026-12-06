@@ -739,15 +739,15 @@ An app that left the session she got at GitHub alive beside the new one would st
 P4
 
 ```text
-Signed in with GitHub, Priya turns down one suggestion, opens another to edit it, saves which two repos to scan, and scans again.
+Signed in with GitHub, Priya does each of the six things that session may do: she reads her queue, turns one suggestion down, opens another to review the claim it would become, edits that one, saves which two repos to scan, and scans again.
 ```
 
 ```text
-The suggestion she turned down leaves her queue, the one she edited comes back as the claim it would become, her saved choice is the two repos she picked, and the scan finishes.
+Every one of the six is carried out for her GitHub session: the app acts instead of asking her for her ATProto account, and answers her as it answers a request it carried out. The suggestion she turned down leaves her queue, the one she opened shows her the claim it would become, the edited one comes back as the claim it would become, her saved choice is the two repos she picked, and the scan finishes.
 ```
 
 ```text
-Everything that costs her repo nothing she can still do with her GitHub account alone.
+Everything that costs her repo nothing she can still do with her GitHub account alone, and none of it sends her back to a sign-in.
 ```
 
 ##### Disposition
@@ -757,7 +757,7 @@ Tested
 tests\/acceptance\/review\_app\_github\_sign\_in\.rs\:\:a\_session\_she\_opened\_with\_github\_still\_runs\_her\_review\_queue
 
 ```text
-An app that showed her the preview while ignoring the confidence she typed would pass this row; what the edit does with her number is observed by the scenarios that publish with an ATProto session. An app that let a GitHub session do one more thing than these would also pass: the row about writing to her repo is the one that names what it may not do.
+Each of the six is read as "the app did it rather than ask her to sign in again", by the page it answers with: a page that does not offer her the ATProto sign-in and is not answered as a refused request. The sign-in the step looks for is the one production names, so a change of wording moves with it. An app that showed her the preview while ignoring the confidence she typed would pass this row; what the edit does with her number is observed by the scenarios that publish with an ATProto session. An app that let a GitHub session do one more thing than these would also pass: the row about writing to her repo is the one that names what it may not do. Every page of the six is printed in the run, labelled with what she had just done, so a reader sees each outcome and not only that the run was green. Verified falsifiable: with declining made to need her ATProto account, the run fails at that step with that page at 403 and the other five stay green.
 ```
 
 ###### Obligations
@@ -1000,6 +1000,35 @@ It reads the answer the door is given, not what the person then sees: that a sig
 
 None.
 
+##### Covers
+
+P4
+
+```text
+Priya published one claim with her ATProto account, signed out and signed in again with GitHub. She asked to publish a pending suggestion and was asked for her ATProto account first. She decides not to sign in again and takes the way back to her queue that the page offers her.
+```
+
+```text
+Her own repo holds exactly the records it held, by address and by content, read from her repo itself and not from what the app says about it. She lands back on her queue, still signed in with GitHub, with the suggestion she had asked to publish still waiting for her.
+```
+
+```text
+Turning down the sign-in she was asked for costs her nothing and leaves nothing of hers written: her repo is as it was and her work is where she left it.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/review\_app\_github\_sign\_in\.rs\:\:turning\_down\_the\_sign\_in\_she\_was\_asked\_for\_writes\_nothing\_to\_her\_repo
+
+```text
+The records are compared by address and content, so an extra record, a changed one and a removed one all fail. Her repo is not empty when the comparison starts, so the row cannot pass by comparing nothing with nothing: the run prints both readings. Cancelling means taking the way back to her queue the page itself offers, found by the address it points at rather than by its words; a page that offers her no way back fails the step with that page in the message. How long the app keeps the publish she did not finish is not read: an app that remembered it and one that forgot it both pass, as long as the suggestion is still hers to decide on. Verified falsifiable: with a session opened with GitHub allowed to publish, the same run fails on the comparison, with one record read before and two after.
+```
+
+###### Obligations
+
+
 ### S3
 
 ##### Covers
@@ -1042,11 +1071,11 @@ She removed that GitHub account from her accounts. Somebody who is signed in to 
 ```
 
 ```text
-They are signed in to nothing: no cookie of the app, no queue, and the page asks for an ATProto handle instead. Her accounts list the account no more.
+The page they come back to from GitHub carries the app's own message for a GitHub account no account here is connected to, marked as a message they are meant to read, and is answered as a refused request, not as a page that worked. They are signed in to nothing: no cookie of the app, no queue, and the page asks for an ATProto handle instead. Her accounts list the account no more.
 ```
 
 ```text
-After she takes it away, that GitHub account is a way in to nothing.
+After she takes it away, that GitHub account is a way in to nothing, and whoever holds it is told so where they land.
 ```
 
 ##### Disposition
@@ -1056,7 +1085,7 @@ Tested
 tests\/acceptance\/review\_app\_github\_access\_removed\.rs\:\:after\_she\_removes\_it\_that\_github\_account\_opens\_nothing
 
 ```text
-The refusal could come from the account no longer being listed for her rather than from the link being gone, and the row cannot tell the two apart. An app that refused this sign-in while keeping something of the old link in its file would also pass, as long as no page of hers shows it.
+The refusal is read where the app delivers it, on the page the approval lands them on, by the case production names rather than by its wording, plus the mark the app puts on a message a person is meant to read and the fact that the request was refused rather than answered as a success. Which refused status the app chooses is not pinned; the run prints it. The refusal could come from the account no longer being listed for her rather than from the link being gone, and the row cannot tell the two apart. An app that refused this sign-in while keeping something of the old link in its file would also pass, as long as no page of hers shows it. Verified falsifiable: with a refused GitHub sign-in made to answer like an ordinary page, this scenario and the one about being forgotten fail and the other five stay green.
 ```
 
 ###### Obligations
@@ -1101,11 +1130,11 @@ She asked the app to forget her account. Somebody who is signed in to GitHub as 
 ```
 
 ```text
-They are signed in to nothing: no cookie of the app, no queue, and the page asks for an ATProto handle instead.
+The page they come back to from GitHub carries the app's own message for a GitHub account no account here is connected to, marked as a message they are meant to read, and is answered as a refused request. They are signed in to nothing: no cookie of the app, no queue, and the page asks for an ATProto handle instead.
 ```
 
 ```text
-Being forgotten also closes the GitHub door she had opened.
+Being forgotten also closes the GitHub door she had opened, and says so to whoever tries it.
 ```
 
 ##### Disposition
@@ -1115,7 +1144,7 @@ Tested
 tests\/acceptance\/review\_app\_github\_access\_removed\.rs\:\:after\_she\_is\_forgotten\_her\_github\_account\_opens\_nothing
 
 ```text
-As in the row about the removed account, the refusal's reason is not read: an app that refused because it knows nothing of that account at all, and one that refused because her account is gone, both pass.
+As in the row about the removed account, the refusal is read on the page the approval lands them on, by the case production names, with the mark of a message they are meant to read and a refused answer; the status itself is printed, not pinned. The reason behind the case is not read: an app that refused because it knows nothing of that account at all, and one that refused because her account is gone, both pass. Verified falsifiable: with a refused GitHub sign-in made to answer like an ordinary page, this scenario fails along with the one about the removed account.
 ```
 
 ###### Obligations

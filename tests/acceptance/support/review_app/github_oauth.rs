@@ -554,11 +554,14 @@ pub fn then_told_that_github_account_opens_nothing(whose: &str, page: &Page) {
     let for_an_account_nobody_connected =
         review_domain::views::sign_in_failure_message(SignInFailure::GithubNotConnected);
     assert!(
-        page.shows(for_an_account_nobody_connected) && super::world::shows_a_refusal(page),
-        "WHAT: the page he is given back from GitHub says nothing about it: it \
+        page.shows(for_an_account_nobody_connected)
+            && super::world::shows_a_refusal(page)
+            && page.status >= 400,
+        "WHAT: the page he is given back from GitHub says nothing about it, or \
+         it says it while answering as though the sign-in had worked: it \
          carries neither the app's own message for a GitHub account nobody \
-         here has connected nor any message marked as one he is meant to \
-         read.\n\
+         here has connected, nor any message marked as one he is meant to \
+         read, nor the answer of a request that was refused.\n\
          WHY: he proved a GitHub account and was given nothing; without being \
          told that no account here is connected to it, he cannot tell a \
          refusal from a page that lost his sign-in, and does not know that \
@@ -610,6 +613,87 @@ pub fn records_in_her_repo(world: &GithubSignInWorld, persona: Persona) -> Vec<S
         .collect();
     all.sort();
     all
+}
+
+/// Everything in her own ATProto repo, address and content: the claims she
+/// published (identity links among them) and what the app posted for her.
+/// Read from her own repo at the ATProto double, outside the app, so a
+/// scenario can tell "nothing was written" from "the app says nothing was
+/// written".
+pub fn everything_in_her_repo(
+    world: &GithubSignInWorld,
+    persona: Persona,
+) -> Vec<(String, serde_json::Value)> {
+    let mut all: Vec<(String, serde_json::Value)> = claims_in_pds(&world.app, persona)
+        .into_iter()
+        .chain(posts_in_pds(&world.app, persona))
+        .map(|record| (record.uri(), record.value))
+        .collect();
+    all.sort_by(|left, right| left.0.cmp(&right.0));
+    all
+}
+
+/// Show what her own repo holds at a moment a scenario judges, beside the
+/// pages, so a reader of an EXAMINE run sees the records themselves and not
+/// only what the app says about them (`--nocapture`).
+pub fn show_her_repo(moment: &str, records: &[(String, serde_json::Value)]) {
+    println!(
+        "==== {moment}: {} record(s) in her own repo ====",
+        records.len()
+    );
+    for (address, value) in records {
+        println!("{address}\n{value}");
+    }
+    if records.is_empty() {
+        println!("(nothing)");
+    }
+    println!("==== end of {moment} ====");
+}
+
+/// WHEN she turns down the ATProto sign-in she was asked for and goes back to
+/// her queue: she takes the way back that page gives her, which is the way
+/// out of a step-up for anyone who does not want to sign in again.
+pub fn when_cancels_the_sign_in_she_was_asked_for(browser: &mut Browser) -> Page {
+    let way_back = html::links(&browser.page.html)
+        .into_iter()
+        .map(|(_, href)| href)
+        .find(|href| href == "/review");
+    let way_back = way_back.unwrap_or_else(|| {
+        panic!(
+            "WHAT: the page that asks her to sign in with her ATProto account \
+             offers her no way back to her queue.\n\
+             WHY: she must be able to decide not to sign in again; a step-up \
+             with no way out is a dead end, and nothing she had must be lost \
+             by leaving it.\n\
+             HOW: offer her queue from that page.\n\
+             --- page {} ({}) ---\n{}",
+            browser.page.url,
+            browser.page.status,
+            browser.page.text()
+        )
+    });
+    browser.open(&way_back).clone()
+}
+
+/// THEN she did it with her GitHub session alone: the app acted instead of
+/// asking her for her ATProto account, and answered her as it answers a
+/// request it carried out.
+pub fn then_she_did_it_with_github_alone(what: &str, page: &Page) {
+    super::world::show(&format!("her GitHub browser: {what}"), page);
+    assert!(
+        page.status < 400 && !super::world::offers_atproto_sign_in(page),
+        "WHAT: {what} in a session she opened with GitHub was answered {}, \
+         with the ATProto sign-in instead of the thing she asked for.\n\
+         WHY: reading, scanning, reviewing, declining, editing and choosing \
+         repos write nothing of hers; GitHub alone is enough for them, and \
+         being asked to sign in again for one of them would cost her the work \
+         she is doing.\n\
+         HOW: carry it out for a session opened with GitHub.\n\
+         --- page {} ---\n{}",
+        page.status,
+        page.url,
+        page.text()
+    );
 }
 
 /// One of the things a session opened with GitHub may not do: each writes to

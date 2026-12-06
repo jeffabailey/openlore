@@ -73,7 +73,9 @@ fn removing_her_github_account_ends_the_sessions_it_opened() {
 /// Scenario: After she removes it, that GitHub account opens nothing
 ///   Given she removed that GitHub account from her accounts
 ///   When somebody at GitHub as that same account presses Sign in with GitHub and approves
-///   Then they are signed in to nothing and are asked for an ATProto handle instead
+///   Then the page they come back to tells them that no account here is connected to
+///        that GitHub account, they are signed in to nothing, and they are asked for
+///        an ATProto handle instead
 ///   And no account of hers came back
 /// ```
 #[test]
@@ -85,6 +87,10 @@ fn after_she_removes_it_that_github_account_opens_nothing() {
     when_asks_to_sign_in_with_github(&mut whoever);
     when_approves_at_github(&mut whoever);
 
+    then_told_that_github_account_opens_nothing(
+        "whoever holds that GitHub account now, after she removed it",
+        &whoever.page,
+    );
     then_signed_in_to_nothing("whoever holds that GitHub account now", &mut whoever);
     let listed = account_list(&mut both.with_atproto);
     assert!(
@@ -125,7 +131,9 @@ fn being_forgotten_ends_every_session_and_leaves_nothing_of_hers() {
 /// Scenario: After she is forgotten, her GitHub account opens nothing
 ///   Given she asked the app to forget her account
 ///   When somebody at GitHub as her GitHub account presses Sign in with GitHub and approves
-///   Then they are signed in to nothing and are asked for an ATProto handle instead
+///   Then the page they come back to tells them that no account here is connected to
+///        that GitHub account, they are signed in to nothing, and they are asked for
+///        an ATProto handle instead
 /// ```
 #[test]
 fn after_she_is_forgotten_her_github_account_opens_nothing() {
@@ -136,6 +144,10 @@ fn after_she_is_forgotten_her_github_account_opens_nothing() {
     when_asks_to_sign_in_with_github(&mut whoever);
     when_approves_at_github(&mut whoever);
 
+    then_told_that_github_account_opens_nothing(
+        "whoever holds that GitHub account now, after she was forgotten",
+        &whoever.page,
+    );
     then_signed_in_to_nothing("whoever holds that GitHub account now", &mut whoever);
 }
 

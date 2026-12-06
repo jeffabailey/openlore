@@ -212,13 +212,14 @@ fn she_signs_in_with_atproto_and_the_claim_she_wanted_is_published() {
 }
 
 /// ```gherkin
-/// Scenario: A session she opened with GitHub still runs her review queue
+/// Scenario: A session she opened with GitHub runs her whole review queue
 ///   Given Priya proved github.com/priyaraman at GitHub and her queue holds her suggestions
-///   And she is signed in again with GitHub
-///   When she turns down one suggestion, opens another to edit it, saves which repos to scan,
-///        and scans again
-///   Then the suggestion she turned down is gone, the one she edited is hers to publish,
-///        her saved choice is the two repos she picked, and the scan finishes
+///   When she reads her queue, turns one suggestion down, opens another to review the claim
+///        it would become, edits it, saves which repos to scan, and scans again
+///   Then every one of those is carried out for her GitHub session: the suggestion she
+///        turned down is gone, the one she opened shows her the claim it would become,
+///        the edited one is hers to publish, her saved choice is the two repos she
+///        picked, and the scan finishes
 /// ```
 #[test]
 fn a_session_she_opened_with_github_still_runs_her_review_queue() {
@@ -229,6 +230,7 @@ fn a_session_she_opened_with_github_still_runs_her_review_queue() {
     let mut browser = given_signed_in_with_github(&world, Persona::Priya);
 
     let on_her_queue = pending_on_queue(&mut browser);
+    then_she_did_it_with_github_alone("her queue, read as a GitHub session", &browser.page);
     assert_eq!(
         on_her_queue, waiting_for_her,
         "WHAT: she sees {on_her_queue:?}, not the {waiting_for_her:?} waiting \
@@ -237,11 +239,9 @@ fn a_session_she_opened_with_github_still_runs_her_review_queue() {
          queue.\n\
          HOW: let a session opened with GitHub see her queue."
     );
+
     when_declines(&mut browser, priya::QUILL_DOCS_DOCUMENTATION_FIRST);
-    show(
-        "her GitHub browser: the page after she turned a suggestion down",
-        &browser.page,
-    );
+    then_she_did_it_with_github_alone("turning a suggestion down", &browser.page);
     let after_declining = pending_on_queue(&mut browser);
     assert!(
         !after_declining.contains(&priya::QUILL_DOCS_DOCUMENTATION_FIRST.phrase()),
@@ -250,17 +250,35 @@ fn a_session_she_opened_with_github_still_runs_her_review_queue() {
          nothing of hers is published by it.\n\
          HOW: let a session opened with GitHub decline a suggestion."
     );
-    show(
-        "her GitHub browser: her queue as a GitHub session reads it",
-        &browser.page,
+
+    let reviewed = when_previews_approval(&mut browser, priya::TIDEPOOL_MEMORY_SAFETY).clone();
+    then_she_did_it_with_github_alone(
+        "the suggestion she opened to review, and the claim it would become",
+        &reviewed,
     );
-    let preview = when_edits_and_previews(
+    assert!(
+        reviewed.shows(&priya::TIDEPOOL_MEMORY_SAFETY.subject()),
+        "WHAT: opening a suggestion to review it did not show her the claim it \
+         would become.\n\
+         WHY: reviewing what she would publish is how she decides; it writes \
+         nothing of hers, so GitHub alone is enough for it.\n\
+         HOW: let a session opened with GitHub review a suggestion.\n\
+         --- page ---\n{}",
+        reviewed.text()
+    );
+
+    let edited = when_edits_and_previews(
         &mut browser,
         priya::TIDEPOOL_MEMORY_SAFETY,
         None,
         Some("0.70"),
     )
-    .text();
+    .clone();
+    then_she_did_it_with_github_alone(
+        "the suggestion she edited, as she would publish it",
+        &edited,
+    );
+    let preview = edited.text();
     assert!(
         preview.contains(&priya::TIDEPOOL_MEMORY_SAFETY.subject()),
         "WHAT: editing a suggestion did not show her the claim it would \
@@ -270,16 +288,20 @@ fn a_session_she_opened_with_github_still_runs_her_review_queue() {
          HOW: let a session opened with GitHub edit and preview.\n\
          --- preview ---\n{preview}"
     );
+
     when_saves_choice(
         &mut browser,
         Account::Priyaraman,
         &repos::PRIYA_CHOICE_OF_TWO,
     );
-    let chosen = ticked_repos(when_opens_choose_repos(&mut browser), Account::Priyaraman);
+    then_she_did_it_with_github_alone("the repos she chose to scan, saved", &browser.page);
+    let choice_page = when_opens_choose_repos(&mut browser).clone();
+    let chosen = ticked_repos(&choice_page, Account::Priyaraman);
     let wanted: Vec<String> = repos::PRIYA_CHOICE_OF_TWO
         .iter()
         .map(|repo| repo.full())
         .collect();
+    then_she_did_it_with_github_alone("her saved choice of repos, read back", &choice_page);
     assert_eq!(
         chosen, wanted,
         "WHAT: her saved choice is {chosen:?}, not the {wanted:?} she picked.\n\
@@ -287,7 +309,12 @@ fn a_session_she_opened_with_github_still_runs_her_review_queue() {
          alone is enough for it.\n\
          HOW: let a session opened with GitHub save her choice."
     );
+
     let scan = when_scan_finishes(&mut browser);
+    then_she_did_it_with_github_alone(
+        "her queue when the scan she started had finished",
+        &browser.page,
+    );
     assert_eq!(
         scan,
         "completed",
@@ -296,5 +323,79 @@ fn a_session_she_opened_with_github_still_runs_her_review_queue() {
          so GitHub alone is enough for it.\n\
          HOW: let a session opened with GitHub scan.\n--- queue ---\n{}",
         browser.page.text()
+    );
+}
+
+/// ```gherkin
+/// Scenario: She turns down the sign-in she was asked for and her repo is untouched
+///   Given Priya published one claim with her ATProto account, signed out, and signed
+///         in again with GitHub
+///   And she asked to publish a pending suggestion and was asked for her ATProto account first
+///   When she decides not to sign in again and goes back to her queue
+///   Then her own repo holds exactly the records it held, address and content
+///   And she is back on her queue, still signed in with GitHub, with that suggestion
+///       still waiting for her
+/// ```
+#[test]
+fn turning_down_the_sign_in_she_was_asked_for_writes_nothing_to_her_repo() {
+    let world = given_github_can_be_connected(Persona::Priya);
+    given_she_published_one_claim_and_signed_out(
+        &world,
+        Persona::Priya,
+        priya::TIDEPOOL_DEPENDENCY_PINNING,
+    );
+    let mut browser = given_signed_in_with_github(&world, Persona::Priya);
+    let before = everything_in_her_repo(&world, Persona::Priya);
+    show_her_repo(
+        "her own repo, before she asks to publish in her GitHub session",
+        &before,
+    );
+    when_previews_approval(&mut browser, priya::TIDEPOOL_MEMORY_SAFETY);
+    when_confirms_publish(&mut browser);
+    let asked = browser.page.clone();
+    then_asked_to_sign_in_with_atproto_first("publish a claim about her repo", &asked);
+    show(
+        "her GitHub browser: what she is asked for instead of publishing",
+        &asked,
+    );
+
+    let back = when_cancels_the_sign_in_she_was_asked_for(&mut browser);
+
+    show(
+        "her GitHub browser: where she lands when she turns that sign-in down",
+        &back,
+    );
+    let after = everything_in_her_repo(&world, Persona::Priya);
+    show_her_repo("her own repo, after she turned that sign-in down", &after);
+    assert_eq!(
+        after, before,
+        "WHAT: her own repo holds different records than it held before she \
+         asked to publish and turned the sign-in down.\n\
+         WHY: nothing of hers is written to her repo until she has signed in \
+         with the account that owns it; a request she never completed must \
+         leave her repo as it was, by address and by content.\n\
+         HOW: write to her repo only after she has signed in with ATProto."
+    );
+    assert!(
+        !offers_atproto_sign_in(&back),
+        "WHAT: turning that sign-in down left her signed out.\n\
+         WHY: deciding not to sign in again costs her nothing: the session she \
+         opened with GitHub is still hers and the queue she was working on is \
+         still open to her.\n\
+         HOW: leave her GitHub session alone when she leaves the sign-in she \
+         was asked for.\n\
+         --- page {} ({}) ---\n{}",
+        back.url,
+        back.status,
+        back.text()
+    );
+    let still_waiting = pending_on_queue(&mut browser);
+    assert!(
+        still_waiting.contains(&priya::TIDEPOOL_MEMORY_SAFETY.phrase()),
+        "WHAT: the suggestion she asked to publish is no longer waiting for \
+         her: {still_waiting:?}.\n\
+         WHY: a publish she did not complete must leave the suggestion hers to \
+         decide on again.\n\
+         HOW: settle a suggestion only when it was published."
     );
 }

@@ -415,12 +415,12 @@
 "obligations": [
 "L2"
 ],
-"still_passes_if": "F585",
+"still_passes_if": "F785",
 "test": "tests/acceptance/review_app_github_sign_in.rs::a_session_she_opened_with_github_still_runs_her_review_queue"
 },
-"expected": "F583",
-"stimulus": "F582",
-"user_result": "F584"
+"expected": "F783",
+"stimulus": "F782",
+"user_result": "F784"
 },
 {
 "covers": [
@@ -550,6 +550,22 @@
 "expected": "F747",
 "stimulus": "F746",
 "user_result": "F748"
+},
+{
+"covers": [
+"P4"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L2"
+],
+"still_passes_if": "F789",
+"test": "tests/acceptance/review_app_github_sign_in.rs::turning_down_the_sign_in_she_was_asked_for_writes_nothing_to_her_repo"
+},
+"expected": "F787",
+"stimulus": "F786",
+"user_result": "F788"
 }
 ],
 "S3": [
@@ -581,12 +597,12 @@
 "L6",
 "L5"
 ],
-"still_passes_if": "F611",
+"still_passes_if": "F792",
 "test": "tests/acceptance/review_app_github_access_removed.rs::after_she_removes_it_that_github_account_opens_nothing"
 },
-"expected": "F609",
+"expected": "F790",
 "stimulus": "F608",
-"user_result": "F610"
+"user_result": "F791"
 },
 {
 "covers": [
@@ -614,12 +630,12 @@
 "L8",
 "L5"
 ],
-"still_passes_if": "F619",
+"still_passes_if": "F795",
 "test": "tests/acceptance/review_app_github_access_removed.rs::after_she_is_forgotten_her_github_account_opens_nothing"
 },
-"expected": "F617",
+"expected": "F793",
 "stimulus": "F616",
-"user_result": "F618"
+"user_result": "F794"
 },
 {
 "covers": [
@@ -735,7 +751,7 @@
 "C": 4,
 "D": 19,
 "E": 15,
-"F": 781,
+"F": 795,
 "K": 19,
 "L": 11,
 "N": 8,
@@ -4166,10 +4182,6 @@
 "F58": "The operator backup and restore copies the file whole; a restored v2 file migrates forward on the next start.",
 "F580": "Signing in with her ATProto account is all it takes to finish what she started, and it gives her a new session rather than making the old one stronger.",
 "F581": "An app that left the session she got at GitHub alive beside the new one would still pass, because a browser cannot present a session it was never given; the row below records that missing party and its owner.",
-"F582": "Signed in with GitHub, Priya turns down one suggestion, opens another to edit it, saves which two repos to scan, and scans again.",
-"F583": "The suggestion she turned down leaves her queue, the one she edited comes back as the claim it would become, her saved choice is the two repos she picked, and the scan finishes.",
-"F584": "Everything that costs her repo nothing she can still do with her GitHub account alone.",
-"F585": "An app that showed her the preview while ignoring the confidence she typed would pass this row; what the edit does with her number is observed by the scenarios that publish with an ATProto session. An app that let a GitHub session do one more thing than these would also pass: the row about writing to her repo is the one that names what it may not do.",
 "F586": "The session she was holding before she signed in with her ATProto account, presented again afterwards.",
 "F587": "It opens nothing: the session she had at GitHub is over, so a copy of it taken beforehand is worth nothing after the sign-in.",
 "F588": "A copy of her GitHub session taken before she signed in with ATProto cannot be used to write in her name afterwards.",
@@ -4189,18 +4201,12 @@
 "F602": "SignInFailure gains GithubNotConnected, the refusal for a GitHub account that is connected to no account here, so the sign-in refusals stay one closed sum with one message per case.\n",
 "F603": "Its session fixtures move to the NewWebSession::Atproto case, which is what they always were; the two-case sum makes that explicit. No behaviour of this module changes.\n",
 "F608": "She removed that GitHub account from her accounts. Somebody who is signed in to GitHub as that same account then presses the GitHub sign-in and approves at GitHub.",
-"F609": "They are signed in to nothing: no cookie of the app, no queue, and the page asks for an ATProto handle instead. Her accounts list the account no more.",
 "F61": "Builds the GitHub case at GitHub sign-in.",
-"F610": "After she takes it away, that GitHub account is a way in to nothing.",
-"F611": "The refusal could come from the account no longer being listed for her rather than from the link being gone, and the row cannot tell the two apart. An app that refused this sign-in while keeping something of the old link in its file would also pass, as long as no page of hers shows it.",
 "F612": "Priya is signed in with her GitHub account in one browser and with her ATProto account in another, with her suggestions waiting. She asks the app to forget her account and confirms.",
 "F613": "Both browsers open nothing and ask her to sign in. When she signs in again, her queue is empty and no GitHub account is listed.",
 "F614": "Asking to be forgotten shuts every way in and leaves nothing of hers behind.",
 "F615": "An app that kept rows of hers in its own file that no page can reach would still pass: what this row reads is what a person signing in again can find. The whole-table reading belongs to the store's own purge tests.",
 "F616": "She asked the app to forget her account. Somebody who is signed in to GitHub as her GitHub account then presses the GitHub sign-in and approves at GitHub.",
-"F617": "They are signed in to nothing: no cookie of the app, no queue, and the page asks for an ATProto handle instead.",
-"F618": "Being forgotten also closes the GitHub door she had opened.",
-"F619": "As in the row about the removed account, the refusal's reason is not read: an app that refused because it knows nothing of that account at all, and one that refused because her account is gone, both pass.",
 "F62": "The per-request gate builds it from this request reads; it gains the oauth field.",
 "F620": "She went to GitHub to connect an account and, while she was at GitHub's screen, she asked the app in another browser to forget her account. Then she approves at GitHub and comes back.",
 "F621": "The browser she comes back in opens nothing and asks her to sign in, and signing in again gives her an empty queue and no GitHub account: what she left in flight brings nothing back.",
@@ -4334,7 +4340,21 @@
 "F78": "ports::GithubIdentityOAuthPort (new) — the GitHub authorize URL and the one identity exchange",
 "F780": "Sign-in page wording: the Welcome page reads Your ATProto handle. A handle on any ATProto server signs in: bsky.social, blacksky.app, or a server of your own. OpenLore asks the server your own handle names, and no other. No message names Bluesky as the account a person must have. Bluesky appears only as OpenLore never posts to Bluesky unless you press Post, and on the step-up page as posting to Bluesky. Two failure messages on that page are captured, That GitHub account is not connected to an OpenLore account and That sign-in link has expired or was already used; neither mentions Bluesky. A handle-not-found refusal is not captured.",
 "F781": "Public projection empty: nwdes examine read on the workspace root prints nothing and any path is refused as not existing. All observations below come from nwdes examine probe of review-app-oracle, all eight suites, run once each with --nocapture; 52 tests passed, 0 failed.",
+"F782": "Signed in with GitHub, Priya does each of the six things that session may do: she reads her queue, turns one suggestion down, opens another to review the claim it would become, edits that one, saves which two repos to scan, and scans again.\n",
+"F783": "Every one of the six is carried out for her GitHub session: the app acts instead of asking her for her ATProto account, and answers her as it answers a request it carried out. The suggestion she turned down leaves her queue, the one she opened shows her the claim it would become, the edited one comes back as the claim it would become, her saved choice is the two repos she picked, and the scan finishes.\n",
+"F784": "Everything that costs her repo nothing she can still do with her GitHub account alone, and none of it sends her back to a sign-in.\n",
+"F785": "Each of the six is read as \"the app did it rather than ask her to sign in again\", by the page it answers with: a page that does not offer her the ATProto sign-in and is not answered as a refused request. The sign-in the step looks for is the one production names, so a change of wording moves with it. An app that showed her the preview while ignoring the confidence she typed would pass this row; what the edit does with her number is observed by the scenarios that publish with an ATProto session. An app that let a GitHub session do one more thing than these would also pass: the row about writing to her repo is the one that names what it may not do. Every page of the six is printed in the run, labelled with what she had just done, so a reader sees each outcome and not only that the run was green. Verified falsifiable: with declining made to need her ATProto account, the run fails at that step with that page at 403 and the other five stay green.\n",
+"F786": "Priya published one claim with her ATProto account, signed out and signed in again with GitHub. She asked to publish a pending suggestion and was asked for her ATProto account first. She decides not to sign in again and takes the way back to her queue that the page offers her.\n",
+"F787": "Her own repo holds exactly the records it held, by address and by content, read from her repo itself and not from what the app says about it. She lands back on her queue, still signed in with GitHub, with the suggestion she had asked to publish still waiting for her.\n",
+"F788": "Turning down the sign-in she was asked for costs her nothing and leaves nothing of hers written: her repo is as it was and her work is where she left it.\n",
+"F789": "The records are compared by address and content, so an extra record, a changed one and a removed one all fail. Her repo is not empty when the comparison starts, so the row cannot pass by comparing nothing with nothing: the run prints both readings. Cancelling means taking the way back to her queue the page itself offers, found by the address it points at rather than by its words; a page that offers her no way back fails the step with that page in the message. How long the app keeps the publish she did not finish is not read: an app that remembered it and one that forgot it both pass, as long as the suggestion is still hers to decide on. Verified falsifiable: with a session opened with GitHub allowed to publish, the same run fails on the comparison, with one record read before and two after.\n",
 "F79": "ports::GithubPort — the public GitHub reads the ownership proof already makes",
+"F790": "The page they come back to from GitHub carries the app's own message for a GitHub account no account here is connected to, marked as a message they are meant to read, and is answered as a refused request, not as a page that worked. They are signed in to nothing: no cookie of the app, no queue, and the page asks for an ATProto handle instead. Her accounts list the account no more.\n",
+"F791": "After she takes it away, that GitHub account is a way in to nothing, and whoever holds it is told so where they land.",
+"F792": "The refusal is read where the app delivers it, on the page the approval lands them on, by the case production names rather than by its wording, plus the mark the app puts on a message a person is meant to read and the fact that the request was refused rather than answered as a success. Which refused status the app chooses is not pinned; the run prints it. The refusal could come from the account no longer being listed for her rather than from the link being gone, and the row cannot tell the two apart. An app that refused this sign-in while keeping something of the old link in its file would also pass, as long as no page of hers shows it. Verified falsifiable: with a refused GitHub sign-in made to answer like an ordinary page, this scenario and the one about being forgotten fail and the other five stay green.\n",
+"F793": "The page they come back to from GitHub carries the app's own message for a GitHub account no account here is connected to, marked as a message they are meant to read, and is answered as a refused request. They are signed in to nothing: no cookie of the app, no queue, and the page asks for an ATProto handle instead.\n",
+"F794": "Being forgotten also closes the GitHub door she had opened, and says so to whoever tries it.",
+"F795": "As in the row about the removed account, the refusal is read on the page the approval lands them on, by the case production names, with the mark of a message they are meant to read and a refused answer; the status itself is printed, not pinned. The reason behind the case is not read: an app that refused because it knows nothing of that account at all, and one that refused because her account is gone, both pass. Verified falsifiable: with a refused GitHub sign-in made to answer like an ordinary page, this scenario fails along with the one about the removed account.\n",
 "F8": "A person with a handle on any ATProto server, for example Blacksky, can sign in. The sign-in page and its messages do not tell the person that they must use Bluesky.",
 "F80": "ports::IdentityLookupPort — ATProto handle and DID resolution for any server",
 "F81": "review_ports::OAuthPort — the ATProto confidential client used by sign-in and by step-up",
