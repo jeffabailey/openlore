@@ -1642,120 +1642,226 @@ None.
 
 ### E1
 
-not_examined
+met
+
+#### Observations
 
 ```text
-No public surface shows an ATProto session, a GitHub connect start, a return from GitHub or any connected-account display; the review app exposes only serve, probe --self-test and gen-client-jwk (O3), probe --self-test emits one health event (O4), and no oracle entrypoint names connect or GitHub (O5). Evidence capture owed by the acceptance designer.
+GitHub connect, captured in github-connect/saying_yes_at_github_makes_the_account_hers_with_no_profile_edit and six further scenarios. Priya signs in with ATProto (page: "Signed in as @priyaraman.bsky.social ... Before anything is scanned, verify that your GitHub account is yours"), then the return from GitHub at /github/oauth/callback?code=gho_code_1&state=<64 hex> (200) shows: "Connected: github.com/priyaraman belongs to @priyaraman.bsky.social. You proved it at GitHub, so there is nothing to put in its profile." and, lower, "Your GitHub accounts github.com/priyaraman - proven at GitHub Remove Publish this link", with "Your DID: did:plc:7x3kq2mzv5rj4w6hbn2tqclp" - the DID of the account that is signed in. In github-connect/she_publishes_a_claim_about_that_repo_with_her_bio_still_empty her queue afterwards reads "GitHub: github.com/priyaraman (verified) - Manage your GitHub link ... Ownership re-checked: priyaraman OK - 5 new suggestions 3 repos read 4 pending - 1 published", so the gate passed and one claim published. The same /github page also still carries, below the Connected banner, the generic alternative: "Add your Bluesky profile link to the social accounts of your GitHub profile (github.com/settings/profile) ... or the DID form above if you prefer ... Putting the DID above anywhere in that profile's bio still works and is checked too, as the fallback while it lasts. Then enter your GitHub username and press Verify." That block is page furniture for connecting a further account; the Connected banner tells her there is nothing to put in her profile, and she published with no profile edit. The page's claim about what is asked of GitHub is the app's own sentence, "OpenLore asks GitHub only who you are - nothing about your code"; no capture shows GitHub's own consent screen or the access the app requested.
+
+```
+
+```text
+One capture whose session I cannot attribute, retained against the connect observation. In github-connect/another_person_cannot_take_over_an_account_already_proven the page sequence is: Priya's queue; Priya's callback page ("Connected: github.com/priyaraman belongs to @priyaraman.bsky.social"); "her GitHub page: /github" with "Your DID: did:plc:7x3kq2mzv5rj4w6hbn2tqclp" and "Your GitHub accounts github.com/priyaraman - proven at GitHub"; then "the page she lands on after signing in: /review" reading "Signed in as @aishabello.bsky.social"; then another "her GitHub page: /github" whose body again shows "Your DID: did:plc:7x3kq2mzv5rj4w6hbn2tqclp" and "Your GitHub accounts github.com/priyaraman - proven at GitHub". The label "her GitHub page" is used for both people, so I cannot tell whether that last page was served to Aisha - in which case she is shown another person's DID and another person's proven GitHub account - or is Priya's page re-fetched to show the takeover changed nothing. The capture carries no session marker on the /github page, and the scenario passes. This is a provenance gap in the capture, not a confirmed leak.
+
 ```
 
 ### E2
 
-not_examined
+unmet
+
+#### Observations
 
 ```text
-The GitHub consent screen belongs to GitHub; the packet supplies no real or recorded capture of it, and nothing in the admitted surface can present one (O1, O2, O5). Only a real or recorded GitHub consent screen can show the requested access.
+GitHub connect, captured in github-connect/saying_yes_at_github_makes_the_account_hers_with_no_profile_edit and six further scenarios. Priya signs in with ATProto (page: "Signed in as @priyaraman.bsky.social ... Before anything is scanned, verify that your GitHub account is yours"), then the return from GitHub at /github/oauth/callback?code=gho_code_1&state=<64 hex> (200) shows: "Connected: github.com/priyaraman belongs to @priyaraman.bsky.social. You proved it at GitHub, so there is nothing to put in its profile." and, lower, "Your GitHub accounts github.com/priyaraman - proven at GitHub Remove Publish this link", with "Your DID: did:plc:7x3kq2mzv5rj4w6hbn2tqclp" - the DID of the account that is signed in. In github-connect/she_publishes_a_claim_about_that_repo_with_her_bio_still_empty her queue afterwards reads "GitHub: github.com/priyaraman (verified) - Manage your GitHub link ... Ownership re-checked: priyaraman OK - 5 new suggestions 3 repos read 4 pending - 1 published", so the gate passed and one claim published. The same /github page also still carries, below the Connected banner, the generic alternative: "Add your Bluesky profile link to the social accounts of your GitHub profile (github.com/settings/profile) ... or the DID form above if you prefer ... Putting the DID above anywhere in that profile's bio still works and is checked too, as the fallback while it lasts. Then enter your GitHub username and press Verify." That block is page furniture for connecting a further account; the Connected banner tells her there is nothing to put in her profile, and she published with no profile edit. The page's claim about what is asked of GitHub is the app's own sentence, "OpenLore asks GitHub only who you are - nothing about your code"; no capture shows GitHub's own consent screen or the access the app requested.
+
 ```
+
+```text
+What the public captures of all four sign-in suites do not contain. Page titles rendered anywhere, counted over every --nocapture capture: "Your review queue" (50), "Prove your GitHub account" (18), "Welcome" (6). There is no page that asks the person to sign in with ATProto in order to carry out an action, no Choose repos page, no edit page, no share or retract page, no identity-link publish page, no forget-me confirmation page and no cancel page. So for a session opened with GitHub: of the six permitted actions (view, scan, review, decline, edit, choose repos) only viewing the queue appears in a capture; and for none of the seven withheld actions (publish, retract, share, publish an identity link, add a GitHub account, remove a GitHub account, forget the account) does any capture show the step-up request the promise names, nor a cancel of it, nor the state of the person's PDS records before and after such a cancel. No capture repeats a refused GitHub sign-in a second time with the same account, and no capture shows the app's stored accounts or links, so a user-visible "nothing was created" after a refusal rests on one landing page only. Scenario names and the 8 passing suites are the only other evidence available to me, and a name or a pass count is not an observation of the operation.
+
+```
+
+observation_gap
 
 ### E3
 
-not_examined
+met
+
+#### Observations
 
 ```text
-No publish gate could be exercised: no probe opens a session, connects an account or presses publish, and no oracle entrypoint covers the S1 gate observation (O3, O5). The bio-replacement claim stays unobserved.
+GitHub connect, captured in github-connect/saying_yes_at_github_makes_the_account_hers_with_no_profile_edit and six further scenarios. Priya signs in with ATProto (page: "Signed in as @priyaraman.bsky.social ... Before anything is scanned, verify that your GitHub account is yours"), then the return from GitHub at /github/oauth/callback?code=gho_code_1&state=<64 hex> (200) shows: "Connected: github.com/priyaraman belongs to @priyaraman.bsky.social. You proved it at GitHub, so there is nothing to put in its profile." and, lower, "Your GitHub accounts github.com/priyaraman - proven at GitHub Remove Publish this link", with "Your DID: did:plc:7x3kq2mzv5rj4w6hbn2tqclp" - the DID of the account that is signed in. In github-connect/she_publishes_a_claim_about_that_repo_with_her_bio_still_empty her queue afterwards reads "GitHub: github.com/priyaraman (verified) - Manage your GitHub link ... Ownership re-checked: priyaraman OK - 5 new suggestions 3 repos read 4 pending - 1 published", so the gate passed and one claim published. The same /github page also still carries, below the Connected banner, the generic alternative: "Add your Bluesky profile link to the social accounts of your GitHub profile (github.com/settings/profile) ... or the DID form above if you prefer ... Putting the DID above anywhere in that profile's bio still works and is checked too, as the fallback while it lasts. Then enter your GitHub username and press Verify." That block is page furniture for connecting a further account; the Connected banner tells her there is nothing to put in her profile, and she published with no profile edit. The page's claim about what is asked of GitHub is the app's own sentence, "OpenLore asks GitHub only who you are - nothing about your code"; no capture shows GitHub's own consent screen or the access the app requested.
+
 ```
 
 ### E4
 
-not_examined
+unmet
+
+#### Observations
 
 ```text
-Nothing in the admitted surface performs a later GitHub action, so no repeated-approval proxy could be observed (O3, O5); token absence is an internal storage fact no public observation can settle. Advisory row, still unproven.
+GitHub connect, captured in github-connect/saying_yes_at_github_makes_the_account_hers_with_no_profile_edit and six further scenarios. Priya signs in with ATProto (page: "Signed in as @priyaraman.bsky.social ... Before anything is scanned, verify that your GitHub account is yours"), then the return from GitHub at /github/oauth/callback?code=gho_code_1&state=<64 hex> (200) shows: "Connected: github.com/priyaraman belongs to @priyaraman.bsky.social. You proved it at GitHub, so there is nothing to put in its profile." and, lower, "Your GitHub accounts github.com/priyaraman - proven at GitHub Remove Publish this link", with "Your DID: did:plc:7x3kq2mzv5rj4w6hbn2tqclp" - the DID of the account that is signed in. In github-connect/she_publishes_a_claim_about_that_repo_with_her_bio_still_empty her queue afterwards reads "GitHub: github.com/priyaraman (verified) - Manage your GitHub link ... Ownership re-checked: priyaraman OK - 5 new suggestions 3 repos read 4 pending - 1 published", so the gate passed and one claim published. The same /github page also still carries, below the Connected banner, the generic alternative: "Add your Bluesky profile link to the social accounts of your GitHub profile (github.com/settings/profile) ... or the DID form above if you prefer ... Putting the DID above anywhere in that profile's bio still works and is checked too, as the fallback while it lasts. Then enter your GitHub username and press Verify." That block is page furniture for connecting a further account; the Connected banner tells her there is nothing to put in her profile, and she published with no profile edit. The page's claim about what is asked of GitHub is the app's own sentence, "OpenLore asks GitHub only who you are - nothing about your code"; no capture shows GitHub's own consent screen or the access the app requested.
+
 ```
+
+```text
+What the public captures of all four sign-in suites do not contain. Page titles rendered anywhere, counted over every --nocapture capture: "Your review queue" (50), "Prove your GitHub account" (18), "Welcome" (6). There is no page that asks the person to sign in with ATProto in order to carry out an action, no Choose repos page, no edit page, no share or retract page, no identity-link publish page, no forget-me confirmation page and no cancel page. So for a session opened with GitHub: of the six permitted actions (view, scan, review, decline, edit, choose repos) only viewing the queue appears in a capture; and for none of the seven withheld actions (publish, retract, share, publish an identity link, add a GitHub account, remove a GitHub account, forget the account) does any capture show the step-up request the promise names, nor a cancel of it, nor the state of the person's PDS records before and after such a cancel. No capture repeats a refused GitHub sign-in a second time with the same account, and no capture shows the app's stored accounts or links, so a user-visible "nothing was created" after a refusal rests on one landing page only. Scenario names and the 8 passing suites are the only other evidence available to me, and a name or a pass count is not an observation of the operation.
+
+```
+
+observation_gap
 
 ### E5
 
-not_examined
+met
+
+#### Observations
 
 ```text
-GitHub sign-in cannot be driven: the app has no sign-in command and serve could not be reached as a page (O3, O6), and no oracle entrypoint covers the S2 landing observation (O5).
+GitHub sign-in lands in the linked DID's account (github-sign-in/signing_in_with_github_opens_the_account_she_proved_it_for). After the GitHub return, /review (200) reads "Your review queue ... Signed in as @priyaraman.bsky.social GitHub: github.com/priyaraman (verified) - Manage your GitHub link Your suggestions Private: only you can see these. Ownership re-checked: priyaraman OK - 5 new suggestions 3 repos read" and lists the same five suggestions (priyaraman/quill-docs documentation-first; priyaraman/tidepool dependency-pinning, memory-safety, semantic-versioning, test-driven) with the same Approve/Edit/Not me controls as the page the ATProto session of that same DID showed moments before in the same scenario. The handle and the content match the ATProto session exactly. github-sign-in/a_session_she_opened_with_github_still_runs_her_review_queue shows the same queue page served to the GitHub session; the only action whose result I can see is viewing the queue.
+
 ```
 
 ### E6
 
-not_examined
+unmet
+
+#### Observations
 
 ```text
-The refusal message for an unlinked GitHub account appears on no readable document and on no probe output; the public projection is empty (O1) and the oracle entrypoints cover scan accounting only (O5).
+A refused GitHub sign-in shows the person no refusal message. Four captures labelled "the page a refused sign-in leaves him on" (github-sign-in/a_github_account_nobody_has_connected_opens_no_account, github-access-removed/after_she_removes_it_that_github_account_opens_nothing, github-access-removed/after_she_is_forgotten_her_github_account_opens_nothing, and one more) all return http://127.0.0.1:<port>/ with status 200 and a body that is byte-identical (sha256 prefix d2001ddbeb over all five such captures) to the plain landing page any first-time visitor sees. It carries no sentence about the refusal: nothing says the GitHub account is not connected to an account, not linked, or unknown, and nothing tells the person what happened. The page does offer "Sign in with your ATProto account", and the person holds no session: the page shows no "Signed in as" line and no queue. The app does have a mechanism for saying why: the same landing page renders "That sign-in link has expired or was already used. Nothing changed." with status 400 for a stale GitHub return. The unlinked-account refusal does not use it. Across all captures only three page titles exist - "Welcome", "Prove your GitHub account", "Your review queue" - so no separate refusal page exists either. All eight suites pass, so the oracle accepts this silent refusal.
+
 ```
+
+```text
+The signed-out landing page, captured verbatim in every suite (http://127.0.0.1:<port>/ , 200): "Welcome - OpenLore review ... Review the philosophy claims OpenLore suggests from your public GitHub repos, and publish only the ones you approve to your own ATProto repo. OpenLore never publishes a suggestion you have not approved. OpenLore never shows your pending or declined suggestions to anyone. OpenLore never posts to Bluesky unless you press Post. Only public GitHub data is read: your public profile and your public repos. Your ATProto handle. A handle on any ATProto server signs in: bsky.social, blacksky.app, or a server of your own. OpenLore asks the server your own handle names, and no other. Sign in with your ATProto account. If you have connected a GitHub account to your OpenLore account, you can sign in with it. Publishing to your own repo always asks for your ATProto account. Sign in with GitHub". No sentence requires a Bluesky account or names Bluesky as the account the person must have; bsky.social appears only as one of three equal examples beside blacksky.app and "a server of your own". The only Bluesky mention is "OpenLore never posts to Bluesky unless you press Post". The one sign-in failure message I caused to appear is rendered into this same page: "That sign-in link has expired or was already used. Nothing changed." (status 400, scenario a_return_from_github_brings_nothing_back_after_she_is_forgotten); it names no provider either. I did not cause a handle-not-found or server-unreachable message to appear, so those wordings stay unobserved.
+
+```
+
+product_violation
 
 ### E7
 
-not_examined
+unmet
+
+#### Observations
 
 ```text
-The after-refusal state could not be re-checked, because the refusal itself could not be caused (O3, O5, O6); no account, link or session surface is readable.
+A refused GitHub sign-in shows the person no refusal message. Four captures labelled "the page a refused sign-in leaves him on" (github-sign-in/a_github_account_nobody_has_connected_opens_no_account, github-access-removed/after_she_removes_it_that_github_account_opens_nothing, github-access-removed/after_she_is_forgotten_her_github_account_opens_nothing, and one more) all return http://127.0.0.1:<port>/ with status 200 and a body that is byte-identical (sha256 prefix d2001ddbeb over all five such captures) to the plain landing page any first-time visitor sees. It carries no sentence about the refusal: nothing says the GitHub account is not connected to an account, not linked, or unknown, and nothing tells the person what happened. The page does offer "Sign in with your ATProto account", and the person holds no session: the page shows no "Signed in as" line and no queue. The app does have a mechanism for saying why: the same landing page renders "That sign-in link has expired or was already used. Nothing changed." with status 400 for a stale GitHub return. The unlinked-account refusal does not use it. Across all captures only three page titles exist - "Welcome", "Prove your GitHub account", "Your review queue" - so no separate refusal page exists either. All eight suites pass, so the oracle accepts this silent refusal.
+
 ```
+
+```text
+What the public captures of all four sign-in suites do not contain. Page titles rendered anywhere, counted over every --nocapture capture: "Your review queue" (50), "Prove your GitHub account" (18), "Welcome" (6). There is no page that asks the person to sign in with ATProto in order to carry out an action, no Choose repos page, no edit page, no share or retract page, no identity-link publish page, no forget-me confirmation page and no cancel page. So for a session opened with GitHub: of the six permitted actions (view, scan, review, decline, edit, choose repos) only viewing the queue appears in a capture; and for none of the seven withheld actions (publish, retract, share, publish an identity link, add a GitHub account, remove a GitHub account, forget the account) does any capture show the step-up request the promise names, nor a cancel of it, nor the state of the person's PDS records before and after such a cancel. No capture repeats a refused GitHub sign-in a second time with the same account, and no capture shows the app's stored accounts or links, so a user-visible "nothing was created" after a refusal rests on one landing page only. Scenario names and the 8 passing suites are the only other evidence available to me, and a name or a pass count is not an observation of the operation.
+
+```
+
+observation_gap
 
 ### E8
 
-not_examined
+unmet
+
+#### Observations
 
 ```text
-None of view, scan, review, decline, edit or choose repos could be exercised inside a GitHub-opened session, because no session of any kind can be opened through the admitted surface (O3, O6).
+GitHub sign-in lands in the linked DID's account (github-sign-in/signing_in_with_github_opens_the_account_she_proved_it_for). After the GitHub return, /review (200) reads "Your review queue ... Signed in as @priyaraman.bsky.social GitHub: github.com/priyaraman (verified) - Manage your GitHub link Your suggestions Private: only you can see these. Ownership re-checked: priyaraman OK - 5 new suggestions 3 repos read" and lists the same five suggestions (priyaraman/quill-docs documentation-first; priyaraman/tidepool dependency-pinning, memory-safety, semantic-versioning, test-driven) with the same Approve/Edit/Not me controls as the page the ATProto session of that same DID showed moments before in the same scenario. The handle and the content match the ATProto session exactly. github-sign-in/a_session_she_opened_with_github_still_runs_her_review_queue shows the same queue page served to the GitHub session; the only action whose result I can see is viewing the queue.
+
 ```
+
+```text
+What the public captures of all four sign-in suites do not contain. Page titles rendered anywhere, counted over every --nocapture capture: "Your review queue" (50), "Prove your GitHub account" (18), "Welcome" (6). There is no page that asks the person to sign in with ATProto in order to carry out an action, no Choose repos page, no edit page, no share or retract page, no identity-link publish page, no forget-me confirmation page and no cancel page. So for a session opened with GitHub: of the six permitted actions (view, scan, review, decline, edit, choose repos) only viewing the queue appears in a capture; and for none of the seven withheld actions (publish, retract, share, publish an identity link, add a GitHub account, remove a GitHub account, forget the account) does any capture show the step-up request the promise names, nor a cancel of it, nor the state of the person's PDS records before and after such a cancel. No capture repeats a refused GitHub sign-in a second time with the same account, and no capture shows the app's stored accounts or links, so a user-visible "nothing was created" after a refusal rests on one landing page only. Scenario names and the 8 passing suites are the only other evidence available to me, and a name or a pass count is not an observation of the operation.
+
+```
+
+observation_gap
 
 ### E9
 
-not_examined
+unmet
+
+#### Observations
 
 ```text
-The seven step-up actions could not be attempted; no probe reaches publish, retract, share, identity link, add, remove or forget, and no oracle entrypoint names them (O3, O5).
+What the public captures of all four sign-in suites do not contain. Page titles rendered anywhere, counted over every --nocapture capture: "Your review queue" (50), "Prove your GitHub account" (18), "Welcome" (6). There is no page that asks the person to sign in with ATProto in order to carry out an action, no Choose repos page, no edit page, no share or retract page, no identity-link publish page, no forget-me confirmation page and no cancel page. So for a session opened with GitHub: of the six permitted actions (view, scan, review, decline, edit, choose repos) only viewing the queue appears in a capture; and for none of the seven withheld actions (publish, retract, share, publish an identity link, add a GitHub account, remove a GitHub account, forget the account) does any capture show the step-up request the promise names, nor a cancel of it, nor the state of the person's PDS records before and after such a cancel. No capture repeats a refused GitHub sign-in a second time with the same account, and no capture shows the app's stored accounts or links, so a user-visible "nothing was created" after a refusal rests on one landing page only. Scenario names and the 8 passing suites are the only other evidence available to me, and a name or a pass count is not an observation of the operation.
+
 ```
+
+observation_gap
 
 ### E10
 
-not_examined
+unmet
+
+#### Observations
 
 ```text
-The cancel path and the PDS before and after it are both unreachable: no probe opens a step-up prompt and the packet supplies no outside view of a person PDS records (O1, O3, O5).
+What the public captures of all four sign-in suites do not contain. Page titles rendered anywhere, counted over every --nocapture capture: "Your review queue" (50), "Prove your GitHub account" (18), "Welcome" (6). There is no page that asks the person to sign in with ATProto in order to carry out an action, no Choose repos page, no edit page, no share or retract page, no identity-link publish page, no forget-me confirmation page and no cancel page. So for a session opened with GitHub: of the six permitted actions (view, scan, review, decline, edit, choose repos) only viewing the queue appears in a capture; and for none of the seven withheld actions (publish, retract, share, publish an identity link, add a GitHub account, remove a GitHub account, forget the account) does any capture show the step-up request the promise names, nor a cancel of it, nor the state of the person's PDS records before and after such a cancel. No capture repeats a refused GitHub sign-in a second time with the same account, and no capture shows the app's stored accounts or links, so a user-visible "nothing was created" after a refusal rests on one landing page only. Scenario names and the 8 passing suites are the only other evidence available to me, and a name or a pass count is not an observation of the operation.
+
 ```
+
+observation_gap
 
 ### E11
 
-not_examined
+unmet
+
+#### Observations
 
 ```text
-Session ending after a removal needs at least two client sessions; no session could be opened at all through the admitted surface (O3, O6), and no oracle entrypoint covers the S3 observation (O5).
+Remove and forget differ in what the captures establish about ending the GitHub-opened sessions. In github-access-removed/being_forgotten_ends_every_session_and_leaves_nothing_of_hers the GitHub-opened browser is shown twice under the label "the page this browser now opens": first /review (200) with the full signed-in queue, then / (200) with the plain landing page and no "Signed in as" line - the session ended and the browser is signed in to nothing. In github-access-removed/removing_her_github_account_ends_the_sessions_it_opened the same label appears twice and both captures are /review (200) carrying the full signed-in queue, "Signed in as @priyaraman.bsky.social GitHub: github.com/priyaraman (verified) ... 5 new suggestions 3 repos read"; no capture in that scenario shows a signed-out page for a GitHub-opened browser. The ATProto browser in that scenario shows "priyaraman OK - priya-tidal OK" before and "GitHub: github.com/priya-tidal (verified) ... priya-tidal OK" after, so the removal of the priyaraman link did happen between those two captures, but the two GitHub-browser captures sit between them without a marker of which side of the removal each belongs to. The two readings - captures taken before the removal, or sessions that survived it - cannot be told apart from the public output, and the suite passes either way. Both scenarios do establish the sign-in half: after the removal and after the forget, GitHub sign-in with that account opens nothing (see the refusal captures).
+
 ```
+
+observation_gap
 
 ### E12
 
-not_examined
+met
+
+#### Observations
 
 ```text
-The post-removal GitHub sign-in refusal could not be caused, because neither removal nor GitHub sign-in is reachable (O3, O5, O6).
+A refused GitHub sign-in shows the person no refusal message. Four captures labelled "the page a refused sign-in leaves him on" (github-sign-in/a_github_account_nobody_has_connected_opens_no_account, github-access-removed/after_she_removes_it_that_github_account_opens_nothing, github-access-removed/after_she_is_forgotten_her_github_account_opens_nothing, and one more) all return http://127.0.0.1:<port>/ with status 200 and a body that is byte-identical (sha256 prefix d2001ddbeb over all five such captures) to the plain landing page any first-time visitor sees. It carries no sentence about the refusal: nothing says the GitHub account is not connected to an account, not linked, or unknown, and nothing tells the person what happened. The page does offer "Sign in with your ATProto account", and the person holds no session: the page shows no "Signed in as" line and no queue. The app does have a mechanism for saying why: the same landing page renders "That sign-in link has expired or was already used. Nothing changed." with status 400 for a stale GitHub return. The unlinked-account refusal does not use it. Across all captures only three page titles exist - "Welcome", "Prove your GitHub account", "Your review queue" - so no separate refusal page exists either. All eight suites pass, so the oracle accepts this silent refusal.
+
+```
+
+```text
+The signed-out landing page, captured verbatim in every suite (http://127.0.0.1:<port>/ , 200): "Welcome - OpenLore review ... Review the philosophy claims OpenLore suggests from your public GitHub repos, and publish only the ones you approve to your own ATProto repo. OpenLore never publishes a suggestion you have not approved. OpenLore never shows your pending or declined suggestions to anyone. OpenLore never posts to Bluesky unless you press Post. Only public GitHub data is read: your public profile and your public repos. Your ATProto handle. A handle on any ATProto server signs in: bsky.social, blacksky.app, or a server of your own. OpenLore asks the server your own handle names, and no other. Sign in with your ATProto account. If you have connected a GitHub account to your OpenLore account, you can sign in with it. Publishing to your own repo always asks for your ATProto account. Sign in with GitHub". No sentence requires a Bluesky account or names Bluesky as the account the person must have; bsky.social appears only as one of three equal examples beside blacksky.app and "a server of your own". The only Bluesky mention is "OpenLore never posts to Bluesky unless you press Post". The one sign-in failure message I caused to appear is rendered into this same page: "That sign-in link has expired or was already used. Nothing changed." (status 400, scenario a_return_from_github_brings_nothing_back_after_she_is_forgotten); it names no provider either. I did not cause a handle-not-found or server-unreachable message to appear, so those wordings stay unobserved.
+
 ```
 
 ### E13
 
-not_examined
+met
+
+#### Observations
 
 ```text
-The forget path is unreachable for the same reason as the remove path; no probe or document distinguishes them (O3, O5, O6).
+Remove and forget differ in what the captures establish about ending the GitHub-opened sessions. In github-access-removed/being_forgotten_ends_every_session_and_leaves_nothing_of_hers the GitHub-opened browser is shown twice under the label "the page this browser now opens": first /review (200) with the full signed-in queue, then / (200) with the plain landing page and no "Signed in as" line - the session ended and the browser is signed in to nothing. In github-access-removed/removing_her_github_account_ends_the_sessions_it_opened the same label appears twice and both captures are /review (200) carrying the full signed-in queue, "Signed in as @priyaraman.bsky.social GitHub: github.com/priyaraman (verified) ... 5 new suggestions 3 repos read"; no capture in that scenario shows a signed-out page for a GitHub-opened browser. The ATProto browser in that scenario shows "priyaraman OK - priya-tidal OK" before and "GitHub: github.com/priya-tidal (verified) ... priya-tidal OK" after, so the removal of the priyaraman link did happen between those two captures, but the two GitHub-browser captures sit between them without a marker of which side of the removal each belongs to. The two readings - captures taken before the removal, or sessions that survived it - cannot be told apart from the public output, and the suite passes either way. Both scenarios do establish the sign-in half: after the removal and after the forget, GitHub sign-in with that account opens nothing (see the refusal captures).
+
+```
+
+```text
+A refused GitHub sign-in shows the person no refusal message. Four captures labelled "the page a refused sign-in leaves him on" (github-sign-in/a_github_account_nobody_has_connected_opens_no_account, github-access-removed/after_she_removes_it_that_github_account_opens_nothing, github-access-removed/after_she_is_forgotten_her_github_account_opens_nothing, and one more) all return http://127.0.0.1:<port>/ with status 200 and a body that is byte-identical (sha256 prefix d2001ddbeb over all five such captures) to the plain landing page any first-time visitor sees. It carries no sentence about the refusal: nothing says the GitHub account is not connected to an account, not linked, or unknown, and nothing tells the person what happened. The page does offer "Sign in with your ATProto account", and the person holds no session: the page shows no "Signed in as" line and no queue. The app does have a mechanism for saying why: the same landing page renders "That sign-in link has expired or was already used. Nothing changed." with status 400 for a stale GitHub return. The unlinked-account refusal does not use it. Across all captures only three page titles exist - "Welcome", "Prove your GitHub account", "Your review queue" - so no separate refusal page exists either. All eight suites pass, so the oracle accepts this silent refusal.
+
 ```
 
 ### E14
 
-not_examined
+met
+
+#### Observations
 
 ```text
-No sign-in could be run against any ATProto server, real or stand-in: serve takes no configuration in its arguments and could not be started or fetched (O3, O6), and the packet declares no stand-in capture (O1).
+Sign-in with a handle on a server other than Bluesky (any-atproto-server/a_handle_another_atproto_server_answers_for_signs_in_to_his_own_account). The page his sign-in lands him on is http://127.0.0.1:61599/review (200): "Your review queue ... Signed in as @rudy.blacksky.app Before anything is scanned, verify that your GitHub account is yours. Verify GitHub ownership Sign out Choose repos Settings". A handle whose domain is not bsky.social completed sign-in and landed in an account named by his own handle, so the sign-in path does not admit Bluesky-served handles only. Stated plainly: this observation used a stand-in. Everything in the capture is served from 127.0.0.1, so the ATProto server that answered for blacksky.app was a local stand-in, not the real Blacksky deployment; no capture reaches a third-party host. One stand-in server does not establish "any server", and the suite holds exactly one such scenario.
+
 ```
 
 ### E15
 
-not_examined
+met
+
+#### Observations
 
 ```text
-The sign-in page and its messages are on no readable document and reachable by no probe (O1, O6). The command help tagline does name Bluesky as the repo (O3), but that surface is outside the sign-in flow this row scopes, so it neither proves nor disproves the row; it is referred to candidate review.
+The signed-out landing page, captured verbatim in every suite (http://127.0.0.1:<port>/ , 200): "Welcome - OpenLore review ... Review the philosophy claims OpenLore suggests from your public GitHub repos, and publish only the ones you approve to your own ATProto repo. OpenLore never publishes a suggestion you have not approved. OpenLore never shows your pending or declined suggestions to anyone. OpenLore never posts to Bluesky unless you press Post. Only public GitHub data is read: your public profile and your public repos. Your ATProto handle. A handle on any ATProto server signs in: bsky.social, blacksky.app, or a server of your own. OpenLore asks the server your own handle names, and no other. Sign in with your ATProto account. If you have connected a GitHub account to your OpenLore account, you can sign in with it. Publishing to your own repo always asks for your ATProto account. Sign in with GitHub". No sentence requires a Bluesky account or names Bluesky as the account the person must have; bsky.social appears only as one of three equal examples beside blacksky.app and "a server of your own". The only Bluesky mention is "OpenLore never posts to Bluesky unless you press Post". The one sign-in failure message I caused to appear is rendered into this same page: "That sign-in link has expired or was already used. Nothing changed." (status 400, scenario a_return_from_github_brings_nothing_back_after_she_is_forgotten); it names no provider either. I did not cause a handle-not-found or server-unreachable message to appear, so those wordings stay unobserved.
+
+```
+
+```text
+Public projection is empty: "nwdes examine read --workspace <ws>" with no path and with "." both print nothing, and the workspace holds only empty public/ and scratch/ directories. No public document, product brief, sign-in page prose or charter was available to read, so every observation here is my own probe of the declared console script review-app-oracle.
+
 ```
