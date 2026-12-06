@@ -56,6 +56,18 @@ Probe 2026-12-06 (local-dev, OpenTofu v1.11.14; CI pins 1.12.6): argv 'tofu init
 Public addresses for L2 (amended 2026-12-06 after the S1 oracle finding): the tofu-made records are aws_route53_record.index_validation, aws_route53_record.index_alias_a and aws_route53_record.index_alias_aaaa, each for_each keyed by hostname over exactly the names with a route53_zone_id. Output index_dns_by_hand is keyed by exactly the other names. The oracle asserts the key sets of all four, so both directions of the partition are observed.
 ```
 
+#### D9
+
+```text
+Amended 2026-12-06 after oracle review F2 (replaces the single certificate precondition in the earlier decisions): each L3 rule is its own checkable address, an output carrying one precondition: output.index_rule_primary_named (index_hostname.name present and non-empty), output.index_rule_names_distinct, output.index_rule_at_most_ten, output.index_rule_no_wildcard, output.index_rule_lower_case_dns, output.index_rule_primary_unzoned_in_trial, output.index_rule_us_east_1. The rules are disjoint: each tolerates the inputs another rule judges (lower_case_dns skips empty and '*.'-names; every rule reads names through try() so a missing primary is judged only by primary_named), and the edge locals evaluate without error for any fixture, so a refusal fixture fails exactly its one rule. Any failed precondition fails the whole plan, so no certificate or alias is planned; the certificate carries no precondition of its own. The address names the rule, which gives E6 its falsifier on the plan port.
+```
+
+#### D10
+
+```text
+Amended 2026-12-06 after oracle review F1: tofu test skips the remaining runs of a file after an error-class result, so the oracle is split. tests/edge_names.tftest.hcl holds the L1 runs; tests/edge_dns.tftest.hcl holds the L2 runs (and the zoned-primary-accepted-at-cutover run); each L3 refusal fixture has its own file tests/refuse_<fixture>.tftest.hcl. Before craft, the L2 runs also report setup-class 'undeclared' diagnostics for the declared-not-built addresses (aws_route53_record.index_*, output.index_dns_by_hand, output.index_rule_*); static references cannot be softened by try(), so each such run must also carry at least one semantic assertion over an address that exists today, which gives it a semantic RED.
+```
+
 ### Constraints
 
 #### K1
@@ -126,16 +138,6 @@ CreateNew
 
 ```text
 No tofu test exists in the repository (git ls-files *.tftest.hcl is empty); xtask text parsing cannot evaluate HCL expressions, so it cannot own L1-L3.
-```
-
-descriptor
-
-deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures
-
-CreateNew
-
-```text
-No descriptor fixtures exist; the production descriptor cannot carry refusal cases.
 ```
 
 pds\_hostname
@@ -266,6 +268,216 @@ Extend
 
 ```text
 Same rewording.
+```
+
+index\_hostname
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/all\_names\_zoned\.json
+
+CreateNew
+
+```text
+No descriptor fixtures existed; the production descriptor cannot carry refusal cases.
+```
+
+index\_hostname
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/duplicate\_name\.json
+
+CreateNew
+
+```text
+No descriptor fixtures existed; the production descriptor cannot carry refusal cases.
+```
+
+index\_hostname
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/eleven\_names\.json
+
+CreateNew
+
+```text
+No descriptor fixtures existed; the production descriptor cannot carry refusal cases.
+```
+
+index\_hostname
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/empty\_name\.json
+
+CreateNew
+
+```text
+No descriptor fixtures existed; the production descriptor cannot carry refusal cases.
+```
+
+index\_hostname
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/no\_index\_hostname\.json
+
+CreateNew
+
+```text
+No descriptor fixtures existed; the production descriptor cannot carry refusal cases.
+```
+
+index\_hostname
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/primary\_and\_apex\_by\_hand\.json
+
+CreateNew
+
+```text
+No descriptor fixtures existed; the production descriptor cannot carry refusal cases.
+```
+
+index\_hostname
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/primary\_by\_hand\_apex\_zoned\.json
+
+CreateNew
+
+```text
+No descriptor fixtures existed; the production descriptor cannot carry refusal cases.
+```
+
+index\_hostname
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/primary\_only\.json
+
+CreateNew
+
+```text
+No descriptor fixtures existed; the production descriptor cannot carry refusal cases.
+```
+
+index\_hostname
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/ten\_names\.json
+
+CreateNew
+
+```text
+No descriptor fixtures existed; the production descriptor cannot carry refusal cases.
+```
+
+index\_hostname
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/upper\_case\_name\.json
+
+CreateNew
+
+```text
+No descriptor fixtures existed; the production descriptor cannot carry refusal cases.
+```
+
+index\_hostname
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/wildcard\_name\.json
+
+CreateNew
+
+```text
+No descriptor fixtures existed; the production descriptor cannot carry refusal cases.
+```
+
+index\_hostname
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/wrong\_region\.json
+
+CreateNew
+
+```text
+No descriptor fixtures existed; the production descriptor cannot carry refusal cases.
+```
+
+tftest
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/edge\_dns\.tftest\.hcl
+
+CreateNew
+
+```text
+Split from edge_names so an error-class run cannot hide the others.
+```
+
+tftest
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_no\_index\_hostname\.tftest\.hcl
+
+CreateNew
+
+```text
+One refusal per file so each refusal's RED is observable.
+```
+
+tftest
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_empty\_name\.tftest\.hcl
+
+CreateNew
+
+```text
+One refusal per file so each refusal's RED is observable.
+```
+
+tftest
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_duplicate\_name\.tftest\.hcl
+
+CreateNew
+
+```text
+One refusal per file so each refusal's RED is observable.
+```
+
+tftest
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_eleven\_names\.tftest\.hcl
+
+CreateNew
+
+```text
+One refusal per file so each refusal's RED is observable.
+```
+
+tftest
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_wildcard\_name\.tftest\.hcl
+
+CreateNew
+
+```text
+One refusal per file so each refusal's RED is observable.
+```
+
+tftest
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_upper\_case\_name\.tftest\.hcl
+
+CreateNew
+
+```text
+One refusal per file so each refusal's RED is observable.
+```
+
+tftest
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_wrong\_region\.tftest\.hcl
+
+CreateNew
+
+```text
+One refusal per file so each refusal's RED is observable.
+```
+
+tftest
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_zoned\_primary\_in\_trial\.tftest\.hcl
+
+CreateNew
+
+```text
+One refusal per file so each refusal's RED is observable.
 ```
 
 ### Impact
@@ -1384,12 +1596,172 @@ Create
 Slice oracle; first tofu test in the repository.
 ```
 
-deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/all\_names\_zoned\.json
 
 Create
 
 ```text
-Fixture descriptors with example.test names.
+Descriptor fixture.
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/duplicate\_name\.json
+
+Create
+
+```text
+Descriptor fixture.
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/eleven\_names\.json
+
+Create
+
+```text
+Descriptor fixture.
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/empty\_name\.json
+
+Create
+
+```text
+Descriptor fixture.
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/no\_index\_hostname\.json
+
+Create
+
+```text
+Descriptor fixture.
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/primary\_and\_apex\_by\_hand\.json
+
+Create
+
+```text
+Descriptor fixture.
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/primary\_by\_hand\_apex\_zoned\.json
+
+Create
+
+```text
+Descriptor fixture.
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/primary\_only\.json
+
+Create
+
+```text
+Descriptor fixture.
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/ten\_names\.json
+
+Create
+
+```text
+Descriptor fixture.
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/upper\_case\_name\.json
+
+Create
+
+```text
+Descriptor fixture.
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/wildcard\_name\.json
+
+Create
+
+```text
+Descriptor fixture.
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/wrong\_region\.json
+
+Create
+
+```text
+Descriptor fixture.
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/edge\_dns\.tftest\.hcl
+
+Create
+
+```text
+L2 oracle runs, split from edge_names (F1).
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_no\_index\_hostname\.tftest\.hcl
+
+Create
+
+```text
+One L3 refusal per file (F1).
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_empty\_name\.tftest\.hcl
+
+Create
+
+```text
+One L3 refusal per file (F1).
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_duplicate\_name\.tftest\.hcl
+
+Create
+
+```text
+One L3 refusal per file (F1).
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_eleven\_names\.tftest\.hcl
+
+Create
+
+```text
+One L3 refusal per file (F1).
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_wildcard\_name\.tftest\.hcl
+
+Create
+
+```text
+One L3 refusal per file (F1).
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_upper\_case\_name\.tftest\.hcl
+
+Create
+
+```text
+One L3 refusal per file (F1).
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_wrong\_region\.tftest\.hcl
+
+Create
+
+```text
+One L3 refusal per file (F1).
+```
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_zoned\_primary\_in\_trial\.tftest\.hcl
+
+Create
+
+```text
+One L3 refusal per file (F1).
 ```
 
 deploy\/tofu\/environments\/prod\-indexer\/tests\/edge\_names\.tftest\.hcl
@@ -1404,7 +1776,11 @@ cargo test -p xtask --test scale_to_zero_ci --test scale_to_zero_platform --test
 
 #### Supports
 
-deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/\*\.json \(descriptor fixtures\, example\.test names only\)
+deploy\/tofu\/environments\/prod\-indexer\/tests\/edge\_dns\.tftest\.hcl
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_\<fixture\>\.tftest\.hcl \(one file per L3 refusal fixture\)
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/\<twelve descriptor files\>
 
 xtask\/tests\/scale\_to\_zero\_platform\.rs \(fake\-aws deploy\.sh harness\, OPENLORE\_DESCRIPTOR fixture\)
 
@@ -1452,12 +1828,212 @@ None.
 
 test
 
-deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/all\_names\_zoned\.json
 
 Changed
 
 ```text
-New fixture descriptors (example.test names) for the tofu test runs.
+Descriptor fixture (example.test names) for the tofu test runs.
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/duplicate\_name\.json
+
+Changed
+
+```text
+Descriptor fixture (example.test names) for the tofu test runs.
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/eleven\_names\.json
+
+Changed
+
+```text
+Descriptor fixture (example.test names) for the tofu test runs.
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/empty\_name\.json
+
+Changed
+
+```text
+Descriptor fixture (example.test names) for the tofu test runs.
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/no\_index\_hostname\.json
+
+Changed
+
+```text
+Descriptor fixture (example.test names) for the tofu test runs.
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/primary\_and\_apex\_by\_hand\.json
+
+Changed
+
+```text
+Descriptor fixture (example.test names) for the tofu test runs.
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/primary\_by\_hand\_apex\_zoned\.json
+
+Changed
+
+```text
+Descriptor fixture (example.test names) for the tofu test runs.
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/primary\_only\.json
+
+Changed
+
+```text
+Descriptor fixture (example.test names) for the tofu test runs.
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/ten\_names\.json
+
+Changed
+
+```text
+Descriptor fixture (example.test names) for the tofu test runs.
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/upper\_case\_name\.json
+
+Changed
+
+```text
+Descriptor fixture (example.test names) for the tofu test runs.
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/wildcard\_name\.json
+
+Changed
+
+```text
+Descriptor fixture (example.test names) for the tofu test runs.
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/fixtures\/wrong\_region\.json
+
+Changed
+
+```text
+Descriptor fixture (example.test names) for the tofu test runs.
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/edge\_dns\.tftest\.hcl
+
+Changed
+
+```text
+New oracle file (F1 split).
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_no\_index\_hostname\.tftest\.hcl
+
+Changed
+
+```text
+New refusal oracle file (F1 split).
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_empty\_name\.tftest\.hcl
+
+Changed
+
+```text
+New refusal oracle file (F1 split).
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_duplicate\_name\.tftest\.hcl
+
+Changed
+
+```text
+New refusal oracle file (F1 split).
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_eleven\_names\.tftest\.hcl
+
+Changed
+
+```text
+New refusal oracle file (F1 split).
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_wildcard\_name\.tftest\.hcl
+
+Changed
+
+```text
+New refusal oracle file (F1 split).
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_upper\_case\_name\.tftest\.hcl
+
+Changed
+
+```text
+New refusal oracle file (F1 split).
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_wrong\_region\.tftest\.hcl
+
+Changed
+
+```text
+New refusal oracle file (F1 split).
+```
+
+test
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/refuse\_zoned\_primary\_in\_trial\.tftest\.hcl
+
+Changed
+
+```text
+New refusal oracle file (F1 split).
 ```
 
 ##### Agreement

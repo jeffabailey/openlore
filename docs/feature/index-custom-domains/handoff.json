@@ -308,9 +308,9 @@
 "counters": {
 "B": 6,
 "C": 1,
-"D": 8,
+"D": 10,
 "E": 8,
-"F": 284,
+"F": 295,
 "K": 8,
 "L": 4,
 "P": 2,
@@ -552,6 +552,14 @@
 {
 "id": "D8",
 "text": "F282"
+},
+{
+"id": "D9",
+"text": "F285"
+},
+{
+"id": "D10",
+"text": "F286"
 }
 ],
 "equality": [
@@ -800,12 +808,6 @@
 "symbol": "tftest"
 },
 {
-"decision": "CreateNew",
-"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures",
-"reason": "F31",
-"symbol": "descriptor"
-},
-{
 "decision": "Extend",
 "locator": "deploy/environments/prod.json:4",
 "reason": "F32",
@@ -882,6 +884,132 @@
 "locator": "deploy/indexer/README.md:3",
 "reason": "F44",
 "symbol": "index.openlore.jeffbailey.us"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/all_names_zoned.json",
+"reason": "F287",
+"symbol": "index_hostname"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/duplicate_name.json",
+"reason": "F287",
+"symbol": "index_hostname"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/eleven_names.json",
+"reason": "F287",
+"symbol": "index_hostname"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/empty_name.json",
+"reason": "F287",
+"symbol": "index_hostname"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/no_index_hostname.json",
+"reason": "F287",
+"symbol": "index_hostname"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/primary_and_apex_by_hand.json",
+"reason": "F287",
+"symbol": "index_hostname"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/primary_by_hand_apex_zoned.json",
+"reason": "F287",
+"symbol": "index_hostname"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/primary_only.json",
+"reason": "F287",
+"symbol": "index_hostname"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/ten_names.json",
+"reason": "F287",
+"symbol": "index_hostname"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/upper_case_name.json",
+"reason": "F287",
+"symbol": "index_hostname"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/wildcard_name.json",
+"reason": "F287",
+"symbol": "index_hostname"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/wrong_region.json",
+"reason": "F287",
+"symbol": "index_hostname"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/edge_dns.tftest.hcl",
+"reason": "F288",
+"symbol": "tftest"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/refuse_no_index_hostname.tftest.hcl",
+"reason": "F293",
+"symbol": "tftest"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/refuse_empty_name.tftest.hcl",
+"reason": "F293",
+"symbol": "tftest"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/refuse_duplicate_name.tftest.hcl",
+"reason": "F293",
+"symbol": "tftest"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/refuse_eleven_names.tftest.hcl",
+"reason": "F293",
+"symbol": "tftest"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/refuse_wildcard_name.tftest.hcl",
+"reason": "F293",
+"symbol": "tftest"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/refuse_upper_case_name.tftest.hcl",
+"reason": "F293",
+"symbol": "tftest"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/refuse_wrong_region.tftest.hcl",
+"reason": "F293",
+"symbol": "tftest"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/refuse_zoned_primary_in_trial.tftest.hcl",
+"reason": "F293",
+"symbol": "tftest"
 }
 ],
 "risks": [
@@ -1004,13 +1132,135 @@
 {
 "decision": "Changed",
 "kind": "test",
-"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures",
-"reason": "F188"
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/all_names_zoned.json",
+"reason": "F291"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/duplicate_name.json",
+"reason": "F291"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/eleven_names.json",
+"reason": "F291"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/empty_name.json",
+"reason": "F291"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/no_index_hostname.json",
+"reason": "F291"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/primary_and_apex_by_hand.json",
+"reason": "F291"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/primary_by_hand_apex_zoned.json",
+"reason": "F291"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/primary_only.json",
+"reason": "F291"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/ten_names.json",
+"reason": "F291"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/upper_case_name.json",
+"reason": "F291"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/wildcard_name.json",
+"reason": "F291"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures/wrong_region.json",
+"reason": "F291"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/edge_dns.tftest.hcl",
+"reason": "F292"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/refuse_no_index_hostname.tftest.hcl",
+"reason": "F295"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/refuse_empty_name.tftest.hcl",
+"reason": "F295"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/refuse_duplicate_name.tftest.hcl",
+"reason": "F295"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/refuse_eleven_names.tftest.hcl",
+"reason": "F295"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/refuse_wildcard_name.tftest.hcl",
+"reason": "F295"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/refuse_upper_case_name.tftest.hcl",
+"reason": "F295"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/refuse_wrong_region.tftest.hcl",
+"reason": "F295"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/refuse_zoned_primary_in_trial.tftest.hcl",
+"reason": "F295"
 }
 ]
 },
 "supports": [
-"deploy/tofu/environments/prod-indexer/tests/fixtures/*.json (descriptor fixtures, example.test names only)",
+"deploy/tofu/environments/prod-indexer/tests/edge_dns.tftest.hcl",
+"deploy/tofu/environments/prod-indexer/tests/refuse_<fixture>.tftest.hcl (one file per L3 refusal fixture)",
+"deploy/tofu/environments/prod-indexer/tests/fixtures/<twelve descriptor files>",
 "xtask/tests/scale_to_zero_platform.rs (fake-aws deploy.sh harness, OPENLORE_DESCRIPTOR fixture)",
 "xtask/tests/scale_to_zero_ci.rs::no_runtime_file_names_a_descriptor_hostname"
 ],
@@ -1066,8 +1316,108 @@
 },
 {
 "change": "Create",
-"path": "deploy/tofu/environments/prod-indexer/tests/fixtures",
-"reason": "F184"
+"path": "deploy/tofu/environments/prod-indexer/tests/fixtures/all_names_zoned.json",
+"reason": "F289"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/fixtures/duplicate_name.json",
+"reason": "F289"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/fixtures/eleven_names.json",
+"reason": "F289"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/fixtures/empty_name.json",
+"reason": "F289"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/fixtures/no_index_hostname.json",
+"reason": "F289"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/fixtures/primary_and_apex_by_hand.json",
+"reason": "F289"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/fixtures/primary_by_hand_apex_zoned.json",
+"reason": "F289"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/fixtures/primary_only.json",
+"reason": "F289"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/fixtures/ten_names.json",
+"reason": "F289"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/fixtures/upper_case_name.json",
+"reason": "F289"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/fixtures/wildcard_name.json",
+"reason": "F289"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/fixtures/wrong_region.json",
+"reason": "F289"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/edge_dns.tftest.hcl",
+"reason": "F290"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/refuse_no_index_hostname.tftest.hcl",
+"reason": "F294"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/refuse_empty_name.tftest.hcl",
+"reason": "F294"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/refuse_duplicate_name.tftest.hcl",
+"reason": "F294"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/refuse_eleven_names.tftest.hcl",
+"reason": "F294"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/refuse_wildcard_name.tftest.hcl",
+"reason": "F294"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/refuse_upper_case_name.tftest.hcl",
+"reason": "F294"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/refuse_wrong_region.tftest.hcl",
+"reason": "F294"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/refuse_zoned_primary_in_trial.tftest.hcl",
+"reason": "F294"
 }
 ],
 "verification": [
@@ -1260,11 +1610,9 @@
 "F181": "First DISTILL run of 'tofu -chdir=deploy/tofu/environments/prod-indexer test' against the real root resolves it; a failure that needs a root change returns to DESIGN.",
 "F182": "No non-Markdown file under deploy/tofu, deploy/indexer, .github/workflows or xtask/tests contains any hostname the descriptor lists (index_hostname and every index_extra_hostnames name); the descriptor is the only owner. Covers files added later because it scans the trees, not a list.",
 "F183": "Slice oracle; first tofu test in the repository.",
-"F184": "Fixture descriptors with example.test names.",
 "F185": "tofu -chdir=deploy/tofu/environments/prod-indexer test with fixture descriptors (primary only; primary + apex extra by hand; mixed Route 53 / by hand; 10 names; each L3 refusal), and deploy.sh run through the fake-aws harness with OPENLORE_DESCRIPTOR pointing at a fixture.",
 "F186": "Planned aws_acm_certificate.index names == aws_cloudfront_distribution.index aliases == fixture names; Route 53 records exactly for zoned names and index_dns_by_hand exactly for the rest; each L3 fixture fails at the certificate precondition; deploy.sh targets the fixture's primary and refuses a fixture without index_hostname; no runtime file contains a descriptor hostname.",
 "F187": "Re-introducing the index.openlore.jeffbailey.us literal (or any default) in edge.tf, deploy.sh or health-timer.sh, dropping extras from SANs or aliases, or deleting a precondition clause makes at least one run fail.",
-"F188": "New fixture descriptors (example.test names) for the tofu test runs.",
 "F189": "After the operator applies prod-indexer and adds the by-hand DNS records the apply printed, a search request over HTTPS answers on the primary index hostname and on every extra name the descriptor lists, the bare apex name included.",
 "F19": "DNS per name: route53_zone_id set -> aws_route53_record validation + alias A/AAAA to the distribution; null -> output index_dns_by_hand {name -> validation CNAME, cloudfront target}. aws_acm_certificate_validation has no validation_record_fqdns and depends_on the Route 53 validation records.",
 "F190": "The promise's oracle does not show how long DNS and certificate issue take before a name starts to answer, nor whether each name returns the same index content rather than only some HTTP success; a name added to the descriptor after the first apply stays out of view.",
@@ -1370,10 +1718,20 @@
 "F282": "Public addresses for L2 (amended 2026-12-06 after the S1 oracle finding): the tofu-made records are aws_route53_record.index_validation, aws_route53_record.index_alias_a and aws_route53_record.index_alias_aaaa, each for_each keyed by hostname over exactly the names with a route53_zone_id. Output index_dns_by_hand is keyed by exactly the other names. The oracle asserts the key sets of all four, so both directions of the partition are observed.",
 "F283": "The deployment makes the record that proves the name to the certificate authority and both address records pointing it at the edge, for exactly the names in such a zone and for no name kept at the operator's own provider.",
 "F284": "A record carries the wrong zone or the wrong target: which names get records from the deployment is observed, their contents only after an apply.",
+"F285": "Amended 2026-12-06 after oracle review F2 (replaces the single certificate precondition in the earlier decisions): each L3 rule is its own checkable address, an output carrying one precondition: output.index_rule_primary_named (index_hostname.name present and non-empty), output.index_rule_names_distinct, output.index_rule_at_most_ten, output.index_rule_no_wildcard, output.index_rule_lower_case_dns, output.index_rule_primary_unzoned_in_trial, output.index_rule_us_east_1. The rules are disjoint: each tolerates the inputs another rule judges (lower_case_dns skips empty and '*.'-names; every rule reads names through try() so a missing primary is judged only by primary_named), and the edge locals evaluate without error for any fixture, so a refusal fixture fails exactly its one rule. Any failed precondition fails the whole plan, so no certificate or alias is planned; the certificate carries no precondition of its own. The address names the rule, which gives E6 its falsifier on the plan port.",
+"F286": "Amended 2026-12-06 after oracle review F1: tofu test skips the remaining runs of a file after an error-class result, so the oracle is split. tests/edge_names.tftest.hcl holds the L1 runs; tests/edge_dns.tftest.hcl holds the L2 runs (and the zoned-primary-accepted-at-cutover run); each L3 refusal fixture has its own file tests/refuse_<fixture>.tftest.hcl. Before craft, the L2 runs also report setup-class 'undeclared' diagnostics for the declared-not-built addresses (aws_route53_record.index_*, output.index_dns_by_hand, output.index_rule_*); static references cannot be softened by try(), so each such run must also carry at least one semantic assertion over an address that exists today, which gives it a semantic RED.",
+"F287": "No descriptor fixtures existed; the production descriptor cannot carry refusal cases.",
+"F288": "Split from edge_names so an error-class run cannot hide the others.",
+"F289": "Descriptor fixture.",
 "F29": "No Route 53 record exists in prod-indexer; the PDS module's records live in another root and state (D-STZ-28 forbids cross-root planning), so prod-indexer owns its own optional records.",
+"F290": "L2 oracle runs, split from edge_names (F1).",
+"F291": "Descriptor fixture (example.test names) for the tofu test runs.",
+"F292": "New oracle file (F1 split).",
+"F293": "One refusal per file so each refusal's RED is observable.",
+"F294": "One L3 refusal per file (F1).",
+"F295": "New refusal oracle file (F1 split).",
 "F3": "Index served under every configured name",
 "F30": "No tofu test exists in the repository (git ls-files *.tftest.hcl is empty); xtask text parsing cannot evaluate HCL expressions, so it cannot own L1-L3.",
-"F31": "No descriptor fixtures exist; the production descriptor cannot carry refusal cases.",
 "F32": "The descriptor already documented as the single source of every name and read by all three tofu roots; it gains index_hostname and index_extra_hostnames.",
 "F33": "The existing certificate and distribution become set-driven; no second edge.",
 "F34": "Method+path allowlist is host-agnostic; serves every alias unchanged.",
