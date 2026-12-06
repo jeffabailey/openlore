@@ -1,0 +1,1028 @@
+{
+"counters": {
+"B": 6,
+"C": 1,
+"D": 7,
+"F": 188,
+"K": 8,
+"L": 4,
+"P": 2,
+"S": 1,
+"T": 1,
+"Y": 10
+},
+"design": {
+"adrs": [
+{
+"key": "007",
+"status": "Proposed",
+"title": "Index hostnames come from the environment descriptor; extra names and DNS by Route 53 or by hand"
+}
+],
+"paradigm": "procedural",
+"shared": {
+"agreement": [
+{
+"contract": "descriptor index_hostname/index_extra_hostnames",
+"decision": "Migrated",
+"locator": "deploy/environments/prod.json",
+"party": "Producer",
+"reason": "F68"
+},
+{
+"contract": "descriptor index_hostname/index_extra_hostnames",
+"decision": "Migrated",
+"locator": "deploy/tofu/environments/prod-indexer/edge.tf",
+"party": "Consumer",
+"reason": "F69"
+},
+{
+"contract": "descriptor index_hostname/index_extra_hostnames",
+"decision": "Migrated",
+"locator": "deploy/indexer/deploy.sh",
+"party": "Consumer",
+"reason": "F70"
+},
+{
+"contract": "descriptor index_hostname/index_extra_hostnames",
+"decision": "UnchangedCompatible",
+"locator": "deploy/tofu/bootstrap/main.tf",
+"party": "Consumer",
+"reason": "F71"
+},
+{
+"contract": "descriptor index_hostname/index_extra_hostnames",
+"decision": "UnchangedCompatible",
+"locator": "deploy/tofu/environments/prod/main.tf",
+"party": "Consumer",
+"reason": "F71"
+},
+{
+"contract": "host index-host file (CONFIG/index-host)",
+"decision": "Migrated",
+"locator": "deploy/indexer/deploy.sh::host_install",
+"party": "Producer",
+"reason": "F72"
+},
+{
+"contract": "host index-host file (CONFIG/index-host)",
+"decision": "Migrated",
+"locator": "deploy/indexer/host/health-timer.sh",
+"party": "Consumer",
+"reason": "F73"
+},
+{
+"contract": "SSM host command INDEX_HOST",
+"decision": "Migrated",
+"locator": "deploy/indexer/deploy.sh",
+"party": "Producer",
+"reason": "F74"
+}
+],
+"architectural_tests": [
+{
+"command": "cargo test -p xtask --test scale_to_zero_ci no_runtime_file_names_a_descriptor_hostname",
+"id": "T1",
+"obligation": "F182",
+"oracle": "xtask/tests/scale_to_zero_ci.rs::no_runtime_file_names_a_descriptor_hostname"
+}
+],
+"boundaries": {
+"dependency_direction": "F83",
+"driven_ports": [
+"F78",
+"F79",
+"F80",
+"F81",
+"F82"
+],
+"driving_port": "F77",
+"failures": [
+{
+"condition": "F84",
+"id": "B1",
+"observation": "F85",
+"outcome": "Refusal"
+},
+{
+"condition": "F86",
+"id": "B2",
+"observation": "F87",
+"outcome": "Refusal"
+},
+{
+"condition": "F88",
+"id": "B3",
+"observation": "F89",
+"outcome": "Refusal"
+},
+{
+"condition": "F90",
+"id": "B4",
+"observation": "F91",
+"outcome": "Retry"
+},
+{
+"condition": "F92",
+"id": "B5",
+"observation": "F93",
+"outcome": "Refusal"
+},
+{
+"condition": "F94",
+"id": "B6",
+"observation": "F95",
+"outcome": "Indeterminate"
+}
+]
+},
+"claims": [
+{
+"admitted_input": "F124",
+"bypass": "F126",
+"constructor": "edge.tf local index name set",
+"consumer": "aws_acm_certificate.index, aws_cloudfront_distribution.index",
+"harm": "F123",
+"id": "C1",
+"owner": "deploy/tofu/environments/prod-indexer/edge.tf",
+"proposition": "F122",
+"public_observation": "F125"
+}
+],
+"closure": [
+{
+"axis": "Safety",
+"basis": "F128",
+"design": "Pass",
+"runtime": "DesignedNotBuilt",
+"subject": "F127"
+},
+{
+"axis": "Inhabitation",
+"basis": "F129",
+"design": "Pass",
+"runtime": "DesignedNotBuilt",
+"subject": "F127"
+},
+{
+"axis": "PublicReachability",
+"basis": "F130",
+"design": "Pass",
+"runtime": "DesignedNotBuilt",
+"subject": "F127"
+},
+{
+"axis": "Liveness",
+"basis": "F131",
+"design": "Pass",
+"runtime": "Indeterminate",
+"subject": "F127"
+}
+],
+"constraints": [
+{
+"id": "K1",
+"text": "F24"
+},
+{
+"id": "K2",
+"text": "F25"
+},
+{
+"id": "K3",
+"text": "F26"
+},
+{
+"id": "K4",
+"text": "F27"
+},
+{
+"id": "K5",
+"text": "F28"
+},
+{
+"id": "K6",
+"text": "F12"
+},
+{
+"id": "K7",
+"text": "F13"
+},
+{
+"id": "K8",
+"text": "F14"
+}
+],
+"decisions": [
+{
+"id": "D1",
+"text": "F17"
+},
+{
+"id": "D2",
+"text": "F18"
+},
+{
+"id": "D3",
+"text": "F19"
+},
+{
+"id": "D4",
+"text": "F20"
+},
+{
+"id": "D5",
+"text": "F21"
+},
+{
+"id": "D6",
+"text": "F22"
+},
+{
+"id": "D7",
+"text": "F23"
+}
+],
+"equality": [
+{
+"definition": "F98",
+"under": "the edge name-set observation"
+}
+],
+"impact": [
+{
+"decision": "Changed",
+"kind": "config",
+"locator": "deploy/environments/prod.json",
+"reason": "F45"
+},
+{
+"decision": "Changed",
+"kind": "infrastructure",
+"locator": "deploy/tofu/environments/prod-indexer/edge.tf",
+"reason": "F46"
+},
+{
+"decision": "Changed",
+"kind": "infrastructure",
+"locator": "deploy/tofu/environments/prod-indexer/main.tf",
+"reason": "F47"
+},
+{
+"decision": "Changed",
+"kind": "infrastructure",
+"locator": "deploy/tofu/environments/prod-indexer/variables.tf",
+"reason": "F48"
+},
+{
+"decision": "UnchangedCompatible",
+"kind": "infrastructure",
+"locator": "deploy/tofu/environments/prod-indexer/lambda.tf",
+"reason": "F49"
+},
+{
+"decision": "UnchangedCompatible",
+"kind": "infrastructure",
+"locator": "deploy/tofu/environments/prod-indexer/outputs.tf",
+"reason": "F50"
+},
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl",
+"reason": "F51"
+},
+{
+"decision": "UnchangedCompatible",
+"kind": "infrastructure",
+"locator": "deploy/tofu/bootstrap/main.tf",
+"reason": "F52"
+},
+{
+"decision": "UnchangedCompatible",
+"kind": "infrastructure",
+"locator": "deploy/tofu/environments/prod/main.tf",
+"reason": "F53"
+},
+{
+"decision": "Changed",
+"kind": "infrastructure",
+"locator": "deploy/tofu/environments/prod/indexer.tf",
+"reason": "F54"
+},
+{
+"decision": "Changed",
+"kind": "script",
+"locator": "deploy/indexer/deploy.sh",
+"reason": "F55"
+},
+{
+"decision": "UnchangedCompatible",
+"kind": "script",
+"locator": "deploy/indexer/lambda.sh",
+"reason": "F56"
+},
+{
+"decision": "Changed",
+"kind": "script",
+"locator": "deploy/indexer/host/health-timer.sh",
+"reason": "F57"
+},
+{
+"decision": "Changed",
+"kind": "config",
+"locator": "deploy/indexer/host/index.caddy",
+"reason": "F58"
+},
+{
+"decision": "Changed",
+"kind": "ci",
+"locator": ".github/workflows/deploy-pds-check.yml",
+"reason": "F59"
+},
+{
+"decision": "Migrated",
+"kind": "test",
+"locator": "xtask/tests/scale_to_zero_ci.rs",
+"reason": "F60"
+},
+{
+"decision": "Migrated",
+"kind": "test",
+"locator": "xtask/tests/scale_to_zero_platform.rs",
+"reason": "F61"
+},
+{
+"decision": "Migrated",
+"kind": "test",
+"locator": "xtask/tests/indexer_deployment_platform.rs",
+"reason": "F62"
+},
+{
+"decision": "Migrated",
+"kind": "test",
+"locator": "xtask/tests/go_live_runbook_drift.rs",
+"reason": "F63"
+},
+{
+"decision": "Changed",
+"kind": "docs",
+"locator": "deploy/README.md",
+"reason": "F64"
+},
+{
+"decision": "Changed",
+"kind": "docs",
+"locator": "deploy/indexer/README.md",
+"reason": "F65"
+},
+{
+"decision": "Changed",
+"kind": "docs",
+"locator": "docs/product/architecture/brief.md",
+"reason": "F66"
+},
+{
+"decision": "UnchangedCompatible",
+"kind": "docs",
+"locator": "docs/feature/**, docs/evolution/**, docs/adrs/ADR-0[0-9][0-9] (pre-093)",
+"reason": "F67"
+}
+],
+"laws": [
+{
+"id": "L1",
+"kind": "Invariant",
+"layer": "Infrastructure",
+"owner": "deploy/tofu/environments/prod-indexer/edge.tf",
+"statement": "F99",
+"treatment": {
+"cases": [
+"F100",
+"F101",
+"F102"
+],
+"kind": "Finite",
+"reason": "F103"
+}
+},
+{
+"id": "L2",
+"kind": "Invariant",
+"layer": "Infrastructure",
+"owner": "deploy/tofu/environments/prod-indexer/edge.tf",
+"statement": "F104",
+"treatment": {
+"cases": [
+"F105",
+"F106",
+"F107"
+],
+"kind": "Finite",
+"reason": "F108"
+}
+},
+{
+"id": "L3",
+"kind": "Invariant",
+"layer": "Infrastructure",
+"owner": "deploy/tofu/environments/prod-indexer/edge.tf",
+"statement": "F109",
+"treatment": {
+"cases": [
+"F110",
+"F111",
+"F112",
+"F113",
+"F114",
+"F115"
+],
+"kind": "Finite",
+"reason": "F116"
+}
+},
+{
+"id": "L4",
+"kind": "Invariant",
+"layer": "Infrastructure",
+"owner": "deploy/indexer/deploy.sh",
+"statement": "F117",
+"treatment": {
+"cases": [
+"F118",
+"F119",
+"F120"
+],
+"kind": "Finite",
+"reason": "F121"
+}
+}
+],
+"not_applicable": [
+{
+"analysis": "contract_tests",
+"reason": "F75"
+},
+{
+"analysis": "prefactoring",
+"reason": "F76"
+}
+],
+"observations": [
+{
+"cannot_distinguish": "F97",
+"description": "F96",
+"result_type": "set of lower-case DNS names"
+}
+],
+"reuse": [
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/edge.tf",
+"reason": "F29",
+"symbol": "aws_route53_record (module pds pattern)"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl",
+"reason": "F30",
+"symbol": "tftest"
+},
+{
+"decision": "CreateNew",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures",
+"reason": "F31",
+"symbol": "descriptor"
+},
+{
+"decision": "Extend",
+"locator": "deploy/environments/prod.json:4",
+"reason": "F32",
+"symbol": "pds_hostname"
+},
+{
+"decision": "Extend",
+"locator": "deploy/tofu/environments/prod-indexer/edge.tf:12",
+"reason": "F33",
+"symbol": "aws_acm_certificate"
+},
+{
+"decision": "Reuse",
+"locator": "deploy/tofu/environments/prod-indexer/edge-function.js:4",
+"reason": "F34",
+"symbol": "ALLOWED"
+},
+{
+"decision": "Reuse",
+"locator": "deploy/indexer/lambda.sh:452",
+"reason": "F35",
+"symbol": "distribution_summary"
+},
+{
+"decision": "Extend",
+"locator": "deploy/tofu/environments/prod-indexer/main.tf:6",
+"reason": "F36",
+"symbol": "descriptor"
+},
+{
+"decision": "Extend",
+"locator": "deploy/tofu/environments/prod-indexer/variables.tf:7",
+"reason": "F37",
+"symbol": "phase"
+},
+{
+"decision": "Extend",
+"locator": "deploy/tofu/environments/prod/indexer.tf:9",
+"reason": "F38",
+"symbol": "index.openlore.jeffbailey.us"
+},
+{
+"decision": "Extend",
+"locator": "deploy/indexer/deploy.sh:45",
+"reason": "F39",
+"symbol": "INDEX_HOST"
+},
+{
+"decision": "Extend",
+"locator": "deploy/indexer/host/health-timer.sh:48",
+"reason": "F40",
+"symbol": "HOST="
+},
+{
+"decision": "Extend",
+"locator": "deploy/indexer/host/index.caddy:3",
+"reason": "F41",
+"symbol": "PDS_HOSTNAME"
+},
+{
+"decision": "Extend",
+"locator": ".github/workflows/deploy-pds-check.yml:42",
+"reason": "F42",
+"symbol": "TOFU_VERSION"
+},
+{
+"decision": "Extend",
+"locator": "deploy/README.md:254",
+"reason": "F43",
+"symbol": "index.openlore.jeffbailey.us"
+},
+{
+"decision": "Extend",
+"locator": "deploy/indexer/README.md:3",
+"reason": "F44",
+"symbol": "index.openlore.jeffbailey.us"
+}
+],
+"risks": [
+{
+"allowed": "F134",
+"forbidden": "F135",
+"id": "Y1",
+"kind": "Stressor",
+"owner": "operator (deploy/README.md runbook)",
+"preserved": "F133",
+"residue": "F136",
+"source": "F132"
+},
+{
+"allowed": "F139",
+"forbidden": "F140",
+"id": "Y2",
+"kind": "Stressor",
+"owner": "operator",
+"preserved": "F138",
+"residue": "F141",
+"source": "F137"
+},
+{
+"allowed": "F144",
+"forbidden": "F145",
+"id": "Y3",
+"kind": "Bypass",
+"owner": "deploy/tofu/environments/prod-indexer/edge.tf precondition",
+"preserved": "F143",
+"residue": "F146",
+"source": "F142"
+},
+{
+"allowed": "F149",
+"forbidden": "F150",
+"id": "Y4",
+"kind": "Stressor",
+"owner": "operator",
+"preserved": "F148",
+"residue": "F151",
+"source": "F147"
+},
+{
+"allowed": "F154",
+"forbidden": "F155",
+"id": "Y5",
+"kind": "Stressor",
+"owner": "deploy/tofu/environments/prod-indexer/edge.tf",
+"preserved": "F153",
+"residue": "F156",
+"source": "F152"
+},
+{
+"allowed": "F159",
+"forbidden": "F160",
+"id": "Y6",
+"kind": "Stressor",
+"owner": "operator",
+"preserved": "F158",
+"residue": "F161",
+"source": "F157"
+},
+{
+"allowed": "F164",
+"forbidden": "F165",
+"id": "Y7",
+"kind": "Stressor",
+"owner": "operator",
+"preserved": "F163",
+"residue": "F166",
+"source": "F162"
+},
+{
+"allowed": "F169",
+"forbidden": "F170",
+"id": "Y8",
+"kind": "Stressor",
+"owner": "operator (deploy/README.md)",
+"preserved": "F168",
+"residue": "F171",
+"source": "F167"
+},
+{
+"allowed": "F174",
+"forbidden": "F175",
+"id": "Y9",
+"kind": "SinglePointOfFailure",
+"owner": "design (ADR-093)",
+"preserved": "F173",
+"residue": "F176",
+"source": "F172"
+},
+{
+"allowed": "F179",
+"forbidden": "F180",
+"id": "Y10",
+"kind": "Stressor",
+"owner": "nw-acceptance-designer (DISTILL)",
+"preserved": "F178",
+"residue": "F181",
+"source": "F177"
+}
+]
+},
+"slices": {
+"S1": {
+"oracle": "deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl",
+"public_oracle": {
+"expected": "F186",
+"falsifier": "F187",
+"promises": [
+"P1",
+"P2"
+],
+"stimulus": "F185"
+},
+"records": {
+"impact": [
+{
+"decision": "Changed",
+"kind": "test",
+"locator": "deploy/tofu/environments/prod-indexer/tests/fixtures",
+"reason": "F188"
+}
+]
+},
+"supports": [
+"deploy/tofu/environments/prod-indexer/tests/fixtures/*.json (descriptor fixtures, example.test names only)",
+"xtask/tests/scale_to_zero_platform.rs (fake-aws deploy.sh harness, OPENLORE_DESCRIPTOR fixture)",
+"xtask/tests/scale_to_zero_ci.rs::no_runtime_file_names_a_descriptor_hostname"
+],
+"targets": [
+{
+"change": "Extend",
+"path": "deploy/environments/prod.json"
+},
+{
+"change": "Extend",
+"path": "deploy/tofu/environments/prod-indexer/edge.tf"
+},
+{
+"change": "Extend",
+"path": "deploy/tofu/environments/prod-indexer/main.tf"
+},
+{
+"change": "Extend",
+"path": "deploy/tofu/environments/prod-indexer/variables.tf"
+},
+{
+"change": "Extend",
+"path": "deploy/tofu/environments/prod/indexer.tf"
+},
+{
+"change": "Extend",
+"path": "deploy/indexer/deploy.sh"
+},
+{
+"change": "Extend",
+"path": "deploy/indexer/host/health-timer.sh"
+},
+{
+"change": "Extend",
+"path": "deploy/indexer/host/index.caddy"
+},
+{
+"change": "Extend",
+"path": ".github/workflows/deploy-pds-check.yml"
+},
+{
+"change": "Extend",
+"path": "deploy/README.md"
+},
+{
+"change": "Extend",
+"path": "deploy/indexer/README.md"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl",
+"reason": "F183"
+},
+{
+"change": "Create",
+"path": "deploy/tofu/environments/prod-indexer/tests/fixtures",
+"reason": "F184"
+}
+],
+"verification": [
+"tofu -chdir=deploy/tofu/environments/prod-indexer init -backend=false -input=false",
+"tofu -chdir=deploy/tofu/environments/prod-indexer test",
+"cargo test -p xtask --test scale_to_zero_ci --test scale_to_zero_platform --test indexer_deployment_platform --test go_live_runbook_drift"
+]
+}
+}
+},
+"facts": {
+"F1": "Allow a domain name to be added to the lambda deployment: the index hostname is a per-operator setting with no hard-coded default, extra names (e.g. the apex openlore.space) get a certificate and a CloudFront alias, DNS by Route 53 or by hand.",
+"F10": "both refuse and name the missing descriptor field; nothing falls back to a built-in hostname",
+"F100": "primary only, no extras field",
+"F101": "primary + apex extra (this deployment shape)",
+"F102": "primary + 9 extras (10 names, the boundary)",
+"F103": "Finite: at most 10 names (L3), so representative descriptors decide it. Each run compares planned attributes with the fixture JSON names, not with the locals. Falsifier: aliases from a separate literal list, or extras dropped from the SANs, fails the assertion.",
+"F104": "L2: names with route53_zone_id and keys of output index_dns_by_hand partition the name set (disjoint, union = all names); Route 53 validation and alias A/AAAA records exist exactly for the zoned names.",
+"F105": "all by hand",
+"F106": "all zoned",
+"F107": "mixed: primary by hand, apex zoned",
+"F108": "Finite: three DNS-mode mixes cover the partition. Falsifier: a record for a by-hand name, or a by-hand entry for a zoned name, breaks disjointness.",
+"F109": "L3: the plan refuses (precondition on aws_acm_certificate.index) a missing index_hostname.name, a duplicate, an upper-case/wildcard/non-DNS name, more than 10 names, a zoned primary while phase = trial, and aws_region != us-east-1.",
+"F11": "A website or any path other than search and /healthz at the apex; registering or moving domains; Cloudflare or Namecheap API automation.",
+"F110": "missing index_hostname",
+"F111": "duplicate name",
+"F112": "11 names",
+"F113": "*.example.test",
+"F114": "zoned primary, phase=trial (and accepted with phase=cutover)",
+"F115": "aws_region us-west-2",
+"F116": "Finite: one fixture per clause. Falsifier: deleting any clause lets its fixture plan succeed, so its expect_failures run fails.",
+"F117": "L4: deploy.sh's INDEX_HOST, PDS_URL and APP_URL equal the descriptor's index_hostname.name, https://<pds_hostname> and https://app.<pds_hostname>; without index_hostname.name deploy.sh exits non-zero naming the field before any AWS call; health-timer.sh without CONFIG/index-host exits non-zero and logs not_live.",
+"F118": "fixture descriptor with index.example.test",
+"F119": "fixture without index_hostname",
+"F12": "The primary hostname stays index.openlore.jeffbailey.us for this deployment; openlore.space (apex) is an extra name. (user, 2026-12-06)",
+"F120": "host config without index-host",
+"F121": "Finite: three fixtures through the existing fake-aws script harness. Falsifier: a leftover literal or default makes the run target a name the fixture never listed.",
+"F122": "Every name the descriptor lists, and no other, is served over TLS by the index edge.",
+"F123": "A listed name without TLS (browser refusal), or a served name the operator never listed (leaked default).",
+"F124": "deploy/environments/prod.json index_hostname and index_extra_hostnames satisfying L3",
+"F125": "Planned cert names and aliases (tofu test); after apply, curl -fsS https://<name>/healthz for each name.",
+"F126": "Editing edge.tf to add a literal alias; caught by the architectural test and L1.",
+"F127": "descriptor names -> edge.tf locals -> aws_acm_certificate.index + aws_cloudfront_distribution.index -> https://<name>/healthz and search",
+"F128": "L3 preconditions make missing/duplicate/invalid/over-quota/zoned-primary-in-trial/wrong-region sets unplannable; L1 forbids a cert/alias mismatch. Built by the tofu test fixtures in DELIVER.",
+"F129": "The deployment's descriptor (index.openlore.jeffbailey.us by hand, openlore.space by hand) satisfies every L3 clause: 2 <= 10 names, distinct, lower-case DNS, primary unzoned, us-east-1.",
+"F13": "openlore.space DNS stays at Namecheap: by-hand validation CNAME and apex ALIAS. Route 53 zones remain supported per name. (user, 2026-12-06)",
+"F130": "deploy/environments/prod.json -> local name set (edge.tf) -> aws_acm_certificate.index SANs + aws_cloudfront_distribution.index aliases -> CloudFront viewer request -> edge function allowlist (unchanged, host-agnostic) -> search_live Function URL. Public port https://openlore.space/healthz after the operator's Namecheap CNAME and ALIAS; observed by deploy.sh lambda status/measure against each alias in DELIVER.",
+"F131": "Not applicable as a design claim: the only progress is ACM issuance, which depends on third-party DNS the operator controls; the design promises only that the apply waits, fails safe and resumes on re-apply (failure row 4).",
+"F132": "Negates 'the operator adds every by-hand record before apply' (derivation set).",
+"F133": "The live distribution keeps its current certificate and aliases; search on the primary keeps working.",
+"F134": "The apply blocks at certificate validation and times out; the new certificate stays pending.",
+"F135": "The distribution switching to an unvalidated certificate, or losing the primary's TLS.",
+"F136": "Operator adds the record from index_dns_by_hand and re-applies.",
+"F137": "Negates 'ACM reuses an existing name's validation CNAME on certificate replacement' (derivation set).",
+"F138": "The old certificate serves until the new one validates (create_before_destroy).",
+"F139": "The primary needs a new validation record too; the apply waits.",
+"F14": "The old host path (deploy.sh, health-timer.sh) also reads the hostname from the descriptor; every hard-coded trace leaves runtime code and tests. History docs stay as written. (user, 2026-12-06)",
+"F140": "An outage during replacement.",
+"F141": "index_dns_by_hand lists the primary's record whenever it is by hand, so the operator sees any change.",
+"F142": "Negates 'the primary has no Route 53 zone until cutover' (derivation set): an operator sets route53_zone_id on the primary in phase trial.",
+"F143": "Traffic stays on the host until the cutover runbook flips DNS.",
+"F144": "The plan refuses with the precondition message.",
+"F145": "An apply that creates the primary's alias record and moves live traffic to Lambda before the cutover gates.",
+"F146": "None while phase is enforced; setting phase=cutover is the deliberate gate (lambda.sh cutover).",
+"F147": "Negates 'the DNS provider can point an apex at CloudFront' (derivation set): Namecheap ALIAS unavailable or misbehaving.",
+"F148": "Primary unaffected; the certificate already covers the apex.",
+"F149": "The apex does not resolve to the edge.",
+"F15": "With a descriptor naming a primary and extra hostnames, the planned certificate and distribution carry exactly those names, Route 53 names get records, by-hand names get printed records, and deploy.sh and health-timer.sh target the descriptor's primary; with the hostname missing, both refuse.",
+"F150": "Any change to the distribution being needed to recover.",
+"F151": "Move openlore.space to Route 53 (set its route53_zone_id) or Cloudflare; descriptor-only change.",
+"F152": "Negates 'at most 10 names' (derivation set).",
+"F153": "The live distribution.",
+"F154": "The plan refuses.",
+"F155": "An apply that fails half-way at ACM.",
+"F156": "Raise the ACM quota, then raise the precondition bound in a reviewed change.",
+"F157": "Walkthrough set (not used to derive): another account's distribution already claims a name (CNAMEAlreadyExists). Walkthrough only, not executed.",
+"F158": "The live distribution and certificate.",
+"F159": "apply fails at the distribution update.",
+"F16": "The index answers on openlore.space and on any operator's own names, with no hostname built into the repository.",
+"F160": "Partial alias sets on the live distribution.",
+"F161": "CloudFront updates aliases atomically, so the failed update leaves the old set. Operator resolves ownership (TXT-verified alias move) outside this design.",
+"F162": "Walkthrough set: the host still runs an old health-timer.sh with the literal after this change ships. Walkthrough only.",
+"F163": "Health lines for this deployment stay correct (same name).",
+"F164": "The literal survives on the host until the next host install.",
+"F165": "A wrong-host probe for a different operator: impossible, since an old timer exists only on this host.",
+"F166": "The next 'deploy.sh host install' replaces it; the host path ends at decommission.",
+"F167": "Walkthrough set: an operator copies the repo and forgets to edit the descriptor. Walkthrough only.",
+"F168": "No AWS resource is created under jeffbailey.us names by accident: the names are in the descriptor they copied, so plan shows them explicitly.",
+"F169": "The plan shows the copied names; ACM validation never completes for domains they do not own.",
+"F17": "Descriptor deploy/environments/<env>.json owns every index hostname: index_hostname {name, route53_zone_id} required; index_extra_hostnames optional list of the same shape. No other repository file carries a default hostname (ADR decision 1).",
+"F170": "A hidden default the operator cannot see.",
+"F171": "The descriptor is the only place names appear; the README's first step is to edit it.",
+"F172": "One CloudFront distribution and one certificate for every name.",
+"F173": "Same as today: the edge was already one distribution.",
+"F174": "A bad certificate change fails the apply without touching the live certificate.",
+"F175": "Per-name isolation is not promised.",
+"F176": "Accepted: CloudFront allows one certificate per distribution.",
+"F177": "Negates 'the probe's minimal root predicts the full prod-indexer root under tofu test' (unexecuted: the real root has an s3 backend block and ~40 resources under mock_provider).",
+"F178": "The design laws; only the oracle's mechanics are in question.",
+"F179": "DISTILL finds a resource that needs override_resource/override_data values (or a backend quirk) and adds them in the test file.",
+"F18": "edge.tf: one ordered name set (primary, then extras) feeds aws_acm_certificate.index (domain_name = primary, subject_alternative_names = extras) and aws_cloudfront_distribution.index aliases; a lifecycle precondition on the certificate refuses missing primary, duplicates, non-lower-case-DNS names, wildcards and more than 10 names.",
+"F180": "Replacing the tofu test oracle with text parsing without returning the question to DESIGN.",
+"F181": "First DISTILL run of 'tofu -chdir=deploy/tofu/environments/prod-indexer test' against the real root resolves it; a failure that needs a root change returns to DESIGN.",
+"F182": "No non-Markdown file under deploy/tofu, deploy/indexer, .github/workflows or xtask/tests contains any hostname the descriptor lists (index_hostname and every index_extra_hostnames name); the descriptor is the only owner. Covers files added later because it scans the trees, not a list.",
+"F183": "Slice oracle; first tofu test in the repository.",
+"F184": "Fixture descriptors with example.test names.",
+"F185": "tofu -chdir=deploy/tofu/environments/prod-indexer test with fixture descriptors (primary only; primary + apex extra by hand; mixed Route 53 / by hand; 10 names; each L3 refusal), and deploy.sh run through the fake-aws harness with OPENLORE_DESCRIPTOR pointing at a fixture.",
+"F186": "Planned aws_acm_certificate.index names == aws_cloudfront_distribution.index aliases == fixture names; Route 53 records exactly for zoned names and index_dns_by_hand exactly for the rest; each L3 fixture fails at the certificate precondition; deploy.sh targets the fixture's primary and refuses a fixture without index_hostname; no runtime file contains a descriptor hostname.",
+"F187": "Re-introducing the index.openlore.jeffbailey.us literal (or any default) in edge.tf, deploy.sh or health-timer.sh, dropping extras from SANs or aliases, or deleting a precondition clause makes at least one run fail.",
+"F188": "New fixture descriptors (example.test names) for the tofu test runs.",
+"F19": "DNS per name: route53_zone_id set -> aws_route53_record validation + alias A/AAAA to the distribution; null -> output index_dns_by_hand {name -> validation CNAME, cloudfront target}. aws_acm_certificate_validation has no validation_record_fqdns and depends_on the Route 53 validation records.",
+"F2": "Any operator deploys the scale-to-zero index under their own hostname and extra names, apex included, each served over TLS.",
+"F20": "deploy.sh reads .index_hostname.name and .pds_hostname from the descriptor (OPENLORE_DESCRIPTOR overrides the path) with jq -e and refuses when absent; host mode receives INDEX_HOST from the laptop's SSM command and refuses when absent; host_install writes $CONFIG/index-host; health-timer.sh reads it and refuses when missing.",
+"F21": "Formal verification not applicable: no state, ordering or progress claim; L1/L2 are equalities over a finite static name set fully decided by tofu plan. Checked by a native xtask test over the tofu text plus tofu validate/plan. No Quint/TLA+ model.",
+"F22": "Preconditions also refuse (a) route53_zone_id on the primary while var.phase = trial, because that alias record would move live traffic off the host before the cutover gates, and (b) a descriptor aws_region other than us-east-1, because CloudFront accepts only us-east-1 certificates. Both states become unplannable rather than documented.",
+"F23": "Probe 2026-12-06 (local-dev, OpenTofu v1.11.14; CI pins 1.12.6): argv 'tofu init -backend=false -input=false && tofu test' on a minimal root with mock_provider \"aws\" and override_data for data.terraform_remote_state.prod, fixture descriptors via var.descriptor_file -> exit 0, 'two_names pass, duplicate_refused pass, 2 passed'. Mutant (SANs -> []) -> two_names fail, '1 passed, 1 failed'. Resolves: tofu test can be the real-HCL oracle for L1-L3 without AWS credentials. Executor: tests run in the local-dev VM (this Mac is not AP14Q62T6C4043); the workspace is copied in, not mounted.",
+"F24": "At most 10 names per certificate (ACM default quota 'Domain names per ACM certificate' = 10, read 2026-12-06 via Service Quotas).",
+"F25": "CloudFront takes exactly one viewer certificate; ACM for CloudFront must be in us-east-1 (descriptor aws_region is us-east-1).",
+"F26": "The edge allowlist (edge-function.js, ADR-083) stays method+path only; every alias gets the same three requests and 404 for all else.",
+"F27": "This deployment's primary keeps route53_zone_id null until the cutover runbook flips DNS (D-STZ-34 by-hand path stays).",
+"F28": "route53_zone_id is optional in every name object: absent or null both mean by hand (read with try(..., null)); index_extra_hostnames absent means empty.",
+"F29": "No Route 53 record exists in prod-indexer; the PDS module's records live in another root and state (D-STZ-28 forbids cross-root planning), so prod-indexer owns its own optional records.",
+"F3": "Index served under every configured name",
+"F30": "No tofu test exists in the repository (git ls-files *.tftest.hcl is empty); xtask text parsing cannot evaluate HCL expressions, so it cannot own L1-L3.",
+"F31": "No descriptor fixtures exist; the production descriptor cannot carry refusal cases.",
+"F32": "The descriptor already documented as the single source of every name and read by all three tofu roots; it gains index_hostname and index_extra_hostnames.",
+"F33": "The existing certificate and distribution become set-driven; no second edge.",
+"F34": "Method+path allowlist is host-agnostic; serves every alias unchanged.",
+"F35": "Finds the distribution by INDEX_HOST alias membership; still correct with extra aliases since the primary stays in the set.",
+"F36": "Already decodes the descriptor; the path moves behind var.descriptor_file for fixtures.",
+"F37": "Existing variables file; adds descriptor_file and phase feeds the zoned-primary precondition.",
+"F38": "Comment rewritten to name the descriptor.",
+"F39": "Existing variable now resolved from the descriptor; host_install writes it for the timer.",
+"F4": "an operator's descriptor names a primary index hostname and extra names, each with DNS either in a Route 53 zone or added by hand",
+"F40": "Existing variable now read from CONFIG/index-host.",
+"F41": "Comment only.",
+"F42": "Existing tofu job gains the tofu test step with the same pinned version.",
+"F43": "Indexer section reworded to the descriptor's hostname.",
+"F44": "Same rewording.",
+"F45": "Gains index_hostname {name: index.openlore.jeffbailey.us, route53_zone_id: null} and index_extra_hostnames [{name: openlore.space, route53_zone_id: null}].",
+"F46": "local.index_domain literal replaced by the descriptor-derived name set; certificate SANs, aliases, preconditions, optional Route 53 records, output index_dns_by_hand replaces index_certificate_validation.",
+"F47": "Descriptor path via local from var.descriptor_file (null -> environments/prod.json) so tofu test can feed fixtures.",
+"F48": "Adds descriptor_file (string, default null).",
+"F49": "The probe targets the distribution's own domain; no hostname here.",
+"F5": "the operator applies prod-indexer and adds any by-hand records tofu prints",
+"F50": "distribution_domain stays; index_dns_by_hand lives in edge.tf beside the certificate.",
+"F51": "New tofu test (mock aws provider, override_data for terraform_remote_state.prod) over fixture descriptors; the slice oracle.",
+"F52": "Reads pds_hostname from the descriptor; jsondecode ignores the new keys.",
+"F53": "Reads the descriptor; new keys ignored.",
+"F54": "Comment naming the index hostname rewritten to refer to the descriptor.",
+"F55": "INDEX_HOST, PDS_URL, APP_URL from the descriptor (OPENLORE_DESCRIPTOR override) with refusal; host mode takes INDEX_HOST from the SSM command; host_install writes CONFIG/index-host.",
+"F56": "Consumes INDEX_HOST from deploy.sh; lookup by alias membership still finds the one distribution.",
+"F57": "HOST read from CONFIG/index-host; refuses with a not-live health line when missing.",
+"F58": "Comment only; the site already receives the host from install_caddy_site.",
+"F59": "Adds tofu test for prod-indexer after the existing tofu validate loop (same pinned TOFU_VERSION 1.12.6); checked with act before push.",
+"F6": "search and /healthz answer over TLS on every configured name, apex included, with one certificate covering exactly those names, and no repository file other than the operator's descriptor names a deployment hostname",
+"F60": "the_edge_is_the_distribution_devops_set stops pinning the index_domain literal; asserts the set-driven aliases/certificate expressions.",
+"F61": "Fake CloudFront list and caddy adapt use a fixture hostname supplied through OPENLORE_DESCRIPTOR.",
+"F62": "HostApp INDEXER host comes from a fixture descriptor, not the production literal.",
+"F63": "Runbook literal 'dig +short index.openlore.jeffbailey.us' becomes the README's descriptor-based form.",
+"F64": "Indexer section names 'your index hostname' (descriptor index_hostname) with this deployment as the example; documents index_dns_by_hand and the Namecheap ALIAS / Route 53 choices.",
+"F65": "Same wording as deploy/README.md.",
+"F66": "Edge section, C4 container label and residuality rows amended to the descriptor-owned name set (ADR-093).",
+"F67": "History; chronology is never rewritten.",
+"F68": "Operator-owned producer gains the two fields.",
+"F69": "Reads both fields in the same commit.",
+"F7": "No hostname is assumed",
+"F70": "Reads index_hostname.name and pds_hostname in the same commit.",
+"F71": "Ignores unknown keys.",
+"F72": "Written by the same host_install run that installs the reader.",
+"F73": "Installed together with the producer; an old installed timer keeps its literal until the next host install, which stays correct for this deployment.",
+"F74": "Laptop and host modes are the same file at the same commit.",
+"F75": "Every producer and consumer of the changed contracts ships in one commit of one repository; the index-host file is written and read by files the same host_install run installs. The primary oracle covers them.",
+"F76": "No behaviour-preserving move makes the change easier: the only candidate (extracting the hostname literal) is itself the behaviour change, and each touched site changes once.",
+"F77": "The operator's descriptor deploy/environments/<env>.json, consumed by 'tofu plan/apply' in deploy/tofu/environments/prod-indexer and by 'deploy.sh' (laptop).",
+"F78": "AWS ACM (certificate, DNS validation)",
+"F79": "AWS CloudFront (distribution aliases, viewer certificate)",
+"F8": "a descriptor without an index hostname",
+"F80": "AWS Route 53 (optional per-name validation and alias records)",
+"F81": "Operator's DNS provider (by-hand records from output index_dns_by_hand)",
+"F82": "EC2 host via SSM Run Command (INDEX_HOST to deploy.sh host mode; CONFIG/index-host)",
+"F83": "Descriptor -> tofu locals -> AWS resources; descriptor -> deploy.sh -> lambda.sh / host files. Nothing reads a hostname from anywhere but the descriptor; no root reads another root's DNS.",
+"F84": "Descriptor lacks or malforms index_hostname, or violates an L3 clause",
+"F85": "tofu plan fails with the precondition's message naming the field or rule; nothing is created or changed.",
+"F86": "deploy.sh: descriptor missing, unreadable or without index_hostname.name; host mode without INDEX_HOST",
+"F87": "'refusing: <descriptor> has no index_hostname.name' (or 'host mode needs INDEX_HOST') on stderr, exit 1, no AWS or SSM call.",
+"F88": "health-timer.sh finds no CONFIG/index-host",
+"F89": "One indexer.host.health line with not_live=1 and cause index_host_missing; alarm A3 pages via the existing path.",
+"F9": "the operator plans prod-indexer or runs deploy.sh",
+"F90": "A by-hand name's validation CNAME is not yet at the operator's DNS",
+"F91": "apply waits in aws_acm_certificate_validation and times out; the new certificate stays PENDING_VALIDATION, the distribution keeps the old certificate and aliases (create_before_destroy). Add the record from index_dns_by_hand and apply again.",
+"F92": "Route 53 zone id does not own the name, or a name is attached to another CloudFront distribution (CNAMEAlreadyExists)",
+"F93": "apply fails at the record or distribution update with the AWS error; the live distribution is unchanged.",
+"F94": "Apex ALIAS at the DNS provider points elsewhere or is missing after a successful apply",
+"F95": "https://<name>/healthz fails while https://<primary>/healthz passes; only DNS differs. The design cannot observe third-party DNS; the operator's check is 'dig +short <name>' against distribution_domain.",
+"F96": "The set of names the edge serves: domain_name plus subject_alternative_names of aws_acm_certificate.index, and aliases of aws_cloudfront_distribution.index, as planned.",
+"F97": "Order of the extras; the primary is distinguished only by being domain_name and INDEX_HOST.",
+"F98": "Two configurations are equal when their served name sets are equal as sets and their primary (domain_name, INDEX_HOST) is the same name; extra order and DNS mode do not matter to the served set.",
+"F99": "L1: set(cert.domain_name + cert.subject_alternative_names) == set(distribution.aliases) == set(descriptor index_hostname.name + index_extra_hostnames[*].name)."
+},
+"product": {
+"decisions": [
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F12"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F13"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F14"
+}
+],
+"promises": [
+{
+"given": "F4",
+"id": "P1",
+"kind": "Scenario",
+"then": "F6",
+"title": "F3",
+"when": "F5"
+},
+{
+"given": "F8",
+"id": "P2",
+"kind": "Scenario",
+"then": "F10",
+"title": "F7",
+"when": "F9"
+}
+],
+"scope_out": [
+"F11"
+],
+"slices": [
+{
+"id": "S1",
+"observation": "F15",
+"promises": [
+"P1",
+"P2"
+],
+"work": {
+"size": "S",
+"value": "F16"
+}
+}
+]
+},
+"request": "F1",
+"schema": "nwdes.handoff",
+"scope": {
+"id": "index-custom-domains",
+"kind": "Feature"
+},
+"version": 4,
+"work": {
+"size": "S",
+"value": "F2"
+}
+}

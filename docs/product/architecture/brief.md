@@ -96,8 +96,8 @@ Shipped slice extensions:
   off the PDS host onto AWS Lambda in us-east-1. The review app and PDS stay on the host. There are
   no DISCUSS artifacts; the requirements are the SPIKE-6 criteria and the spike findings.
   - **Shape**: three functions from one signed image:
-    - search: reserved concurrency 3, Function URL, behind CloudFront at
-      `index.openlore.jeffbailey.us`, no OAC;
+    - search: reserved concurrency 3, Function URL, behind CloudFront at every name in the
+      descriptor's index name set (ADR-007), no OAC;
     - pass: every 15 min, reserved concurrency 1, the only writer;
     - probe: every 5 min, feeds A3.
   - **Index**: one S3 object, `index/index.duckdb`, versioned. The pass publishes with `If-Match`
@@ -115,6 +115,27 @@ Shipped slice extensions:
     (xtask `aws_sdk_only_in_lambda_edge`). The two Lambda crates set `rust-version` 1.94.1 for the AWS SDK; the workspace stays 1.91.
   - **Docs**: `docs/feature/scale-to-zero-hosting/feature-delta.md` and `design/wave-decisions.md`.
     ADR-090 amends ADR-075 (indexer only), ADR-080 and ADR-083.
+
+- **index-custom-domains: DESIGNED (2026-12-06; ADR-007 proposed). Infrastructure and scripts only, no
+  crate change.** Every index hostname is a per-operator setting in `deploy/environments/<env>.json`:
+  `index_hostname` (required) and `index_extra_hostnames` (optional), each `{ name, route53_zone_id }`.
+  No other repository file carries a default hostname.
+  - **Edge**: one ACM certificate (primary = `domain_name`, extras = SANs) and the distribution
+    aliases come from the same set (L1). The edge function stays method+path only, so every alias
+    gets the same allowlist.
+  - **DNS per name**: a Route 53 zone id gets tofu-made validation and alias A/AAAA records; null gets
+    the records in output `index_dns_by_hand` for the operator's provider (L2).
+  - **Refusals at plan**: missing primary, duplicates, non-DNS or wildcard names, more than 10 names
+    (ACM default quota), a zoned primary while `phase = trial` (it would flip traffic before the
+    cutover), and a region other than us-east-1 (L3). `deploy.sh` and `health-timer.sh` read the
+    hostname from the descriptor (host via `CONFIG/index-host`) and refuse without it (L4).
+  - **This deployment**: primary `index.openlore.jeffbailey.us`, extra apex `openlore.space`, both by
+    hand (`openlore.space` at Namecheap: validation CNAME plus apex ALIAS).
+  - **Residue**: a by-hand name blocks the apply at certificate validation until its record exists
+    (the live certificate keeps serving); an apex serves only search and `/healthz`; one
+    certificate for all names. The tofu test oracle was probed on a minimal root; DISTILL runs it on
+    the full root.
+  - **Docs**: `docs/feature/index-custom-domains/architecture.md`, `docs/product/architecture/ADR-007.md`.
 
 - **indexer-deployment: IMPLEMENTED (designed 2026-10-06, delivered 2026-10-07; not yet deployed). IN-PLACE EXTENSION of the
   indexer root. ZERO new crates, ZERO schema migration, ZERO lexicon change.** It deploys
@@ -950,7 +971,8 @@ production + 1 test-support + 1 xtask = 21 workspace members.**
 
 - **Driving ports**:
   - Search, `POST /xrpc/org.openlore.appview.searchClaims`, through CloudFront
-    (`index.openlore.jeffbailey.us`) and the raw Function URL, which must behave identically;
+    (every name in the descriptor's index name set, ADR-007) and the raw Function URL, which must
+    behave identically;
   - `GET /healthz` on both hosts;
   - the pass event (scheduler, or `deploy.sh lambda trigger`);
   - the probe event.
@@ -1409,7 +1431,7 @@ C4Container
   Person(user, "Searcher (openlore CLI)")
   Person(op, "Operator")
   System_Boundary(aws, "AWS 091153021562 us-east-1") {
-    Container(cdn, "CloudFront", "", "index.openlore.jeffbailey.us")
+    Container(cdn, "CloudFront", "", "descriptor index names (ADR-007)")
     Container(search, "search Lambda", "openlore-indexer-lambda search", "reserved 3")
     Container(pass, "pass Lambda", "openlore-indexer-lambda pass", "every 15 min, reserved 1")
     Container(probe, "probe Lambda", "openlore-indexer-lambda probe", "every 5 min")
