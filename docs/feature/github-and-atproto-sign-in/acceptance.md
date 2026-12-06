@@ -654,11 +654,11 @@ Priya has proved her GitHub account and her queue is full. Somebody else is at G
 ```
 
 ```text
-Both times he is signed in to nothing: his browser holds no cookie of the app, no queue opens for him, and the page asks him for an ATProto handle instead. Both times the page also tells him why, carrying the app's own message for a GitHub account no account here is connected to, marked as a message he is meant to read. After each attempt, Priya's accounts and her queue are exactly as they were.
+Both times the page he comes back to from GitHub tells him that no account here is connected to that GitHub account, in the app's own words for that case, marked as a message he is meant to read, with the handle field beside it. Both times he is signed in to nothing: his browser holds no cookie of the app and no queue opens for him. After each attempt, Priya's accounts and her queue are exactly as they were.
 ```
 
 ```text
-A GitHub account nobody has connected opens nobody's account, however often it is tried, and the person is told why instead of being left on a page that looks as if his sign-in vanished.
+A GitHub account nobody has connected opens nobody's account, however often it is tried, and the person is told so where he lands, with the way in beside it.
 ```
 
 ##### Disposition
@@ -668,7 +668,7 @@ Tested
 tests\/acceptance\/review\_app\_github\_sign\_in\.rs\:\:a\_github\_account\_nobody\_has\_connected\_opens\_no\_account
 
 ```text
-The message is looked up by its case, not written out, so what it says is still nobody's test to pin and a reader judges the words. A build that left something behind on the first refusal and still refused the second would pass as well, as long as nothing it left behind ever opens a session or shows on her pages; what the second attempt rules out is exactly the half-made record that the next attempt completes. The page he is given is shown in the run, labelled with which attempt it belongs to, so a reader sees what he read.
+The refusal is read where the app delivers it, on the page the approval lands him on, and nothing is read about how long it stays: a build that shows it once and shows a plain first-time page when he walks on passes, which is what this one does. Whether he should still see it after moving on is nobody's promise here. The message is looked up by its case, not written out, so the words stay a reader's judgment. A build that left something behind on the first refusal and still refused the second would pass, as long as nothing it left behind ever opens a session or shows on her pages. The page he is given is shown in the run, labelled with which attempt it belongs to.
 ```
 
 ###### Obligations

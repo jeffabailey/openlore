@@ -542,28 +542,30 @@ pub fn then_asked_to_sign_in_with_atproto_first(tried: &str, page: &Page) {
     );
 }
 
-/// THEN the page tells him why the sign-in did not work: it carries the app's
-/// own message for a GitHub account no account here is connected to, marked as
-/// a message he is meant to read. The words are production's, looked up by the
-/// case, so this holds whatever they say.
-pub fn then_told_that_github_account_opens_nothing(whose: &str, browser: &mut Browser) {
-    let page = browser.open("/").clone();
-    super::world::show(&format!("{whose}: what he is told after approving"), &page);
+/// THEN the page GitHub's return answers tells him why the sign-in did not
+/// work: it carries the app's own message for a GitHub account no account
+/// here is connected to, marked as a message he is meant to read. The words
+/// are production's, looked up by the case, so this holds whatever they say.
+/// It reads the page the approval lands him on — the app answers the return
+/// itself — and makes no new request, because a refusal is spent once he
+/// moves on.
+pub fn then_told_that_github_account_opens_nothing(whose: &str, page: &Page) {
+    super::world::show(&format!("{whose}: the page GitHub's return answers"), page);
     let for_an_account_nobody_connected =
         review_domain::views::sign_in_failure_message(SignInFailure::GithubNotConnected);
     assert!(
-        page.shows(for_an_account_nobody_connected) && super::world::shows_a_refusal(&page),
-        "WHAT: after approving at GitHub with an account nobody here has \
-         connected, the page says nothing about it: it carries neither the \
-         app's own message for that case nor any message marked as one he is \
-         meant to read.\n\
+        page.shows(for_an_account_nobody_connected) && super::world::shows_a_refusal(page),
+        "WHAT: the page he is given back from GitHub says nothing about it: it \
+         carries neither the app's own message for a GitHub account nobody \
+         here has connected nor any message marked as one he is meant to \
+         read.\n\
          WHY: he proved a GitHub account and was given nothing; without being \
          told that no account here is connected to it, he cannot tell a \
          refusal from a page that lost his sign-in, and does not know that \
-         signing in with his ATProto handle and connecting the account is what \
-         he must do.\n\
-         HOW: answer such a return with the start page carrying that \
-         message.\n\
+         signing in with his ATProto handle and connecting the account is \
+         what he must do.\n\
+         HOW: answer that return with that message beside the handle \
+         field.\n\
          --- expected ---\n{for_an_account_nobody_connected}\n\
          --- page {} ({}) ---\n{}",
         page.url,

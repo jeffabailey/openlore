@@ -71,8 +71,9 @@ fn signing_in_with_github_opens_the_account_she_proved_it_for() {
 ///   Given Priya proved github.com/priyaraman and her queue holds her suggestions
 ///   And Sam is the person signed in at GitHub now, with an account no one has connected
 ///   When Sam presses Sign in with GitHub and approves at GitHub, and then does it again
-///   Then both times he is signed in to nothing, is told that no account here is
-///        connected to that GitHub account, and is asked for an ATProto handle instead
+///   Then both times the page he comes back to tells him that no account here is
+///        connected to that GitHub account, he is signed in to nothing, and he is
+///        asked for an ATProto handle instead
 ///   And everything of Priya's is exactly as it was, both times
 /// ```
 #[test]
@@ -86,15 +87,15 @@ fn a_github_account_nobody_has_connected_opens_no_account() {
     let mut his = world.app.browser();
     when_asks_to_sign_in_with_github(&mut his);
     when_approves_at_github(&mut his);
+    then_told_that_github_account_opens_nothing("Sam's browser, first attempt", &his.page);
     then_signed_in_to_nothing("Sam's browser, first attempt", &mut his);
-    then_told_that_github_account_opens_nothing("Sam's browser, first attempt", &mut his);
     then_nothing_of_hers_changed(&mut hers, &her_accounts, &waiting_for_her);
 
     when_asks_to_sign_in_with_github(&mut his);
     when_approves_at_github(&mut his);
 
+    then_told_that_github_account_opens_nothing("Sam's browser, second attempt", &his.page);
     then_signed_in_to_nothing("Sam's browser, second attempt", &mut his);
-    then_told_that_github_account_opens_nothing("Sam's browser, second attempt", &mut his);
     then_nothing_of_hers_changed(&mut hers, &her_accounts, &waiting_for_her);
 }
 

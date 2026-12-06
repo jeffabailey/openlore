@@ -365,12 +365,12 @@
 "obligations": [
 "L5"
 ],
-"still_passes_if": "F761",
+"still_passes_if": "F764",
 "test": "tests/acceptance/review_app_github_sign_in.rs::a_github_account_nobody_has_connected_opens_no_account"
 },
-"expected": "F759",
+"expected": "F762",
 "stimulus": "F590",
-"user_result": "F760"
+"user_result": "F763"
 },
 {
 "covers": [
@@ -735,7 +735,7 @@
 "C": 4,
 "D": 19,
 "E": 15,
-"F": 761,
+"F": 764,
 "K": 19,
 "L": 11,
 "N": 8,
@@ -4328,10 +4328,10 @@
 "F756": "Remove and forget differ in what the captures establish about ending the GitHub-opened sessions. In github-access-removed/being_forgotten_ends_every_session_and_leaves_nothing_of_hers the GitHub-opened browser is shown twice under the label \"the page this browser now opens\": first /review (200) with the full signed-in queue, then / (200) with the plain landing page and no \"Signed in as\" line - the session ended and the browser is signed in to nothing. In github-access-removed/removing_her_github_account_ends_the_sessions_it_opened the same label appears twice and both captures are /review (200) carrying the full signed-in queue, \"Signed in as @priyaraman.bsky.social GitHub: github.com/priyaraman (verified) ... 5 new suggestions 3 repos read\"; no capture in that scenario shows a signed-out page for a GitHub-opened browser. The ATProto browser in that scenario shows \"priyaraman OK - priya-tidal OK\" before and \"GitHub: github.com/priya-tidal (verified) ... priya-tidal OK\" after, so the removal of the priyaraman link did happen between those two captures, but the two GitHub-browser captures sit between them without a marker of which side of the removal each belongs to. The two readings - captures taken before the removal, or sessions that survived it - cannot be told apart from the public output, and the suite passes either way. Both scenarios do establish the sign-in half: after the removal and after the forget, GitHub sign-in with that account opens nothing (see the refusal captures).\n",
 "F757": "Sign-in with a handle on a server other than Bluesky (any-atproto-server/a_handle_another_atproto_server_answers_for_signs_in_to_his_own_account). The page his sign-in lands him on is http://127.0.0.1:61599/review (200): \"Your review queue ... Signed in as @rudy.blacksky.app Before anything is scanned, verify that your GitHub account is yours. Verify GitHub ownership Sign out Choose repos Settings\". A handle whose domain is not bsky.social completed sign-in and landed in an account named by his own handle, so the sign-in path does not admit Bluesky-served handles only. Stated plainly: this observation used a stand-in. Everything in the capture is served from 127.0.0.1, so the ATProto server that answered for blacksky.app was a local stand-in, not the real Blacksky deployment; no capture reaches a third-party host. One stand-in server does not establish \"any server\", and the suite holds exactly one such scenario.\n",
 "F758": "Public projection is empty: \"nwdes examine read --workspace <ws>\" with no path and with \".\" both print nothing, and the workspace holds only empty public/ and scratch/ directories. No public document, product brief, sign-in page prose or charter was available to read, so every observation here is my own probe of the declared console script review-app-oracle.\n",
-"F759": "Both times he is signed in to nothing: his browser holds no cookie of the app, no queue opens for him, and the page asks him for an ATProto handle instead. Both times the page also tells him why, carrying the app's own message for a GitHub account no account here is connected to, marked as a message he is meant to read. After each attempt, Priya's accounts and her queue are exactly as they were.",
 "F76": "review_ports::ScopeRemovalPort and review_ports::ForgetPort — removal and purge, which now also end the sessions an account opened",
-"F760": "A GitHub account nobody has connected opens nobody's account, however often it is tried, and the person is told why instead of being left on a page that looks as if his sign-in vanished.",
-"F761": "The message is looked up by its case, not written out, so what it says is still nobody's test to pin and a reader judges the words. A build that left something behind on the first refusal and still refused the second would pass as well, as long as nothing it left behind ever opens a session or shows on her pages; what the second attempt rules out is exactly the half-made record that the next attempt completes. The page he is given is shown in the run, labelled with which attempt it belongs to, so a reader sees what he read.",
+"F762": "Both times the page he comes back to from GitHub tells him that no account here is connected to that GitHub account, in the app's own words for that case, marked as a message he is meant to read, with the handle field beside it. Both times he is signed in to nothing: his browser holds no cookie of the app and no queue opens for him. After each attempt, Priya's accounts and her queue are exactly as they were.",
+"F763": "A GitHub account nobody has connected opens nobody's account, however often it is tried, and the person is told so where he lands, with the way in beside it.",
+"F764": "The refusal is read where the app delivers it, on the page the approval lands him on, and nothing is read about how long it stays: a build that shows it once and shows a plain first-time page when he walks on passes, which is what this one does. Whether he should still see it after moving on is nobody's promise here. The message is looked up by its case, not written out, so the words stay a reader's judgment. A build that left something behind on the first refusal and still refused the second would pass, as long as nothing it left behind ever opens a session or shows on her pages. The page he is given is shown in the run, labelled with which attempt it belongs to.",
 "F77": "review_ports::SecretStorePort — the sealed in-flight authorization rows",
 "F78": "ports::GithubIdentityOAuthPort (new) — the GitHub authorize URL and the one identity exchange",
 "F79": "ports::GithubPort — the public GitHub reads the ownership proof already makes",
