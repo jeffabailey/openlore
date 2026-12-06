@@ -159,7 +159,7 @@ A name in the descriptor sits in a hosted zone the deployment controls, and the 
 ```
 
 ```text
-A validation record and address records for that name exist in that zone, and no record exists for a name kept at the operator's own provider.
+The deployment makes the record that proves the name to the certificate authority and both address records pointing it at the edge, for exactly the names in such a zone and for no name kept at the operator's own provider.
 ```
 
 ```text
@@ -168,13 +168,16 @@ A name whose DNS the deployment holds starts answering without the operator touc
 
 ##### Disposition
 
-NotTested
+Tested
+
+deploy\/tofu\/environments\/prod\-indexer\/tests\/edge\_names\.tftest\.hcl\:\:names\_in\_a\_zone\_the\_operator\_controls\_need\_no\_record\_added\_by\_hand
 
 ```text
-The planned records have no public observation: the design states the record half of the by-hand and in-zone split but names no output, and no other public result, that shows which records the plan makes. The oracle can therefore only observe that an in-zone name is absent from the printed by-hand list. An output listing the records made here would make the other half observable.
+A record carries the wrong zone or the wrong target: which names get records from the deployment is observed, their contents only after an apply.
 ```
 
-the index edge design owner
+###### Obligations
+
 
 ##### Covers
 

@@ -251,6 +251,35 @@ run "the_index_is_served_under_the_operators_own_name_and_the_bare_apex" {
     ])
     error_message = "WHAT: the names the operator must add at their own DNS provider are not the names that have no zone here. WHY: an operator who keeps DNS elsewhere needs every one of those names printed, and expects no entry for a name this deployment already serves records for. HOW: key index_dns_by_hand by each listed name whose route53_zone_id is absent or null."
   }
+  assert {
+    condition     = toset(keys(aws_route53_record.index_validation)) == toset([
+      for listed in concat(
+        [jsondecode(file("tests/fixtures/primary_and_apex_by_hand.json")).index_hostname],
+        try(jsondecode(file("tests/fixtures/primary_and_apex_by_hand.json")).index_extra_hostnames, []),
+      ) : listed.name if try(listed.route53_zone_id, null) != null
+    ])
+    error_message = "WHAT: the record that proves the name to the certificate authority is made for a different set of names than those in a hosted zone this deployment controls. WHY: without it the certificate never issues for that name, and a name the operator keeps at their own provider must get no record from here at all. HOW: make this record for each listed name that has a route53_zone_id, keyed by the name, and for no other name."
+  }
+
+  assert {
+    condition     = toset(keys(aws_route53_record.index_alias_a)) == toset([
+      for listed in concat(
+        [jsondecode(file("tests/fixtures/primary_and_apex_by_hand.json")).index_hostname],
+        try(jsondecode(file("tests/fixtures/primary_and_apex_by_hand.json")).index_extra_hostnames, []),
+      ) : listed.name if try(listed.route53_zone_id, null) != null
+    ])
+    error_message = "WHAT: the address record pointing the name at the edge is made for a different set of names than those in a hosted zone this deployment controls. WHY: without it the name does not resolve to the index, and a name the operator keeps at their own provider must get no record from here at all. HOW: make this record for each listed name that has a route53_zone_id, keyed by the name, and for no other name."
+  }
+
+  assert {
+    condition     = toset(keys(aws_route53_record.index_alias_aaaa)) == toset([
+      for listed in concat(
+        [jsondecode(file("tests/fixtures/primary_and_apex_by_hand.json")).index_hostname],
+        try(jsondecode(file("tests/fixtures/primary_and_apex_by_hand.json")).index_extra_hostnames, []),
+      ) : listed.name if try(listed.route53_zone_id, null) != null
+    ])
+    error_message = "WHAT: the sixth-version address record for the name is made for a different set of names than those in a hosted zone this deployment controls. WHY: a visitor on a sixth-version-only network would not reach the index, and a name the operator keeps at their own provider must get no record from here at all. HOW: make this record for each listed name that has a route53_zone_id, keyed by the name, and for no other name."
+  }
 }
 
 run "names_in_a_zone_the_operator_controls_need_no_record_added_by_hand" {
@@ -274,6 +303,35 @@ run "names_in_a_zone_the_operator_controls_need_no_record_added_by_hand" {
       ) : listed.name
     ])
     error_message = "WHAT: the names the edge answers on are not the names the descriptor lists. WHY: where DNS lives never changes which names the index serves. HOW: build the distribution's aliases from the descriptor's names, whatever their route53_zone_id."
+  }
+  assert {
+    condition     = toset(keys(aws_route53_record.index_validation)) == toset([
+      for listed in concat(
+        [jsondecode(file("tests/fixtures/all_names_zoned.json")).index_hostname],
+        try(jsondecode(file("tests/fixtures/all_names_zoned.json")).index_extra_hostnames, []),
+      ) : listed.name if try(listed.route53_zone_id, null) != null
+    ])
+    error_message = "WHAT: the record that proves the name to the certificate authority is made for a different set of names than those in a hosted zone this deployment controls. WHY: without it the certificate never issues for that name, and a name the operator keeps at their own provider must get no record from here at all. HOW: make this record for each listed name that has a route53_zone_id, keyed by the name, and for no other name."
+  }
+
+  assert {
+    condition     = toset(keys(aws_route53_record.index_alias_a)) == toset([
+      for listed in concat(
+        [jsondecode(file("tests/fixtures/all_names_zoned.json")).index_hostname],
+        try(jsondecode(file("tests/fixtures/all_names_zoned.json")).index_extra_hostnames, []),
+      ) : listed.name if try(listed.route53_zone_id, null) != null
+    ])
+    error_message = "WHAT: the address record pointing the name at the edge is made for a different set of names than those in a hosted zone this deployment controls. WHY: without it the name does not resolve to the index, and a name the operator keeps at their own provider must get no record from here at all. HOW: make this record for each listed name that has a route53_zone_id, keyed by the name, and for no other name."
+  }
+
+  assert {
+    condition     = toset(keys(aws_route53_record.index_alias_aaaa)) == toset([
+      for listed in concat(
+        [jsondecode(file("tests/fixtures/all_names_zoned.json")).index_hostname],
+        try(jsondecode(file("tests/fixtures/all_names_zoned.json")).index_extra_hostnames, []),
+      ) : listed.name if try(listed.route53_zone_id, null) != null
+    ])
+    error_message = "WHAT: the sixth-version address record for the name is made for a different set of names than those in a hosted zone this deployment controls. WHY: a visitor on a sixth-version-only network would not reach the index, and a name the operator keeps at their own provider must get no record from here at all. HOW: make this record for each listed name that has a route53_zone_id, keyed by the name, and for no other name."
   }
 }
 
@@ -305,5 +363,34 @@ run "only_the_name_outside_a_zone_is_printed_for_the_operator_to_add" {
       ) : listed.name
     ])
     error_message = "WHAT: the certificate does not cover exactly the names the descriptor lists. WHY: one certificate covers the mixed set, so both names answer over TLS once their records exist. HOW: set domain_name to the primary and subject_alternative_names to the extra names, with nothing else."
+  }
+  assert {
+    condition     = toset(keys(aws_route53_record.index_validation)) == toset([
+      for listed in concat(
+        [jsondecode(file("tests/fixtures/primary_by_hand_apex_zoned.json")).index_hostname],
+        try(jsondecode(file("tests/fixtures/primary_by_hand_apex_zoned.json")).index_extra_hostnames, []),
+      ) : listed.name if try(listed.route53_zone_id, null) != null
+    ])
+    error_message = "WHAT: the record that proves the name to the certificate authority is made for a different set of names than those in a hosted zone this deployment controls. WHY: without it the certificate never issues for that name, and a name the operator keeps at their own provider must get no record from here at all. HOW: make this record for each listed name that has a route53_zone_id, keyed by the name, and for no other name."
+  }
+
+  assert {
+    condition     = toset(keys(aws_route53_record.index_alias_a)) == toset([
+      for listed in concat(
+        [jsondecode(file("tests/fixtures/primary_by_hand_apex_zoned.json")).index_hostname],
+        try(jsondecode(file("tests/fixtures/primary_by_hand_apex_zoned.json")).index_extra_hostnames, []),
+      ) : listed.name if try(listed.route53_zone_id, null) != null
+    ])
+    error_message = "WHAT: the address record pointing the name at the edge is made for a different set of names than those in a hosted zone this deployment controls. WHY: without it the name does not resolve to the index, and a name the operator keeps at their own provider must get no record from here at all. HOW: make this record for each listed name that has a route53_zone_id, keyed by the name, and for no other name."
+  }
+
+  assert {
+    condition     = toset(keys(aws_route53_record.index_alias_aaaa)) == toset([
+      for listed in concat(
+        [jsondecode(file("tests/fixtures/primary_by_hand_apex_zoned.json")).index_hostname],
+        try(jsondecode(file("tests/fixtures/primary_by_hand_apex_zoned.json")).index_extra_hostnames, []),
+      ) : listed.name if try(listed.route53_zone_id, null) != null
+    ])
+    error_message = "WHAT: the sixth-version address record for the name is made for a different set of names than those in a hosted zone this deployment controls. WHY: a visitor on a sixth-version-only network would not reach the index, and a name the operator keeps at their own provider must get no record from here at all. HOW: make this record for each listed name that has a route53_zone_id, keyed by the name, and for no other name."
   }
 }

@@ -291,7 +291,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>A name in the descriptor sits in a hosted zone the deployment controls, and the operator plans the deployment.
 </code></pre>
 
-<pre><code>A validation record and address records for that name exist in that zone, and no record exists for a name kept at the operator&#x27;s own provider.
+<pre><code>The deployment makes the record that proves the name to the certificate authority and both address records pointing it at the edge, for exactly the names in such a zone and for no name kept at the operator&#x27;s own provider.
 </code></pre>
 
 <pre><code>A name whose DNS the deployment holds starts answering without the operator touching DNS at all.
@@ -299,12 +299,15 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h5>Disposition</h5>
 
-<p>NotTested</p>
+<p>Tested</p>
 
-<pre><code>The planned records have no public observation: the design states the record half of the by-hand and in-zone split but names no output, and no other public result, that shows which records the plan makes. The oracle can therefore only observe that an in-zone name is absent from the printed by-hand list. An output listing the records made here would make the other half observable.
+<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::names_in_a_zone_the_operator_controls_need_no_record_added_by_hand</p>
+
+<pre><code>A record carries the wrong zone or the wrong target: which names get records from the deployment is observed, their contents only after an apply.
 </code></pre>
 
-<p>the index edge design owner</p>
+<h6>Obligations</h6>
+
 
 <h5>Covers</h5>
 
