@@ -24,15 +24,14 @@
 "disposition": {
 "kind": "Tested",
 "obligations": [
-"L1/F101",
-"L2/F105"
+"L1/F101"
 ],
-"still_passes_if": "F220",
+"still_passes_if": "F299",
 "test": "deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::the_index_is_served_under_the_operators_own_name_and_the_bare_apex"
 },
-"expected": "F218",
-"stimulus": "F217",
-"user_result": "F219"
+"expected": "F297",
+"stimulus": "F296",
+"user_result": "F298"
 },
 {
 "covers": [
@@ -59,8 +58,8 @@
 "obligations": [
 "L2/F106"
 ],
-"still_passes_if": "F228",
-"test": "deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::names_in_a_zone_the_operator_controls_need_no_record_added_by_hand"
+"still_passes_if": "F300",
+"test": "deploy/tofu/environments/prod-indexer/tests/edge_dns.tftest.hcl::names_in_a_zone_the_operator_controls_need_no_record_added_by_hand"
 },
 "expected": "F226",
 "stimulus": "F225",
@@ -75,10 +74,10 @@
 "obligations": [
 "L2/F107"
 ],
-"still_passes_if": "F232",
-"test": "deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::only_the_name_outside_a_zone_is_printed_for_the_operator_to_add"
+"still_passes_if": "F300",
+"test": "deploy/tofu/environments/prod-indexer/tests/edge_dns.tftest.hcl::only_the_name_outside_a_zone_is_printed_for_the_operator_to_add"
 },
-"expected": "F230",
+"expected": "F301",
 "stimulus": "F229",
 "user_result": "F231"
 },
@@ -91,8 +90,8 @@
 "obligations": [
 "L2/F106"
 ],
-"still_passes_if": "F284",
-"test": "deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::names_in_a_zone_the_operator_controls_need_no_record_added_by_hand"
+"still_passes_if": "F302",
+"test": "deploy/tofu/environments/prod-indexer/tests/edge_dns.tftest.hcl::names_in_a_zone_the_operator_controls_need_no_record_added_by_hand"
 },
 "expected": "F283",
 "stimulus": "F233",
@@ -107,12 +106,12 @@
 "obligations": [
 "L3/F110"
 ],
-"still_passes_if": "F240",
-"test": "deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_a_descriptor_that_names_no_index_hostname"
+"still_passes_if": "F305",
+"test": "deploy/tofu/environments/prod-indexer/tests/refuse_no_index_hostname.tftest.hcl::planning_refuses_a_descriptor_that_names_no_index_hostname"
 },
-"expected": "F238",
+"expected": "F303",
 "stimulus": "F237",
-"user_result": "F239"
+"user_result": "F304"
 },
 {
 "covers": [
@@ -123,12 +122,12 @@
 "obligations": [
 "L3/F113"
 ],
-"still_passes_if": "F243",
-"test": "deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_an_empty_index_hostname"
+"still_passes_if": "F307",
+"test": "deploy/tofu/environments/prod-indexer/tests/refuse_empty_name.tftest.hcl::planning_refuses_an_empty_index_hostname"
 },
-"expected": "F238",
+"expected": "F303",
 "stimulus": "F241",
-"user_result": "F242"
+"user_result": "F306"
 },
 {
 "covers": [
@@ -139,10 +138,10 @@
 "obligations": [
 "L3/F111"
 ],
-"still_passes_if": "F246",
-"test": "deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_the_same_name_listed_twice"
+"still_passes_if": "F309",
+"test": "deploy/tofu/environments/prod-indexer/tests/refuse_duplicate_name.tftest.hcl::planning_refuses_the_same_name_listed_twice"
 },
-"expected": "F238",
+"expected": "F308",
 "stimulus": "F244",
 "user_result": "F245"
 },
@@ -155,10 +154,10 @@
 "obligations": [
 "L3/F112"
 ],
-"still_passes_if": "F249",
-"test": "deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_more_names_than_one_certificate_carries"
+"still_passes_if": "F311",
+"test": "deploy/tofu/environments/prod-indexer/tests/refuse_eleven_names.tftest.hcl::planning_refuses_more_names_than_one_certificate_carries"
 },
-"expected": "F238",
+"expected": "F310",
 "stimulus": "F247",
 "user_result": "F248"
 },
@@ -171,10 +170,10 @@
 "obligations": [
 "L3/F113"
 ],
-"still_passes_if": "F252",
-"test": "deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_a_wildcard_name"
+"still_passes_if": "F313",
+"test": "deploy/tofu/environments/prod-indexer/tests/refuse_wildcard_name.tftest.hcl::planning_refuses_a_wildcard_name"
 },
-"expected": "F238",
+"expected": "F312",
 "stimulus": "F250",
 "user_result": "F251"
 },
@@ -188,9 +187,9 @@
 "L3/F113"
 ],
 "still_passes_if": "F255",
-"test": "deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_a_name_that_is_not_lower_case"
+"test": "deploy/tofu/environments/prod-indexer/tests/refuse_upper_case_name.tftest.hcl::planning_refuses_a_name_that_is_not_lower_case"
 },
-"expected": "F238",
+"expected": "F314",
 "stimulus": "F253",
 "user_result": "F254"
 },
@@ -203,10 +202,10 @@
 "obligations": [
 "L3/F114"
 ],
-"still_passes_if": "F258",
-"test": "deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_moving_the_primary_into_a_zone_before_the_cut_over"
+"still_passes_if": "F316",
+"test": "deploy/tofu/environments/prod-indexer/tests/refuse_zoned_primary_in_trial.tftest.hcl::planning_refuses_moving_the_primary_into_a_zone_before_the_cut_over"
 },
-"expected": "F238",
+"expected": "F315",
 "stimulus": "F256",
 "user_result": "F257"
 },
@@ -220,9 +219,9 @@
 "L3/F115"
 ],
 "still_passes_if": "F261",
-"test": "deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_a_region_that_cannot_hold_the_edge_certificate"
+"test": "deploy/tofu/environments/prod-indexer/tests/refuse_wrong_region.tftest.hcl::planning_refuses_a_region_that_cannot_hold_the_edge_certificate"
 },
-"expected": "F238",
+"expected": "F317",
 "stimulus": "F259",
 "user_result": "F260"
 },
@@ -283,11 +282,11 @@
 "obligations": [
 "T1"
 ],
-"still_passes_if": "F277",
+"still_passes_if": "F319",
 "test": "xtask/tests/scale_to_zero_ci.rs::no_runtime_file_names_a_descriptor_hostname"
 },
 "expected": "F275",
-"stimulus": "F274",
+"stimulus": "F318",
 "user_result": "F276"
 },
 {
@@ -302,6 +301,22 @@
 "expected": "F279",
 "stimulus": "F278",
 "user_result": "F280"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L2/F105"
+],
+"still_passes_if": "F220",
+"test": "deploy/tofu/environments/prod-indexer/tests/edge_dns.tftest.hcl::the_index_is_served_under_the_operators_own_name_and_the_bare_apex"
+},
+"expected": "F321",
+"stimulus": "F320",
+"user_result": "F322"
 }
 ]
 },
@@ -310,7 +325,7 @@
 "C": 1,
 "D": 10,
 "E": 8,
-"F": 295,
+"F": 322,
 "K": 8,
 "L": 4,
 "P": 2,
@@ -1645,9 +1660,6 @@
 "F214": "The planned certificate's primary name, the names that certificate covers and the names the edge answers on are exactly that one name.",
 "F215": "The index answers over TLS on the operator's own name, and on no name they did not choose.",
 "F216": "The deployment also built some second certificate or edge for another name: only the one certificate and the one distribution the index edge uses are observed.",
-"F217": "An operator's descriptor names an index hostname and the bare apex of their own domain, both with DNS kept at their own provider, and the operator plans the index deployment.",
-"F218": "One certificate covers exactly those two names, the edge answers on both, the index hostname stays the primary, and both names are listed as records the operator must add.",
-"F219": "Search and the health check answer on the operator's own name and on the bare apex, once the operator adds the two records the deployment printed.",
 "F22": "Preconditions also refuse (a) route53_zone_id on the primary while var.phase = trial, because that alias record would move live traffic off the host before the cutover gates, and (b) a descriptor aws_region other than us-east-1, because CloudFront accepts only us-east-1 certificates. Both states become unplannable rather than documented.",
 "F220": "A printed record is wrong or incomplete: which names need a record is observed, the record contents only after an apply.",
 "F221": "An operator's descriptor names ten hostnames in all, the most one certificate carries, and the operator plans the index deployment.",
@@ -1657,38 +1669,26 @@
 "F225": "Every name in the descriptor sits in a hosted zone the deployment itself controls, and the operator plans the deployment at the cut-over.",
 "F226": "No name is listed for the operator to add by hand, and the edge still answers on every listed name.",
 "F227": "An operator whose DNS already lives in the deployment's own zones has no record to add anywhere.",
-"F228": "The deployment makes no DNS record at all for those names: only the absence of by-hand work is observed here.",
 "F229": "The descriptor keeps the index hostname's DNS at the operator's own provider and the apex in a hosted zone the deployment controls, and the operator plans the deployment.",
 "F23": "Probe 2026-12-06 (local-dev, OpenTofu v1.11.14; CI pins 1.12.6): argv 'tofu init -backend=false -input=false && tofu test' on a minimal root with mock_provider \"aws\" and override_data for data.terraform_remote_state.prod, fixture descriptors via var.descriptor_file -> exit 0, 'two_names pass, duplicate_refused pass, 2 passed'. Mutant (SANs -> []) -> two_names fail, '1 passed, 1 failed'. Resolves: tofu test can be the real-HCL oracle for L1-L3 without AWS credentials. Executor: tests run in the local-dev VM (this Mac is not AP14Q62T6C4043); the workspace is copied in, not mounted.",
-"F230": "Only the name kept at the operator's own provider is listed for them to add, and the certificate still covers both names.",
 "F231": "The operator reads exactly which of their names still needs a record from them, and is not asked for the other one.",
-"F232": "The deployment makes no DNS record for the name in its own zone: only the printed list is observed here.",
 "F233": "A name in the descriptor sits in a hosted zone the deployment controls, and the operator plans the deployment.",
 "F235": "A name whose DNS the deployment holds starts answering without the operator touching DNS at all.",
 "F237": "The descriptor names no index hostname at all, and the operator plans the index deployment.",
-"F238": "Planning stops at the certificate and nothing is planned for any name.",
-"F239": "An operator who forgot to name their index is told so instead of getting someone else's name served.",
 "F24": "At most 10 names per certificate (ACM default quota 'Domain names per ACM certificate' = 10, read 2026-12-06 via Service Quotas).",
-"F240": "The refusal does not name the missing field: the runner reports which check refused, not the words of its message.",
 "F241": "The descriptor carries an index hostname with no characters in it, and the operator plans the index deployment.",
-"F242": "An empty name is refused as plainly as a missing one, instead of reaching a certificate.",
-"F243": "A name that is malformed in some other way, for instance with a space in it, is accepted: this case observes the empty name.",
 "F244": "The descriptor lists the same hostname as the index hostname and again as an extra name, and the operator plans the deployment.",
 "F245": "A name typed twice is refused before a certificate request that would be rejected anyway.",
-"F246": "Two names that differ only in case are accepted: that is the lower-case rule's case.",
 "F247": "The descriptor lists eleven hostnames, one more than a certificate carries, and the operator plans the deployment.",
 "F248": "An operator over the limit is stopped before an apply that would fail half-way.",
-"F249": "The limit is read from a fixed number rather than the quota of the account in use.",
 "F25": "CloudFront takes exactly one viewer certificate; ACM for CloudFront must be in us-east-1 (descriptor aws_region is us-east-1).",
 "F250": "The descriptor lists a wildcard name covering every host under the operator's domain, and the operator plans the deployment.",
 "F251": "The index is never served under a name the operator did not spell out.",
-"F252": "A wildcard in the middle of a name is accepted: the leading wildcard is the case observed.",
 "F253": "The descriptor lists an extra name written with capital letters, and the operator plans the deployment.",
 "F254": "A name that DNS would not answer to as written is refused, instead of a certificate nobody can use.",
 "F255": "A name with characters DNS forbids altogether is accepted: this case observes the capital letters.",
 "F256": "The descriptor puts the index hostname into a hosted zone the deployment controls while the deployment is still on trial, and the operator plans it.",
 "F257": "Live traffic is never moved off the current host by an apply that was only meant to add a name.",
-"F258": "The same descriptor at the cut-over is accepted, which is the neighbouring case, so this one cannot show that the gate is the trial state alone.",
 "F259": "The descriptor names a region the edge cannot take a certificate from, and the operator plans the deployment.",
 "F26": "The edge allowlist (edge-function.js, ADR-083) stays method+path only; every alias gets the same three requests and 404 for all else.",
 "F260": "An operator in the wrong region reads it at planning instead of at a failed apply.",
@@ -1706,10 +1706,8 @@
 "F271": "The check ends unsuccessfully and writes one health line reporting the index not live, with the missing hostname as the cause.",
 "F272": "A host that does not know which name it serves pages through the existing alarm instead of reporting health for a name of its own.",
 "F273": "The alarm's own wiring is unchanged here: the line is observed, not the page it raises.",
-"F274": "Someone reads every file that runs in the deployment, its tests and its pipeline, looking for the hostnames the operator's descriptor lists.",
 "F275": "No such file names any of them, and the descriptor itself names the index hostname.",
 "F276": "An operator changes or adds a deployment hostname by editing the descriptor alone.",
-"F277": "A hostname lives in a document for people to read, or in a built artifact rather than a source file.",
 "F278": "The operator applies the deployment, adds the printed records at their own provider, and asks for search and the health check on each configured name over TLS.",
 "F279": "Every configured name answers over TLS with a certificate that carries exactly the configured names, the bare apex included.",
 "F28": "route53_zone_id is optional in every name object: absent or null both mean by hand (read with try(..., null)); index_extra_hostnames absent means empty.",
@@ -1717,7 +1715,6 @@
 "F281": "The observation needs a real cloud account, a certificate issued by a public authority and records at the operator's own DNS provider; before an apply the oracle can observe only the planned names. The design assigns the live check to the apply and to the independent examination that follows it.",
 "F282": "Public addresses for L2 (amended 2026-12-06 after the S1 oracle finding): the tofu-made records are aws_route53_record.index_validation, aws_route53_record.index_alias_a and aws_route53_record.index_alias_aaaa, each for_each keyed by hostname over exactly the names with a route53_zone_id. Output index_dns_by_hand is keyed by exactly the other names. The oracle asserts the key sets of all four, so both directions of the partition are observed.",
 "F283": "The deployment makes the record that proves the name to the certificate authority and both address records pointing it at the edge, for exactly the names in such a zone and for no name kept at the operator's own provider.",
-"F284": "A record carries the wrong zone or the wrong target: which names get records from the deployment is observed, their contents only after an apply.",
 "F285": "Amended 2026-12-06 after oracle review F2 (replaces the single certificate precondition in the earlier decisions): each L3 rule is its own checkable address, an output carrying one precondition: output.index_rule_primary_named (index_hostname.name present and non-empty), output.index_rule_names_distinct, output.index_rule_at_most_ten, output.index_rule_no_wildcard, output.index_rule_lower_case_dns, output.index_rule_primary_unzoned_in_trial, output.index_rule_us_east_1. The rules are disjoint: each tolerates the inputs another rule judges (lower_case_dns skips empty and '*.'-names; every rule reads names through try() so a missing primary is judged only by primary_named), and the edge locals evaluate without error for any fixture, so a refusal fixture fails exactly its one rule. Any failed precondition fails the whole plan, so no certificate or alias is planned; the certificate carries no precondition of its own. The address names the rule, which gives E6 its falsifier on the plan port.",
 "F286": "Amended 2026-12-06 after oracle review F1: tofu test skips the remaining runs of a file after an error-class result, so the oracle is split. tests/edge_names.tftest.hcl holds the L1 runs; tests/edge_dns.tftest.hcl holds the L2 runs (and the zoned-primary-accepted-at-cutover run); each L3 refusal fixture has its own file tests/refuse_<fixture>.tftest.hcl. Before craft, the L2 runs also report setup-class 'undeclared' diagnostics for the declared-not-built addresses (aws_route53_record.index_*, output.index_dns_by_hand, output.index_rule_*); static references cannot be softened by try(), so each such run must also carry at least one semantic assertion over an address that exists today, which gives it a semantic RED.",
 "F287": "No descriptor fixtures existed; the production descriptor cannot carry refusal cases.",
@@ -1730,9 +1727,36 @@
 "F293": "One refusal per file so each refusal's RED is observable.",
 "F294": "One L3 refusal per file (F1).",
 "F295": "New refusal oracle file (F1 split).",
+"F296": "An operator's descriptor names an index hostname and the bare apex of their own domain, and the operator plans the index deployment.",
+"F297": "One certificate covers exactly those two names and the index hostname stays its primary.",
+"F298": "Search and the health check are served under the operator's own name and under the bare apex of their domain.",
+"F299": "The names are served in some other order: the set of names and which one is primary are observed, not their order.",
 "F3": "Index served under every configured name",
 "F30": "No tofu test exists in the repository (git ls-files *.tftest.hcl is empty); xtask text parsing cannot evaluate HCL expressions, so it cannot own L1-L3.",
+"F300": "What each record carries is not observed here, only which names get one from the deployment.",
+"F301": "Only the name kept at the operator's own provider is listed for them to add, the records are made only for the apex, and the certificate still covers both names.",
+"F302": "A record carries the wrong zone or the wrong target: which names get a record from the deployment is observed, their contents only after an apply.",
+"F303": "Planning stops at the rule that requires a named index hostname, and nothing is planned for any name.",
+"F304": "An operator who forgot to name their index is told which rule stopped them instead of getting someone else's name served.",
+"F305": "The rule's own message does not spell out the field to add: the rule that refused is observed, not its wording.",
+"F306": "An empty name is refused by the same rule as a missing one, instead of reaching a certificate.",
+"F307": "A name malformed in some other way, for instance with a space in it, may be judged by the lower-case rule instead: this case observes the empty name.",
+"F308": "Planning stops at the rule that the listed names must all differ, and nothing is planned for any name.",
+"F309": "Two names differing only in case are judged by the lower-case rule instead.",
+"F310": "Planning stops at the rule that caps the number of names, and nothing is planned for any name.",
+"F311": "The cap is a fixed number rather than the quota of the account in use.",
+"F312": "Planning stops at the rule that refuses a wildcard, and nothing is planned for any name.",
+"F313": "A wildcard in the middle of a name is judged by the lower-case rule instead: the leading wildcard is the case observed.",
+"F314": "Planning stops at the rule that names must be lower-case DNS names, and nothing is planned for any name.",
+"F315": "Planning stops at the rule that keeps the index hostname out of a controlled zone before the cut-over, and nothing is planned for any name.",
+"F316": "The same descriptor at the cut-over is accepted, which is the neighbouring case, so this one alone cannot show that the trial state is the gate.",
+"F317": "Planning stops at the rule that fixes the region the edge certificate lives in, and nothing is planned for any name.",
+"F318": "Someone reads every file that runs in the deployment, its host files, its pipeline, the repository's own tools and scripts, and the tests, looking for the hostnames the operator's descriptor lists.",
+"F319": "A hostname stays written in the documents and history under docs, which the design keeps as written, or lives only inside a built artifact rather than a source file.",
 "F32": "The descriptor already documented as the single source of every name and read by all three tofu roots; it gains index_hostname and index_extra_hostnames.",
+"F320": "The descriptor keeps the DNS of both its names at the operator's own provider, and the operator plans the deployment.",
+"F321": "Both names are listed for the operator to add at their provider, the deployment makes no record itself, and the edge answers on both names.",
+"F322": "An operator whose DNS lives elsewhere reads both records to add, and nothing is attempted in their provider's name.",
 "F33": "The existing certificate and distribution become set-driven; no second edge.",
 "F34": "Method+path allowlist is host-agnostic; serves every alias unchanged.",
 "F35": "Finds the distribution by INDEX_HOST alias membership; still correct with extra aliases since the primary stays in the set.",

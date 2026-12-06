@@ -2927,12 +2927,15 @@ fn deploy_check_workflow_scans_indexer_and_prod_indexer_for_latest_image_referen
 // =============================================================================
 
 /// The trees that run: tofu roots, the deployment scripts and host files, the CI
-/// workflows and the tests themselves. Markdown is history and is read by people.
-const RUNTIME_TREES: [&str; 4] = [
+/// workflows, the repository's own tools and scripts, and the tests themselves.
+/// Markdown is history and is read by people, so it keeps what it always said.
+const RUNTIME_TREES: [&str; 6] = [
     "deploy/tofu",
     "deploy/indexer",
     ".github/workflows",
     "xtask/tests",
+    "xtask/src",
+    "scripts",
 ];
 
 /// Every hostname the operator's descriptor lists for the index.

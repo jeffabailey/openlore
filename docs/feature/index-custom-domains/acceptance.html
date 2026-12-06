@@ -187,13 +187,13 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>P1</p>
 
-<pre><code>An operator&#x27;s descriptor names an index hostname and the bare apex of their own domain, both with DNS kept at their own provider, and the operator plans the index deployment.
+<pre><code>An operator&#x27;s descriptor names an index hostname and the bare apex of their own domain, and the operator plans the index deployment.
 </code></pre>
 
-<pre><code>One certificate covers exactly those two names, the edge answers on both, the index hostname stays the primary, and both names are listed as records the operator must add.
+<pre><code>One certificate covers exactly those two names and the index hostname stays its primary.
 </code></pre>
 
-<pre><code>Search and the health check answer on the operator&#x27;s own name and on the bare apex, once the operator adds the two records the deployment printed.
+<pre><code>Search and the health check are served under the operator&#x27;s own name and under the bare apex of their domain.
 </code></pre>
 
 <h5>Disposition</h5>
@@ -202,11 +202,10 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::the_index_is_served_under_the_operators_own_name_and_the_bare_apex</p>
 
-<pre><code>A printed record is wrong or incomplete: which names need a record is observed, the record contents only after an apply.
+<pre><code>The names are served in some other order: the set of names and which one is primary are observed, not their order.
 </code></pre>
 
 <h6>Obligations</h6>
-
 
 
 <h5>Covers</h5>
@@ -251,9 +250,9 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Tested</p>
 
-<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::names_in_a_zone_the_operator_controls_need_no_record_added_by_hand</p>
+<p>deploy/tofu/environments/prod-indexer/tests/edge_dns.tftest.hcl::names_in_a_zone_the_operator_controls_need_no_record_added_by_hand</p>
 
-<pre><code>The deployment makes no DNS record at all for those names: only the absence of by-hand work is observed here.
+<pre><code>What each record carries is not observed here, only which names get one from the deployment.
 </code></pre>
 
 <h6>Obligations</h6>
@@ -266,7 +265,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>The descriptor keeps the index hostname&#x27;s DNS at the operator&#x27;s own provider and the apex in a hosted zone the deployment controls, and the operator plans the deployment.
 </code></pre>
 
-<pre><code>Only the name kept at the operator&#x27;s own provider is listed for them to add, and the certificate still covers both names.
+<pre><code>Only the name kept at the operator&#x27;s own provider is listed for them to add, the records are made only for the apex, and the certificate still covers both names.
 </code></pre>
 
 <pre><code>The operator reads exactly which of their names still needs a record from them, and is not asked for the other one.
@@ -276,9 +275,9 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Tested</p>
 
-<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::only_the_name_outside_a_zone_is_printed_for_the_operator_to_add</p>
+<p>deploy/tofu/environments/prod-indexer/tests/edge_dns.tftest.hcl::only_the_name_outside_a_zone_is_printed_for_the_operator_to_add</p>
 
-<pre><code>The deployment makes no DNS record for the name in its own zone: only the printed list is observed here.
+<pre><code>What each record carries is not observed here, only which names get one from the deployment.
 </code></pre>
 
 <h6>Obligations</h6>
@@ -301,9 +300,9 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Tested</p>
 
-<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::names_in_a_zone_the_operator_controls_need_no_record_added_by_hand</p>
+<p>deploy/tofu/environments/prod-indexer/tests/edge_dns.tftest.hcl::names_in_a_zone_the_operator_controls_need_no_record_added_by_hand</p>
 
-<pre><code>A record carries the wrong zone or the wrong target: which names get records from the deployment is observed, their contents only after an apply.
+<pre><code>A record carries the wrong zone or the wrong target: which names get a record from the deployment is observed, their contents only after an apply.
 </code></pre>
 
 <h6>Obligations</h6>
@@ -316,19 +315,19 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>The descriptor names no index hostname at all, and the operator plans the index deployment.
 </code></pre>
 
-<pre><code>Planning stops at the certificate and nothing is planned for any name.
+<pre><code>Planning stops at the rule that requires a named index hostname, and nothing is planned for any name.
 </code></pre>
 
-<pre><code>An operator who forgot to name their index is told so instead of getting someone else&#x27;s name served.
+<pre><code>An operator who forgot to name their index is told which rule stopped them instead of getting someone else&#x27;s name served.
 </code></pre>
 
 <h5>Disposition</h5>
 
 <p>Tested</p>
 
-<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_a_descriptor_that_names_no_index_hostname</p>
+<p>deploy/tofu/environments/prod-indexer/tests/refuse_no_index_hostname.tftest.hcl::planning_refuses_a_descriptor_that_names_no_index_hostname</p>
 
-<pre><code>The refusal does not name the missing field: the runner reports which check refused, not the words of its message.
+<pre><code>The rule&#x27;s own message does not spell out the field to add: the rule that refused is observed, not its wording.
 </code></pre>
 
 <h6>Obligations</h6>
@@ -341,19 +340,19 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>The descriptor carries an index hostname with no characters in it, and the operator plans the index deployment.
 </code></pre>
 
-<pre><code>Planning stops at the certificate and nothing is planned for any name.
+<pre><code>Planning stops at the rule that requires a named index hostname, and nothing is planned for any name.
 </code></pre>
 
-<pre><code>An empty name is refused as plainly as a missing one, instead of reaching a certificate.
+<pre><code>An empty name is refused by the same rule as a missing one, instead of reaching a certificate.
 </code></pre>
 
 <h5>Disposition</h5>
 
 <p>Tested</p>
 
-<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_an_empty_index_hostname</p>
+<p>deploy/tofu/environments/prod-indexer/tests/refuse_empty_name.tftest.hcl::planning_refuses_an_empty_index_hostname</p>
 
-<pre><code>A name that is malformed in some other way, for instance with a space in it, is accepted: this case observes the empty name.
+<pre><code>A name malformed in some other way, for instance with a space in it, may be judged by the lower-case rule instead: this case observes the empty name.
 </code></pre>
 
 <h6>Obligations</h6>
@@ -366,7 +365,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>The descriptor lists the same hostname as the index hostname and again as an extra name, and the operator plans the deployment.
 </code></pre>
 
-<pre><code>Planning stops at the certificate and nothing is planned for any name.
+<pre><code>Planning stops at the rule that the listed names must all differ, and nothing is planned for any name.
 </code></pre>
 
 <pre><code>A name typed twice is refused before a certificate request that would be rejected anyway.
@@ -376,9 +375,9 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Tested</p>
 
-<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_the_same_name_listed_twice</p>
+<p>deploy/tofu/environments/prod-indexer/tests/refuse_duplicate_name.tftest.hcl::planning_refuses_the_same_name_listed_twice</p>
 
-<pre><code>Two names that differ only in case are accepted: that is the lower-case rule&#x27;s case.
+<pre><code>Two names differing only in case are judged by the lower-case rule instead.
 </code></pre>
 
 <h6>Obligations</h6>
@@ -391,7 +390,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>The descriptor lists eleven hostnames, one more than a certificate carries, and the operator plans the deployment.
 </code></pre>
 
-<pre><code>Planning stops at the certificate and nothing is planned for any name.
+<pre><code>Planning stops at the rule that caps the number of names, and nothing is planned for any name.
 </code></pre>
 
 <pre><code>An operator over the limit is stopped before an apply that would fail half-way.
@@ -401,9 +400,9 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Tested</p>
 
-<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_more_names_than_one_certificate_carries</p>
+<p>deploy/tofu/environments/prod-indexer/tests/refuse_eleven_names.tftest.hcl::planning_refuses_more_names_than_one_certificate_carries</p>
 
-<pre><code>The limit is read from a fixed number rather than the quota of the account in use.
+<pre><code>The cap is a fixed number rather than the quota of the account in use.
 </code></pre>
 
 <h6>Obligations</h6>
@@ -416,7 +415,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>The descriptor lists a wildcard name covering every host under the operator&#x27;s domain, and the operator plans the deployment.
 </code></pre>
 
-<pre><code>Planning stops at the certificate and nothing is planned for any name.
+<pre><code>Planning stops at the rule that refuses a wildcard, and nothing is planned for any name.
 </code></pre>
 
 <pre><code>The index is never served under a name the operator did not spell out.
@@ -426,9 +425,9 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Tested</p>
 
-<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_a_wildcard_name</p>
+<p>deploy/tofu/environments/prod-indexer/tests/refuse_wildcard_name.tftest.hcl::planning_refuses_a_wildcard_name</p>
 
-<pre><code>A wildcard in the middle of a name is accepted: the leading wildcard is the case observed.
+<pre><code>A wildcard in the middle of a name is judged by the lower-case rule instead: the leading wildcard is the case observed.
 </code></pre>
 
 <h6>Obligations</h6>
@@ -441,7 +440,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>The descriptor lists an extra name written with capital letters, and the operator plans the deployment.
 </code></pre>
 
-<pre><code>Planning stops at the certificate and nothing is planned for any name.
+<pre><code>Planning stops at the rule that names must be lower-case DNS names, and nothing is planned for any name.
 </code></pre>
 
 <pre><code>A name that DNS would not answer to as written is refused, instead of a certificate nobody can use.
@@ -451,7 +450,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Tested</p>
 
-<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_a_name_that_is_not_lower_case</p>
+<p>deploy/tofu/environments/prod-indexer/tests/refuse_upper_case_name.tftest.hcl::planning_refuses_a_name_that_is_not_lower_case</p>
 
 <pre><code>A name with characters DNS forbids altogether is accepted: this case observes the capital letters.
 </code></pre>
@@ -466,7 +465,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>The descriptor puts the index hostname into a hosted zone the deployment controls while the deployment is still on trial, and the operator plans it.
 </code></pre>
 
-<pre><code>Planning stops at the certificate and nothing is planned for any name.
+<pre><code>Planning stops at the rule that keeps the index hostname out of a controlled zone before the cut-over, and nothing is planned for any name.
 </code></pre>
 
 <pre><code>Live traffic is never moved off the current host by an apply that was only meant to add a name.
@@ -476,9 +475,9 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Tested</p>
 
-<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_moving_the_primary_into_a_zone_before_the_cut_over</p>
+<p>deploy/tofu/environments/prod-indexer/tests/refuse_zoned_primary_in_trial.tftest.hcl::planning_refuses_moving_the_primary_into_a_zone_before_the_cut_over</p>
 
-<pre><code>The same descriptor at the cut-over is accepted, which is the neighbouring case, so this one cannot show that the gate is the trial state alone.
+<pre><code>The same descriptor at the cut-over is accepted, which is the neighbouring case, so this one alone cannot show that the trial state is the gate.
 </code></pre>
 
 <h6>Obligations</h6>
@@ -491,7 +490,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>The descriptor names a region the edge cannot take a certificate from, and the operator plans the deployment.
 </code></pre>
 
-<pre><code>Planning stops at the certificate and nothing is planned for any name.
+<pre><code>Planning stops at the rule that fixes the region the edge certificate lives in, and nothing is planned for any name.
 </code></pre>
 
 <pre><code>An operator in the wrong region reads it at planning instead of at a failed apply.
@@ -501,7 +500,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Tested</p>
 
-<p>deploy/tofu/environments/prod-indexer/tests/edge_names.tftest.hcl::planning_refuses_a_region_that_cannot_hold_the_edge_certificate</p>
+<p>deploy/tofu/environments/prod-indexer/tests/refuse_wrong_region.tftest.hcl::planning_refuses_a_region_that_cannot_hold_the_edge_certificate</p>
 
 <pre><code>Every other resource would also have been planned in that region: the refusal, not the region of the rest, is observed.
 </code></pre>
@@ -588,7 +587,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>P1</p>
 
-<pre><code>Someone reads every file that runs in the deployment, its tests and its pipeline, looking for the hostnames the operator&#x27;s descriptor lists.
+<pre><code>Someone reads every file that runs in the deployment, its host files, its pipeline, the repository&#x27;s own tools and scripts, and the tests, looking for the hostnames the operator&#x27;s descriptor lists.
 </code></pre>
 
 <pre><code>No such file names any of them, and the descriptor itself names the index hostname.
@@ -603,7 +602,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>xtask/tests/scale_to_zero_ci.rs::no_runtime_file_names_a_descriptor_hostname</p>
 
-<pre><code>A hostname lives in a document for people to read, or in a built artifact rather than a source file.
+<pre><code>A hostname stays written in the documents and history under docs, which the design keeps as written, or lives only inside a built artifact rather than a source file.
 </code></pre>
 
 <h6>Obligations</h6>
@@ -630,6 +629,31 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 </code></pre>
 
 <p>the operator who applies the deployment</p>
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>The descriptor keeps the DNS of both its names at the operator&#x27;s own provider, and the operator plans the deployment.
+</code></pre>
+
+<pre><code>Both names are listed for the operator to add at their provider, the deployment makes no record itself, and the edge answers on both names.
+</code></pre>
+
+<pre><code>An operator whose DNS lives elsewhere reads both records to add, and nothing is attempted in their provider&#x27;s name.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>deploy/tofu/environments/prod-indexer/tests/edge_dns.tftest.hcl::the_index_is_served_under_the_operators_own_name_and_the_bare_apex</p>
+
+<pre><code>A printed record is wrong or incomplete: which names need a record is observed, the record contents only after an apply.
+</code></pre>
+
+<h6>Obligations</h6>
+
 
 <h2>Expectations</h2>
 
