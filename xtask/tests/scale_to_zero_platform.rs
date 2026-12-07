@@ -3285,7 +3285,9 @@ fn an_empty_or_unmatched_cloudfront_distribution_list_refuses_with_no_distributi
 // =============================================================================
 
 /// The operator's descriptor names the index and the PDS; the deployment targets
-/// those names and no name built into the repository.
+/// those names and no name built into the repository: it asks the index over the
+/// web on the name the descriptor lists, tells the shared host that same name,
+/// and watches the PDS the descriptor lists while it works on the host.
 #[test]
 fn the_deployment_targets_the_names_the_operators_descriptor_lists() {
     let stubs = Stubs::new(Posture::default());
@@ -3295,17 +3297,25 @@ fn the_deployment_targets_the_names_the_operators_descriptor_lists() {
         .clone()
         .expect("the fixture names an index hostname");
 
-    let status = stubs.run(&["lambda", "status"], &[], "");
-    assert_eq!(status.status, 0, "{}\n{}", status.out, stubs.calls());
+    let compare = stubs.run(&["lambda", "parity"], &[], "");
+    assert_eq!(compare.status, 0, "{}\n{}", compare.out, stubs.calls());
     let resume = stubs.run(&["resume"], &[], "");
     assert_eq!(resume.status, 0, "{}\n{}", resume.out, stubs.calls());
 
     let calls = stubs.calls();
     assert!(
-        calls.contains(&format!("https://{index_host}")),
+        calls.contains(&format!("https://{index_host}/")),
         "WHAT: nothing was asked of https://{index_host}, the index hostname the descriptor names. \
-         WHY: an operator who names their own index hostname expects the deployment to look at that \
-         name. HOW: read INDEX_HOST from the descriptor's index_hostname.name.\n{calls}"
+         WHY: an operator who names their own index hostname expects the deployment to compare the \
+         two indexes over that name. HOW: read INDEX_HOST from the descriptor's \
+         index_hostname.name.\n{calls}"
+    );
+    assert!(
+        calls.contains(&format!("INDEX_HOST='{index_host}'")),
+        "WHAT: the shared host was not told {index_host}, the index hostname the descriptor names. \
+         WHY: the host never reads the descriptor, so the name it serves and probes can only be the \
+         one the operator's laptop sends it. HOW: send the descriptor's index_hostname.name with \
+         every host step.\n{calls}"
     );
     assert!(
         calls.contains(&format!("https://{}/xrpc/_health", listed.pds_host)),
@@ -3319,7 +3329,7 @@ fn the_deployment_targets_the_names_the_operators_descriptor_lists() {
             !calls.contains(&format!("https://{extra}/")),
             "WHAT: the deployment targeted the extra name {extra} instead of the index hostname. \
              WHY: extra names are served by the edge, but the primary is the one name the probe, \
-             the status report and the cut-over use. HOW: target index_hostname.name only.\n{calls}"
+             the comparison and the cut-over use. HOW: target index_hostname.name only.\n{calls}"
         );
     }
 }

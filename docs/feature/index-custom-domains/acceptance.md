@@ -415,11 +415,11 @@ Every other resource would also have been planned in that region: the refusal, n
 P1
 
 ```text
-The operator's descriptor names an index hostname, an extra name and the PDS beside it, and the operator asks the deployment for the index status and brings it back up.
+The operator's descriptor names an index hostname, an extra name and the PDS beside it, and the operator asks the deployment to compare the two indexes and to bring the index back up on the shared host.
 ```
 
 ```text
-Every request goes to the index hostname the descriptor names and to the PDS it names; no request goes to an extra name or to any other name.
+Every request goes to the index hostname the descriptor names and to the PDS it names, and the shared host is told that same index hostname; no request and nothing sent to the host carries an extra name or any other name.
 ```
 
 ```text
