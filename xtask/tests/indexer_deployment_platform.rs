@@ -1603,9 +1603,13 @@ fn host_run(
             validate = answers.validate_rc,
         ),
     );
+    // Real `install` needs root for -o/-g, so it is a stub. Content piped into it
+    // is what the host ends up holding, and a stub that threw the pipe away would
+    // hide a producer that writes nothing; the directory the real run makes one
+    // line earlier (through this same stub) is made here instead.
     stubs.add(
         "install",
-        "last=\"${!#}\"\nif [ \"$1\" != -d ]; then\n  case \"$last\" in *.caddy) printf 'site\\n' >\"$last\" ;; esac\nfi\nexit 0",
+        "last=\"${!#}\"\nif [ \"$1\" != -d ]; then\n  case \"$*\" in *' /dev/stdin '*) mkdir -p \"$(dirname \"$last\")\"; cat >\"$last\" ;; esac\n  case \"$last\" in *.caddy) printf 'site\\n' >\"$last\" ;; esac\nfi\nexit 0",
     );
     stubs.add("systemctl", "exit 0");
     stubs.add("curl", &answers.curl);
@@ -2189,6 +2193,49 @@ fn the_review_app_install_never_creates_the_sites_directory() {
             "no code path creates the sites dir: {line}"
         );
     }
+}
+
+/// The producer half of the host index-host file agreement (CONFIG/index-host): this run writes
+/// the file, `health-timer.sh` reads it, and one install puts both on the host.
+/// ```gherkin
+/// @infrastructure @real-io @contract-shape:bounded-change
+/// Scenario: The install leaves the name it was sent where the health check reads it
+///   Given the operator's laptop sends the shared host the one index hostname their
+///     descriptor lists
+///   When the host files are installed
+///   Then the host holds that name, and nothing else, in the file the health check
+///     reads it from
+/// ```
+#[cfg(unix)]
+#[test]
+fn the_install_leaves_the_name_it_was_sent_where_the_health_check_reads_it() {
+    let app = &INDEXER;
+    let sent = (app.host)();
+
+    let ok = host_run(app, &["install"], &HostAnswers::isolated(), &[]);
+
+    assert_eq!(ok.run.status, 0, "{}\n{}", app.script, ok.run.out);
+    // The health check reads `index-host` from its config directory, which the
+    // install makes under the host's base directory.
+    let told = ok.base.join("config").join("index-host");
+    let name = std::fs::read_to_string(&told).unwrap_or_else(|cause| {
+        panic!(
+            "WHAT: the install left no {} for the health check to read ({cause}). WHY: the host \
+             never reads the operator's descriptor, so the only way it can serve and probe the \
+             name the operator chose is for the install that was sent the name to write it down; \
+             without it every health run reports the index not live and pages. HOW: have the host \
+             install write the name it was sent to that file.\n{}",
+            told.display(),
+            ok.calls
+        )
+    });
+    assert_eq!(
+        name.trim(),
+        sent,
+        "WHAT: the host was left the wrong index hostname. WHY: the health check probes whatever \
+         name it finds there, so any other name makes it report on a name the operator never \
+         chose. HOW: write the name the laptop sent, and nothing else."
+    );
 }
 
 /// XP-29 @N3 @error @infrastructure @real-io @contract-shape:bounded-change

@@ -581,6 +581,35 @@ A printed record is wrong or incomplete: which names need a record is observed, 
 ###### Obligations
 
 
+##### Covers
+
+P1
+
+```text
+The operator's laptop sends the shared host the one index hostname their descriptor names, and the host files are installed.
+```
+
+```text
+The host is left that name, and nothing else, in the file the health check reads the name from.
+```
+
+```text
+The shared host serves and reports on the operator's own name, with no name built into the host either.
+```
+
+##### Disposition
+
+Tested
+
+xtask\/tests\/indexer\_deployment\_platform\.rs\:\:the\_install\_leaves\_the\_name\_it\_was\_sent\_where\_the\_health\_check\_reads\_it
+
+```text
+The health check is not run against the installed file here: what the install left is observed, not the check reading it.
+```
+
+###### Obligations
+
+
 ## Expectations
 
 ### Rows

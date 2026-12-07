@@ -33,9 +33,75 @@ mock_provider "aws" {
     }
   }
 
+  # What ACM answers for a DNS-validated name: the record it asks for, one per name on the
+  # certificate. Every name any fixture in this file lists is here, so the root reads a real
+  # answer for each of them and needs no stand-in of its own. These are the fake authority's
+  # words, not an expected result: no assertion reads them.
   mock_resource "aws_acm_certificate" {
     defaults = {
       arn = "arn:aws:acm:us-east-1:091153021562:certificate/11111111-1111-1111-1111-111111111111"
+      domain_validation_options = [
+        {
+          domain_name           = "index.example.test"
+          resource_record_name  = "_acme-challenge.index.example.test"
+          resource_record_type  = "CNAME"
+          resource_record_value = "fixture.acm-validations.aws"
+        },
+        {
+          domain_name           = "example.test"
+          resource_record_name  = "_acme-challenge.example.test"
+          resource_record_type  = "CNAME"
+          resource_record_value = "fixture.acm-validations.aws"
+        },
+        {
+          domain_name           = "name1.example.test"
+          resource_record_name  = "_acme-challenge.name1.example.test"
+          resource_record_type  = "CNAME"
+          resource_record_value = "fixture.acm-validations.aws"
+        },
+        {
+          domain_name           = "name2.example.test"
+          resource_record_name  = "_acme-challenge.name2.example.test"
+          resource_record_type  = "CNAME"
+          resource_record_value = "fixture.acm-validations.aws"
+        },
+        {
+          domain_name           = "name3.example.test"
+          resource_record_name  = "_acme-challenge.name3.example.test"
+          resource_record_type  = "CNAME"
+          resource_record_value = "fixture.acm-validations.aws"
+        },
+        {
+          domain_name           = "name4.example.test"
+          resource_record_name  = "_acme-challenge.name4.example.test"
+          resource_record_type  = "CNAME"
+          resource_record_value = "fixture.acm-validations.aws"
+        },
+        {
+          domain_name           = "name5.example.test"
+          resource_record_name  = "_acme-challenge.name5.example.test"
+          resource_record_type  = "CNAME"
+          resource_record_value = "fixture.acm-validations.aws"
+        },
+        {
+          domain_name           = "name6.example.test"
+          resource_record_name  = "_acme-challenge.name6.example.test"
+          resource_record_type  = "CNAME"
+          resource_record_value = "fixture.acm-validations.aws"
+        },
+        {
+          domain_name           = "name7.example.test"
+          resource_record_name  = "_acme-challenge.name7.example.test"
+          resource_record_type  = "CNAME"
+          resource_record_value = "fixture.acm-validations.aws"
+        },
+        {
+          domain_name           = "name8.example.test"
+          resource_record_name  = "_acme-challenge.name8.example.test"
+          resource_record_type  = "CNAME"
+          resource_record_value = "fixture.acm-validations.aws"
+        },
+      ]
     }
   }
 }
