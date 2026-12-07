@@ -47,6 +47,7 @@
 //!   `INDEXER_AWS_TIMEOUT_S` (default 15), resolves `docker`, `curl`, `aws`, `timeout` from `PATH`, prints its `indexer.host.health` line on stdout,
 //!   tolerates a host without `/proc` (fields default to 0) and always exits 0.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -858,13 +859,11 @@ enum SearchAnswer {
 /// and `-f` by exiting 22 for a status of 400 or more (as real curl does).
 const CURL_STUB: &str = "case \"$*\" in\n  *healthz*) echo '{\"status\":\"ok\",\"last_successful_pass_at\":null}'; exit 0 ;;\nesac\nfmt=''\nfail=0\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    -w) fmt=\"$2\" ;;\n    --*) ;;\n    -*f*) fail=1 ;;\n  esac\n  shift\ndone\nfmt=\"${fmt//%\\{http_code\\}/@STATUS@}\"\nfmt=\"${fmt//%\\{time_total\\}/0.012}\"\nprintf '%s' \"$fmt\"\nif [ \"$fail\" = 1 ] && [ @STATUS@ -ge 400 ]; then exit 22; fi\nexit @EXIT@";
 
-/// `health_run_with` whose canned search gets `search` from the stub `curl`.
+/// The stub world one `health-timer.sh run` needs: the container running, `/healthz` and the
+/// canned search answering as `search`, and `filter-log-events` answering `filter`. Every call
+/// is recorded, so a scenario can read which name was probed.
 #[cfg(unix)]
-fn health_run_answering(
-    filter: &str,
-    extra_env: &[(&str, String)],
-    search: SearchAnswer,
-) -> (Run, String) {
+fn health_stubs(filter: &str, search: SearchAnswer) -> Stubs {
     let (status, exit) = match search {
         SearchAnswer::Status(status) => (status, "0"),
         SearchAnswer::NoAnswer(exit) => ("000", exit),
@@ -884,6 +883,17 @@ fn health_run_answering(
         "aws",
         &format!("case \"$*\" in\n  *filter-log-events*) {filter} ;;\nesac\nexit 0"),
     );
+    stubs
+}
+
+/// `health_run_with` whose canned search gets `search` from the stub `curl`.
+#[cfg(unix)]
+fn health_run_answering(
+    filter: &str,
+    extra_env: &[(&str, String)],
+    search: SearchAnswer,
+) -> (Run, String) {
+    let stubs = health_stubs(filter, search);
     let config = tempfile::tempdir().expect("config dir");
     std::fs::write(config.path().join(".rendered-at"), "").expect(".rendered-at");
     // `deploy.sh install` writes this; without it the check refuses instead of probing.
@@ -2229,12 +2239,47 @@ fn the_install_leaves_the_name_it_was_sent_where_the_health_check_reads_it() {
             ok.calls
         )
     });
+    assert!(
+        name.trim() == sent && name.lines().count() == 1,
+        "WHAT: the host was left {name:?}, not the one index hostname {sent}. WHY: the health \
+         check probes whatever it finds there, so anything else makes it report on a name the \
+         operator never chose. HOW: write the name the laptop sent, and nothing else."
+    );
+
+    // The reader of that file, run for real against the directory the install just wrote: the
+    // two halves of the file meet here, instead of each side using a record of its own.
+    let config = ok.base.join("config");
+    // How fresh the DID list is, which the check also reports and which does not gate the probe.
+    std::fs::write(config.join(".rendered-at"), "").expect(".rendered-at");
+    let state = tempfile::tempdir().expect("state dir");
+    let health = health_stubs(FOUND_SUMMARY, SearchAnswer::Status("200"));
+    let check = bash(
+        "deploy/indexer/host/health-timer.sh",
+        &["run"],
+        &[
+            ("PATH", health.path_env()),
+            ("INDEXER_CONFIG_DIR", config.display().to_string()),
+            ("INDEXER_STATE_DIR", state.path().display().to_string()),
+        ],
+    );
+
+    assert_eq!(check.status, 0, "the health check ran\n{}", check.out);
+    let asked = health.calls();
+    let probed: BTreeSet<&str> = asked
+        .lines()
+        .filter(|line| line.starts_with("curl "))
+        .flat_map(|line| line.split_whitespace())
+        .filter_map(|word| word.strip_prefix("https://"))
+        .map(|rest| rest.split('/').next().unwrap_or(rest))
+        .collect();
     assert_eq!(
-        name.trim(),
-        sent,
-        "WHAT: the host was left the wrong index hostname. WHY: the health check probes whatever \
-         name it finds there, so any other name makes it report on a name the operator never \
-         chose. HOW: write the name the laptop sent, and nothing else."
+        probed,
+        BTreeSet::from([sent.as_str()]),
+        "WHAT: the health check asked about {probed:?}, not about {sent} alone, the name the \
+         install was sent. WHY: the operator reads these health lines to know whether their own \
+         name is being served; a check probing any other name reports on something else and the \
+         not-live alarm stops meaning anything. HOW: have the check read the name the install \
+         wrote and probe that name only.\n{asked}"
     );
 }
 

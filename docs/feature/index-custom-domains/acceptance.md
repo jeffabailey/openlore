@@ -586,11 +586,11 @@ A printed record is wrong or incomplete: which names need a record is observed, 
 P1
 
 ```text
-The operator's laptop sends the shared host the one index hostname their descriptor names, and the host files are installed.
+The operator's laptop sends the shared host the one index hostname their descriptor names, the host files are installed, and the host's health check then runs where that install put its files.
 ```
 
 ```text
-The host is left that name, and nothing else, in the file the health check reads the name from.
+The host is left that name, and nothing else, in the file the health check reads the name from, and the check asks about that name alone.
 ```
 
 ```text
@@ -604,7 +604,7 @@ Tested
 xtask\/tests\/indexer\_deployment\_platform\.rs\:\:the\_install\_leaves\_the\_name\_it\_was\_sent\_where\_the\_health\_check\_reads\_it
 
 ```text
-The health check is not run against the installed file here: what the install left is observed, not the check reading it.
+What the health line reports about the name is not read here: which name the check asks about is observed, not its verdict.
 ```
 
 ###### Obligations
