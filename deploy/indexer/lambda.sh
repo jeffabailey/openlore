@@ -529,7 +529,8 @@ first_200_after() { # $1 = ms (pure); stdin = the poller's log -> ms from $1 to 
 
 refuse_origin_headers() { # $1 = endpoint label; stdin = response headers
   local leaked
-  leaked=$(grep -i '^x-amzn-' || true)
+  # CloudFront cannot remove these two (see openlore-index-strip in edge.tf); any other is a leak.
+  leaked=$(grep -i '^x-amzn-' | grep -v -i -E '^x-amzn-(requestid|errortype):' || true)
   leaked=${leaked//$'\r'/}
   [ -z "$leaked" ] ||
     die "edge check: $1 response carries an x-amzn- header (${leaked//$'\n'/; }); add it to openlore-index-strip in deploy/tofu/environments/prod-indexer/edge.tf"

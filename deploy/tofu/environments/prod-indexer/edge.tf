@@ -251,14 +251,14 @@ resource "aws_cloudfront_function" "edge" {
   code    = file("${path.module}/edge-function.js")
 }
 
-# CloudFront has no wildcard here, so deploy.sh's edge check asserts no x-amzn- header survives.
+# CloudFront has no wildcard here, so deploy.sh's edge check asserts no other x-amzn- header
+# survives. CloudFront refuses to remove x-amzn-requestid and x-amzn-errortype (InvalidArgument,
+# 2026-12-07), and they are on its disallowed list for edge functions, so nothing at the edge can
+# strip them: those two may reach clients (design change, see docs/backlog.md).
 resource "aws_cloudfront_response_headers_policy" "strip" {
   name = "openlore-index-strip"
 
   remove_headers_config {
-    items {
-      header = "x-amzn-requestid"
-    }
     items {
       header = "x-amzn-trace-id"
     }
@@ -273,9 +273,6 @@ resource "aws_cloudfront_response_headers_policy" "strip" {
     }
     items {
       header = "x-amzn-remapped-x-amzn-requestid"
-    }
-    items {
-      header = "x-amzn-errortype"
     }
   }
 }

@@ -714,9 +714,11 @@ fn each_role_can_do_what_its_table_says_and_nothing_else() {
     let source_arn = scheduler_conditions
         .get(&(r#""ArnLike""#, r#""aws:SourceArn""#))
         .copied();
+    // Scheduler sends the schedule group's ARN as aws:SourceArn; a schedule/<group>/* pattern
+    // made CreateSchedule refuse the role on the first apply.
     let expected_schedule_group_arns = [
-        r#"["arn:aws:scheduler:${local.region}:${local.account_id}:schedule/${aws_scheduler_schedule_group.indexer.name}/*"]"#,
-        r#"["arn:aws:scheduler:${local.region}:${local.account_id}:schedule/openlore-indexer/*"]"#,
+        r#"[aws_scheduler_schedule_group.indexer.arn]"#,
+        r#"["arn:aws:scheduler:${local.region}:${local.account_id}:schedule-group/openlore-indexer"]"#,
     ];
     assert!(
         source_arn.is_some_and(|value| expected_schedule_group_arns.contains(&value)),
@@ -1336,12 +1338,10 @@ fn the_edge_strips_every_header_that_names_the_origin() {
     assert_eq!(
         removed,
         BTreeSet::from([
-            r#""x-amzn-errortype""#,
             r#""x-amzn-remapped-connection""#,
             r#""x-amzn-remapped-content-length""#,
             r#""x-amzn-remapped-date""#,
             r#""x-amzn-remapped-x-amzn-requestid""#,
-            r#""x-amzn-requestid""#,
             r#""x-amzn-trace-id""#,
         ])
     );
@@ -1494,34 +1494,71 @@ fn the_edge_check_rejects_origin_headers_on_post_search_as_well_as_healthz() {
         "clean healthz and POST search responses must pass edge checks:\n{clean_out}"
     );
 
-    let (search_errortype_status, search_errortype_out) =
-        run_edge_checks(&[], &["x-amzn-errortype: ServiceException"]);
+    let (search_leak_status, search_leak_out) = run_edge_checks(
+        &[],
+        &["x-amzn-remapped-date: Mon, 07 Dec 2026 10:00:00 GMT"],
+    );
     assert_ne!(
-        search_errortype_status,
+        search_leak_status,
         Some(0),
-        "POST search response carrying x-amzn-errortype must fail edge checks even when GET /healthz is clean:\n{search_errortype_out}"
+        "POST search response carrying a strippable x-amzn-* header must fail edge checks even when GET /healthz is clean:\n{search_leak_out}"
     );
     assert!(
-        search_errortype_out
-            .to_ascii_lowercase()
-            .contains("x-amzn-"),
-        "failure output must report the leaked x-amzn- header:\n{search_errortype_out}"
+        search_leak_out.to_ascii_lowercase().contains("x-amzn-"),
+        "failure output must report the leaked x-amzn- header:\n{search_leak_out}"
     );
 
     let (search_other_status, search_other_out) =
-        run_edge_checks(&[], &["X-Amzn-RequestId: req-123"]);
+        run_edge_checks(&[], &["X-Amzn-Trace-Id: Root=1-abc"]);
     assert_ne!(
         search_other_status,
         Some(0),
-        "POST search response carrying any x-amzn-* header (case-insensitive) must fail edge checks:\n{search_other_out}"
+        "POST search response carrying any other x-amzn-* header (case-insensitive) must fail edge checks:\n{search_other_out}"
     );
 
     let (healthz_leak_status, healthz_leak_out) =
-        run_edge_checks(&["x-amzn-requestid: req-456"], &[]);
+        run_edge_checks(&["x-amzn-trace-id: Root=1-def"], &[]);
     assert_ne!(
         healthz_leak_status,
         Some(0),
         "GET /healthz response carrying an x-amzn-* header must still fail edge checks:\n{healthz_leak_out}"
+    );
+}
+
+/// CloudFront refuses to remove x-amzn-requestid and x-amzn-errortype, and edge functions cannot
+/// see them, so the edge check lets exactly those two through and still catches the rest.
+#[test]
+fn the_edge_check_allows_only_the_two_headers_cloudfront_cannot_remove() {
+    let (allowed_status, allowed_out) = run_edge_checks(
+        &["x-amzn-requestid: req-456"],
+        &[
+            "X-Amzn-RequestId: req-123",
+            "x-amzn-errortype: ServiceException",
+        ],
+    );
+    assert_eq!(
+        allowed_status,
+        Some(0),
+        "x-amzn-requestid and x-amzn-errortype alone must pass edge checks:\n{allowed_out}"
+    );
+
+    let (mixed_status, mixed_out) = run_edge_checks(
+        &[],
+        &[
+            "x-amzn-requestid: req-123",
+            "x-amzn-remapped-connection: keep-alive",
+        ],
+    );
+    assert_ne!(
+        mixed_status,
+        Some(0),
+        "an allowed header must not hide another x-amzn-* leak:\n{mixed_out}"
+    );
+    assert!(
+        mixed_out
+            .to_ascii_lowercase()
+            .contains("x-amzn-remapped-connection"),
+        "the failure must name the leaked header, not the allowed one:\n{mixed_out}"
     );
 }
 

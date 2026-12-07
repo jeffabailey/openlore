@@ -131,3 +131,17 @@ GitHub sign-in to the one OAuth-linked DID, ATProto step-up before PDS writes, r
 - Oracle: the new refusal of a name with no validation answer has no standing tofu test run. Add one with `expect_failures = [output.index_dns_by_hand]`.
 - `act` cannot run deploy-pds-check's `tofu` job on this Mac (setup-opentofu: exit 139 on amd64, hang on arm64). The new `tofu test` step passed in the opentofu 1.12.6 image; the first CI run is its first real check.
 - Pre-existing: `a_hung_heartbeat_query_is_cut_off_and_the_health_line_is_still_written` asserts under 4 s wall-clock and fails on a loaded host.
+
+## 2026-12-07 prod-indexer first apply (Stage 0): two AWS refusals fixed in the repo
+
+- **Design change (x-amzn line):** CloudFront refuses `x-amzn-requestid` and `x-amzn-errortype` in a
+  response headers policy's RemoveHeaders (InvalidArgument; each probed alone, the other five are
+  accepted). Both are on CloudFront's disallowed-header list for edge functions, so no function can
+  strip them either. They are out of `openlore-index-strip`, and `edge_checks` lets exactly these two
+  through. This reverses part of `fix-edge-x-amzn-errortype-strip`: an error response may now tell a
+  client the origin is Lambda. Owner: the design (D-STZ x-amzn line) must record it.
+- **Scheduler trust:** `aws:SourceArn` is the schedule group's ARN, not `schedule/<group>/*`;
+  CreateSchedule refused the role. Fixed in `iam.tf`.
+- **OpenTofu 1.13.11 panics** in output-precondition check reporting during a `-target` apply
+  (state saved to errored.tfstate, pushed by hand). Pin the operator's tofu to 1.12.x as the
+  runbook says, or report upstream.

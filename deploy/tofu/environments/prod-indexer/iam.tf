@@ -46,10 +46,12 @@ data "aws_iam_policy_document" "scheduler_trust" {
       values   = [local.account_id]
     }
 
+    # Scheduler assumes the role with the schedule GROUP's ARN as aws:SourceArn, not the
+    # schedule's: a schedule/<group>/* pattern makes CreateSchedule refuse the role.
     condition {
       test     = "ArnLike"
       variable = "aws:SourceArn"
-      values   = ["arn:aws:scheduler:${local.region}:${local.account_id}:schedule/${aws_scheduler_schedule_group.indexer.name}/*"]
+      values   = [aws_scheduler_schedule_group.indexer.arn]
     }
   }
 }
