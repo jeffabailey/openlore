@@ -2240,7 +2240,7 @@ fn the_install_leaves_the_name_it_was_sent_where_the_health_check_reads_it() {
         )
     });
     assert!(
-        name.trim() == sent && name.lines().count() == 1,
+        name == format!("{sent}\n"),
         "WHAT: the host was left {name:?}, not the one index hostname {sent}. WHY: the health \
          check probes whatever it finds there, so anything else makes it report on a name the \
          operator never chose. HOW: write the name the laptop sent, and nothing else."
