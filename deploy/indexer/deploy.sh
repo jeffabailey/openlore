@@ -42,9 +42,6 @@ set -euo pipefail
 
 IMAGE=ghcr.io/jeffabailey/openlore-indexer
 REGION=us-east-1
-INDEX_HOST=index.openlore.jeffbailey.us
-PDS_URL=https://openlore.jeffbailey.us
-APP_URL=https://app.openlore.jeffbailey.us
 LOG_GROUP=/openlore/prod/indexer
 DID_LIST_PARAM=/openlore/prod/indexer/repo-dids
 ALARM_A1=openlore-indexer-total-outage
@@ -66,6 +63,27 @@ trap cleanup EXIT
 die() {
   echo "deploy.sh: $*" >&2
   exit 2
+}
+
+# Every name this deployment targets comes from the operator's environment descriptor (ADR-007);
+# no name is written in this file. The laptop reads the descriptor. The host never sees it, so the
+# laptop's SSM command carries INDEX_HOST, and host mode refuses without it.
+read_descriptor_names() { # sets DESCRIPTOR, INDEX_HOST, PDS_URL and APP_URL; refuses before any AWS call
+  local pds_host
+  DESCRIPTOR="${OPENLORE_DESCRIPTOR:-$(dirname -- "$0")/../environments/prod.json}"
+  need jq
+  [ -r "$DESCRIPTOR" ] || die "refusing: cannot read the descriptor $DESCRIPTOR"
+  INDEX_HOST=$(jq -re '.index_hostname.name // empty' "$DESCRIPTOR" 2>/dev/null) || INDEX_HOST=""
+  [ -n "$INDEX_HOST" ] || die "refusing: $DESCRIPTOR has no index_hostname.name; add index_hostname {\"name\": \"<your index hostname>\", \"route53_zone_id\": null} to it"
+  pds_host=$(jq -re '.pds_hostname // empty' "$DESCRIPTOR" 2>/dev/null) || pds_host=""
+  [ -n "$pds_host" ] || die "refusing: $DESCRIPTOR has no pds_hostname; add it to the descriptor"
+  PDS_URL="https://$pds_host"
+  APP_URL="https://app.$pds_host"
+}
+
+refuse_without_index_host() { # host mode: the laptop's SSM command carries the name
+  [ -n "${INDEX_HOST:-}" ] ||
+    die "refusing: host mode needs INDEX_HOST; the laptop sends the descriptor's index_hostname.name"
 }
 
 is_digest() { [[ "$1" =~ ^sha256:[0-9a-f]{64}$ ]]; }
@@ -194,13 +212,13 @@ remote() { # $@ = host mode and args; ships host/ + this script, runs it as root
     "$here/deploy.sh" "$payload/"
   b64=$(COPYFILE_DISABLE=1 tar --no-xattrs -C "$payload" -cz . | base64 | tr -d '\n')
   iid=$(instance_id)
-  params=$(jq -cn --arg b64 "$b64" --arg args "$*" '{
+  params=$(jq -cn --arg b64 "$b64" --arg args "$*" --arg index_host "$INDEX_HOST" '{
     commands: [
       "set -eu",
       "d=$(mktemp -d)",
       "trap '\''rm -rf \"$d\"'\'' EXIT",
       ("echo " + $b64 + " | base64 -d | tar -xz -C \"$d\""),
-      ("bash \"$d/deploy.sh\" host " + $args)
+      ("INDEX_HOST=" + ($index_host | @sh) + " bash \"$d/deploy.sh\" host " + $args)
     ],
     executionTimeout: ["2400"]
   }')
@@ -632,6 +650,7 @@ install_caddy_site() { # $1 = site file, $2 = the host it serves
 
 host_install() {
   local src
+  refuse_without_index_host
   src=$(cd "$(dirname "$0")" && pwd)
   refuse_unless_isolated
   install -d -m 0755 -o root -g root "$BASE" "$BASE/bin" "$CONFIG"
@@ -642,6 +661,9 @@ host_install() {
   install -m 0644 -o root -g root "$src"/openlore-indexer-*.service "$src"/openlore-indexer-*.timer "$UNITS/"
   systemctl daemon-reload
   systemctl enable --now openlore-indexer-health.timer
+  # The health timer reads the name here; producer and reader are installed by the same run.
+  printf '%s\n' "$INDEX_HOST" |
+    install -m 0644 -o root -g root /dev/stdin "$CONFIG/index-host"
   install_caddy_site "$src/index.caddy" "$INDEX_HOST"
   echo "host files installed"
 }
@@ -914,6 +936,17 @@ host_main() {
 }
 
 # --------------------------------------------------------------------------------------------
+
+# Resolve the names before the verb runs, so nothing is asked of AWS under a name the operator
+# never listed. Host mode gets INDEX_HOST from the SSM command instead; the usage path needs no
+# name at all.
+case "${1:-}" in
+  deploy | install | redeploy | stop | start | trigger | host-status | rollback | standby | resume | \
+    status | measure | host-timer | kpi | test-alarm | freshness-ratio | unalerted-failures | lambda)
+    read_descriptor_names
+    ;;
+  *) ;;
+esac
 
 cmd="${1:-}"
 shift || true

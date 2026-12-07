@@ -64,6 +64,12 @@ jobs:
             echo "::endgroup::"
           done
 
+      # The index's names come from the operator's descriptor; these runs plan prod-indexer
+      # against fixture descriptors with a mocked provider, so no credential is needed. init ran
+      # for this root in the step above.
+      - name: tofu test prod-indexer names and DNS
+        run: tofu -chdir=deploy/tofu/environments/prod-indexer test -no-color
+
       # The module ships the structural no-destroy scan; run the copy init just fetched, at the
       # same pinned tag as the module itself.
       - name: no workflow may reach a destroy

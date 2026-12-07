@@ -6,7 +6,8 @@
 # What is NOT here, on purpose:
 #   - An SNS topic or subscription. The three alarms reuse the module's backup-alarm topic,
 #     already subscribed out of band, and notify recoveries too (ok_actions).
-#   - A DNS record. index.openlore.jeffbailey.us is covered by the wildcard record.
+#   - A DNS record. The index hostname the descriptor names is covered by the wildcard record;
+#     prod-indexer owns any Route 53 record for a name whose zone it holds (ADR-007).
 #
 # Exactly three alarms (user decision 2026-10-06): A1 total outage, A2 pass failed / refused /
 # store unusable, A3 not live. They exist with actions disabled until rollout step I-6 sets

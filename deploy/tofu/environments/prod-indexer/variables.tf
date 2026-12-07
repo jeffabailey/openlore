@@ -4,6 +4,12 @@ variable "aws_profile" {
   default     = null
 }
 
+variable "descriptor_file" {
+  description = "The environment descriptor to read, relative to this root. Null reads deploy/environments/prod.json; `tofu test` points it at a fixture."
+  type        = string
+  default     = null
+}
+
 variable "phase" {
   description = "trial or cutover: selects the Lambda log group and the prod log-group grant."
   type        = string

@@ -760,9 +760,19 @@ fn the_root_has_its_own_state_and_a_provider_that_knows_its_settings() {
         ],
     );
     assert!(tofu.contains(r#"key     = "openlore/pds/prod.tfstate""#));
-    for reader_contract in ["for_each", "dynamic "] {
-        assert!(!tofu.contains(reader_contract), "{reader_contract}");
-    }
+    assert!(!tofu.contains("dynamic "), "dynamic ");
+    // ADR-007: the index's optional Route 53 records are the one set-driven family in this root,
+    // one record per listed name whose hosted zone the descriptor gives. Nothing else reads a set.
+    let set_driven: Vec<&str> = tofu
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("for_each"))
+        .collect();
+    assert_eq!(
+        set_driven,
+        ["for_each = toset(local.index_zoned_names)"; 3],
+        "only the index DNS records are set-driven"
+    );
 
     let lock = read(&format!("{PROD_INDEXER_ROOT}/.terraform.lock.hcl"));
     let locked = setting(
@@ -1169,7 +1179,7 @@ fn the_edge_is_the_distribution_devops_set() {
         "the distribution",
         distribution,
         &[
-            ("aliases", "[local.index_domain]"),
+            ("aliases", "local.index_names"),
             ("price_class", r#""PriceClass_100""#),
             ("http_version", r#""http2and3""#),
             ("is_ipv6_enabled", "true"),
@@ -1250,15 +1260,25 @@ fn the_edge_is_the_distribution_devops_set() {
         &[("name", r#""Managed-AllViewerExceptHostHeader""#)],
     );
     assert_rows(
-        "the domain",
+        "the names the descriptor lists",
         &tofu,
-        &[("index_domain", r#""index.openlore.jeffbailey.us""#)],
+        &[
+            (
+                "index_primary_name",
+                r#"try(local.descriptor.index_hostname.name, "")"#,
+            ),
+            (
+                "index_names",
+                r#"[for entry in local.index_entries : try(entry.name, "")]"#,
+            ),
+        ],
     );
     assert_rows(
         "the certificate",
         resource(&tofu, "aws_acm_certificate", "index"),
         &[
-            ("domain_name", "local.index_domain"),
+            ("domain_name", "local.index_primary_name"),
+            ("subject_alternative_names", "local.index_extra_names"),
             ("validation_method", r#""DNS""#),
         ],
     );

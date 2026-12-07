@@ -886,6 +886,12 @@ fn health_run_answering(
     );
     let config = tempfile::tempdir().expect("config dir");
     std::fs::write(config.path().join(".rendered-at"), "").expect(".rendered-at");
+    // `deploy.sh install` writes this; without it the check refuses instead of probing.
+    std::fs::write(
+        config.path().join("index-host"),
+        format!("{}\n", indexer_host()),
+    )
+    .expect("index-host");
     let state = tempfile::tempdir().expect("state dir");
     let mut env = vec![
         ("PATH", stubs.path_env()),
@@ -1397,7 +1403,9 @@ struct HostApp {
     script: &'static str,
     sites_env: &'static str,
     base_env: &'static str,
-    host: &'static str,
+    /// The one name this app's host side serves. The indexer's comes from a fixture descriptor:
+    /// no deployment hostname is written in a file that runs or a test (ADR-007).
+    host: fn() -> String,
     site_file: &'static str,
     render: &'static str,
 }
@@ -1406,7 +1414,7 @@ const REVIEW_APP: HostApp = HostApp {
     script: "deploy/review-app/deploy.sh",
     sites_env: "REVIEW_APP_CADDY_SITES_DIR",
     base_env: "REVIEW_APP_BASE_DIR",
-    host: "app.openlore.jeffbailey.us",
+    host: review_app_host,
     site_file: "app.caddy",
     render: "render-secrets.sh",
 };
@@ -1415,12 +1423,32 @@ const INDEXER: HostApp = HostApp {
     script: "deploy/indexer/deploy.sh",
     sites_env: "INDEXER_CADDY_SITES_DIR",
     base_env: "INDEXER_BASE_DIR",
-    host: "index.openlore.jeffbailey.us",
+    host: indexer_host,
     site_file: "index.caddy",
     render: "render-dids.sh",
 };
 
 const BOTH_APPS: [&HostApp; 2] = [&REVIEW_APP, &INDEXER];
+
+fn review_app_host() -> String {
+    "app.openlore.jeffbailey.us".to_string()
+}
+
+/// The index hostname one operator's descriptor names, read from the fixture descriptor the
+/// tofu test plans against.
+fn indexer_host() -> String {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("workspace root")
+        .join("deploy/tofu/environments/prod-indexer/tests/fixtures/primary_and_apex_by_hand.json");
+    let listed: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("a fixture descriptor"))
+            .expect("a fixture descriptor is JSON");
+    listed["index_hostname"]["name"]
+        .as_str()
+        .expect("the fixture descriptor names an index hostname")
+        .to_string()
+}
 
 const IMPORTING_CADDYFILE: &str =
     "{\n  admin localhost:2019\n}\n\nimport /etc/caddy/sites/*.caddy\n\nopenlore.jeffbailey.us {\n  reverse_proxy pds:3000\n}\n";
@@ -1555,8 +1583,11 @@ fn host_run(
     };
     let adapt_answer = match &answers.adapt {
         Some(text) => {
-            std::fs::write(files.join("adapt.json"), text.replace("@HOST@", app.host))
-                .expect("adapt");
+            std::fs::write(
+                files.join("adapt.json"),
+                text.replace("@HOST@", &(app.host)()),
+            )
+            .expect("adapt");
             format!("cat '{}'", files.join("adapt.json").display())
         }
         None => "echo 'adapt: Caddyfile:5 - Error during parsing' >&2; exit 1".to_string(),
@@ -1619,6 +1650,8 @@ fn host_run(
         ("HOME", files.display().to_string()),
         (app.sites_env, sites.display().to_string()),
         (app.base_env, base.display().to_string()),
+        // What the laptop's SSM command carries: the one name this host serves (ADR-007).
+        ("INDEX_HOST", (app.host)()),
     ];
     env.extend(extra_env.iter().cloned());
     let mut argv = vec!["host"];

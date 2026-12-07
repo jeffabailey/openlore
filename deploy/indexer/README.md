@@ -1,6 +1,7 @@
 # OpenLore indexer: deploy runbook
 
-The public index (`https://index.openlore.jeffbailey.us`) runs as one container,
+The public index runs under the hostname `index_hostname.name` names in
+`deploy/environments/prod.json`, plus every name in `index_extra_hostnames`, as one container,
 `openlore-indexer`, on the PDS host next to the PDS and the review app. It serves only
 `POST /xrpc/org.openlore.appview.searchClaims` and `GET /healthz`. A systemd timer runs one
 ingest pass every 15 minutes inside that container. Design:
@@ -123,8 +124,9 @@ until you fix it or remove the site
 4. Before the first pass, a POST search returns an empty result with 200, not a 5xx.
 5. Wait for the next quarter hour (or run `deploy.sh trigger`). `deploy.sh status` shows exit 0
    and the counts, and a search returns results from at least 2 PDS hosts.
-6. `curl -I http://index.openlore.jeffbailey.us/healthz` redirects to HTTPS, and the
-   certificate is publicly trusted.
+6. `curl -I "http://$(jq -r .index_hostname.name deploy/environments/prod.json)/healthz"`
+   redirects to HTTPS, and the certificate is publicly trusted. Do the same for each name in
+   `index_extra_hostnames`.
 
 ## 3. Update
 

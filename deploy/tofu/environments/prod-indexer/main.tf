@@ -3,9 +3,12 @@
 # touches the host or the PDS module.
 
 locals {
-  descriptor = jsondecode(file("${path.module}/../../../environments/prod.json"))
-  region     = local.descriptor.aws_region
-  account_id = "091153021562"
+  # The operator's environment descriptor owns every name this deployment serves (ADR-007).
+  # var.descriptor_file lets `tofu test` plan the same root against a fixture descriptor.
+  descriptor_file = coalesce(var.descriptor_file, "../../../environments/prod.json")
+  descriptor      = jsondecode(file("${path.module}/${local.descriptor_file}"))
+  region          = local.descriptor.aws_region
+  account_id      = "091153021562"
 
   # The settings no resource decides, shared with the CI lambda-smoke so it runs the real posture.
   lambda_env = jsondecode(file("${path.module}/lambda-env.json"))

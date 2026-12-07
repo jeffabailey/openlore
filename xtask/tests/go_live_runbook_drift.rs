@@ -783,7 +783,7 @@ fn one_ordered_go_live_checklist_owns_the_sequence() {
         "logs:StartQuery",
         "logs:PutLogEvents",
         "gh variable set REVIEW_APP_LIVE --body true",
-        "dig +short index.openlore.jeffbailey.us",
+        r#"dig +short "$(jq -r .index_hostname.name deploy/environments/prod.json)""#,
         "dig +short app.openlore.jeffbailey.us",
         "INDEXER_READY_WAIT_S=",
         "refuse_unless_isolated",

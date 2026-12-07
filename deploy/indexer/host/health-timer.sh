@@ -27,7 +27,10 @@
 # Hung-process guard (as the review-app timer): if the container runs but /healthz has failed
 # FAIL_LIMIT runs in a row, `docker restart openlore-indexer` and count the restart.
 #
-# The check never fails its own unit: it always exits 0.
+# The name this host serves is not written here: `deploy.sh install` writes the descriptor's
+# index_hostname.name to <config>/index-host (ADR-007) and this check reads it. A check that
+# finds no index-host writes one line with not_live 1 and cause index_host_missing, then exits
+# non-zero; every other run writes its line and exits 0, so no probe result can fail the unit.
 #
 # Every aws call is bounded by `timeout` (INDEXER_AWS_TIMEOUT_S, default 15 s; four calls at
 # most stay inside the unit's TimeoutStartSec=90s), so a slow FilterLogEvents can never cost the
@@ -45,7 +48,10 @@ STATE="$STATE_DIR/health.state"
 LOG_GROUP=/openlore/prod/indexer
 LOG_STREAM=host-health
 REGION=us-east-1
-HOST=index.openlore.jeffbailey.us
+# The one name this host serves, as `deploy.sh install` wrote it from the operator's descriptor.
+HOST_FILE="$CONFIG_DIR/index-host"
+HOST=""
+if [ -r "$HOST_FILE" ]; then HOST=$(tr -d '[:space:]' <"$HOST_FILE"); fi
 SEARCH_PATH=/xrpc/org.openlore.appview.searchClaims
 # A fixed canned body: no user data, a value that matches nothing.
 SEARCH_BODY='{"dimension":"subject","value":"https://openlore.invalid/health-probe"}'
@@ -247,8 +253,20 @@ run_once() {
     "$(uint_or_zero "$pds_free")" "$not_live")"
 }
 
+refuse_without_index_host() { # one health line the A3 alarm reads, then a failing exit
+  emit "$(printf '{"event":"indexer.host.health","ts":"%s","not_live":1,"cause":"index_host_missing"}' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
+  echo "health-timer: refusing: no index hostname in $HOST_FILE. The host cannot probe a name it" \
+    "was never told. Run 'deploy.sh install' from the laptop: it writes the descriptor's" \
+    "index_hostname.name there." >&2
+  exit 1
+}
+
 case "${1:-run}" in
-  run) run_once ;;
+  run)
+    [ -n "$HOST" ] || refuse_without_index_host
+    run_once
+    ;;
   *) echo "usage: $0 [run]" >&2 ;;
 esac
 exit 0

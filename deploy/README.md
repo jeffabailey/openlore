@@ -251,7 +251,7 @@ Going live (first deploy, alarms, announcement) follows the
 [Go-live checklist](README.md#go-live-checklist) below; `deploy/review-app/README.md` is the app's
 short runbook.
 
-## Indexer (index.openlore.jeffbailey.us)
+## Indexer (the hostname your descriptor names)
 
 The public search index runs as the `openlore-indexer` container next to the review app, with a
 15-minute pass timer. Its runbook is `deploy/indexer/README.md`: first deploy, update, rollback,
@@ -306,8 +306,8 @@ No line, no go: stop here.
 - DNS (Cloudflare, see *DNS*): both app hostnames resolve to the EIP **before any install**:
 
   ```sh
-  dig +short app.openlore.jeffbailey.us     # -> the public_ip output
-  dig +short index.openlore.jeffbailey.us   # -> the same address
+  dig +short app.openlore.jeffbailey.us                                     # -> the public_ip output
+  dig +short "$(jq -r .index_hostname.name deploy/environments/prod.json)"  # -> the same address
   ```
 
 - The SNS topic for alarms has the operator's email subscribed (confirmed in step 13).
@@ -503,8 +503,9 @@ stay the steps below.
    ```sh
    subject=$(curl -fsS "https://openlore.jeffbailey.us/xrpc/com.atproto.repo.listRecords?repo=$OPENLORE_DID&collection=org.openlore.claim&limit=1" | jq -er '.records[0].value.subject')
    jq -n --arg value "$subject" '{dimension: "subject", value: $value}' > search.json
-   curl -fsS -X POST -H "content-type: application/json" --data @search.json https://index.openlore.jeffbailey.us/xrpc/org.openlore.appview.searchClaims | jq -e '.total_claims > 0'   # must print true
-   seq 100 | xargs -P 4 -I{} sh -c 'curl -s -o /dev/null -w "%{http_code} %{time_total}\n" -X POST -H "content-type: application/json" --data @search.json https://index.openlore.jeffbailey.us/xrpc/org.openlore.appview.searchClaims; sleep 0.5' > search-load.txt
+   INDEX_URL="https://$(jq -r .index_hostname.name deploy/environments/prod.json)"
+   curl -fsS -X POST -H "content-type: application/json" --data @search.json "$INDEX_URL/xrpc/org.openlore.appview.searchClaims" | jq -e '.total_claims > 0'   # must print true
+   seq 100 | xargs -P 4 -I{} sh -c 'curl -s -o /dev/null -w "%{http_code} %{time_total}\n" -X POST -H "content-type: application/json" --data @search.json "'"$INDEX_URL"'/xrpc/org.openlore.appview.searchClaims"; sleep 0.5' > search-load.txt
    awk '{print $1}' search-load.txt | sort | uniq -c                  # only 200 (and 429) allowed
    awk '$1 == 200 {print $2}' search-load.txt | sort -n | awk '{t[NR] = $1} END {print "p95 s", t[int(NR * 0.95)]}'
    ```
@@ -602,7 +603,7 @@ The nightly workflow's production half then runs against `app.`.
 ### 17. Announce
 
 Only after steps 11, 12 and 15 pass: the review app at `https://app.openlore.jeffbailey.us`, and
-`OPENLORE_INDEXER_URL=https://index.openlore.jeffbailey.us` for `openlore search`.
+`OPENLORE_INDEXER_URL=https://<the descriptor's index_hostname.name>` for `openlore search`.
 
 ## DNS: Cloudflare, not Route 53
 
