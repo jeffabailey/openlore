@@ -1,10 +1,14 @@
 # deploy-pds-check — credential-free static checks for the OpenLore PDS deployment (deploy/**).
 #
-# There is NO AWS credential in this workflow and no plan or apply: OpenLore's PDS is applied
-# from a laptop against a saved plan (ADR-068). This only proves the code is well-formed:
+# There is NO AWS credential in this workflow and no credentialed plan or apply against an
+# account: OpenLore's PDS is applied from a laptop against a saved plan (ADR-068). This only
+# proves the code is well-formed:
 #   - tofu fmt, and init -backend=false + validate for the bootstrap, prod and prod-indexer roots
 #     (init fetches github.com/jeffabailey/tofu-aws-pds at the pinned tag, so the tag must
 #     exist on GitHub for these steps to pass);
+#   - tofu test for prod-indexer: the index's names, their DNS and the rules that refuse a bad
+#     descriptor, planned against fixture descriptors with a mocked provider, so the runs reach
+#     no account (ADR-007);
 #   - check-plan.sh parses, is shellcheck-clean, and refuses the deletes it must refuse;
 #   - no workflow can reach a destroy (the module's scripts/check-no-destroy.sh);
 #   - no email address (the ACME contact) is committed under deploy/;
@@ -43,7 +47,7 @@ env:
 
 jobs:
   tofu:
-    name: tofu fmt + validate
+    name: tofu fmt, validate + test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -69,13 +69,17 @@ die() {
 # no name is written in this file. The laptop reads the descriptor. The host never sees it, so the
 # laptop's SSM command carries INDEX_HOST, and host mode refuses without it.
 read_descriptor_names() { # sets DESCRIPTOR, INDEX_HOST, PDS_URL and APP_URL; refuses before any AWS call
-  local pds_host
+  local pds_host why
   DESCRIPTOR="${OPENLORE_DESCRIPTOR:-$(dirname -- "$0")/../environments/prod.json}"
   need jq
   [ -r "$DESCRIPTOR" ] || die "refusing: cannot read the descriptor $DESCRIPTOR"
-  INDEX_HOST=$(jq -re '.index_hostname.name // empty' "$DESCRIPTOR" 2>/dev/null) || INDEX_HOST=""
+  # Parse before reading a field, so a malformed descriptor says so with jq's own message instead
+  # of sending the operator to add a field that may already be there.
+  why=$(jq -e . "$DESCRIPTOR" 2>&1 >/dev/null) ||
+    die "refusing: $DESCRIPTOR is not a JSON object: ${why:-jq read no object from it}"
+  INDEX_HOST=$(jq -r '.index_hostname.name? // ""' "$DESCRIPTOR")
   [ -n "$INDEX_HOST" ] || die "refusing: $DESCRIPTOR has no index_hostname.name; add index_hostname {\"name\": \"<your index hostname>\", \"route53_zone_id\": null} to it"
-  pds_host=$(jq -re '.pds_hostname // empty' "$DESCRIPTOR" 2>/dev/null) || pds_host=""
+  pds_host=$(jq -r '.pds_hostname? // ""' "$DESCRIPTOR")
   [ -n "$pds_host" ] || die "refusing: $DESCRIPTOR has no pds_hostname; add it to the descriptor"
   PDS_URL="https://$pds_host"
   APP_URL="https://app.$pds_host"
@@ -650,7 +654,6 @@ install_caddy_site() { # $1 = site file, $2 = the host it serves
 
 host_install() {
   local src
-  refuse_without_index_host
   src=$(cd "$(dirname "$0")" && pwd)
   refuse_unless_isolated
   install -d -m 0755 -o root -g root "$BASE" "$BASE/bin" "$CONFIG"
@@ -917,15 +920,18 @@ host_timer() { # $1 = stop | start: the pass timer only (test-alarm a1 keeps the
 host_main() {
   local mode="${1:-}"
   shift || true
+  # Each mode that installs host files, starts the container or waits for /healthz needs the one
+  # name this host answers on, so it asks for the name here, before the mode stops a timer, moves
+  # the index aside or starts a digest. The modes without the call never read the name.
   case "$mode" in
-    install) host_install ;;
-    deploy) host_deploy "$@" ;;
-    redeploy) host_redeploy ;;
-    rollback) host_rollback "$@" ;;
+    install) refuse_without_index_host && host_install ;;
+    deploy) refuse_without_index_host && host_deploy "$@" ;;
+    redeploy) refuse_without_index_host && host_redeploy ;;
+    rollback) refuse_without_index_host && host_rollback "$@" ;;
     stop) host_stop ;;
-    start) host_start ;;
+    start) refuse_without_index_host && host_start ;;
     standby) host_standby "$@" ;;
-    resume) host_resume ;;
+    resume) refuse_without_index_host && host_resume ;;
     trigger) host_trigger ;;
     host-status) host_status ;;
     measure) host_measure "$@" ;;
@@ -937,19 +943,14 @@ host_main() {
 
 # --------------------------------------------------------------------------------------------
 
-# Resolve the names before the verb runs, so nothing is asked of AWS under a name the operator
-# never listed. Host mode gets INDEX_HOST from the SSM command instead; the usage path needs no
-# name at all.
-case "${1:-}" in
-  deploy | install | redeploy | stop | start | trigger | host-status | rollback | standby | resume | \
-    status | measure | host-timer | kpi | test-alarm | freshness-ratio | unalerted-failures | lambda)
-    read_descriptor_names
-    ;;
-  *) ;;
-esac
-
+# Every verb but host runs on the laptop and targets the names the descriptor lists, so they are
+# resolved before the verb runs and nothing is asked of AWS under a name the operator never
+# listed. Host mode receives INDEX_HOST in the SSM command, and host_main requires it. No verb is
+# named here: the dispatch below is the one place that lists them.
 cmd="${1:-}"
 shift || true
+if [ "$cmd" != host ]; then read_descriptor_names; fi
+
 case "$cmd" in
   deploy) laptop_deploy "${1:-}" ;;
   install | redeploy | stop | start | trigger | host-status) remote "$cmd" ;;
