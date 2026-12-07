@@ -769,8 +769,7 @@ fn the_root_has_its_own_state_and_a_provider_that_knows_its_settings() {
         .filter(|line| line.starts_with("for_each"))
         .collect();
     assert_eq!(
-        set_driven,
-        ["for_each = toset(local.index_zoned_names)"; 3],
+        set_driven, ["for_each = toset(local.index_zoned_names)"; 3],
         "only the index DNS records are set-driven"
     );
 
