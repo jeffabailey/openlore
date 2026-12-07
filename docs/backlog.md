@@ -123,3 +123,11 @@ GitHub sign-in to the one OAuth-linked DID, ATProto step-up before PDS writes, r
 - Design reviewer's open question for the user: one reply sets the session cookie and clears the spent state cookie together (judged safe: browsers apply a reply's cookies together).
 
 **CI fixes 2026-11-22 (pushed, green at 8ea8b64)**: cargo fmt; RUSTSEC-2026-0543 (chrono unmaintained) ignored in deny.toml until 2026-12-24 — USER DECISION 2026-11-22: keep the ignore; move off chrono only once adapter-duckdb, adapter-github, duckdb and the review app all have a replacement (at each recheck, see whether duckdb dropped chrono, then extend the date); test-support bin resolvers (resolve_workspace_bin, review_app_binary) walk up from the test binary because CI's newer cargo build-dir layout puts test binaries under target/<profile>/build/<pkg>/<hash>/.
+
+## 2026-12-06 index-custom-domains DELIVERED (local a128b189..HEAD, NOT pushed)
+- Not applied yet. To serve openlore.space: apply prod-indexer, add the CNAME that `index_dns_by_hand` prints for each name at Namecheap, and add an apex ALIAS from openlore.space to the CloudFront domain. Until then, E1-E4 (HTTPS search, /healthz and the served certificate on every name, printed records) stay unobserved; EXAMINE waits for that apply.
+- edge.tf: the validation-answer check sits on the `index_dns_by_hand` output, so at apply a zoned validation record could be made from the `.invalid` stand-in first. Also put the check on `aws_route53_record.index_validation`, and say in HOW to delete any `acm-has-not-answered.invalid` record.
+- deploy.sh: no verb or an unknown verb now reads the descriptor first, so a missing descriptor refuses instead of printing help, and `need jq` gates the help. Read the descriptor for known verbs only, with one verb list.
+- Oracle: the new refusal of a name with no validation answer has no standing tofu test run. Add one with `expect_failures = [output.index_dns_by_hand]`.
+- `act` cannot run deploy-pds-check's `tofu` job on this Mac (setup-opentofu: exit 139 on amd64, hang on arm64). The new `tofu test` step passed in the opentofu 1.12.6 image; the first CI run is its first real check.
+- Pre-existing: `a_hung_heartbeat_query_is_cut_off_and_the_health_line_is_still_written` asserts under 4 s wall-clock and fails on a loaded host.
