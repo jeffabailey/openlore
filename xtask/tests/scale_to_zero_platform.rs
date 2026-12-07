@@ -3290,7 +3290,17 @@ fn an_empty_or_unmatched_cloudfront_distribution_list_refuses_with_no_distributi
 /// and watches the PDS the descriptor lists while it works on the host.
 #[test]
 fn the_deployment_targets_the_names_the_operators_descriptor_lists() {
-    let stubs = Stubs::new(Posture::default());
+    let stubs = Stubs::new(Posture {
+        // Comparing the two indexes is allowed 7 minutes past a quarter hour,
+        // when a pass has settled, and only during the trial, while the public
+        // name is still answered by the shared host and the edge answers under
+        // a name of its own. Both gates are stated here, not inherited: the
+        // clock says minute 7, and the edge below answers without the marker
+        // that would mean the public name had already moved to it.
+        minute: "07",
+        cloudfront_list: CloudFrontList::Matching,
+        ..Posture::default()
+    });
     let listed = stubs.descriptor.clone();
     let index_host = listed
         .index_host
@@ -3311,7 +3321,10 @@ fn the_deployment_targets_the_names_the_operators_descriptor_lists() {
          index_hostname.name.\n{calls}"
     );
     assert!(
-        calls.contains(&format!("INDEX_HOST='{index_host}'")),
+        called(
+            &calls,
+            &["ssm send-command", "INDEX_HOST", index_host.as_str()]
+        ),
         "WHAT: the shared host was not told {index_host}, the index hostname the descriptor names. \
          WHY: the host never reads the descriptor, so the name it serves and probes can only be the \
          one the operator's laptop sends it. HOW: send the descriptor's index_hostname.name with \
@@ -3324,12 +3337,27 @@ fn the_deployment_targets_the_names_the_operators_descriptor_lists() {
          PDS_URL from the descriptor's pds_hostname.\n{calls}",
         listed.pds_host
     );
+    // What went to the shared host, with the index hostname taken out, so an
+    // extra name that ends the index hostname cannot be read as one being sent.
+    let to_the_host = calls
+        .lines()
+        .filter(|line| line.contains("ssm send-command"))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .replace(index_host.as_str(), " ");
     for extra in &listed.extra_hosts {
         assert!(
             !calls.contains(&format!("https://{extra}/")),
             "WHAT: the deployment targeted the extra name {extra} instead of the index hostname. \
              WHY: extra names are served by the edge, but the primary is the one name the probe, \
              the comparison and the cut-over use. HOW: target index_hostname.name only.\n{calls}"
+        );
+        assert!(
+            !to_the_host.contains(extra.as_str()),
+            "WHAT: the extra name {extra} was sent to the shared host. WHY: the host serves and \
+             probes the one index hostname; an extra name reaching it would make the host answer \
+             for, or report on, a name that is the edge's to serve. HOW: send the descriptor's \
+             index_hostname.name to the host and nothing else from the name list.\n{to_the_host}"
         );
     }
 }

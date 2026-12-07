@@ -415,7 +415,7 @@ Every other resource would also have been planned in that region: the refusal, n
 P1
 
 ```text
-The operator's descriptor names an index hostname, an extra name and the PDS beside it, and the operator asks the deployment to compare the two indexes and to bring the index back up on the shared host.
+The operator's descriptor names an index hostname, an extra name and the PDS beside it, and during the trial, while the public name is still answered by the shared host, the operator asks the deployment to compare the two indexes and to bring the index back up on that host.
 ```
 
 ```text

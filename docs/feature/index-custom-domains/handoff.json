@@ -238,7 +238,7 @@
 "test": "xtask/tests/scale_to_zero_platform.rs::the_deployment_targets_the_names_the_operators_descriptor_lists"
 },
 "expected": "F324",
-"stimulus": "F323",
+"stimulus": "F325",
 "user_result": "F264"
 },
 {
@@ -325,7 +325,7 @@
 "C": 1,
 "D": 10,
 "E": 8,
-"F": 324,
+"F": 325,
 "K": 8,
 "L": 4,
 "P": 2,
@@ -1755,8 +1755,8 @@
 "F320": "The descriptor keeps the DNS of both its names at the operator's own provider, and the operator plans the deployment.",
 "F321": "Both names are listed for the operator to add at their provider, the deployment makes no record itself, and the edge answers on both names.",
 "F322": "An operator whose DNS lives elsewhere reads both records to add, and nothing is attempted in their provider's name.",
-"F323": "The operator's descriptor names an index hostname, an extra name and the PDS beside it, and the operator asks the deployment to compare the two indexes and to bring the index back up on the shared host.",
 "F324": "Every request goes to the index hostname the descriptor names and to the PDS it names, and the shared host is told that same index hostname; no request and nothing sent to the host carries an extra name or any other name.",
+"F325": "The operator's descriptor names an index hostname, an extra name and the PDS beside it, and during the trial, while the public name is still answered by the shared host, the operator asks the deployment to compare the two indexes and to bring the index back up on that host.",
 "F33": "The existing certificate and distribution become set-driven; no second edge.",
 "F34": "Method+path allowlist is host-agnostic; serves every alias unchanged.",
 "F35": "Finds the distribution by INDEX_HOST alias membership; still correct with extra aliases since the primary stays in the set.",
