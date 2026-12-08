@@ -20,7 +20,9 @@ viewer. Your claims live in a local store first; federation over
 
 ## Requirements
 
-- **Rust 1.91+** (stable). The toolchain is pinned in `rust-toolchain.toml`.
+- **Rust 1.91+** (stable). The exact toolchain is pinned in `rust-toolchain.toml`. With
+  [mise](https://mise.jdx.dev/getting-started.html), run `mise trust && mise install` in the
+  checkout to install that rustc and cargo; rustup alone also installs it on the first `cargo` call.
 - macOS or Linux (WSL2 works). The viewer binds `127.0.0.1` only.
 
 ## Install

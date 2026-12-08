@@ -2005,7 +2005,7 @@ fn needs(job: &str) -> BTreeSet<&str> {
         .map_or_else(BTreeSet::new, |names| names.split(", ").collect())
 }
 
-/// DV-STZ-3. The repo's rust-toolchain.toml says `stable` and beats rustup's default,
+/// DV-STZ-3. The repo's rust-toolchain.toml pins the build toolchain and beats rustup's default,
 /// so a leg that only installs its toolchain would prove nothing about that toolchain.
 #[test]
 fn the_msrv_job_checks_each_floor_on_its_own_toolchain_before_the_tests_run() {

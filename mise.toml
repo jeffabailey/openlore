@@ -1,0 +1,5 @@
+# mise installs the Rust toolchain that rust-toolchain.toml pins, so that file stays the
+# only place the version is written. `mise trust && mise install` in the checkout.
+# https://mise.jdx.dev/lang/rust.html
+[settings]
+idiomatic_version_file_enable_tools = ["rust"]

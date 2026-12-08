@@ -103,8 +103,8 @@ jobs:
   # DV-STZ-3 / D-STZ-35: the claimed Rust floors, proven. The workspace stays on 1.91 and only
   # the two Lambda crates need 1.94.1 (xtask rust_version_1_94_only_on_lambda_crates). Cargo.lock
   # is gitignored, so `fallback` keeps an upstream MSRV bump from turning main red for no code
-  # reason. RUSTUP_TOOLCHAIN because rust-toolchain.toml says `stable` and outranks rustup's
-  # default: without it, each leg would quietly check on stable.
+  # reason. RUSTUP_TOOLCHAIN because rust-toolchain.toml pins the build toolchain and outranks
+  # rustup's default: without it, each leg would quietly check on that pin.
   # ------------------------------------------------------------------------------------------
   msrv:
     name: msrv (${{ matrix.toolchain }})
