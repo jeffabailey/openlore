@@ -145,3 +145,10 @@ GitHub sign-in to the one OAuth-linked DID, ATProto step-up before PDS writes, r
 - **OpenTofu 1.13.11 panics** in output-precondition check reporting during a `-target` apply
   (state saved to errored.tfstate, pushed by hand). Pin the operator's tofu to 1.12.x as the
   runbook says, or report upstream.
+- **Probe could not cold-start once an index existed (fixed 2026-12-08 03:43 UTC):** the probe's
+  init read probe HEADs `index/index.duckdb`, but its role read only `last-pass.json`. Before the
+  first publish the HEAD was 404 (Absent, OK); after it, 403, so every cold start from 22:06 UTC
+  refused and `not-live`, `lambda-errors`, `pass-failed` and `freshness-failed` went to ALARM. The
+  probe role now has GET on the index object. Test gap: no test runs the probe's init against the
+  probe role's actual grants with an index present; the design (D-STZ-38/39) should say whether the
+  probe should HEAD `last-pass.json` instead.

@@ -625,7 +625,13 @@ fn each_role_can_do_what_its_table_says_and_nothing_else() {
             ),
         ],
     );
-    assert_statements("probe", policy(&tofu, "probe"), &[(GET, LAST_PASS, None)]);
+    // The probe's init HEADs the index object; without GET on it every cold start
+    // refused once an index existed.
+    assert_statements(
+        "probe",
+        policy(&tofu, "probe"),
+        &[(GET, INDEX, None), (GET, LAST_PASS, None)],
+    );
     assert_statements(
         "scheduler",
         policy(&tofu, "scheduler"),

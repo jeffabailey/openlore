@@ -151,6 +151,14 @@ data "aws_iam_policy_document" "pass" {
 data "aws_iam_policy_document" "probe" {
   source_policy_documents = [data.aws_iam_policy_document.every_function.json]
 
+  # The probe's init read probe HEADs the index object (D-STZ-39), and HEAD needs s3:GetObject.
+  # Without it the HEAD is 403 once an index exists, so every cold start refused (2026-12-07).
+  statement {
+    sid       = "HeadIndex"
+    actions   = ["s3:GetObject"]
+    resources = [local.index_object_arn]
+  }
+
   statement {
     sid       = "ReadPassRecord"
     actions   = ["s3:GetObject"]
