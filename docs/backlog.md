@@ -152,3 +152,12 @@ GitHub sign-in to the one OAuth-linked DID, ATProto step-up before PDS writes, r
   probe role now has GET on the index object. Test gap: no test runs the probe's init against the
   probe role's actual grants with an index present; the design (D-STZ-38/39) should say whether the
   probe should HEAD `last-pass.json` instead.
+- **A11 cannot be drilled (accepted shape-only, 2026-12-08, operator choice):** `Url5xxCount` counts
+  only 5xx responses a running function returns. `test-alarm a11 --metric` breaks the candidate's
+  bucket, so init fails and the 502s land in `Errors` (A6), never `Url5xxCount`; CloudWatch holds no
+  `Url5xxCount` series at all. The only fault that makes search answer 500
+  (`search_store_read_fails`) is refused by release builds. Alarm actions were turned on and
+  Stage 1 started with A11 unproven. Owner: the design must say what proves A11 (or drop it).
+- **a10 clears slowly:** `freshness-failed` (900 s period) took about 45 min to return to OK, longer
+  than `test-alarm`'s 900 s wait, so `test-alarm a10` exits 1 although the alarm works. Raise
+  `ALARM_WAIT_S` for 900 s-period alarms.
