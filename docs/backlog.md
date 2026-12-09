@@ -124,11 +124,10 @@ GitHub sign-in to the one OAuth-linked DID, ATProto step-up before PDS writes, r
 
 **CI fixes 2026-11-22 (pushed, green at 8ea8b64)**: cargo fmt; RUSTSEC-2026-0543 (chrono unmaintained) ignored in deny.toml until 2026-12-24 — USER DECISION 2026-11-22: keep the ignore; move off chrono only once adapter-duckdb, adapter-github, duckdb and the review app all have a replacement (at each recheck, see whether duckdb dropped chrono, then extend the date); test-support bin resolvers (resolve_workspace_bin, review_app_binary) walk up from the test binary because CI's newer cargo build-dir layout puts test binaries under target/<profile>/build/<pkg>/<hash>/.
 
-## 2026-12-06 index-custom-domains DELIVERED (local a128b189..HEAD, NOT pushed)
-- Not applied yet. To serve openlore.space: apply prod-indexer, add the CNAME that `index_dns_by_hand` prints for each name at Namecheap, and add an apex ALIAS from openlore.space to the CloudFront domain. Until then, E1-E4 (HTTPS search, /healthz and the served certificate on every name, printed records) stay unobserved; EXAMINE waits for that apply.
-- edge.tf: the validation-answer check sits on the `index_dns_by_hand` output, so at apply a zoned validation record could be made from the `.invalid` stand-in first. Also put the check on `aws_route53_record.index_validation`, and say in HOW to delete any `acm-has-not-answered.invalid` record.
-- deploy.sh: no verb or an unknown verb now reads the descriptor first, so a missing descriptor refuses instead of printing help, and `need jq` gates the help. Read the descriptor for known verbs only, with one verb list.
-- Oracle: the new refusal of a name with no validation answer has no standing tofu test run. Add one with `expect_failures = [output.index_dns_by_hand]`.
+## 2026-12-06 index-custom-domains DELIVERED
+- Stage 1 is live on `openlore.space` (CloudFront + combined cert); `index.openlore.jeffbailey.us` stays on the old host until cut-over. EXAMINE round 1 (`2b9f9322`) closed `indeterminate` (E7 met; E1-E4 wait for cut-over).
+- ~~edge.tf: the validation-answer check sits on the `index_dns_by_hand` output...~~ Fixed in `24e9fc60`: `aws_route53_record.index_validation` now has its own precondition before record creation, `output.index_dns_by_hand` checks by-hand names, both HOWs mention deleting any `acm-has-not-answered.invalid` record, and `tests/refuse_unanswered_name.tftest.hcl` covers both.
+- ~~deploy.sh: no verb or an unknown verb now reads the descriptor first...~~ Fixed in `96953c22`: known non-host arms resolve the descriptor so absent/unknown verbs print usage without reading the descriptor or needing `jq`; whitespace-only `index_hostname.name` is also refused.
 - `act` cannot run deploy-pds-check's `tofu` job on this Mac (setup-opentofu: exit 139 on amd64, hang on arm64). The new `tofu test` step passed in the opentofu 1.12.6 image; the first CI run is its first real check.
 - Pre-existing: `a_hung_heartbeat_query_is_cut_off_and_the_health_line_is_still_written` asserts under 4 s wall-clock and fails on a loaded host.
 
@@ -138,26 +137,24 @@ GitHub sign-in to the one OAuth-linked DID, ATProto step-up before PDS writes, r
   response headers policy's RemoveHeaders (InvalidArgument; each probed alone, the other five are
   accepted). Both are on CloudFront's disallowed-header list for edge functions, so no function can
   strip them either. They are out of `openlore-index-strip`, and `edge_checks` lets exactly these two
-  through. This reverses part of `fix-edge-x-amzn-errortype-strip`: an error response may now tell a
-  client the origin is Lambda. Owner: the design (D-STZ x-amzn line) must record it.
+  through. Recorded in `docs/feature/scale-to-zero-hosting/feature-delta.md` (D-STZ-21).
 - **Scheduler trust:** `aws:SourceArn` is the schedule group's ARN, not `schedule/<group>/*`;
-  CreateSchedule refused the role. Fixed in `iam.tf`.
+  CreateSchedule refused the role. Fixed in `iam.tf` (`6da51f81`).
 - **OpenTofu 1.13.11 panics** in output-precondition check reporting during a `-target` apply
   (state saved to errored.tfstate, pushed by hand). Pin the operator's tofu to 1.12.x as the
   runbook says, or report upstream.
-- **Probe could not cold-start once an index existed (fixed 2026-12-08 03:43 UTC):** the probe's
+- **Probe could not cold-start once an index existed (fixed 2026-12-08 03:43 UTC, `615001ad`):** the probe's
   init read probe HEADs `index/index.duckdb`, but its role read only `last-pass.json`. Before the
   first publish the HEAD was 404 (Absent, OK); after it, 403, so every cold start from 22:06 UTC
   refused and `not-live`, `lambda-errors`, `pass-failed` and `freshness-failed` went to ALARM. The
-  probe role now has GET on the index object. Test gap: no test runs the probe's init against the
-  probe role's actual grants with an index present; the design (D-STZ-38/39) should say whether the
-  probe should HEAD `last-pass.json` instead.
+  probe role now has GET on the index object (recorded in `wave-decisions.md` D-STZ-38/39). Open
+  tightening: test probe init against the probe role's actual grants with an index present, or
+  narrow probe-mode init to HEAD `last-pass.json`.
 - **A11 cannot be drilled (accepted shape-only, 2026-12-08, operator choice):** `Url5xxCount` counts
   only 5xx responses a running function returns. `test-alarm a11 --metric` breaks the candidate's
   bucket, so init fails and the 502s land in `Errors` (A6), never `Url5xxCount`; CloudWatch holds no
   `Url5xxCount` series at all. The only fault that makes search answer 500
-  (`search_store_read_fails`) is refused by release builds. Alarm actions were turned on and
-  Stage 1 started with A11 unproven. Owner: the design must say what proves A11 (or drop it).
-- **a10 clears slowly:** `freshness-failed` (900 s period) took about 45 min to return to OK, longer
-  than `test-alarm`'s 900 s wait, so `test-alarm a10` exits 1 although the alarm works. Raise
-  `ALARM_WAIT_S` for 900 s-period alarms.
+  (`search_store_read_fails`) is refused by release builds. Recorded in `feature-delta.md` (A11).
+- ~~**a10 clears slowly:** `freshness-failed` (900 s period) took about 45 min to return to OK...~~
+  Fixed in `c62f47fb`: `ALARM_CLEAR_900S_WAIT_S=3600` in `deploy/indexer/lambda.sh` for 900 s-period
+  alarms, backed by `test_alarm_a10_waits_longer_than_900s_for_clear`.
