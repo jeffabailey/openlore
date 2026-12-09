@@ -60,7 +60,8 @@ ALARM_A10=openlore-indexer-freshness-failed
 ALARM_A11=openlore-indexer-search-5xx
 LAMBDA_ONLY_ALARMS=("$ALARM_A4" "$ALARM_A5" "$ALARM_A6" "$ALARM_A7" "$ALARM_A8" "$ALARM_A9"
   "$ALARM_A10" "$ALARM_A11")
-ALARM_WAIT_S=900 # 15 min for an alarm to arrive, and 15 more for it to clear
+ALARM_WAIT_S=900        # 15 min for an alarm to arrive, and 15 more for short-period alarms to clear
+ALARM_CLEAR_900S_WAIT_S=3600 # 60 min for a 900 s-period alarm to clear on missing data (~45 min observed on A10)
 OVERSIZED_INDEX_BYTES=104857601 # one past A5's threshold
 MEASURE_COLD_CALLS=5
 MEASURE_WARM_CALLS=20
@@ -1464,9 +1465,10 @@ put_test_line() { # $1 = one log line; the metric filters read the whole group, 
   echo "$(date -u +%H:%M:%S) fired $1"
 }
 
-fire_and_clear() { # $1 = alarm; exits 1 if either does not arrive within ALARM_WAIT_S
+fire_and_clear() { # $1 = alarm, $2 = optional OK wait seconds (default ALARM_WAIT_S)
+  local clear_wait="${2:-$ALARM_WAIT_S}"
   await_alarm "$1" ALARM "$ALARM_WAIT_S" || exit 1
-  await_alarm "$1" OK "$ALARM_WAIT_S" || exit 1
+  await_alarm "$1" OK "$clear_wait" || exit 1
 }
 
 # The notification path only. The metric path rests on the metric check in `lambda status`.
@@ -1494,7 +1496,7 @@ test_alarm_lambda_a1() {
   set_concurrency "$LAMBDA_PASS" "$ONE_SLOT"
   trap cleanup EXIT
   [ "$fired" = 0 ] || exit 1
-  await_alarm "$ALARM_A1" OK "$ALARM_WAIT_S" || exit 1
+  await_alarm "$ALARM_A1" OK "$ALARM_CLEAR_900S_WAIT_S" || exit 1
 }
 
 # A synthetic line keeps this off the shared SSM list, which the live host also reads.
@@ -1514,7 +1516,7 @@ test_alarm_a5() { # missing data is ignored, so only a smaller publish clears it
   put_test_line "{\"event\":\"indexer.lambda.published\",\"pass_id\":\"TEST-a5-1\",\"index_bytes\":$OVERSIZED_INDEX_BYTES}"
   await_alarm "$ALARM_A5" ALARM "$ALARM_WAIT_S" || exit 1
   put_test_line '{"event":"indexer.lambda.published","pass_id":"TEST-a5-2","index_bytes":1}'
-  await_alarm "$ALARM_A5" OK "$ALARM_WAIT_S" || exit 1
+  await_alarm "$ALARM_A5" OK "$ALARM_CLEAR_900S_WAIT_S" || exit 1
 }
 
 test_alarm_a10() {
@@ -1522,7 +1524,7 @@ test_alarm_a10() {
   for line in 1 2 3; do
     put_test_line "{\"event\":\"indexer.lambda.freshness_check_failed\",\"pass_id\":\"TEST-a10-$line\"}"
   done
-  fire_and_clear "$ALARM_A10"
+  fire_and_clear "$ALARM_A10" "$ALARM_CLEAR_900S_WAIT_S"
 }
 
 # U-STZ-7: a list is not an object, so the probe's handler refuses it and does nothing else. The

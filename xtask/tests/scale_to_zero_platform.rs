@@ -710,7 +710,7 @@ case "$*" in
   *"s3api copy-object"*) echo '{{"VersionId":"v3"}}' ;;
   *"cloudwatch describe-alarms"*)
     seen=$(read_calls | grep -c 'cloudwatch describe-alarms')
-    if [ "$seen" -le 1 ]; then state=ALARM; else state=OK; fi
+    if [ "$seen" -le "${{STUB_ALARM_HOLD_CALLS:-1}}" ]; then state=ALARM; else state=OK; fi
     case "$*" in
       *--query*) echo "$state" ;;
       *) echo "{{\"MetricAlarms\":[{{\"StateValue\":\"$state\"}}]}}" ;;
@@ -3511,6 +3511,33 @@ fn a_whitespace_only_index_hostname_is_refused_as_missing_index_hostname() {
     assert!(
         !stubs.calls().lines().any(|call| call.starts_with("aws ")),
         "WHAT: deploy.sh called AWS despite a whitespace-only index_hostname.name.\n{}",
+        stubs.calls()
+    );
+}
+
+/// A 900 s-period alarm (such as A10, freshness-failed) can take ~45 min to
+/// clear on missing data, so test-alarm a10 waits longer than 900 s for OK.
+#[test]
+fn test_alarm_a10_waits_longer_than_900s_for_clear() {
+    let stubs = Stubs::new(Posture::default());
+
+    let run = stubs.run(
+        &["lambda", "test-alarm", "a10"],
+        &[
+            ("INDEXER_ALARM_POLL_S", "900"),
+            ("STUB_ALARM_HOLD_CALLS", "3"),
+        ],
+        "",
+    );
+
+    assert_eq!(
+        run.status,
+        0,
+        "WHAT: test-alarm a10 gave up before a 900 s-period alarm cleared on missing data. \
+         WHY: CloudWatch takes up to ~45 min to return a 900 s missing-data alarm to OK, longer \
+         than the 900 s short-period wait. HOW: give 900 s-period alarms a longer clear budget \
+         in lambda.sh.\n{}\n{}",
+        run.out,
         stubs.calls()
     );
 }
