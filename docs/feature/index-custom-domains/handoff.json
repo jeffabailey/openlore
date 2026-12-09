@@ -341,7 +341,7 @@
 "C": 1,
 "D": 10,
 "E": 8,
-"F": 332,
+"F": 341,
 "K": 8,
 "L": 4,
 "P": 2,
@@ -1459,6 +1459,43 @@
 }
 }
 },
+"examination": {
+"E1": {
+"reason": "F333",
+"verdict": "not_examined"
+},
+"E2": {
+"reason": "F334",
+"verdict": "not_examined"
+},
+"E3": {
+"reason": "F335",
+"verdict": "not_examined"
+},
+"E4": {
+"reason": "F338",
+"verdict": "not_examined"
+},
+"E5": {
+"reason": "F339",
+"verdict": "not_examined"
+},
+"E6": {
+"reason": "F340",
+"verdict": "not_examined"
+},
+"E7": {
+"observations": [
+"F336",
+"F337"
+],
+"verdict": "met"
+},
+"E8": {
+"reason": "F341",
+"verdict": "not_examined"
+}
+},
 "expectations": {
 "rows": [
 {
@@ -1778,7 +1815,16 @@
 "F330": "The operator's laptop sends the shared host the one index hostname their descriptor names, the host files are installed, and the host's health check then runs where that install put its files.",
 "F331": "The host is left that name, and nothing else, in the file the health check reads the name from, and the check asks about that name alone.",
 "F332": "What the health line reports about the name is not read here: which name the check asks about is observed, not its verdict.",
+"F333": "Requires live AWS apply of prod-indexer, adding printed by-hand DNS records, and capturing public HTTPS search responses on primary, extra, and bare apex hostnames; no live AWS credentials or deployed target exist in this examination environment (O2).",
+"F334": "Requires live AWS apply of prod-indexer, DNS propagation, and capturing public HTTPS /healthz status and body on every configured name including apex; no live AWS credentials or deployed target exist in this examination environment (O2).",
+"F335": "Requires a public TLS handshake on a live deployed hostname to inspect served certificate subject and SANs; no live AWS deployment exists in this examination environment (O2) and mock-provider tofu test did not reach certificate planning (O6).",
+"F336": "Probe 1 (deploy.sh negative/isolated): Invoked deploy/indexer/deploy.sh with logging aws and curl shims first in PATH and OPENLORE_DESCRIPTOR set to four scratch fixtures lacking index_hostname.name ({}, {\"index_hostname\":\"\"}, {\"index_hostname\":null}, {\"index_hostname\":\"   \"}). Every run exited 2 with message \"deploy.sh: refusing: <path> has no index_hostname.name; add index_hostname {\\\"name\\\": \\\"<your index hostname>\\\", \\\"route53_zone_id\\\": null} to it\". Zero calls to aws or curl were logged.",
+"F337": "Probe 2 (deploy.sh object-form edge cases and schema): Invoked deploy/indexer/deploy.sh with logging aws/curl shims and OPENLORE_DESCRIPTOR set to {\"index_hostname\":{\"name\":\"\"}} and {\"index_hostname\":{\"name\":null}}; both exited 2 with \"has no index_hostname.name\" and zero external calls. With {\"index_hostname\":{\"name\":\"   \"}} (whitespace-only) and with valid {\"index_hostname\":{\"name\":\"alpha.exam.invalid\",\"route53_zone_id\":null}} and beta.exam.invalid, deploy.sh passed the index_hostname.name check and exited 2 with \"has no pds_hostname; add it to the descriptor\" and zero external calls.",
+"F338": "Could not prove live apply output or planned Route 53 / index_dns_by_hand split: live tofu plan failed at AWS STS authentication (O2), and bare mock_provider aws failed data.aws_iam_policy_document.*.json validation before resource/output planning (O6).",
+"F339": "Could not prove descriptor-only rename end to end: live AWS apply unavailable (O2), deploy.sh with alpha/beta fixtures exited 2 printing usage help without a subcommand (O5), bare mock_provider tofu test failed IAM policy JSON validation (O6), and global hostname absence is referable to candidate review.",
 "F34": "Method+path allowlist is host-agnostic; serves every alias unchanged.",
+"F340": "Could not prove prod-indexer plan refusal for hostname-less descriptor: live tofu plan failed at AWS STS authentication (O2) and bare mock_provider aws failed data.aws_iam_policy_document.*.json validation before reaching hostname preconditions (O6).",
+"F341": "Partially observed for deploy.sh (refused without external calls in O1/O3), but could not prove tofu plan refusal without fallback (O2/O6) or probe live default hostnames after refused deploy; global absence is referable to candidate review.",
 "F35": "Finds the distribution by INDEX_HOST alias membership; still correct with extra aliases since the primary stays in the set.",
 "F36": "Already decodes the descriptor; the path moves behind var.descriptor_file for fixtures.",
 "F37": "Existing variables file; adds descriptor_file and phase feeds the zoned-primary precondition.",

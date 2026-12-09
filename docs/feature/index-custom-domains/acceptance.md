@@ -796,4 +796,72 @@ None.
 
 ## Examination
 
-None.
+### E1
+
+not_examined
+
+```text
+Requires live AWS apply of prod-indexer, adding printed by-hand DNS records, and capturing public HTTPS search responses on primary, extra, and bare apex hostnames; no live AWS credentials or deployed target exist in this examination environment (O2).
+```
+
+### E2
+
+not_examined
+
+```text
+Requires live AWS apply of prod-indexer, DNS propagation, and capturing public HTTPS /healthz status and body on every configured name including apex; no live AWS credentials or deployed target exist in this examination environment (O2).
+```
+
+### E3
+
+not_examined
+
+```text
+Requires a public TLS handshake on a live deployed hostname to inspect served certificate subject and SANs; no live AWS deployment exists in this examination environment (O2) and mock-provider tofu test did not reach certificate planning (O6).
+```
+
+### E4
+
+not_examined
+
+```text
+Could not prove live apply output or planned Route 53 / index_dns_by_hand split: live tofu plan failed at AWS STS authentication (O2), and bare mock_provider aws failed data.aws_iam_policy_document.*.json validation before resource/output planning (O6).
+```
+
+### E5
+
+not_examined
+
+```text
+Could not prove descriptor-only rename end to end: live AWS apply unavailable (O2), deploy.sh with alpha/beta fixtures exited 2 printing usage help without a subcommand (O5), bare mock_provider tofu test failed IAM policy JSON validation (O6), and global hostname absence is referable to candidate review.
+```
+
+### E6
+
+not_examined
+
+```text
+Could not prove prod-indexer plan refusal for hostname-less descriptor: live tofu plan failed at AWS STS authentication (O2) and bare mock_provider aws failed data.aws_iam_policy_document.*.json validation before reaching hostname preconditions (O6).
+```
+
+### E7
+
+met
+
+#### Observations
+
+```text
+Probe 1 (deploy.sh negative/isolated): Invoked deploy/indexer/deploy.sh with logging aws and curl shims first in PATH and OPENLORE_DESCRIPTOR set to four scratch fixtures lacking index_hostname.name ({}, {"index_hostname":""}, {"index_hostname":null}, {"index_hostname":"   "}). Every run exited 2 with message "deploy.sh: refusing: <path> has no index_hostname.name; add index_hostname {\"name\": \"<your index hostname>\", \"route53_zone_id\": null} to it". Zero calls to aws or curl were logged.
+```
+
+```text
+Probe 2 (deploy.sh object-form edge cases and schema): Invoked deploy/indexer/deploy.sh with logging aws/curl shims and OPENLORE_DESCRIPTOR set to {"index_hostname":{"name":""}} and {"index_hostname":{"name":null}}; both exited 2 with "has no index_hostname.name" and zero external calls. With {"index_hostname":{"name":"   "}} (whitespace-only) and with valid {"index_hostname":{"name":"alpha.exam.invalid","route53_zone_id":null}} and beta.exam.invalid, deploy.sh passed the index_hostname.name check and exited 2 with "has no pds_hostname; add it to the descriptor" and zero external calls.
+```
+
+### E8
+
+not_examined
+
+```text
+Partially observed for deploy.sh (refused without external calls in O1/O3), but could not prove tofu plan refusal without fallback (O2/O6) or probe live default hostnames after refused deploy; global absence is referable to candidate review.
+```

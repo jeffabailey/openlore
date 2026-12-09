@@ -842,6 +842,65 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h2>Examination</h2>
 
-<p>None.</p>
+<h3>E1</h3>
+
+<p>not_examined</p>
+
+<pre><code>Requires live AWS apply of prod-indexer, adding printed by-hand DNS records, and capturing public HTTPS search responses on primary, extra, and bare apex hostnames; no live AWS credentials or deployed target exist in this examination environment (O2).
+</code></pre>
+
+<h3>E2</h3>
+
+<p>not_examined</p>
+
+<pre><code>Requires live AWS apply of prod-indexer, DNS propagation, and capturing public HTTPS /healthz status and body on every configured name including apex; no live AWS credentials or deployed target exist in this examination environment (O2).
+</code></pre>
+
+<h3>E3</h3>
+
+<p>not_examined</p>
+
+<pre><code>Requires a public TLS handshake on a live deployed hostname to inspect served certificate subject and SANs; no live AWS deployment exists in this examination environment (O2) and mock-provider tofu test did not reach certificate planning (O6).
+</code></pre>
+
+<h3>E4</h3>
+
+<p>not_examined</p>
+
+<pre><code>Could not prove live apply output or planned Route 53 / index_dns_by_hand split: live tofu plan failed at AWS STS authentication (O2), and bare mock_provider aws failed data.aws_iam_policy_document.*.json validation before resource/output planning (O6).
+</code></pre>
+
+<h3>E5</h3>
+
+<p>not_examined</p>
+
+<pre><code>Could not prove descriptor-only rename end to end: live AWS apply unavailable (O2), deploy.sh with alpha/beta fixtures exited 2 printing usage help without a subcommand (O5), bare mock_provider tofu test failed IAM policy JSON validation (O6), and global hostname absence is referable to candidate review.
+</code></pre>
+
+<h3>E6</h3>
+
+<p>not_examined</p>
+
+<pre><code>Could not prove prod-indexer plan refusal for hostname-less descriptor: live tofu plan failed at AWS STS authentication (O2) and bare mock_provider aws failed data.aws_iam_policy_document.*.json validation before reaching hostname preconditions (O6).
+</code></pre>
+
+<h3>E7</h3>
+
+<p>met</p>
+
+<h4>Observations</h4>
+
+<pre><code>Probe 1 (deploy.sh negative/isolated): Invoked deploy/indexer/deploy.sh with logging aws and curl shims first in PATH and OPENLORE_DESCRIPTOR set to four scratch fixtures lacking index_hostname.name ({}, {&quot;index_hostname&quot;:&quot;&quot;}, {&quot;index_hostname&quot;:null}, {&quot;index_hostname&quot;:&quot;   &quot;}). Every run exited 2 with message &quot;deploy.sh: refusing: &lt;path&gt; has no index_hostname.name; add index_hostname {\&quot;name\&quot;: \&quot;&lt;your index hostname&gt;\&quot;, \&quot;route53_zone_id\&quot;: null} to it&quot;. Zero calls to aws or curl were logged.
+</code></pre>
+
+<pre><code>Probe 2 (deploy.sh object-form edge cases and schema): Invoked deploy/indexer/deploy.sh with logging aws/curl shims and OPENLORE_DESCRIPTOR set to {&quot;index_hostname&quot;:{&quot;name&quot;:&quot;&quot;}} and {&quot;index_hostname&quot;:{&quot;name&quot;:null}}; both exited 2 with &quot;has no index_hostname.name&quot; and zero external calls. With {&quot;index_hostname&quot;:{&quot;name&quot;:&quot;   &quot;}} (whitespace-only) and with valid {&quot;index_hostname&quot;:{&quot;name&quot;:&quot;alpha.exam.invalid&quot;,&quot;route53_zone_id&quot;:null}} and beta.exam.invalid, deploy.sh passed the index_hostname.name check and exited 2 with &quot;has no pds_hostname; add it to the descriptor&quot; and zero external calls.
+</code></pre>
+
+<h3>E8</h3>
+
+<p>not_examined</p>
+
+<pre><code>Partially observed for deploy.sh (refused without external calls in O1/O3), but could not prove tofu plan refusal without fallback (O2/O6) or probe live default hostnames after refused deploy; global absence is referable to candidate review.
+</code></pre>
 
 </body></html>
