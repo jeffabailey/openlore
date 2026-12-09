@@ -1,0 +1,150 @@
+{
+"acceptance": {
+"S1": [
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F15",
+"test": "crates/adapter-github/tests/github_hermetic_auth.rs::explicit_endpoint_stays_anonymous_when_ambient_github_token_is_set"
+},
+"expected": "F13",
+"stimulus": "F12",
+"user_result": "F14"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F19",
+"test": "crates/adapter-github/tests/github_hermetic_auth.rs::environment_adapter_authenticates_when_ambient_github_token_is_set"
+},
+"expected": "F17",
+"stimulus": "F16",
+"user_result": "F18"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F23",
+"test": "crates/adapter-github/tests/github_hermetic_auth.rs::explicit_token_adapter_uses_only_its_own_token_when_ambient_github_token_is_set"
+},
+"expected": "F21",
+"stimulus": "F20",
+"user_result": "F22"
+}
+]
+},
+"counters": {
+"E": 2,
+"F": 23,
+"P": 1,
+"S": 1
+},
+"design": {
+"paradigm": "functional",
+"slices": {
+"S1": {
+"oracle": "crates/adapter-github/tests/github_hermetic_auth.rs",
+"public_oracle": {
+"expected": "F6",
+"falsifier": "F7",
+"promises": [
+"P1"
+],
+"stimulus": "F5"
+},
+"targets": [
+{
+"change": "Extend",
+"path": "crates/adapter-github/src/lib.rs"
+}
+],
+"verification": [
+"env GITHUB_TOKEN=ghp_sentinel_test_token_1234567890 cargo nextest run --profile quiet -p adapter-github"
+]
+}
+}
+},
+"expectations": {
+"rows": [
+{
+"id": "E1",
+"lacuna": "F9",
+"promises": [
+"P1"
+],
+"text": "F8"
+},
+{
+"id": "E2",
+"lacuna": "F11",
+"promises": [
+"P1"
+],
+"text": "F10"
+}
+]
+},
+"facts": {
+"F1": "Make cargo test -p adapter-github hermetic when GITHUB_TOKEN is set in the environment and never echo a token value into test output.",
+"F10": "When a user runs 'cargo test -p adapter-github' with an ambient GITHUB_TOKEN set to a recognizable sentinel value (both default output and with '-- --nocapture' or '-- --show-output'), the sentinel token value never appears in stdout or stderr.",
+"F11": "Inspecting stdout and stderr of passing runs does not observe whether the token would leak into panic or assertion messages on a failing test, into temporary files or structured logs on disk, or into substring or encoded forms of the token.",
+"F12": "Set an ambient GitHub token in the environment and resolve a public user through an explicit-endpoint adapter against a local stub returning rate-limit headers.",
+"F13": "The explicit-endpoint adapter remains anonymous, sends no authorization header on the wire, reports an anonymous auth posture, and never echoes the ambient token in assertion output.",
+"F14": "An explicit-endpoint adapter stays anonymous and hermetic under an ambient GitHub token without leaking the token into output.",
+"F15": "An implementation that hard-codes anonymous auth globally for all adapter constructors instead of only explicit-endpoint construction would still pass this test alone.",
+"F16": "Set an ambient GitHub token in the environment and construct an environment-configured adapter.",
+"F17": "The environment-configured adapter reports an authenticated posture, proving the ambient token is still honored on the environment path.",
+"F18": "Environment-based adapter construction continues to authenticate when an ambient GitHub token is present.",
+"F19": "An environment-configured adapter that reports authenticated without attaching the token header on live requests would still pass this test alone.",
+"F2": "Running adapter-github tests with an ambient GITHUB_TOKEN passes hermetically and never leaks the token into test output.",
+"F20": "Set an ambient GitHub token in the environment and resolve a public user through an adapter configured with a distinct explicit token against a local stub returning rate-limit headers.",
+"F21": "The adapter reports authenticated posture, sends only its explicit token header on the wire, reports the authenticated rate budget, and never echoes either token in assertion output.",
+"F22": "An explicit-token adapter uses only its configured token even when an ambient GitHub token is present in the environment.",
+"F23": "An implementation that leaks a token through an unrelated error formatter outside the happy-path request would still pass this test alone.",
+"F3": "Running cargo test -p adapter-github with an ambient GITHUB_TOKEN passes hermetically and never leaks the token value into test output.",
+"F4": "Running adapter-github tests with GITHUB_TOKEN set passes all tests hermetically and never echoes the ambient token value in stdout or stderr.",
+"F5": "Run cargo nextest run -p adapter-github with GITHUB_TOKEN set to a sentinel value, and construct GithubAdapter::for_api_base while GITHUB_TOKEN is set.",
+"F6": "GithubAdapter::for_api_base is anonymous regardless of ambient GITHUB_TOKEN, all adapter-github tests pass with GITHUB_TOKEN set, and no test output or assertion message echoes an ambient token.",
+"F7": "Restoring client::read_auth_mode() in GithubAdapter::for_api_base makes the oracle fail with GITHUB_TOKEN set.",
+"F8": "When a user runs 'cargo test -p adapter-github' with an ambient GITHUB_TOKEN set to an arbitrary sentinel value, the command exits 0 and all tests pass hermetically without requiring live GitHub network access or a valid token.",
+"F9": "A green run with one sentinel GITHUB_TOKEN on a networked machine does not by itself prove no outbound network call was attempted, nor does it observe behavior when GITHUB_TOKEN is unset or when sibling variables like GH_TOKEN are set."
+},
+"product": {
+"promises": [
+{
+"id": "P1",
+"kind": "Outcome",
+"text": "F3"
+}
+],
+"slices": [
+{
+"id": "S1",
+"observation": "F4",
+"promises": [
+"P1"
+]
+}
+]
+},
+"request": "F1",
+"schema": "nwdes.handoff",
+"scope": {
+"id": "fix-adapter-github-token-leak",
+"kind": "Feature"
+},
+"version": 4,
+"work": {
+"size": "M",
+"value": "F2"
+}
+}

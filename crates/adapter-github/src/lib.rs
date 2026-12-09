@@ -159,14 +159,15 @@ impl GithubAdapter {
         }
     }
 
-    /// Build the adapter pointed at an explicit API base (used by tests that
-    /// stand up a FakeGithub without mutating the process-global env var).
-    /// Auth posture is still read from `GITHUB_TOKEN` so the no-leak path is
-    /// exercised uniformly.
+    /// Build an anonymous adapter pointed at an explicit API base (used by
+    /// tests that stand up a FakeGithub without mutating the process-global
+    /// env var). Ignores any ambient `GITHUB_TOKEN` so explicit-endpoint
+    /// callers stay hermetic; use [`Self::with_token`] for explicit
+    /// authentication or [`Self::from_env`] to read `GITHUB_TOKEN`.
     pub fn for_api_base(api_base: impl Into<String>) -> Self {
         Self {
             api_base: client::strip_trailing_slashes(api_base.into()),
-            auth: client::read_auth_mode(),
+            auth: AuthMode::Anonymous,
             last_rate_budget: std::sync::Mutex::new(None),
             resolved_repo: std::sync::Mutex::new(None),
             resolved_account: std::sync::Mutex::new(None),
@@ -1349,11 +1350,35 @@ mod tests {
         body: &'static str,
     }
 
+    /// Captured `Authorization` header value with redacted `Debug` so a failed
+    /// test assertion never echoes a token into stdout or stderr.
+    #[derive(Clone, PartialEq, Eq)]
+    struct ObservedAuthorization(Option<String>);
+
+    impl ObservedAuthorization {
+        fn none() -> Self {
+            Self(None)
+        }
+
+        fn some(value: impl Into<String>) -> Self {
+            Self(Some(value.into()))
+        }
+    }
+
+    impl std::fmt::Debug for ObservedAuthorization {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            match self.0 {
+                Some(_) => f.write_str("Some(\"<redacted>\")"),
+                None => f.write_str("None"),
+            }
+        }
+    }
+
     /// One request the stub served, as it arrived on the wire.
     #[derive(Debug, Clone, PartialEq)]
     struct SeenRequest {
         path: String,
-        authorization: Option<String>,
+        authorization: ObservedAuthorization,
     }
 
     /// A path-routed HTTP stub on `127.0.0.1` (`Connection: close`). An
@@ -1409,7 +1434,7 @@ mod tests {
         }
         SeenRequest {
             path,
-            authorization,
+            authorization: ObservedAuthorization(authorization),
         }
     }
 
@@ -1460,7 +1485,7 @@ mod tests {
     async fn auth_report_after_resolving_a_user(
         token: Option<&str>,
         headers: &'static str,
-    ) -> (AuthReport, Option<String>) {
+    ) -> (AuthReport, ObservedAuthorization) {
         let (base, seen) = serve_routes(vec![user_route("/users/torvalds", 200, headers)]);
         let adapter = match token {
             Some(token) => GithubAdapter::with_token(base, token),
@@ -1491,15 +1516,21 @@ mod tests {
         let expected_header = format!("token {DUMMY_TOKEN}");
         assert_eq!(
             auth_report_after_resolving_a_user(Some(DUMMY_TOKEN), RATE_LIMIT_HEADERS).await,
-            (AUTHENTICATED_4982, Some(expected_header.clone()))
+            (
+                AUTHENTICATED_4982,
+                ObservedAuthorization::some(expected_header.clone())
+            )
         );
         assert_eq!(
             auth_report_after_resolving_a_user(None, RATE_LIMIT_HEADERS).await,
-            (AuthReport::Anonymous, None)
+            (AuthReport::Anonymous, ObservedAuthorization::none())
         );
         assert_eq!(
             auth_report_after_resolving_a_user(Some(DUMMY_TOKEN), "").await,
-            (AuthReport::Anonymous, Some(expected_header))
+            (
+                AuthReport::Anonymous,
+                ObservedAuthorization::some(expected_header)
+            )
         );
     }
 
