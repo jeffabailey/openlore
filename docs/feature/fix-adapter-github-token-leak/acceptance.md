@@ -144,4 +144,38 @@ None.
 
 ## Examination
 
-None.
+### E1
+
+met
+
+#### Observations
+
+```text
+Built adapter-github test binaries in local-dev VM from the current candidate checkout (cargo test -p adapter-github --no-run exited 0). Executed default 'cargo test --offline -p adapter-github' with GITHUB_TOKEN=github_pat_EXAMINER_DEFAULT_77889900 (GH_TOKEN unset) and outbound HTTP/HTTPS proxy blackhole (HTTPS_PROXY=HTTP_PROXY=ALL_PROXY=http://127.0.0.1:1, NO_PROXY=127.0.0.1,localhost,::1): exited 0 with 70 passed, 0 failed, 0 ignored across 9 test targets (38+8+3+3+7+5+1+5+0); combined stdout+stderr (17040 bytes) had 0 exact, 0 substring ('EXAMINER_'), and 0 base64 matches.
+```
+
+```text
+Executed 'cargo test --offline -p adapter-github -- --nocapture' with GITHUB_TOKEN=ghp_EXAMINER_SENTINEL_9f8e7d6c5b4a3210 (GH_TOKEN unset) and proxy blackhole: exited 0 with 70 passed, 0 failed, 0 ignored across 9 test targets; combined stdout+stderr (17040 bytes) had 0 exact, 0 substring ('EXAMINER_'), and 0 base64 matches. Executed 'cargo test --offline -p adapter-github -- --show-output' with GITHUB_TOKEN=ghp_EXAMINER_SHOWOUT_a1b2c3d4e5f6 (GH_TOKEN unset) and proxy blackhole: exited 0 with 70 passed, 0 failed, 0 ignored; combined stdout+stderr (21849 bytes) had 0 exact, 0 substring ('EXAMINER_'), and 0 base64 matches.
+```
+
+```text
+Executed uncovered input forms in local-dev with proxy blackhole and --offline: (1) GITHUB_TOKEN unset with GH_TOKEN=ghp_EXAMINER_GH_TOKEN_112233445566 under '-- --nocapture' exited 0 with 70 passed, 0 failed, 0 ignored and 0 exact/substring/base64 matches in 17040 bytes of stdout+stderr; (2) both GITHUB_TOKEN and GH_TOKEN unset under default 'cargo test --offline -p adapter-github' exited 0 with 70 passed, 0 failed, 0 ignored. Assessment limits: proxy blackhole does not block raw non-proxy sockets at OS netns level, and passing runs do not observe token redaction under failing test panics or disk writes.
+```
+
+### E2
+
+met
+
+#### Observations
+
+```text
+Built adapter-github test binaries in local-dev VM from the current candidate checkout (cargo test -p adapter-github --no-run exited 0). Executed default 'cargo test --offline -p adapter-github' with GITHUB_TOKEN=github_pat_EXAMINER_DEFAULT_77889900 (GH_TOKEN unset) and outbound HTTP/HTTPS proxy blackhole (HTTPS_PROXY=HTTP_PROXY=ALL_PROXY=http://127.0.0.1:1, NO_PROXY=127.0.0.1,localhost,::1): exited 0 with 70 passed, 0 failed, 0 ignored across 9 test targets (38+8+3+3+7+5+1+5+0); combined stdout+stderr (17040 bytes) had 0 exact, 0 substring ('EXAMINER_'), and 0 base64 matches.
+```
+
+```text
+Executed 'cargo test --offline -p adapter-github -- --nocapture' with GITHUB_TOKEN=ghp_EXAMINER_SENTINEL_9f8e7d6c5b4a3210 (GH_TOKEN unset) and proxy blackhole: exited 0 with 70 passed, 0 failed, 0 ignored across 9 test targets; combined stdout+stderr (17040 bytes) had 0 exact, 0 substring ('EXAMINER_'), and 0 base64 matches. Executed 'cargo test --offline -p adapter-github -- --show-output' with GITHUB_TOKEN=ghp_EXAMINER_SHOWOUT_a1b2c3d4e5f6 (GH_TOKEN unset) and proxy blackhole: exited 0 with 70 passed, 0 failed, 0 ignored; combined stdout+stderr (21849 bytes) had 0 exact, 0 substring ('EXAMINER_'), and 0 base64 matches.
+```
+
+```text
+Executed uncovered input forms in local-dev with proxy blackhole and --offline: (1) GITHUB_TOKEN unset with GH_TOKEN=ghp_EXAMINER_GH_TOKEN_112233445566 under '-- --nocapture' exited 0 with 70 passed, 0 failed, 0 ignored and 0 exact/substring/base64 matches in 17040 bytes of stdout+stderr; (2) both GITHUB_TOKEN and GH_TOKEN unset under default 'cargo test --offline -p adapter-github' exited 0 with 70 passed, 0 failed, 0 ignored. Assessment limits: proxy blackhole does not block raw non-proxy sockets at OS netns level, and passing runs do not observe token redaction under failing test panics or disk writes.
+```

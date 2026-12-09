@@ -44,7 +44,7 @@
 },
 "counters": {
 "E": 2,
-"F": 23,
+"F": 26,
 "P": 1,
 "S": 1
 },
@@ -71,6 +71,24 @@
 "env GITHUB_TOKEN=ghp_sentinel_test_token_1234567890 cargo nextest run --profile quiet -p adapter-github"
 ]
 }
+}
+},
+"examination": {
+"E1": {
+"observations": [
+"F24",
+"F25",
+"F26"
+],
+"verdict": "met"
+},
+"E2": {
+"observations": [
+"F24",
+"F25",
+"F26"
+],
+"verdict": "met"
 }
 },
 "expectations": {
@@ -110,6 +128,9 @@
 "F21": "The adapter reports authenticated posture, sends only its explicit token header on the wire, reports the authenticated rate budget, and never echoes either token in assertion output.",
 "F22": "An explicit-token adapter uses only its configured token even when an ambient GitHub token is present in the environment.",
 "F23": "An implementation that leaks a token through an unrelated error formatter outside the happy-path request would still pass this test alone.",
+"F24": "Built adapter-github test binaries in local-dev VM from the current candidate checkout (cargo test -p adapter-github --no-run exited 0). Executed default 'cargo test --offline -p adapter-github' with GITHUB_TOKEN=github_pat_EXAMINER_DEFAULT_77889900 (GH_TOKEN unset) and outbound HTTP/HTTPS proxy blackhole (HTTPS_PROXY=HTTP_PROXY=ALL_PROXY=http://127.0.0.1:1, NO_PROXY=127.0.0.1,localhost,::1): exited 0 with 70 passed, 0 failed, 0 ignored across 9 test targets (38+8+3+3+7+5+1+5+0); combined stdout+stderr (17040 bytes) had 0 exact, 0 substring ('EXAMINER_'), and 0 base64 matches.",
+"F25": "Executed 'cargo test --offline -p adapter-github -- --nocapture' with GITHUB_TOKEN=ghp_EXAMINER_SENTINEL_9f8e7d6c5b4a3210 (GH_TOKEN unset) and proxy blackhole: exited 0 with 70 passed, 0 failed, 0 ignored across 9 test targets; combined stdout+stderr (17040 bytes) had 0 exact, 0 substring ('EXAMINER_'), and 0 base64 matches. Executed 'cargo test --offline -p adapter-github -- --show-output' with GITHUB_TOKEN=ghp_EXAMINER_SHOWOUT_a1b2c3d4e5f6 (GH_TOKEN unset) and proxy blackhole: exited 0 with 70 passed, 0 failed, 0 ignored; combined stdout+stderr (21849 bytes) had 0 exact, 0 substring ('EXAMINER_'), and 0 base64 matches.",
+"F26": "Executed uncovered input forms in local-dev with proxy blackhole and --offline: (1) GITHUB_TOKEN unset with GH_TOKEN=ghp_EXAMINER_GH_TOKEN_112233445566 under '-- --nocapture' exited 0 with 70 passed, 0 failed, 0 ignored and 0 exact/substring/base64 matches in 17040 bytes of stdout+stderr; (2) both GITHUB_TOKEN and GH_TOKEN unset under default 'cargo test --offline -p adapter-github' exited 0 with 70 passed, 0 failed, 0 ignored. Assessment limits: proxy blackhole does not block raw non-proxy sockets at OS netns level, and passing runs do not observe token redaction under failing test panics or disk writes.",
 "F3": "Running cargo test -p adapter-github with an ambient GITHUB_TOKEN passes hermetically and never leaks the token value into test output.",
 "F4": "Running adapter-github tests with GITHUB_TOKEN set passes all tests hermetically and never echoes the ambient token value in stdout or stderr.",
 "F5": "Run cargo nextest run -p adapter-github with GITHUB_TOKEN set to a sentinel value, and construct GithubAdapter::for_api_base while GITHUB_TOKEN is set.",
