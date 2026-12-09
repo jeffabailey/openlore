@@ -19,7 +19,7 @@ use crate::wiring::{emit, Counted, LogEvent};
 /// `GET /settings`.
 pub(crate) fn settings(app: &App, request: &PageRequest) -> Reply {
     match current_session(app, request) {
-        Some((_, session)) => page(views::settings_page(&session.handle)),
+        Some((_, session)) => page(views::settings_page(&session.handle, &session.owner_did)),
         None => to_landing(),
     }
 }

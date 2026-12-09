@@ -156,7 +156,7 @@ fn the_not_found_pages_say_so_and_lead_back() {
 #[test]
 fn the_settings_pages_name_the_account_and_carry_the_token() {
     assert_page(
-        &settings_page("priyaraman.bsky.social"),
+        &settings_page("priyaraman.bsky.social", "did:plc:priyaraman7777777777777777"),
         "<h1>Settings</h1>",
         &[
             "Signed in as @priyaraman.bsky.social",

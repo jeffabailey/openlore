@@ -1106,10 +1106,12 @@ pub enum PlanKind {
     Retract,
     /// "Post to Bluesky": create the previewed share post.
     Share,
+    /// "Publish counter-claim": create the previewed counter-claim (ADR-008).
+    Counter,
 }
 
 impl PlanKind {
-    pub const ALL: [PlanKind; 3] = [Self::Publish, Self::Retract, Self::Share];
+    pub const ALL: [PlanKind; 4] = [Self::Publish, Self::Retract, Self::Share, Self::Counter];
 
     /// The `plans.kind` column value.
     pub fn as_str(self) -> &'static str {
@@ -1117,6 +1119,7 @@ impl PlanKind {
             Self::Publish => "publish",
             Self::Retract => "retract",
             Self::Share => "share",
+            Self::Counter => "counter",
         }
     }
 }

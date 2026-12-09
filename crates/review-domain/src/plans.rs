@@ -10,8 +10,8 @@
 use ports::claim_domain::authority::{ClaimShape, SigningPermit};
 use ports::claim_domain::identity_link::is_reserved_predicate;
 use ports::claim_domain::{
-    decode_claim_record, Cid, ClaimError, ClaimRecord, ClaimReference, Confidence, Did,
-    ReferenceType, SelfAttestedClaim, UnsignedClaim,
+    decode_claim_record, normalize_reason, Cid, ClaimError, ClaimRecord, ClaimReference,
+    Confidence, Did, ReferenceType, SelfAttestedClaim, UnsignedClaim,
 };
 use review_ports::{PlanKind, StoredPublishPlan, SuggestionKey};
 use serde_json::Value;
@@ -53,6 +53,11 @@ pub enum PlanError {
     /// The permit is for another subject: a plan is built only for the repo
     /// its permit was minted for (ADR-089 §3).
     NotPermitted,
+    /// A counter-claim cannot target the author's own claim (ADR-013, ADR-008).
+    SelfCounter,
+    /// A counter-claim requires a non-empty reason of at most 1000 Unicode
+    /// scalar values after NFC normalization (ADR-015, ADR-008).
+    InvalidReason,
 }
 
 impl From<ClaimError> for PlanError {
@@ -367,6 +372,151 @@ pub fn restore_retract_plan(
             retraction,
         }),
         None => Err(PlanError::NotTheOwnersRecord),
+    }
+}
+
+/// The inclusive upper bound on a counter-claim reason, in Unicode scalar
+/// values (ADR-015, ADR-008).
+pub const MAX_COUNTER_REASON_CHARS: usize = 1000;
+
+/// The exact counter-claim record a confirm will create in the owner's own
+/// repo (ADR-008 §1). Additive: never overwrites the target claim.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CounterPlan {
+    owner_did: String,
+    counter: SelfAttestedClaim,
+}
+
+impl CounterPlan {
+    pub fn owner_did(&self) -> &str {
+        &self.owner_did
+    }
+
+    /// The CID (record key) of the claim being countered.
+    pub fn target_cid(&self) -> &str {
+        countered_cid_of(self.counter.unsigned()).unwrap_or_default()
+    }
+
+    pub fn claim(&self) -> &UnsignedClaim {
+        self.counter.unsigned()
+    }
+
+    /// The counter-claim's normalized reason.
+    pub fn reason(&self) -> &str {
+        self.counter
+            .unsigned()
+            .reason
+            .as_deref()
+            .unwrap_or_default()
+    }
+
+    /// The counter-claim's record key: its own canonical CID.
+    pub fn rkey(&self) -> &str {
+        &self.counter.cid().0
+    }
+
+    /// The exact counter-claim record JSON to be written.
+    pub fn record(&self) -> Value {
+        claim_record_json(self.counter.unsigned())
+    }
+
+    pub fn at_uri(&self) -> String {
+        at_uri(&self.owner_did, self.rkey())
+    }
+
+    pub fn key(&self) -> SuggestionKey {
+        triple_of(self.claim())
+    }
+
+    /// The plan as kept between preview and confirm.
+    pub fn stored(&self) -> StoredPublishPlan {
+        StoredPublishPlan {
+            plan_id: self.rkey().to_string(),
+            kind: PlanKind::Counter,
+            key: self.key(),
+            record_json: self.record().to_string(),
+        }
+    }
+}
+
+/// The only reference a counter-claim carries: `counters` → target claim CID.
+fn countered_cid_of(claim: &UnsignedClaim) -> Option<&str> {
+    match claim.references.as_slice() {
+        [ClaimReference {
+            ref_type: ReferenceType::Counters,
+            cid,
+        }] => Some(cid.0.as_str()),
+        _ => None,
+    }
+}
+
+/// Validate and NFC-normalize a counter-claim reason (1..=1000 Unicode scalar
+/// values, not blank).
+fn validated_reason(raw: &str) -> Result<String, PlanError> {
+    let normalized = normalize_reason(raw);
+    let trimmed = normalized.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > MAX_COUNTER_REASON_CHARS {
+        return Err(PlanError::InvalidReason);
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Build a counter-claim plan by `owner_did` against `target` (record key
+/// `target_cid`) with `reason`, composed at `composed_at` (RFC 3339 UTC).
+/// Pure: nothing is written. Forbids self-countering and blank/over-length
+/// reasons (ADR-013, ADR-015, ADR-008 §1).
+pub fn counter_plan(
+    owner_did: &str,
+    target_cid: &str,
+    target: &UnsignedClaim,
+    reason: &str,
+    composed_at: &str,
+) -> Result<CounterPlan, PlanError> {
+    if target.author_did.0 == owner_did {
+        return Err(PlanError::SelfCounter);
+    }
+    let normalized_reason = validated_reason(reason)?;
+    let unsigned = UnsignedClaim {
+        subject: target.subject.clone(),
+        predicate: target.predicate.clone(),
+        object: target.object.clone(),
+        evidence: Vec::new(),
+        confidence: Confidence::from_basis_points(10_000),
+        author_did: Did(owner_did.to_string()),
+        composed_at: composed_at.to_string(),
+        references: vec![ClaimReference {
+            ref_type: ReferenceType::Counters,
+            cid: Cid(target_cid.to_string()),
+        }],
+        reason: Some(normalized_reason),
+    };
+    Ok(CounterPlan {
+        owner_did: owner_did.to_string(),
+        counter: SelfAttestedClaim::new(unsigned)?,
+    })
+}
+
+/// Restore a stored counter-claim plan for `owner_did`: only a `Counter` plan
+/// whose record is still the owner's self-attested counter-claim carrying a
+/// valid reason and `Counters` reference under its own key.
+pub fn restore_counter_plan(
+    owner_did: &str,
+    stored: &StoredPublishPlan,
+) -> Result<CounterPlan, PlanError> {
+    let counter = owners_stored_claim(owner_did, stored, PlanKind::Counter)?;
+    let valid_ref = countered_cid_of(counter.unsigned()).is_some();
+    let valid_reason = counter
+        .unsigned()
+        .reason
+        .as_deref()
+        .is_some_and(|r| validated_reason(r).is_ok());
+    if valid_ref && valid_reason {
+        Ok(CounterPlan {
+            owner_did: owner_did.to_string(),
+            counter,
+        })
+    } else {
+        Err(PlanError::NotTheOwnersRecord)
     }
 }
 
@@ -735,16 +885,28 @@ mod tests {
                 }],
             )
             .expect("share plan");
+            let mut other_target = publish.claim().clone();
+            other_target.author_did = Did("did:plc:otherauthor99999999999999".to_string());
+            let counter = counter_plan(
+                &did,
+                publish.rkey(),
+                &other_target,
+                "Disputed in property test",
+                "2026-10-04T17:00:00Z",
+            )
+            .expect("counter plan");
             for (kind, stored) in [
                 (PlanKind::Publish, publish.stored()),
                 (PlanKind::Retract, retract.stored()),
                 (PlanKind::Share, share.stored(&did, "random-plan-id")),
+                (PlanKind::Counter, counter.stored()),
             ] {
                 let relabelled = StoredPublishPlan { kind: label, ..stored };
                 let admitted = match confirm {
                     PlanKind::Publish => restore_plan(&test_permit(&did, &relabelled.key.subject), &relabelled).is_ok(),
                     PlanKind::Retract => restore_retract_plan(&did, &relabelled).is_ok(),
                     PlanKind::Share => crate::share::restore_share_plan(&did, &relabelled).is_ok(),
+                    PlanKind::Counter => restore_counter_plan(&did, &relabelled).is_ok(),
                 };
                 prop_assert_eq!(admitted, kind == label && label == confirm, "{:?} labelled {:?} confirmed as {:?}", kind, label, confirm);
             }

@@ -14,13 +14,21 @@ pub const CONFIRM_FORGET_ME_LABEL: &str = "Yes, forget me";
 pub const FORGET_ME_NOTICE: &str = "This deletes your pending suggestions, declines and GitHub \
      link from OpenLore review. Claims you published stay in your own repo.";
 
-/// Settings: who is signed in, and the way out.
-pub fn settings_page(handle: &str) -> String {
+/// Settings: who is signed in, MCP setup, and the way out.
+pub fn settings_page(handle: &str, owner_did: &str) -> String {
     page(
         "Settings",
         html! {
             h1 { "Settings" }
             p { "Signed in as @" (handle) }
+            p {
+                a href=(MCP_GUIDE_PATH) { (MCP_GUIDE_LABEL) }
+                " · "
+                a href=(NEW_CLAIM_PATH) { "Author a claim" }
+                " · "
+                a href=(SEARCH_PATH) { "Search network claims" }
+            }
+            (mcp_usage_section(Some(owner_did), Some(handle)))
             p { a href="/settings/forget" { (FORGET_ME_LABEL) } }
             (back_to_queue())
         },

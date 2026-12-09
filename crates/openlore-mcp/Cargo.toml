@@ -1,0 +1,35 @@
+[package]
+name = "openlore-mcp"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "OpenLore authenticated MCP server — the SIXTH composition root (ADR-010): read-only discovery and two-step preview->confirm claim management."
+
+[lib]
+name = "openlore_mcp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "openlore-mcp"
+path = "src/main.rs"
+
+[dependencies]
+ports = { path = "../ports" }
+claim-domain = { path = "../claim-domain" }
+lexicon = { path = "../lexicon" }
+adapter-index-query = { path = "../adapter-index-query" }
+adapter-atproto-did = { path = "../adapter-atproto-did" }
+adapter-atproto-ingest = { path = "../adapter-atproto-ingest" }
+adapter-github = { path = "../adapter-github" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+async-trait = "0.1.92"
+sha2 = "0.10"
+chrono = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "io-std", "io-util"] }
+
+[lints]
+workspace = true

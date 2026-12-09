@@ -1,0 +1,31 @@
+Model: docs/architecture/models/parity_and_mcp_authority.qnt
+Date: 2026-12-09
+Checker: quint 0.33.1 (Rust simulation backend); Apalache/Java NOT installed (jenv: version '26' is not installed)
+
+1. Typecheck:
+   argv: quint typecheck parity_and_mcp_authority.qnt
+   exit: 0
+
+2. Randomized simulation (10,000 samples, max-steps=12):
+   - noWriteWithoutAtprotoAuthority: PASS (0 violations)
+   - noWriteWithoutTakeOncePlan: PASS (0 violations)
+   - noSelfCounter: PASS (0 violations)
+   - counterAlwaysHasReason: PASS (0 violations)
+   - noGithubPublishWithoutPermit: PASS (0 violations)
+   - existingClaimsNeverOverwritten: PASS (0 violations)
+
+3. Reachability witnesses (refutation proves valid path is inhabited):
+   - webCounterIsImpossible: REFUTED in 3 steps (17ms, seed 0x6ea5d43ecceef88) -> web counter-claim flow reachable
+   - mcpTwoStepPublishIsImpossible: REFUTED in 3 steps (17ms, seed 0xc889941be08e2740) -> MCP preview->confirm flow reachable
+
+4. One mutant per invariant (all killed):
+   - M1 (remove s.authority == "atproto" in confirmPlan): KILLED by noWriteWithoutAtprotoAuthority (15ms, seed 0xedc56f6e2390f250)
+   - M2 (remove p.digest == expectedDig guard in confirmPlan): KILLED by noWriteWithoutTakeOncePlan (16ms, seed 0xac4171bffe6c31c6)
+   - M3 (remove target.author != s.owner in previewCounter): KILLED by noSelfCounter (19ms, seed 0x5286ed393e33bbee)
+   - M4 (remove hasReason guard in previewCounter): KILLED by counterAlwaysHasReason (16ms, seed 0xd5d8ead87ca1240b)
+   - M5 (remove freshPermit check in confirmPlan): KILLED by noGithubPublishWithoutPermit (25ms, seed 0xc89bc0e3f64b1680)
+   - M6 (overwrite pdsClaims instead of union in confirmPlan): KILLED by existingClaimsNeverOverwritten (15ms, seed 0x59bea45a3c609e3c)
+
+5. Bounded symbolic verification (quint verify / Apalache):
+   - Status: INDETERMINATE (missing Java/Apalache: `jenv: version '26' is not installed`; `apalache-mc` not found).
+   - Install remediation: install JDK 17+ (`brew install openjdk@21` or configure `jenv`) and Apalache, then rerun `quint verify parity_and_mcp_authority.qnt --invariant=<INV> --max-steps=8`.

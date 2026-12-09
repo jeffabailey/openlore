@@ -15,7 +15,9 @@ use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
-use ports::{GithubIdentityOAuthPort, GithubPort, IdentityLookupPort, RepoListingPort};
+use ports::{
+    GithubIdentityOAuthPort, GithubPort, IdentityLookupPort, IndexQueryPort, RepoListingPort,
+};
 use review_domain::signin::PermissionMode;
 use review_ports::{
     AccountListingNote, AccountStatusWrite, ForgetPort, GithubAccountsWrite, GithubAuthRequestPort,
@@ -106,6 +108,8 @@ pub(crate) struct App {
     pub(crate) repo_write: Arc<dyn UserRepoWritePort>,
     pub(crate) repo_read: Arc<dyn UserRepoReadPort>,
     pub(crate) repo_listing: Arc<dyn RepoListingPort>,
+    /// Optional read-only HTTP XRPC indexer client for `/search` (ADR-009).
+    pub(crate) index_query: Option<Arc<dyn IndexQueryPort>>,
     pub(crate) forget: Arc<dyn ForgetPort>,
     pub(crate) kpi: Arc<dyn KpiCounterPort>,
     pub(crate) mapping: SignalPredicateMapping,

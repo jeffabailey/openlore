@@ -3,7 +3,7 @@ name = "cli"
 # 0.1.x series per ADR-011 (the 0.x MAJOR communicates "API not stable" while
 # sibling slices iterate). release.yml (github-release-binaries) asserts the
 # pushed v* tag equals this version before building (DA-5).
-version = "0.5.2"
+version = "0.6.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -76,6 +76,7 @@ adapter-http-viewer = { path = "../adapter-http-viewer" }
 adapter-publish-http = { path = "../adapter-publish-http" }
 publish-domain = { path = "../publish-domain" }
 clap = { version = "4", features = ["derive"] }
+url = { workspace = true }
 # Slice-06: the `openlore ui` serve loop binds a hyper listener; the accept loop
 # needs the `net` feature in addition to the existing macros/rt (the viewer reuses
 # `claim_publish::build_tokio_runtime`, a current-thread runtime).

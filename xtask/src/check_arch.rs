@@ -297,6 +297,7 @@ const COMPOSITION_ROOTS: &[&str] = &[
     "openlore-review-app",
     "openlore-indexer-lambda",
     "openlore-labeler",
+    "openlore-mcp",
 ];
 
 /// The user's CLI composition root, per ADR-009. Named separately because the

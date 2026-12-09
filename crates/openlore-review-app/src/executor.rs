@@ -6,7 +6,7 @@
 
 use review_domain::failed_write::{may_have_stored, FailedWrite};
 use review_domain::link_plan::LinkPlan;
-use review_domain::plans::{read_back_matches, PublishPlan, RetractPlan};
+use review_domain::plans::{read_back_matches, CounterPlan, PublishPlan, RetractPlan};
 use review_domain::session::PdsWriteWitness;
 use review_domain::share::SharePost;
 use review_ports::{CreatedRecord, RepoWriteError, UserRepoReadPort, UserRepoWritePort};
@@ -118,6 +118,24 @@ pub(crate) async fn execute_retract(
     read: &dyn UserRepoReadPort,
     witness: &PdsWriteWitness,
     plan: &RetractPlan,
+) -> Result<String, PublishFailure> {
+    create_and_read_back(
+        write,
+        read,
+        witness.owner_did(),
+        plan.rkey(),
+        &plan.record(),
+    )
+    .await
+}
+
+/// Create the owner's confirmed counter-claim in their own repo (create-only,
+/// keyed by its CID; ADR-008 §1) and read it back. Returns its `at://` address.
+pub(crate) async fn execute_counter(
+    write: &dyn UserRepoWritePort,
+    read: &dyn UserRepoReadPort,
+    witness: &PdsWriteWitness,
+    plan: &CounterPlan,
 ) -> Result<String, PublishFailure> {
     create_and_read_back(
         write,

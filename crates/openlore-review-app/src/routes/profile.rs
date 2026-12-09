@@ -5,19 +5,29 @@
 //! listing ports: it holds no review-store port, so private state
 //! (pending, declined, edited drafts) is structurally out of its reach.
 
+use std::collections::BTreeMap;
+
 use hyper::StatusCode;
-use ports::claim_domain::RecordOrigin;
-use ports::{IdentityLookupError, IdentityLookupPort, RepoListingPort, ResolvedIdentity};
+use ports::claim_domain::authority::{requirement, ClaimShape, Requirement};
+use ports::claim_domain::identity_link::{check_link_with_social, CheckVerdict};
+use ports::claim_domain::{Did, RecordOrigin};
+use ports::{
+    GithubPort, IdentityLookupError, IdentityLookupPort, RepoListingPort, ResolvedIdentity,
+};
 use review_domain::views::{
-    self, profile_subject, published_claims, ProfileContent, ProfileSubject, ProfileView,
+    self, profile_subject, published_claims, ClaimAuthority, ProfileContent, ProfileSubject,
+    ProfileView, PublishedClaim,
 };
 
 use crate::http::Reply;
+use crate::proof_sources::{observation_of, read_with_ports};
 
-/// The only ports the profile reads through.
+/// The only ports the profile reads through (all public read-only; no review-store).
+#[derive(Clone, Copy)]
 pub(crate) struct ProfilePorts<'a> {
     pub(crate) identity: &'a dyn IdentityLookupPort,
     pub(crate) repos: &'a dyn RepoListingPort,
+    pub(crate) github: &'a dyn GithubPort,
 }
 
 /// The profile named by `path` (`/@<segment>`), as seen by `viewer_did`.
@@ -37,6 +47,12 @@ pub(crate) async fn profile(
     match resolved {
         Ok(identity) => {
             let content = read_published(ports.repos, &identity).await;
+            let authorities = match &content {
+                ProfileContent::Claims(claims) => {
+                    inspect_claim_authorities(ports, &identity.did, claims).await
+                }
+                _ => BTreeMap::new(),
+            };
             let status = match content {
                 ProfileContent::Claims(_) => StatusCode::OK,
                 _ => StatusCode::SERVICE_UNAVAILABLE,
@@ -44,17 +60,24 @@ pub(crate) async fn profile(
             page(
                 status,
                 &identity.verified_handle,
+                &identity.did,
                 viewer_did == Some(identity.did.as_str()),
                 &content,
+                &authorities,
             )
         }
         Err(IdentityLookupError::NotFound) => not_found(),
-        Err(IdentityLookupError::Unavailable { .. }) => page(
-            StatusCode::SERVICE_UNAVAILABLE,
-            segment,
-            false,
-            &ProfileContent::DirectoryUnreachable,
-        ),
+        Err(IdentityLookupError::Unavailable { .. }) => {
+            let empty = BTreeMap::new();
+            page(
+                StatusCode::SERVICE_UNAVAILABLE,
+                segment,
+                "",
+                false,
+                &ProfileContent::DirectoryUnreachable,
+                &empty,
+            )
+        }
     }
 }
 
@@ -77,18 +100,78 @@ pub(crate) async fn read_published(
     }
 }
 
+/// Inspect public GitHub ownership authority for each distinct `github:`
+/// subject on `claims` (ADR-008 §2, GDP-8). Memoized per subject per request;
+/// degrades to `Indeterminate` on GitHub outage without failing the profile.
+async fn inspect_claim_authorities(
+    ports: ProfilePorts<'_>,
+    author_did: &str,
+    claims: &[PublishedClaim],
+) -> BTreeMap<String, ClaimAuthority> {
+    let mut results = BTreeMap::new();
+    for claim in claims {
+        if results.contains_key(&claim.subject) {
+            continue;
+        }
+        let shape = ClaimShape {
+            subject: &claim.subject,
+            predicate: "embodiesPhilosophy",
+            reference_types: &[],
+        };
+        let authority = match requirement(shape) {
+            Requirement::Repo { owner, name } => {
+                check_repo_authority(ports, author_did, &owner, &name).await
+            }
+            _ => ClaimAuthority::NotApplicable,
+        };
+        results.insert(claim.subject.clone(), authority);
+    }
+    results
+}
+
+async fn check_repo_authority(
+    ports: ProfilePorts<'_>,
+    author_did: &str,
+    owner: &str,
+    name: &str,
+) -> ClaimAuthority {
+    let facts = match ports.github.read_repo(owner, name).await {
+        Ok(facts) => facts,
+        Err(err) if err.is_gone() => return ClaimAuthority::UnverifiedByOwner,
+        Err(_) => return ClaimAuthority::Indeterminate,
+    };
+    let profile = match ports.github.read_account(&facts.owner_login).await {
+        Ok(profile) => profile,
+        Err(err) if err.is_gone() => return ClaimAuthority::UnverifiedByOwner,
+        Err(_) => return ClaimAuthority::Indeterminate,
+    };
+    let observation = observation_of(&profile);
+    let (social, resolve) = read_with_ports(ports.github, ports.identity, author_did, &observation)
+        .await
+        .into_decider();
+    match check_link_with_social(&Did(author_did.to_string()), &observation, social, resolve) {
+        Ok(check) if check.verdict() == CheckVerdict::Verified => ClaimAuthority::OwnerVerified,
+        Ok(_) => ClaimAuthority::UnverifiedByOwner,
+        Err(_) => ClaimAuthority::Indeterminate,
+    }
+}
+
 fn page(
     status: StatusCode,
     handle: &str,
+    owner_did: &str,
     viewer_is_owner: bool,
     content: &ProfileContent,
+    authorities: &BTreeMap<String, ClaimAuthority>,
 ) -> Reply {
     Reply::page(
         status,
         views::profile_page(&ProfileView {
             handle,
+            owner_did,
             viewer_is_owner,
             content,
+            authorities,
         }),
     )
 }

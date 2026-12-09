@@ -189,6 +189,8 @@ pub(crate) struct AppConfig {
     pub(crate) plc_url: String,
     /// `resolveHandle` base for sign-in's handle lookups.
     pub(crate) handle_resolver_url: String,
+    /// Optional read-only network indexer XRPC base URL (ADR-009).
+    pub(crate) indexer_url: Option<String>,
     /// The SSRF guard on reads of a signed-in owner's own PDS, whose URL
     /// comes from their DID document (F-6), and on sign-in's identity
     /// lookups: the handle resolver, the PLC directory and any `did:web`
@@ -266,6 +268,9 @@ pub(crate) fn parse_config(
         github_oauth_client_id: get(GITHUB_OAUTH_CLIENT_ID_VAR).map(str::to_string),
         plc_url: url("REVIEW_APP_PLC_URL", "https://plc.directory")?,
         handle_resolver_url: url("REVIEW_APP_HANDLE_RESOLVER_URL", "https://bsky.social")?,
+        indexer_url: get("OPENLORE_INDEXER_URL")
+            .map(|raw| checked_base_url("OPENLORE_INDEXER_URL", raw, policy))
+            .transpose()?,
         atproto_address_policy: atproto_address_policy(policy),
     })
 }

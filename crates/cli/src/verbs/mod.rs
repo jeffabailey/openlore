@@ -42,6 +42,8 @@ pub mod init;
 pub mod peer_add;
 pub mod peer_pull;
 pub mod peer_remove;
+pub mod profile;
+pub mod share;
 // Slice-22 (philosophy vocabulary registry; ADR-059): the `openlore philosophy
 // list` discovery verb. OFFLINE by construction — reads the embedded
 // `lexicon::philosophy::seeds()` constants (no store, no signer, no network).

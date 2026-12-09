@@ -20,8 +20,8 @@ use sha2::{Digest, Sha256};
 use crate::http::{App, PageRequest, Reply};
 use crate::limiter::unix_now_secs;
 use crate::routes::{
-    github, github_link, github_oauth, imports, profile, publish, repos, retract, review, scan,
-    settings, share,
+    counter, github, github_link, github_oauth, imports, manual_claim, profile, publish, repos,
+    retract, review, scan, search, settings, share,
 };
 use crate::wiring::{emit, observe, Counted, LogEvent};
 
@@ -61,10 +61,18 @@ pub(crate) enum PageRoute {
     ApproveSelected,
     ConfirmPublishSelected,
     Profile,
+    Search,
+    McpGuide,
     SharePreview,
     ConfirmShare,
     RetractPreview,
     ConfirmRetract,
+    CounterForm,
+    CounterPreview,
+    ConfirmCounter,
+    NewClaimForm,
+    PreviewManualClaim,
+    ConfirmManualClaim,
     ChooseRepos,
     SaveRepoChoice,
     AddImport,
@@ -105,6 +113,12 @@ pub(crate) fn page_route(method: &Method, path: &str) -> Option<PageRoute> {
         ("POST", "/share") => Some(PageRoute::ConfirmShare),
         ("GET", "/retract") => Some(PageRoute::RetractPreview),
         ("POST", "/retract") => Some(PageRoute::ConfirmRetract),
+        ("GET", views::COUNTER_PATH) => Some(PageRoute::CounterForm),
+        ("POST", views::COUNTER_PREVIEW_ACTION) => Some(PageRoute::CounterPreview),
+        ("POST", views::COUNTER_PUBLISH_ACTION) => Some(PageRoute::ConfirmCounter),
+        ("GET", views::NEW_CLAIM_PATH) => Some(PageRoute::NewClaimForm),
+        ("POST", views::MANUAL_CLAIM_PREVIEW_ACTION) => Some(PageRoute::PreviewManualClaim),
+        ("POST", views::MANUAL_CLAIM_PUBLISH_ACTION) => Some(PageRoute::ConfirmManualClaim),
         ("GET", views::REPOS_PATH) => Some(PageRoute::ChooseRepos),
         ("POST", views::REPOS_PATH) => Some(PageRoute::SaveRepoChoice),
         ("POST", views::IMPORTS_PATH) => Some(PageRoute::AddImport),
@@ -113,6 +127,8 @@ pub(crate) fn page_route(method: &Method, path: &str) -> Option<PageRoute> {
         ("GET", "/settings") => Some(PageRoute::Settings),
         ("GET", "/settings/forget") => Some(PageRoute::ForgetMePreview),
         ("POST", "/settings/forget") => Some(PageRoute::ConfirmForgetMe),
+        ("GET", views::SEARCH_PATH) => Some(PageRoute::Search),
+        ("GET", views::MCP_GUIDE_PATH) => Some(PageRoute::McpGuide),
         ("GET" | "HEAD", profile) if profile.starts_with("/@") => Some(PageRoute::Profile),
         _ => None,
     }
@@ -160,8 +176,10 @@ pub(crate) fn needs_of(route: PageRoute) -> RouteNeeds {
         PageRoute::GithubSignIn => needs(SameOriginPost, Public),
         PageRoute::PdsReturn => needs(Any, Public),
         PageRoute::GithubCallback => needs(Any, Public),
-        // Anyone may read a profile, signed in or not.
+        // Anyone may read a profile, search the public index, or read the MCP guide.
         PageRoute::Profile => needs(Any, Public),
+        PageRoute::Search => needs(Any, Public),
+        PageRoute::McpGuide => needs(Any, Public),
         // Everything that writes to her own repo or changes who the app
         // knows her to be: her ATProto account, however she got here.
         PageRoute::ConfirmPublish => needs(SameOriginPost, Atproto),
@@ -169,6 +187,8 @@ pub(crate) fn needs_of(route: PageRoute) -> RouteNeeds {
         PageRoute::ConfirmPublishSelected => needs(SameOriginPost, Atproto),
         PageRoute::ConfirmShare => needs(SameOriginPost, Atproto),
         PageRoute::ConfirmRetract => needs(SameOriginPost, Atproto),
+        PageRoute::ConfirmCounter => needs(SameOriginPost, Atproto),
+        PageRoute::ConfirmManualClaim => needs(SameOriginPost, Atproto),
         PageRoute::VerifyGithub => needs(SameOriginPost, Atproto),
         PageRoute::ConnectGithub => needs(SameOriginPost, Atproto),
         PageRoute::PreviewLink => needs(SameOriginPost, Atproto),
@@ -191,6 +211,10 @@ pub(crate) fn needs_of(route: PageRoute) -> RouteNeeds {
         PageRoute::UndoDecline => needs(SameOriginPost, AnySession),
         PageRoute::SharePreview => needs(Any, AnySession),
         PageRoute::RetractPreview => needs(Any, AnySession),
+        PageRoute::CounterForm => needs(Any, AnySession),
+        PageRoute::CounterPreview => needs(SameOriginPost, AnySession),
+        PageRoute::NewClaimForm => needs(Any, AnySession),
+        PageRoute::PreviewManualClaim => needs(SameOriginPost, AnySession),
         PageRoute::ChooseRepos => needs(Any, AnySession),
         PageRoute::SaveRepoChoice => needs(SameOriginPost, AnySession),
         PageRoute::AddImport => needs(SameOriginPost, AnySession),
@@ -243,6 +267,12 @@ pub(crate) async fn handle(app: &Arc<App>, route: PageRoute, request: &PageReque
         PageRoute::ConfirmPublishSelected => publish::confirm_publish_selected(app, request).await,
         PageRoute::ConfirmShare => share::confirm_share(app, request).await,
         PageRoute::ConfirmRetract => retract::confirm_retract(app, request).await,
+        PageRoute::ConfirmCounter => counter::confirm_counter(app, request).await,
+        PageRoute::CounterForm => counter::counter_form(app, request).await,
+        PageRoute::CounterPreview => counter::counter_preview(app, request).await,
+        PageRoute::NewClaimForm => manual_claim::new_claim_form(app, request),
+        PageRoute::PreviewManualClaim => manual_claim::preview_manual_claim(app, request).await,
+        PageRoute::ConfirmManualClaim => manual_claim::confirm_manual_claim(app, request).await,
         PageRoute::SaveRepoChoice => repos::save_choice(app, request).await,
         PageRoute::AddImport => imports::add_import(app, request).await,
         PageRoute::RemoveImportConfirm => imports::remove_import_confirm(app, request),
@@ -258,11 +288,21 @@ pub(crate) async fn handle(app: &Arc<App>, route: PageRoute, request: &PageReque
         PageRoute::ScanStatus => scan::scan_status(app, request),
         PageRoute::SharePreview => share::share_preview(app, request).await,
         PageRoute::RetractPreview => retract::retract_preview(app, request).await,
+        PageRoute::Search => search::search(app, request).await,
+        PageRoute::McpGuide => {
+            let viewer = current_session(app, request).map(|(_, s)| (s.owner_did, s.handle));
+            let (did, handle) = match &viewer {
+                Some((d, h)) => (Some(d.as_str()), Some(h.as_str())),
+                None => (None, None),
+            };
+            Reply::page(StatusCode::OK, views::mcp_guide_page(did, handle))
+        }
         PageRoute::Profile => {
             let viewer = current_session(app, request).map(|(_, session)| session.owner_did);
             let ports = profile::ProfilePorts {
                 identity: app.identity.as_ref(),
                 repos: app.repo_listing.as_ref(),
+                github: app.github.as_ref(),
             };
             profile::profile(ports, &request.path, viewer.as_deref()).await
         }
@@ -564,17 +604,21 @@ mod tests {
     /// law (L2). [`name_of`] below names each variant without a wildcard,
     /// so a new route cannot be added without an arm there — and whoever
     /// adds it lands in this list.
-    const EVERY_ROUTE: [PageRoute; 36] = [
+    const EVERY_ROUTE: [PageRoute; 44] = [
         PageRoute::SignIn,
         PageRoute::GithubSignIn,
         PageRoute::PdsReturn,
         PageRoute::GithubCallback,
         PageRoute::Profile,
+        PageRoute::Search,
+        PageRoute::McpGuide,
         PageRoute::ConfirmPublish,
         PageRoute::ApproveSelected,
         PageRoute::ConfirmPublishSelected,
         PageRoute::ConfirmShare,
         PageRoute::ConfirmRetract,
+        PageRoute::ConfirmCounter,
+        PageRoute::ConfirmManualClaim,
         PageRoute::VerifyGithub,
         PageRoute::ConnectGithub,
         PageRoute::PreviewLink,
@@ -595,6 +639,10 @@ mod tests {
         PageRoute::UndoDecline,
         PageRoute::SharePreview,
         PageRoute::RetractPreview,
+        PageRoute::CounterForm,
+        PageRoute::CounterPreview,
+        PageRoute::NewClaimForm,
+        PageRoute::PreviewManualClaim,
         PageRoute::ChooseRepos,
         PageRoute::SaveRepoChoice,
         PageRoute::AddImport,
@@ -606,7 +654,7 @@ mod tests {
     /// The pages that need her ATProto account, as the product names them:
     /// everything that writes to her repo or changes who the app knows her
     /// to be.
-    const ATPROTO_ONLY: [PageRoute; 13] = [
+    const ATPROTO_ONLY: [PageRoute; 15] = [
         PageRoute::VerifyGithub,
         PageRoute::PreviewLink,
         PageRoute::PublishLink,
@@ -617,19 +665,23 @@ mod tests {
         PageRoute::ApproveSelected,
         PageRoute::ConfirmShare,
         PageRoute::ConfirmRetract,
+        PageRoute::ConfirmCounter,
+        PageRoute::ConfirmManualClaim,
         PageRoute::ConfirmForgetMe,
         PageRoute::ForgetMePreview,
         PageRoute::ConnectGithub,
     ];
 
     /// The pages anybody may have, signed in or not: the two doors, the two
-    /// returns from them, and a public profile.
-    const PUBLIC_PAGES: [PageRoute; 5] = [
+    /// returns from them, a public profile, network search, and the MCP guide.
+    const PUBLIC_PAGES: [PageRoute; 7] = [
         PageRoute::SignIn,
         PageRoute::PdsReturn,
         PageRoute::GithubSignIn,
         PageRoute::GithubCallback,
         PageRoute::Profile,
+        PageRoute::Search,
+        PageRoute::McpGuide,
     ];
 
     /// The name of one route, exhaustively and with NO wildcard arm: a new
@@ -641,6 +693,8 @@ mod tests {
             PageRoute::PdsReturn => "PdsReturn",
             PageRoute::GithubCallback => "GithubCallback",
             PageRoute::Profile => "Profile",
+            PageRoute::Search => "Search",
+            PageRoute::McpGuide => "McpGuide",
             PageRoute::Review => "Review",
             PageRoute::SignOut => "SignOut",
             PageRoute::GithubStep => "GithubStep",
@@ -664,6 +718,12 @@ mod tests {
             PageRoute::ConfirmShare => "ConfirmShare",
             PageRoute::RetractPreview => "RetractPreview",
             PageRoute::ConfirmRetract => "ConfirmRetract",
+            PageRoute::CounterForm => "CounterForm",
+            PageRoute::CounterPreview => "CounterPreview",
+            PageRoute::ConfirmCounter => "ConfirmCounter",
+            PageRoute::NewClaimForm => "NewClaimForm",
+            PageRoute::PreviewManualClaim => "PreviewManualClaim",
+            PageRoute::ConfirmManualClaim => "ConfirmManualClaim",
             PageRoute::ChooseRepos => "ChooseRepos",
             PageRoute::SaveRepoChoice => "SaveRepoChoice",
             PageRoute::AddImport => "AddImport",
@@ -691,7 +751,7 @@ mod tests {
             "a route is listed twice in EVERY_ROUTE: {names:?}"
         );
         assert_eq!(
-            listed, 36,
+            listed, 44,
             "EVERY_ROUTE must name every page the app routes"
         );
     }

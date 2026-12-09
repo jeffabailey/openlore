@@ -74,7 +74,7 @@ const CREATE_SCAN_RUNS: &str = "CREATE TABLE IF NOT EXISTS scan_runs (
 const CREATE_PLANS: &str = "CREATE TABLE IF NOT EXISTS plans (
     owner_did VARCHAR NOT NULL,
     plan_id VARCHAR NOT NULL,
-    kind VARCHAR NOT NULL CHECK (kind IN ('publish', 'retract', 'share')),
+    kind VARCHAR NOT NULL CHECK (kind IN ('publish', 'retract', 'share', 'counter')),
     suggestion_key VARCHAR,
     plan VARCHAR NOT NULL,
     created_at TIMESTAMPTZ NOT NULL,

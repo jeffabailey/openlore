@@ -14,6 +14,7 @@ use std::time::Duration;
 use adapter_atproto_did::IdentityLookup;
 use adapter_atproto_ingest::AtProtoIngestAdapter;
 use adapter_atproto_oauth::{ClientKey, OAuthClientAdapter, Upstreams};
+use adapter_index_query::HttpIndexQueryAdapter;
 use adapter_github::client::{
     token_days_left, token_expiry_needs_warning, TOKEN_EXPIRATION_HEADER,
 };
@@ -22,7 +23,7 @@ use adapter_review_store::{DataKey, DuckDbCaps, ReviewStore, StoreFaults};
 #[cfg(debug_assertions)]
 use adapter_review_store::{MigrationFault, ScanWriteFault};
 use ports::claim_domain::authority::SigningRefusal;
-use ports::{GithubIdentityOAuthPort, ProbeOutcome};
+use ports::{GithubIdentityOAuthPort, IndexQueryPort, ProbeOutcome};
 use review_domain::budget::{admit_page_requests, PageReadAdmission};
 use review_domain::kpi::{
     account_check_event, approval_events, decline_events, outside_default_events,
@@ -837,6 +838,9 @@ fn app(wired: Wired) -> App {
             "",
             wired.config.atproto_address_policy,
         )),
+        index_query: wired.config.indexer_url.map(|url| {
+            Arc::new(HttpIndexQueryAdapter::for_url(url)) as Arc<dyn IndexQueryPort>
+        }),
         oauth: wired.oauth,
         sessions: wired.store.clone(),
         github: Arc::new(github),

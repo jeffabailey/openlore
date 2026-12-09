@@ -21,7 +21,7 @@ pub fn claim_record_json(claim: &UnsignedClaim) -> Value {
         .iter()
         .map(|r| json!({"type": reference_type(r.ref_type), "cid": r.cid.0}))
         .collect();
-    json!({
+    let mut obj = json!({
         "$type": CLAIM_COLLECTION,
         "subject": claim.subject,
         "predicate": claim.predicate,
@@ -31,7 +31,13 @@ pub fn claim_record_json(claim: &UnsignedClaim) -> Value {
         "author": claim.author_did.0,
         "composedAt": claim.composed_at,
         "references": references,
-    })
+    });
+    if let Some(reason) = &claim.reason {
+        if let Some(map) = obj.as_object_mut() {
+            map.insert("reason".to_string(), json!(reason));
+        }
+    }
+    obj
 }
 
 /// The lexicon token of a reference type.

@@ -165,6 +165,23 @@ pub enum Command {
     /// modified.
     #[command(subcommand)]
     Publish(PublishCommand),
+    /// View a live public PDS profile without adding a peer (ADR-008 §5).
+    Profile {
+        /// Handle (e.g. `you.bsky.social`) or DID (`did:plc:...`).
+        target: String,
+    },
+    /// Compose and post an opt-in Bluesky share announcement (ADR-008 §4).
+    Share {
+        /// Optional custom post text (defaults to a summary with your profile link).
+        #[arg(long)]
+        text: Option<String>,
+        /// Optional OpenLore profile URL to include as a link facet.
+        #[arg(long = "profile-url")]
+        profile_url: Option<String>,
+        /// Confirm posting without interactive prompt.
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 /// Publish verbs (serverless-philosophy-federation; US-SF-001/002; ADR-062).
@@ -1027,6 +1044,39 @@ pub fn dispatch(cli: Cli) -> i32 {
                  read-write wiring (see Steps 1.6/1.7 in `dispatch`)"
             )
         }
+        Command::Profile { target } => {
+            match verbs::profile::run(&wiring, &verbs::profile::ProfileArgs { target }) {
+                Ok(outcome) => {
+                    print!("{}", outcome.stdout);
+                    outcome.exit_code
+                }
+                Err(err) => {
+                    eprintln!("openlore profile: {err:#}");
+                    1
+                }
+            }
+        }
+        Command::Share {
+            text,
+            profile_url,
+            yes,
+        } => match verbs::share::run(
+            &wiring,
+            &verbs::share::ShareArgs {
+                text,
+                profile_url,
+                yes,
+            },
+        ) {
+            Ok(outcome) => {
+                print!("{}", outcome.stdout);
+                outcome.exit_code
+            }
+            Err(err) => {
+                eprintln!("openlore share: {err:#}");
+                1
+            }
+        },
     }
 }
 

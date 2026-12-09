@@ -11,23 +11,31 @@ use review_ports::SuggestionKey;
 
 use crate::lifecycle::BASIS_POINTS;
 
+mod counter;
 mod github;
 mod landing;
+mod manual_claim;
+mod mcp;
 mod profile;
 mod publish;
 mod queue;
 mod repos;
 mod retract;
+mod search;
 mod settings;
 mod share;
 
+pub use counter::*;
 pub use github::*;
 pub use landing::*;
+pub use manual_claim::*;
+pub use mcp::*;
 pub use profile::*;
 pub use publish::*;
 pub use queue::*;
 pub use repos::*;
 pub use retract::*;
+pub use search::*;
 pub use settings::*;
 pub use share::*;
 

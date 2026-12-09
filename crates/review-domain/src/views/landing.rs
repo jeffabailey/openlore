@@ -146,6 +146,11 @@ pub fn landing_page(mode: PermissionMode, failure: Option<SignInFailure>) -> Str
                     }
                 }
                 p { (PUBLIC_DATA_NOTICE) }
+                p {
+                    a href=(super::SEARCH_PATH) { "Search network claims" }
+                    " · "
+                    a href=(super::MCP_GUIDE_PATH) { (super::MCP_GUIDE_LABEL) }
+                }
             }
         },
     )

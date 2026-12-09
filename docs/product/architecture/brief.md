@@ -69,7 +69,8 @@ Workspace layout — all crates live under `/Users/jeffbailey/Projects/foss/lead
 | `crates/review-domain`       | pure core   | Review/consent context: ownership verdict, suggestion lifecycle, reconcile, Publish/Retract/SharePost **plans**, budget arithmetic, maud views (ADR-072/076) | bluesky-claim-review-app |
 | `crates/adapter-atproto-oauth` | effect    | `OAuthPort` + create-only `UserRepoWritePort` over `atrium-oauth` (confidential client, DPoP) (ADR-073) | bluesky-claim-review-app |
 | `crates/adapter-review-store`| effect      | Owner-scoped private state + AEAD secret store over a SEPARATE `review-app.duckdb` (ADR-074) | bluesky-claim-review-app |
-| `crates/openlore-review-app` | driver (binary) | The THIRD composition root: hosted review web app (`serve`/`probe`/`kpi`); no signing key, no local store (ADR-072/075) | bluesky-claim-review-app |
+| `crates/openlore-review-app` | driver (binary) | The THIRD composition root: hosted review web app (`serve`/`probe`/`kpi`); no signing key, no local store (ADR-072/075; amended by ADR-009 for read-only `adapter-index-query`) | bluesky-claim-review-app |
+| `crates/openlore-mcp`        | driver (binary) | The SIXTH composition root: authenticated MCP server (stdio + Streamable HTTP) for read-only discovery (`adapter-index-query`) and two-step preview->confirm claim management (`PdsWriteWitness` + `SigningPermit` + `PublishPlanPort`, ADR-010). (designed, not built) | ui-cli-parity-and-mcp |
 | `crates/test-support`        | test-only   | `FakePds`, `FakeKeychain`, `FakeClock`, `TempXdg`, `FakeGithub`, scoring fixtures, `FakeIngestSource`/`FakeIndexStore`/`FakeIndexQuery` + real-`z6Mk` DID-doc + adversarial ingest fixtures — hermetic test doubles | slice-01/02/04/05 |
 | `xtask`                      | dev tooling | `check-arch` (hexagonal invariants), `check-probes` (probe contracts)   | slice-01     |
 
@@ -1007,6 +1008,31 @@ production + 1 test-support + 1 xtask = 21 workspace members.**
   - The probe emits `not_live = 1` for each cause.
   - The self-host `serve` behaves exactly as before (the existing suites stay green).
 
+### ui-cli-parity-and-mcp (DESIGN 2026-12-09, ADR-008/009/010 proposed)
+
+- **Paradigm:** `functional` (pure domain cores `claim-domain`, `review-domain`, `appview-domain`, `lexicon` with effect shells in `openlore-review-app`, `cli`, and `openlore-mcp`).
+- **Ordered value slices (no technical shards):**
+  - `P1` — UI counter-claim (`GET /counter`, `POST /counter/preview`, `POST /counter/publish`, `PlanKind::Counter`, `execute_counter` with `PdsWriteWitness`).
+  - `P2` — UI authority inspection on `/@handle` and `/authority` (three-state `owner-verified` / `unverified-by-owner` / `indeterminate`; never collapses indeterminate).
+  - `P3` — UI network search (`GET /search` over read-only `adapter-index-query` HTTP XRPC, amending `xtask` `review_app_capability_boundary` per ADR-009; degrades softly when indexer is unreachable).
+  - `P4` — UI manual claim authoring (`GET /claims/new`, `POST /claims/preview`, `POST /claims/publish`, reusing `PublishChecks::permit` + `execute_publish`).
+  - `P5` — CLI share (`openlore share`) and live PDS profile (`openlore profile <handle|did> [--verify-authority]`), extracting pure Bluesky post composition to a shared pure crate so `cli` and `review-domain` share one SSOT.
+  - `M1` — Read-only MCP server (`crates/openlore-mcp`: `search_claims`, `get_profile`, `verify_authority`, `list_philosophies`/`show_philosophy`).
+  - `M2` — Authenticated two-step MCP claim management (`list_review_queue`, `preview_*` -> `confirm_plan` bound to take-once `plan_id` + `expected_digest` + `PdsWriteWitness` + `SigningPermit`).
+- **Agreement & architectural checks:**
+  - `xtask/src/check_arch/review_app_capability_boundary.rs`: allow read-only `adapter-index-query`; keep `adapter-duckdb`, `adapter-atproto-pds`, `adapter-publish-http`, `adapter-http-viewer`, `adapter-xrpc-query-server`, `adapter-index-store` forbidden.
+  - Extend `pds_write_needs_write_witness` and `review_publish_plan_needs_permit` to cover `execute_counter` and `crates/openlore-mcp`.
+  - Wire-format agreement (`org.openlore.appview.searchClaims`, `lexicon::SearchQueryResponse`): `openlore-review-app` and `openlore-mcp` are `UnchangedCompatible` consumers of the existing `openlore-indexer` XRPC producer.
+- **Constructive closure & formal verification:**
+  - Model: `docs/architecture/models/parity_and_mcp_authority.qnt` + `parity_and_mcp_authority.receipts.txt`.
+  - Safety + inhabitation: `quint run` (0.33.1, 10,000 samples × 12 steps) passed all 6 invariants, refuted both reachability witnesses (`webCounterIsImpossible`, `mcpTwoStepPublishIsImpossible`), and killed 6/6 mutants.
+  - Bounded symbolic verification (`quint verify` / Apalache): `INDETERMINATE` (host missing JDK/Apalache: `jenv: version '26' is not installed`).
+  - Liveness: `no liveness claim: every preview/confirm/search/profile request is bounded synchronous HTTP/XRPC or stdio with explicit timeout/expiry`.
+  - Runtime status: `DESIGNED_NOT_BUILT` for `P1..P5` and `M1..M2`.
+- **Test substrate & feedback-loop budgets (`test:feedback-loop-budget`):**
+  - Runner: `cargo nextest run --profile quiet` using hermetic `openlore-test-support` doubles (`FakePds`, `FakeGithub`, `FakeIndexQuery`).
+  - Budgets: per-test `<= 250ms`, property tests (`proptest` projections of all 6 Quint invariants on pure domain functions) `<= 2s`, feature share `<= 30s` within the 300s default CI suite ceiling. No derogation required.
+
 ## For Software Crafter
 
 ### scale-to-zero-hosting (DESIGN 2026-10-26, ADR-090 proposed)
@@ -1198,6 +1224,9 @@ production + 1 test-support + 1 xtask = 21 workspace members.**
 | **`openlore authority verify [--subject <github:…> \| --mine]`** (NEW; re-checks subject authority of local claims, records local checks, never signs) | owner-only-signing (DESIGN, accepted) | **ADR-087** |
 | **`openlore graph query --include-unattested`** (flag; shows non-attested claims as a separate per-author section) | owner-only-signing (DESIGN, accepted) | **ADR-086** |
 | **`openlore candidates list [--subject <s>]`** (NEW, slice 5 — A-11 accepted; offline list of imported unsigned candidates) | owner-only-signing (DESIGN, accepted) | **ADR-086** |
+| **`openlore share [--text "..."] [--yes]`** (NEW; compose + post opt-in Bluesky announcement linking `/@handle`) | ui-cli-parity-and-mcp (DESIGN, proposed) | **ADR-008** |
+| **`openlore profile <handle-or-did> [--verify-authority]`** (NEW; live PDS profile read without peer subscription) | ui-cli-parity-and-mcp (DESIGN, proposed) | **ADR-008** |
+| **`openlore-mcp`** (NEW SIXTH binary; authenticated MCP server for read-only discovery and two-step preview->confirm claim management) | ui-cli-parity-and-mcp (DESIGN, proposed) | **ADR-010** |
 
 ## C4 reference
 
@@ -1502,3 +1531,6 @@ C4Container
   ADR-084, ADR-085
 - Owner-only signing (DESIGN, accepted): `docs/feature/owner-only-signing/design/`; ADR-086,
   ADR-087
+- UI/CLI core journey parity, review-app XRPC search, and authenticated MCP server (DESIGN, proposed 2026-12-09):
+  `docs/product/architecture/ADR-008.md`, `ADR-009.md`, `ADR-010.md`;
+  formal model `docs/architecture/models/parity_and_mcp_authority.qnt` + `.receipts.txt`

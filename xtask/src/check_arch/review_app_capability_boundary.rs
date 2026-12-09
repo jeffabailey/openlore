@@ -21,6 +21,8 @@ use super::*;
 const REVIEW_APP_ADAPTERS: &[&str] = &["adapter-atproto-oauth", "adapter-review-store"];
 
 /// The CLI / indexer capabilities the review app must never reach.
+/// Note (ADR-009): read-only `adapter-index-query` (HTTP XRPC client) is
+/// permitted for `/search`; all store, server, and write adapters stay forbidden.
 const REVIEW_APP_FORBIDDEN_DEPS: &[&str] = &[
     "adapter-duckdb",
     "adapter-atproto-pds",
@@ -28,7 +30,6 @@ const REVIEW_APP_FORBIDDEN_DEPS: &[&str] = &[
     "adapter-http-viewer",
     "adapter-xrpc-query-server",
     "adapter-index-store",
-    "adapter-index-query",
 ];
 
 /// Pure dep-graph check for the third root. A missing crate skips its arm.

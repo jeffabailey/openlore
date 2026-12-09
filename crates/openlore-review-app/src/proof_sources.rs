@@ -22,7 +22,7 @@ use ports::claim_domain::identity_link::{
     bio_proves, handles_to_resolve, resolution_of, GithubObservation, HandleResolution,
     SocialAccount, SocialRead,
 };
-use ports::{GithubAccountProfile, GithubError, IdentityLookupError};
+use ports::{GithubAccountProfile, GithubError, GithubPort, IdentityLookupError, IdentityLookupPort};
 
 use crate::http::App;
 
@@ -103,13 +103,30 @@ pub(crate) async fn read_in_request(
     owner_did: &str,
     observation: &GithubObservation,
 ) -> ProofSources {
+    read_with_ports(
+        app.github.as_ref(),
+        app.identity.as_ref(),
+        owner_did,
+        observation,
+    )
+    .await
+}
+
+/// Same read-only proof-source resolution using explicit ports (so read-only
+/// surfaces like `/@handle` never hold `&App` or any review-store handle).
+pub(crate) async fn read_with_ports(
+    github: &dyn GithubPort,
+    identity: &dyn IdentityLookupPort,
+    owner_did: &str,
+    observation: &GithubObservation,
+) -> ProofSources {
     if bio_proves(observation, owner_did) {
         return ProofSources {
             social: SocialRead::NotNeeded,
             resolutions: Vec::new(),
         };
     }
-    let accounts = match app.github.read_social_accounts(&observation.login).await {
+    let accounts = match github.read_social_accounts(&observation.login).await {
         Ok(accounts) => accounts,
         Err(failure) => {
             return ProofSources {
@@ -120,7 +137,7 @@ pub(crate) async fn read_in_request(
     };
     let mut resolutions = Vec::new();
     for handle in handles_to_resolve(observation, &accounts, owner_did) {
-        let answer = match app.identity.resolve_identity(&handle).await {
+        let answer = match identity.resolve_identity(&handle).await {
             Ok(identity) => HandleResolution::Did(identity.did),
             Err(IdentityLookupError::NotFound) => HandleResolution::NoAccount,
             Err(IdentityLookupError::Unavailable { detail }) => {

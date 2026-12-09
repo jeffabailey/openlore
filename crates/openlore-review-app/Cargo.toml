@@ -25,6 +25,8 @@ adapter-review-store = { path = "../adapter-review-store" }
 adapter-atproto-did = { path = "../adapter-atproto-did" }
 # Live, read-only listRecords of one repo for the public profile (US-BRA-007).
 adapter-atproto-ingest = { path = "../adapter-atproto-ingest" }
+# Read-only HTTP XRPC network search client (ADR-009).
+adapter-index-query = { path = "../adapter-index-query" }
 adapter-github = { path = "../adapter-github" }
 # The pure scan pipeline, reused verbatim (select_person_repos, derive_candidates).
 scraper-domain = { path = "../scraper-domain" }
@@ -96,6 +98,26 @@ harness = true
 [[test]]
 name = "review_app_core"
 path = "../../tests/acceptance/review_app_core.rs"
+harness = true
+
+[[test]]
+name = "review_app_counter_claim"
+path = "../../tests/acceptance/review_app_counter_claim.rs"
+harness = true
+
+[[test]]
+name = "review_app_authority_inspection"
+path = "../../tests/acceptance/review_app_authority_inspection.rs"
+harness = true
+
+[[test]]
+name = "review_app_network_search"
+path = "../../tests/acceptance/review_app_network_search.rs"
+harness = true
+
+[[test]]
+name = "review_app_manual_claim"
+path = "../../tests/acceptance/review_app_manual_claim.rs"
 harness = true
 
 # indexer-deployment B11 (DISTILL 2026-10-06): the review app's DuckDB caps.

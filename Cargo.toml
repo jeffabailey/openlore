@@ -62,6 +62,10 @@ members = [
     # openlore-indexer (Core-3 / ADR-023).
     "crates/labeler-domain",
     "crates/openlore-labeler",
+    # ui-cli-parity-and-mcp (ADR-010) — the SIXTH composition root:
+    # authenticated MCP server (stdio JSON-RPC 2.0) for read-only discovery
+    # and two-step preview->confirm claim management.
+    "crates/openlore-mcp",
     "crates/cli",
     "crates/test-support",
     "xtask",
