@@ -3443,3 +3443,74 @@ fn the_host_health_check_refuses_when_it_was_never_told_the_index_hostname() {
          cause index_host_missing on the line.\n{line}"
     );
 }
+
+/// No verb or an unknown verb prints the usage header without reading the
+/// descriptor, so a missing descriptor never hides the verb list.
+#[test]
+fn no_verb_or_unknown_verb_prints_usage_even_without_a_descriptor() {
+    let stubs = Stubs::new(Posture::default());
+    let missing = [(
+        "OPENLORE_DESCRIPTOR",
+        "/nonexistent/openlore-descriptor.json",
+    )];
+
+    for argv in [&[][..], &["frobnicate"][..]] {
+        let run = stubs.run(argv, &missing, "");
+        assert_eq!(run.status, 2, "argv={argv:?}\n{}", run.out);
+        assert!(
+            run.out.contains("deploy.sh install"),
+            "WHAT: deploy.sh did not print its usage header for argv={argv:?}. WHY: an operator \
+             who mistypes a verb or has no descriptor yet needs the verb list, not a descriptor \
+             refusal. HOW: resolve the descriptor only for known non-host verbs.\n{}",
+            run.out
+        );
+        assert!(
+            !run.out.contains("cannot read the descriptor"),
+            "WHAT: deploy.sh tried to read the descriptor before checking the verb for \
+             argv={argv:?}. HOW: let the default dispatch branch print usage without reading \
+             the descriptor.\n{}",
+            run.out
+        );
+    }
+}
+
+/// A whitespace-only index_hostname.name is refused as a missing index hostname,
+/// never accepted and passed along to later checks.
+#[test]
+fn a_whitespace_only_index_hostname_is_refused_as_missing_index_hostname() {
+    let stubs = Stubs::new(Posture::default());
+    let dir = tempfile::tempdir().expect("tempdir");
+    let desc = dir.path().join("whitespace.json");
+    std::fs::write(
+        &desc,
+        r#"{"pds_hostname":"pds.example.test","index_hostname":{"name":"   ","route53_zone_id":null}}"#,
+    )
+    .expect("write descriptor");
+    let desc_str = desc.display().to_string();
+
+    let run = stubs.run(
+        &["lambda", "status"],
+        &[("OPENLORE_DESCRIPTOR", desc_str.as_str())],
+        "",
+    );
+
+    assert_ne!(run.status, 0, "{}\n{}", run.out, stubs.calls());
+    assert_refused(&run);
+    assert!(
+        run.out.contains("index_hostname"),
+        "WHAT: whitespace-only index_hostname.name was not refused as missing index_hostname. \
+         HOW: reject names that are empty after stripping whitespace.\n{}",
+        run.out
+    );
+    assert!(
+        !run.out.contains("pds_hostname"),
+        "WHAT: whitespace-only index_hostname.name slipped past the index_hostname check and \
+         failed on pds_hostname instead.\n{}",
+        run.out
+    );
+    assert!(
+        !stubs.calls().lines().any(|call| call.starts_with("aws ")),
+        "WHAT: deploy.sh called AWS despite a whitespace-only index_hostname.name.\n{}",
+        stubs.calls()
+    );
+}

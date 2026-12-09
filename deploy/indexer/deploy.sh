@@ -78,15 +78,15 @@ read_descriptor_names() { # sets DESCRIPTOR, INDEX_HOST, PDS_URL and APP_URL; re
   why=$(jq -e . "$DESCRIPTOR" 2>&1 >/dev/null) ||
     die "refusing: $DESCRIPTOR is not a JSON object: ${why:-jq read no object from it}"
   INDEX_HOST=$(jq -r '.index_hostname.name? // ""' "$DESCRIPTOR")
-  [ -n "$INDEX_HOST" ] || die "refusing: $DESCRIPTOR has no index_hostname.name; add index_hostname {\"name\": \"<your index hostname>\", \"route53_zone_id\": null} to it"
+  [ -n "${INDEX_HOST//[[:space:]]/}" ] || die "refusing: $DESCRIPTOR has no index_hostname.name; add index_hostname {\"name\": \"<your index hostname>\", \"route53_zone_id\": null} to it"
   pds_host=$(jq -r '.pds_hostname? // ""' "$DESCRIPTOR")
-  [ -n "$pds_host" ] || die "refusing: $DESCRIPTOR has no pds_hostname; add it to the descriptor"
+  [ -n "${pds_host//[[:space:]]/}" ] || die "refusing: $DESCRIPTOR has no pds_hostname; add it to the descriptor"
   PDS_URL="https://$pds_host"
   APP_URL="https://app.$pds_host"
 }
 
 refuse_without_index_host() { # host mode: the laptop's SSM command carries the name
-  [ -n "${INDEX_HOST:-}" ] ||
+  [ -n "${INDEX_HOST:-}" ] && [ -n "${INDEX_HOST//[[:space:]]/}" ] ||
     die "refusing: host mode needs INDEX_HOST; the laptop sends the descriptor's index_hostname.name"
 }
 
@@ -943,35 +943,38 @@ host_main() {
 
 # --------------------------------------------------------------------------------------------
 
-# Every verb but host runs on the laptop and targets the names the descriptor lists, so they are
-# resolved before the verb runs and nothing is asked of AWS under a name the operator never
-# listed. Host mode receives INDEX_HOST in the SSM command, and host_main requires it. No verb is
-# named here: the dispatch below is the one place that lists them.
+# Every known non-host verb runs on the laptop and targets the names the descriptor lists, so each
+# arm resolves them before the verb runs and nothing is asked of AWS under a name the operator never
+# listed. Host mode receives INDEX_HOST in the SSM command, and host_main requires it. Unknown or
+# absent verbs print the usage header without needing jq or a descriptor. The dispatch below is the
+# one place that lists the verbs.
 cmd="${1:-}"
 shift || true
-if [ "$cmd" != host ]; then read_descriptor_names; fi
 
 case "$cmd" in
-  deploy) laptop_deploy "${1:-}" ;;
-  install | redeploy | stop | start | trigger | host-status) remote "$cmd" ;;
+  deploy) read_descriptor_names && laptop_deploy "${1:-}" ;;
+  install | redeploy | stop | start | trigger | host-status) read_descriptor_names && remote "$cmd" ;;
   rollback)
+    read_descriptor_names
     case "${1:-}" in "" | --reset-index) ;; *) die "usage: deploy.sh rollback [--reset-index]" ;; esac
     remote rollback "$@"
     ;;
   standby)
+    read_descriptor_names
     refuse_unless_one_standby_flag "$@"
     watched_host_step standby "$1"
     ;;
-  resume) watched_host_step resume ;;
-  status) laptop_status ;;
-  measure) remote measure "$@" ;;
-  host-timer) remote host-timer "$@" ;;
-  kpi) laptop_kpi "$@" ;;
-  test-alarm) laptop_test_alarm "$@" ;;
-  freshness-ratio) freshness_ratio "$@" ;;
-  unalerted-failures) unalerted_failures "$@" ;;
+  resume) read_descriptor_names && watched_host_step resume ;;
+  status) read_descriptor_names && laptop_status ;;
+  measure) read_descriptor_names && remote measure "$@" ;;
+  host-timer) read_descriptor_names && remote host-timer "$@" ;;
+  kpi) read_descriptor_names && laptop_kpi "$@" ;;
+  test-alarm) read_descriptor_names && laptop_test_alarm "$@" ;;
+  freshness-ratio) read_descriptor_names && freshness_ratio "$@" ;;
+  unalerted-failures) read_descriptor_names && unalerted_failures "$@" ;;
   host) host_main "$@" ;;
   lambda) # sourced here, so the file `remote` ships to the host stays host-sized
+    read_descriptor_names
     # shellcheck source=/dev/null
     source "$(dirname "$0")/lambda.sh"
     lambda_main "$@"
