@@ -164,11 +164,11 @@ locals {
     )
   }
 
-  # The listed names the certificate gave no validation record for, so they took the stand-in. On
-  # a descriptor every rule admits this is empty, because ACM answers for each name on a
-  # DNS-validated certificate; the precondition on index_dns_by_hand refuses when it is not.
-  index_validation_unanswered = [
-    for name in distinct(local.index_names) : name
+  # The by-hand names the certificate gave no validation record for, so they took the stand-in.
+  # Zoned names are checked by the precondition on aws_route53_record.index_validation before any
+  # Route 53 record is created; by-hand names are checked on output index_dns_by_hand below.
+  index_validation_unanswered_by_hand = [
+    for name in distinct(local.index_by_hand_names) : name
     if local.index_validation_of[name].resource_record_name == local.index_validation_absent.resource_record_name
   ]
 }
@@ -182,6 +182,13 @@ resource "aws_route53_record" "index_validation" {
   records         = [local.index_validation_of[each.key].resource_record_value]
   ttl             = 60
   allow_overwrite = true
+
+  lifecycle {
+    precondition {
+      condition     = !local.index_rules_hold || local.index_validation_of[each.key].resource_record_name != local.index_validation_absent.resource_record_name
+      error_message = "WHAT: aws_acm_certificate.index gave no DNS validation record for ${each.key}. WHY: a name the certificate does not answer for never validates, and creating a Route 53 record from the stand-in would put an unusable acm-has-not-answered.invalid entry in DNS and leave the certificate pending. HOW: read the plan for aws_acm_certificate.index, check that ${each.key} is on it, delete any acm-has-not-answered.invalid record this apply created, and plan again once the certificate answers for it."
+    }
+  }
 }
 
 resource "aws_route53_record" "index_alias_a" {
@@ -233,13 +240,12 @@ output "index_dns_by_hand" {
   }
 
   # The stand-in above keeps the locals readable for a descriptor a rule already refuses; it must
-  # never reach a plan. This output exists in every plan and carries the records the operator
-  # would copy, so the check sits here and covers every listed name, in a zone here or not. A
-  # descriptor that fails a rule is left to that rule's own address, so a refused plan still
-  # names exactly one rule.
+  # never reach a plan. Zoned names are refused before record creation by aws_route53_record.index_validation;
+  # this precondition refuses unanswered by-hand names before they are printed. A descriptor that
+  # fails a rule is left to that rule's own address, so a refused plan still names exactly one rule.
   precondition {
-    condition     = !local.index_rules_hold || length(local.index_validation_unanswered) == 0
-    error_message = "WHAT: aws_acm_certificate.index gave no DNS validation record for these names the descriptor lists: ${join(", ", local.index_validation_unanswered)}. WHY: a name the certificate does not answer for never validates, and a record made from the stand-in would put an unusable .invalid entry in DNS and leave the certificate pending. HOW: read the plan for aws_acm_certificate.index, check that every name in index_hostname and index_extra_hostnames is on it, and plan again once the certificate answers for each name."
+    condition     = !local.index_rules_hold || length(local.index_validation_unanswered_by_hand) == 0
+    error_message = "WHAT: aws_acm_certificate.index gave no DNS validation record for these by-hand names the descriptor lists: ${join(", ", local.index_validation_unanswered_by_hand)}. WHY: a name the certificate does not answer for never validates, and a record made from the stand-in would put an unusable .invalid entry in DNS and leave the certificate pending. HOW: read the plan for aws_acm_certificate.index, check that every name in index_hostname and index_extra_hostnames is on it, delete any acm-has-not-answered.invalid record this apply created, and plan again once the certificate answers for each name."
   }
 }
 
