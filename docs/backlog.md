@@ -108,7 +108,7 @@ EXAMINE accepted (15/15 expectations, incl. live runs against real GitHub accoun
 - nwdes friction seen: reuse rows refuse not-yet-existing files; design closes refuse until post-rename locators re-pointed; examine close needs literal --outcome accepted (classifier blocks it when verdicts derive rejected — user must run it or rework first); examine prompt goes stale per commit.
 
 ## 2026-12-01 github-proof-social-accounts candidate-review discoveries (out of that candidate's scope)
-- PRE-EXISTING SECURITY-ADJACENT: `cargo test -p adapter-github` reads an ambient `GITHUB_TOKEN` and PRINTS THE REAL PAT into test output (suite also fails with the token set, passes with `env -u GITHUB_TOKEN`). Fix: never echo the token; make the suite hermetic. Route /nw-bugfix.
+- ~~PRE-EXISTING SECURITY-ADJACENT: `cargo test -p adapter-github` reads an ambient `GITHUB_TOKEN` and PRINTS THE REAL PAT into test output...~~ Fixed via `nwdes` bugfix `fix-adapter-github-token-leak` (`92ce86bc`..`fe716684`, candidate review & EXAMINE accepted): `GithubAdapter::for_api_base` stays anonymous, `ObservedAuthorization` redacts `Debug`, backed by `crates/adapter-github/tests/github_hermetic_auth.rs`.
 - VM rule gap: this Mac is `mymacbook` (not AP14Q62T6C4043), so the global "tests run in local-dev VM" rule applied all session, but the VM's ~/openlore is not a git repo and lacks current commits. User decision needed: provision a proper VM checkout, or bless Mac runs + CI as the verifier for this repo.
 - Untracked `DESIGN.md`, `agent/` and `mutants.out.old/` in the repo root: DELETED 2026-12-02 at the user's request ("extra folders"). Treat such stray untracked root files as deletable clutter, not peer-session work.
 
