@@ -22,7 +22,9 @@ use ports::claim_domain::identity_link::{
     bio_proves, handles_to_resolve, resolution_of, GithubObservation, HandleResolution,
     SocialAccount, SocialRead,
 };
-use ports::{GithubAccountProfile, GithubError, GithubPort, IdentityLookupError, IdentityLookupPort};
+use ports::{
+    GithubAccountProfile, GithubError, GithubPort, IdentityLookupError, IdentityLookupPort,
+};
 
 use crate::http::App;
 

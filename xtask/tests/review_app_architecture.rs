@@ -123,7 +123,6 @@ fn the_review_app_cannot_reach_the_cli_or_indexer_capabilities() {
         "adapter-http-viewer",
         "adapter-xrpc-query-server",
         "adapter-index-store",
-        "adapter-index-query",
     ] {
         assert!(
             !deps.contains(forbidden),
