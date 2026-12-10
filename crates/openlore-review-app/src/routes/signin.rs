@@ -290,21 +290,48 @@ pub(crate) async fn handle(app: &Arc<App>, route: PageRoute, request: &PageReque
         PageRoute::RetractPreview => retract::retract_preview(app, request).await,
         PageRoute::Search => search::search(app, request).await,
         PageRoute::McpGuide => {
-            let viewer = current_session(app, request).map(|(_, s)| (s.owner_did, s.handle));
-            let (did, handle) = match &viewer {
-                Some((d, h)) => (Some(d.as_str()), Some(h.as_str())),
-                None => (None, None),
+            let viewer = current_session(app, request);
+            let csrf = viewer.as_ref().map(|(cookie, _)| csrf_token_for(cookie));
+            let (did, handle, nav) = match (&viewer, &csrf) {
+                (Some((_, s)), Some(csrf_token)) => (
+                    Some(s.owner_did.as_str()),
+                    Some(s.handle.as_str()),
+                    views::NavChrome::SignedIn {
+                        handle: &s.handle,
+                        csrf_token,
+                        current: Some(views::NavSection::Mcp),
+                    },
+                ),
+                _ => (
+                    None,
+                    None,
+                    views::NavChrome::Public {
+                        current: Some(views::NavSection::Mcp),
+                    },
+                ),
             };
-            Reply::page(StatusCode::OK, views::mcp_guide_page(did, handle))
+            Reply::page(
+                StatusCode::OK,
+                views::mcp_guide_page_with_nav(did, handle, nav),
+            )
         }
         PageRoute::Profile => {
-            let viewer = current_session(app, request).map(|(_, session)| session.owner_did);
+            let viewer = current_session(app, request);
+            let csrf = viewer.as_ref().map(|(cookie, _)| csrf_token_for(cookie));
+            let viewer_session = match (&viewer, &csrf) {
+                (Some((_, session)), Some(csrf_token)) => Some(profile::ProfileViewer {
+                    did: &session.owner_did,
+                    handle: &session.handle,
+                    csrf_token,
+                }),
+                _ => None,
+            };
             let ports = profile::ProfilePorts {
                 identity: app.identity.as_ref(),
                 repos: app.repo_listing.as_ref(),
                 github: app.github.as_ref(),
             };
-            profile::profile(ports, &request.path, viewer.as_deref()).await
+            profile::profile(ports, &request.path, viewer_session).await
         }
     }
 }

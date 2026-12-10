@@ -1205,3 +1205,43 @@ fn add_repo_form_is_on_the_review_front_page() {
         assert!(html.contains(&expected), "missing {expected}: {html}");
     }
 }
+
+/// ADR-011 (Slice N1): signed-in pages render the Canzan `global-nav` with
+/// direct profile link (`/@{handle}`) + Sign out, and the persistent left
+/// `workspace-nav` containing the 7 always-available user operations with one
+/// active item.
+#[test]
+fn signed_in_pages_render_top_nav_with_profile_link_and_left_workspace_nav() {
+    let html = verified_queue(None, &[], Tally::default(), None);
+    for expected in [
+        r#"<header class="global-nav">"#,
+        r#"href="/@priyaraman.bsky.social""#,
+        r#"action="/signout""#,
+        r#"<nav class="workspace-nav" aria-label="Workspace">"#,
+        r#"href="/review""#,
+        r#"href="/repos""#,
+        r#"href="/claims/new""#,
+        r#"href="/github""#,
+        r#"href="/search""#,
+        r#"href="/mcp""#,
+        r#"href="/settings""#,
+    ] {
+        assert!(html.contains(expected), "missing {expected}: {html}");
+    }
+    assert_eq!(
+        html.matches(r#"aria-current="page""#).count(),
+        1,
+        "exactly one active nav item on /review: {html}"
+    );
+}
+
+/// ADR-011 (Slice N1): public pages render `global-nav` with Sign in and never
+/// render the signed-in `workspace-nav` or `/signout`.
+#[test]
+fn public_pages_never_render_workspace_nav_or_signout() {
+    let html = landing_page(PermissionMode::Granular, None);
+    assert!(html.contains(r#"<header class="global-nav">"#), "{html}");
+    assert!(html.contains("Sign in"), "{html}");
+    assert!(!html.contains("workspace-nav"), "{html}");
+    assert!(!html.contains(r#"action="/signout""#), "{html}");
+}

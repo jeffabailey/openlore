@@ -658,15 +658,21 @@ pub(crate) async fn github_page(
 ) -> Reply {
     let active_links = published_links(app, &session.owner_did).await;
     let accounts = listed_accounts(app, &session.owner_did);
+    let csrf = csrf_token_for(cookie_value);
     Reply::page(
         StatusCode::OK,
-        views::github_accounts_page(
+        views::github_accounts_page_with_nav(
             &session.owner_did,
-            &csrf_token_for(cookie_value),
+            &csrf,
             notice,
             &accounts,
             &active_links,
             app.github_oauth.is_some(),
+            views::NavChrome::SignedIn {
+                handle: &session.handle,
+                csrf_token: &csrf,
+                current: Some(views::NavSection::Github),
+            },
         ),
     )
 }

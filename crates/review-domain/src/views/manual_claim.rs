@@ -28,9 +28,22 @@ pub struct ManualClaimComposeView<'a> {
 }
 
 pub fn manual_claim_compose_page(view: &ManualClaimComposeView<'_>) -> String {
+    manual_claim_compose_page_with_nav(
+        view,
+        NavChrome::Public {
+            current: Some(NavSection::NewClaim),
+        },
+    )
+}
+
+pub fn manual_claim_compose_page_with_nav(
+    view: &ManualClaimComposeView<'_>,
+    nav: NavChrome<'_>,
+) -> String {
     let choices = philosophy_choices(view.object);
-    page(
+    page_with_nav(
         "Author a claim",
+        nav,
         html! {
             h1 { "Author a claim" }
             p { (MANUAL_CLAIM_FRAMING) }
@@ -67,8 +80,21 @@ pub struct ManualClaimPreviewView<'a> {
 }
 
 pub fn manual_claim_preview_page(view: &ManualClaimPreviewView<'_>) -> String {
-    page(
+    manual_claim_preview_page_with_nav(
+        view,
+        NavChrome::Public {
+            current: Some(NavSection::NewClaim),
+        },
+    )
+}
+
+pub fn manual_claim_preview_page_with_nav(
+    view: &ManualClaimPreviewView<'_>,
+    nav: NavChrome<'_>,
+) -> String {
+    page_with_nav(
         "Preview claim",
+        nav,
         html! {
             h1 { "Preview claim" }
             p { (claim_headline(&view.plan.claim().subject, &view.plan.claim().object)) }

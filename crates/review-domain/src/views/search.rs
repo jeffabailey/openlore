@@ -38,8 +38,19 @@ pub struct SearchPageView<'a> {
 }
 
 pub fn search_page(view: &SearchPageView<'_>) -> String {
-    page(
+    search_page_with_nav(
+        view,
+        NavChrome::Public {
+            current: Some(NavSection::Search),
+        },
+    )
+}
+
+/// Network search page with explicit navigation chrome (ADR-011).
+pub fn search_page_with_nav(view: &SearchPageView<'_>, nav: NavChrome<'_>) -> String {
+    page_with_nav(
         "Search claims",
+        nav,
         html! {
             h1 { "Search network claims" }
             form method="get" action=(SEARCH_PATH) {

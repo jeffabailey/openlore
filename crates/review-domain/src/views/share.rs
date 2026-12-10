@@ -44,8 +44,24 @@ pub fn share_preview_page_listing(
     view: &SharePreview<'_>,
     not_counted: &[PublishedClaim],
 ) -> String {
-    page(
+    share_preview_page_listing_with_nav(
+        view,
+        not_counted,
+        NavChrome::Public {
+            current: Some(NavSection::Share),
+        },
+    )
+}
+
+/// Share preview page with explicit navigation chrome (ADR-011).
+pub fn share_preview_page_listing_with_nav(
+    view: &SharePreview<'_>,
+    not_counted: &[PublishedClaim],
+    nav: NavChrome<'_>,
+) -> String {
+    page_with_nav(
         "Share on Bluesky",
+        nav,
         html! {
             h1 { "Share on Bluesky" }
             @if let Some(notice) = view.notice {

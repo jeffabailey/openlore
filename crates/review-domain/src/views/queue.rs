@@ -754,8 +754,13 @@ pub fn review_page_naming_skips(view: &QueueView<'_>, skipped: &[SkippedScanRepo
 
 /// The review queue with what its latest scan adds ([`ScanDetails`]).
 pub fn review_page_of_scan(view: &QueueView<'_>, details: &ScanDetails<'_>) -> String {
-    page(
+    page_with_nav(
         "Your review queue",
+        NavChrome::SignedIn {
+            handle: view.handle,
+            csrf_token: view.csrf_token,
+            current: Some(NavSection::Queue),
+        },
         html! {
             p { "Signed in as @" (view.handle) }
             (add_repo_form(view.csrf_token))
@@ -793,12 +798,6 @@ pub fn review_page_of_scan(view: &QueueView<'_>, details: &ScanDetails<'_>) -> S
                     (verified_queue(QueueHead::Account { login }, view, details))
                 }
             }
-            form method="post" action="/signout" {
-                (csrf_field(view.csrf_token))
-                button type="submit" { (SIGN_OUT_LABEL) }
-            }
-            p { (choose_repos_link()) }
-            p { a href="/settings" { "Settings" } }
         },
     )
 }

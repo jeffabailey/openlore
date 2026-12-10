@@ -312,8 +312,19 @@ fn counted(n: usize, one: &str, many: &str) -> String {
 
 /// The choose-repos page.
 pub fn repos_page(view: &ReposView<'_>) -> String {
-    page(
+    repos_page_with_nav(
+        view,
+        NavChrome::Public {
+            current: Some(NavSection::Repos),
+        },
+    )
+}
+
+/// The choose-repos page with explicit navigation chrome (ADR-011).
+pub fn repos_page_with_nav(view: &ReposView<'_>, nav: NavChrome<'_>) -> String {
+    page_with_nav(
         CHOOSE_REPOS_LABEL,
+        nav,
         html! {
             h1 { (CHOOSE_REPOS_LABEL) }
             @match &view.notice {

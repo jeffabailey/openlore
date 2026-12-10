@@ -100,8 +100,24 @@ pub fn mcp_usage_section(owner_did: Option<&str>, handle: Option<&str>) -> Marku
 
 /// Public guide page (`GET /mcp`).
 pub fn mcp_guide_page(owner_did: Option<&str>, handle: Option<&str>) -> String {
-    page(
+    mcp_guide_page_with_nav(
+        owner_did,
+        handle,
+        NavChrome::Public {
+            current: Some(NavSection::Mcp),
+        },
+    )
+}
+
+/// MCP guide page with explicit navigation chrome (ADR-011).
+pub fn mcp_guide_page_with_nav(
+    owner_did: Option<&str>,
+    handle: Option<&str>,
+    nav: NavChrome<'_>,
+) -> String {
+    page_with_nav(
         "Use with MCP",
+        nav,
         html! {
             h1 { "OpenLore MCP Server Guide" }
             (mcp_usage_section(owner_did, handle))

@@ -30,11 +30,20 @@ pub(crate) struct ProfilePorts<'a> {
     pub(crate) github: &'a dyn GithubPort,
 }
 
-/// The profile named by `path` (`/@<segment>`), as seen by `viewer_did`.
+/// Signed-in viewer context passed to the public profile so it can render the
+/// top/left nav chrome without touching `review-store` (ADR-011, I-BRA-5).
+#[derive(Clone, Copy)]
+pub(crate) struct ProfileViewer<'a> {
+    pub(crate) did: &'a str,
+    pub(crate) handle: &'a str,
+    pub(crate) csrf_token: &'a str,
+}
+
+/// The profile named by `path` (`/@<segment>`), as seen by `viewer`.
 pub(crate) async fn profile(
     ports: ProfilePorts<'_>,
     path: &str,
-    viewer_did: Option<&str>,
+    viewer: Option<ProfileViewer<'_>>,
 ) -> Reply {
     let segment = path.strip_prefix("/@").unwrap_or_default();
     let Some(subject) = profile_subject(segment) else {
@@ -57,18 +66,36 @@ pub(crate) async fn profile(
                 ProfileContent::Claims(_) => StatusCode::OK,
                 _ => StatusCode::SERVICE_UNAVAILABLE,
             };
+            let viewer_is_owner = viewer.is_some_and(|v| v.did == identity.did.as_str());
+            let nav = match viewer {
+                Some(v) => views::NavChrome::SignedIn {
+                    handle: v.handle,
+                    csrf_token: v.csrf_token,
+                    current: viewer_is_owner.then_some(views::NavSection::Profile),
+                },
+                None => views::NavChrome::Public { current: None },
+            };
             page(
                 status,
                 &identity.verified_handle,
                 &identity.did,
-                viewer_did == Some(identity.did.as_str()),
+                viewer_is_owner,
                 &content,
                 &authorities,
+                nav,
             )
         }
         Err(IdentityLookupError::NotFound) => not_found(),
         Err(IdentityLookupError::Unavailable { .. }) => {
             let empty = BTreeMap::new();
+            let nav = match viewer {
+                Some(v) => views::NavChrome::SignedIn {
+                    handle: v.handle,
+                    csrf_token: v.csrf_token,
+                    current: None,
+                },
+                None => views::NavChrome::Public { current: None },
+            };
             page(
                 StatusCode::SERVICE_UNAVAILABLE,
                 segment,
@@ -76,6 +103,7 @@ pub(crate) async fn profile(
                 false,
                 &ProfileContent::DirectoryUnreachable,
                 &empty,
+                nav,
             )
         }
     }
@@ -163,16 +191,20 @@ fn page(
     viewer_is_owner: bool,
     content: &ProfileContent,
     authorities: &BTreeMap<String, ClaimAuthority>,
+    nav: views::NavChrome<'_>,
 ) -> Reply {
     Reply::page(
         status,
-        views::profile_page(&ProfileView {
-            handle,
-            owner_did,
-            viewer_is_owner,
-            content,
-            authorities,
-        }),
+        views::profile_page_with_nav(
+            &ProfileView {
+                handle,
+                owner_did,
+                viewer_is_owner,
+                content,
+                authorities,
+            },
+            nav,
+        ),
     )
 }
 

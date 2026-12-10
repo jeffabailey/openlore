@@ -213,18 +213,30 @@ fn preview(
     notice: Option<&str>,
     not_counted: &[PublishedClaim],
 ) -> Reply {
+    let path = profile_path(plan);
+    let nav = match path.strip_prefix("/@") {
+        Some(handle) if !handle.is_empty() => views::NavChrome::SignedIn {
+            handle,
+            csrf_token: state.csrf_token,
+            current: Some(views::NavSection::Share),
+        },
+        _ => views::NavChrome::Public {
+            current: Some(views::NavSection::Share),
+        },
+    };
     Reply::page(
         status,
-        views::share_preview_page_listing(
+        views::share_preview_page_listing_with_nav(
             &SharePreview {
                 plan_id: state.plan_id,
                 csrf_token: state.csrf_token,
                 text: state.text,
                 profile_url: plan.profile_url(),
-                profile_path: &profile_path(plan),
+                profile_path: &path,
                 notice,
             },
             not_counted,
+            nav,
         ),
     )
 }

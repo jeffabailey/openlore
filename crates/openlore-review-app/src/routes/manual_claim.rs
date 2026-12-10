@@ -29,19 +29,27 @@ const INVALID_CONFIDENCE_NOTICE: &str = "Enter a number from 0.00 to 1.00.";
 
 /// `GET /claims/new`: compose a manual claim.
 pub(crate) fn new_claim_form(app: &App, request: &PageRequest) -> Reply {
-    let Some((cookie, _)) = current_session(app, request) else {
+    let Some((cookie, session)) = current_session(app, request) else {
         return to_landing();
     };
+    let csrf = csrf_token_for(&cookie);
     Reply::page(
         StatusCode::OK,
-        views::manual_claim_compose_page(&ManualClaimComposeView {
-            subject: "",
-            object: "org.openlore.philosophy.test-driven",
-            confidence: "0.75",
-            evidence: "",
-            notice: None,
-            csrf_token: &csrf_token_for(&cookie),
-        }),
+        views::manual_claim_compose_page_with_nav(
+            &ManualClaimComposeView {
+                subject: "",
+                object: "org.openlore.philosophy.test-driven",
+                confidence: "0.75",
+                evidence: "",
+                notice: None,
+                csrf_token: &csrf,
+            },
+            views::NavChrome::SignedIn {
+                handle: &session.handle,
+                csrf_token: &csrf,
+                current: Some(views::NavSection::NewClaim),
+            },
+        ),
     )
 }
 
@@ -53,6 +61,11 @@ pub(crate) async fn preview_manual_claim(app: &App, request: &PageRequest) -> Re
         Err(refused) => return refused,
     };
     let csrf = csrf_token_for(&cookie);
+    let nav = views::NavChrome::SignedIn {
+        handle: &session.handle,
+        csrf_token: &csrf,
+        current: Some(views::NavSection::NewClaim),
+    };
     let subject = field(&request.form, "subject").unwrap_or_default();
     let subject = subject.trim();
     let object = field(&request.form, "object").unwrap_or_default();
@@ -62,27 +75,33 @@ pub(crate) async fn preview_manual_claim(app: &App, request: &PageRequest) -> Re
     if subject.is_empty() || object.is_empty() {
         return Reply::page(
             StatusCode::UNPROCESSABLE_ENTITY,
-            views::manual_claim_compose_page(&ManualClaimComposeView {
-                subject,
-                object,
-                confidence: &confidence_raw,
-                evidence: &evidence_raw,
-                notice: Some(INVALID_SUBJECT_NOTICE),
-                csrf_token: &csrf,
-            }),
+            views::manual_claim_compose_page_with_nav(
+                &ManualClaimComposeView {
+                    subject,
+                    object,
+                    confidence: &confidence_raw,
+                    evidence: &evidence_raw,
+                    notice: Some(INVALID_SUBJECT_NOTICE),
+                    csrf_token: &csrf,
+                },
+                nav,
+            ),
         );
     }
     let Ok(confidence_bp) = parse_confidence(&confidence_raw) else {
         return Reply::page(
             StatusCode::UNPROCESSABLE_ENTITY,
-            views::manual_claim_compose_page(&ManualClaimComposeView {
-                subject,
-                object,
-                confidence: &confidence_raw,
-                evidence: &evidence_raw,
-                notice: Some(INVALID_CONFIDENCE_NOTICE),
-                csrf_token: &csrf,
-            }),
+            views::manual_claim_compose_page_with_nav(
+                &ManualClaimComposeView {
+                    subject,
+                    object,
+                    confidence: &confidence_raw,
+                    evidence: &evidence_raw,
+                    notice: Some(INVALID_CONFIDENCE_NOTICE),
+                    csrf_token: &csrf,
+                },
+                nav,
+            ),
         );
     };
     let permit = match obtain_permit(app, &session.owner_did, subject).await {
@@ -107,14 +126,17 @@ pub(crate) async fn preview_manual_claim(app: &App, request: &PageRequest) -> Re
     let Ok(plan) = publish_plan(&permit, &draft, &rfc3339_utc(now)) else {
         return Reply::page(
             StatusCode::UNPROCESSABLE_ENTITY,
-            views::manual_claim_compose_page(&ManualClaimComposeView {
-                subject,
-                object,
-                confidence: &confidence_raw,
-                evidence: &evidence_raw,
-                notice: Some(INVALID_SUBJECT_NOTICE),
-                csrf_token: &csrf,
-            }),
+            views::manual_claim_compose_page_with_nav(
+                &ManualClaimComposeView {
+                    subject,
+                    object,
+                    confidence: &confidence_raw,
+                    evidence: &evidence_raw,
+                    notice: Some(INVALID_SUBJECT_NOTICE),
+                    csrf_token: &csrf,
+                },
+                nav,
+            ),
         );
     };
     if app
@@ -124,22 +146,28 @@ pub(crate) async fn preview_manual_claim(app: &App, request: &PageRequest) -> Re
     {
         return Reply::page(
             StatusCode::SERVICE_UNAVAILABLE,
-            views::manual_claim_compose_page(&ManualClaimComposeView {
-                subject,
-                object,
-                confidence: &confidence_raw,
-                evidence: &evidence_raw,
-                notice: Some("Could not prepare preview right now. Nothing was published."),
-                csrf_token: &csrf,
-            }),
+            views::manual_claim_compose_page_with_nav(
+                &ManualClaimComposeView {
+                    subject,
+                    object,
+                    confidence: &confidence_raw,
+                    evidence: &evidence_raw,
+                    notice: Some("Could not prepare preview right now. Nothing was published."),
+                    csrf_token: &csrf,
+                },
+                nav,
+            ),
         );
     }
     Reply::page(
         StatusCode::OK,
-        views::manual_claim_preview_page(&ManualClaimPreviewView {
-            plan: &plan,
-            csrf_token: &csrf,
-        }),
+        views::manual_claim_preview_page_with_nav(
+            &ManualClaimPreviewView {
+                plan: &plan,
+                csrf_token: &csrf,
+            },
+            nav,
+        ),
     )
 }
 

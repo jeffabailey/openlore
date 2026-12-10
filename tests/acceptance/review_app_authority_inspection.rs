@@ -147,3 +147,72 @@ fn public_profile_shows_indeterminate_when_github_is_unavailable_without_hiding_
         reader.page.text()
     );
 }
+
+/// ```gherkin
+/// Scenario: Signed-in nav links to public profile showing owned repos and distinct philosophies (ADR-011)
+///   Given Priya published an owner-verified claim about github:priyaraman/tidepool
+///   When Priya opens /review while signed in
+///   Then the top nav links directly to /@priyaraman.bsky.social and the left nav holds user operations
+///   And when an anonymous reader opens /@priyaraman.bsky.social
+///   Then the public profile displays "Repos owned" with priyaraman/tidepool and "Philosophies surfaced" with dependency-pinning
+///   And the anonymous page does not render the signed-in workspace-nav
+/// ```
+#[test]
+fn signed_in_top_and_left_nav_reach_public_profile_with_owned_repos_and_philosophies() {
+    let world = ReviewWorld::new();
+    let mut priya = given_published(
+        &world,
+        Persona::Priya,
+        &[priya::TIDEPOOL_DEPENDENCY_PINNING],
+    );
+
+    priya.open("/review");
+    assert_eq!(priya.page.status, 200);
+    assert!(
+        priya.page.html.contains(r#"class="global-nav""#),
+        "WHAT: /review missing top global-nav.\nHTML:\n{}",
+        priya.page.html
+    );
+    assert!(
+        priya
+            .page
+            .html
+            .contains(&format!(r#"href="/@{}""#, Persona::Priya.handle())),
+        "WHAT: top nav missing link to Priya's public profile.\nHTML:\n{}",
+        priya.page.html
+    );
+    assert!(
+        priya.page.html.contains(r#"class="workspace-nav""#),
+        "WHAT: /review missing left workspace-nav.\nHTML:\n{}",
+        priya.page.html
+    );
+
+    let mut reader = world.browser();
+    when_opens_profile(&mut reader, Persona::Priya);
+    assert_eq!(reader.page.status, 200);
+    assert!(
+        reader.page.shows("Repos owned"),
+        "WHAT: public profile missing \"Repos owned\" summary.\nPage:\n{}",
+        reader.page.text()
+    );
+    assert!(
+        reader.page.shows("priyaraman/tidepool"),
+        "WHAT: public profile missing owned repo priyaraman/tidepool.\nPage:\n{}",
+        reader.page.text()
+    );
+    assert!(
+        reader.page.shows("Philosophies surfaced"),
+        "WHAT: public profile missing \"Philosophies surfaced\" summary.\nPage:\n{}",
+        reader.page.text()
+    );
+    assert!(
+        reader.page.shows("dependency-pinning"),
+        "WHAT: public profile missing surfaced philosophy dependency-pinning.\nPage:\n{}",
+        reader.page.text()
+    );
+    assert!(
+        !reader.page.html.contains(r#"class="workspace-nav""#),
+        "WHAT: anonymous public profile should not render signed-in workspace-nav.\nHTML:\n{}",
+        reader.page.html
+    );
+}

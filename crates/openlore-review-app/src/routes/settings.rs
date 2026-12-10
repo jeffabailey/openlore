@@ -19,7 +19,18 @@ use crate::wiring::{emit, Counted, LogEvent};
 /// `GET /settings`.
 pub(crate) fn settings(app: &App, request: &PageRequest) -> Reply {
     match current_session(app, request) {
-        Some((_, session)) => page(views::settings_page(&session.handle, &session.owner_did)),
+        Some((cookie_value, session)) => {
+            let csrf = csrf_token_for(&cookie_value);
+            page(views::settings_page_with_nav(
+                &session.handle,
+                &session.owner_did,
+                views::NavChrome::SignedIn {
+                    handle: &session.handle,
+                    csrf_token: &csrf,
+                    current: Some(views::NavSection::Settings),
+                },
+            ))
+        }
         None => to_landing(),
     }
 }
@@ -27,7 +38,17 @@ pub(crate) fn settings(app: &App, request: &PageRequest) -> Reply {
 /// `GET /settings/forget`: what is deleted and what is kept. Deletes nothing.
 pub(crate) fn forget_me_preview(app: &App, request: &PageRequest) -> Reply {
     match current_session(app, request) {
-        Some((cookie_value, _)) => page(views::forget_me_page(&csrf_token_for(&cookie_value))),
+        Some((cookie_value, session)) => {
+            let csrf = csrf_token_for(&cookie_value);
+            page(views::forget_me_page_with_nav(
+                &csrf,
+                views::NavChrome::SignedIn {
+                    handle: &session.handle,
+                    csrf_token: &csrf,
+                    current: Some(views::NavSection::Settings),
+                },
+            ))
+        }
         None => to_landing(),
     }
 }

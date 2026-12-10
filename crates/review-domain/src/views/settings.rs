@@ -16,8 +16,20 @@ pub const FORGET_ME_NOTICE: &str = "This deletes your pending suggestions, decli
 
 /// Settings: who is signed in, MCP setup, and the way out.
 pub fn settings_page(handle: &str, owner_did: &str) -> String {
-    page(
+    settings_page_with_nav(
+        handle,
+        owner_did,
+        NavChrome::Public {
+            current: Some(NavSection::Settings),
+        },
+    )
+}
+
+/// Settings page with explicit navigation chrome (ADR-011).
+pub fn settings_page_with_nav(handle: &str, owner_did: &str, nav: NavChrome<'_>) -> String {
+    page_with_nav(
         "Settings",
+        nav,
         html! {
             h1 { "Settings" }
             p { "Signed in as @" (handle) }
@@ -38,8 +50,19 @@ pub fn settings_page(handle: &str, owner_did: &str) -> String {
 /// The forget-me confirmation (AC-012.1, AC-012.4): what is deleted, what is
 /// kept, and the one button that does it. Nothing is deleted here.
 pub fn forget_me_page(csrf_token: &str) -> String {
-    page(
+    forget_me_page_with_nav(
+        csrf_token,
+        NavChrome::Public {
+            current: Some(NavSection::Settings),
+        },
+    )
+}
+
+/// Forget-me confirmation with explicit navigation chrome (ADR-011).
+pub fn forget_me_page_with_nav(csrf_token: &str, nav: NavChrome<'_>) -> String {
+    page_with_nav(
         "Disconnect and forget me?",
+        nav,
         html! {
             h1 { "Disconnect and forget me?" }
             p { strong { (FORGET_ME_NOTICE) } }

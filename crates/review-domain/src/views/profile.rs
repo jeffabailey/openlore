@@ -1,6 +1,6 @@
 //! The public profile (US-BRA-007): published claims only, read live.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use maud::{html, Markup};
 
@@ -97,10 +97,85 @@ fn profile_card(
     }
 }
 
+/// Pure public profile summary derived strictly from live PDS claims and
+/// public `ClaimAuthority` (ADR-011, preserving I-BRA-5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfileSummary<'a> {
+    /// Distinct `owner/name` repos from published claims whose authority is
+    /// `OwnerVerified`, sorted deterministically.
+    pub owned_repos: Vec<&'a str>,
+    /// Distinct philosophy slugs across all published claims on the profile,
+    /// sorted deterministically.
+    pub philosophies: Vec<&'a str>,
+}
+
+impl<'a> ProfileSummary<'a> {
+    pub fn from_claims(
+        claims: &'a [PublishedClaim],
+        authorities: &BTreeMap<String, ClaimAuthority>,
+    ) -> Self {
+        let mut owned_repos = BTreeSet::new();
+        let mut philosophies = BTreeSet::new();
+        for claim in claims {
+            philosophies.insert(philosophy_slug(&claim.object));
+            if claim.subject.starts_with("github:")
+                && authorities.get(&claim.subject).copied() == Some(ClaimAuthority::OwnerVerified)
+            {
+                owned_repos.insert(repo_path(&claim.subject));
+            }
+        }
+        Self {
+            owned_repos: owned_repos.into_iter().collect(),
+            philosophies: philosophies.into_iter().collect(),
+        }
+    }
+}
+
+fn profile_summary_section(summary: &ProfileSummary<'_>) -> Markup {
+    html! {
+        section class="profile-summary" aria-label="Profile summary" {
+            div class="summary-card" {
+                h2 {
+                    "Repos owned "
+                    span class="summary-count" { "(" (summary.owned_repos.len()) ")" }
+                }
+                @if summary.owned_repos.is_empty() {
+                    p { "No verified GitHub repos yet." }
+                } @else {
+                    ul {
+                        @for repo in &summary.owned_repos {
+                            li {
+                                a href=(format!("https://github.com/{repo}/")) { (repo) }
+                            }
+                        }
+                    }
+                }
+            }
+            div class="summary-card" {
+                h2 {
+                    "Philosophies surfaced "
+                    span class="summary-count" { "(" (summary.philosophies.len()) ")" }
+                }
+                ul class="chip-list" {
+                    @for slug in &summary.philosophies {
+                        li { (slug) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// The public profile (US-BRA-007): only what the PDS holds as published.
 pub fn profile_page(view: &ProfileView<'_>) -> String {
-    page(
+    profile_page_with_nav(view, NavChrome::Public { current: None })
+}
+
+/// The public profile with explicit navigation chrome (ADR-011).
+pub fn profile_page_with_nav(view: &ProfileView<'_>, nav: NavChrome<'_>) -> String {
+    page_with_nav(
         &format!("@{}", view.handle),
+        nav,
         html! {
             h1 { "@" (view.handle) }
             @match view.content {
@@ -113,6 +188,7 @@ pub fn profile_page(view: &ProfileView<'_>) -> String {
                     }
                 },
                 ProfileContent::Claims(claims) => {
+                    (profile_summary_section(&ProfileSummary::from_claims(claims, view.authorities)))
                     @for claim in claims {
                         (profile_card(
                             claim,
@@ -200,6 +276,75 @@ mod tests {
             });
             assert!(html.contains(notice));
             assert!(!html.contains("<article>"));
+            assert!(!html.contains("profile-summary"));
         }
+    }
+
+    /// ADR-011 (Slice N2): public profile summary lists only `OwnerVerified`
+    /// GitHub repos under "Repos owned" and deduplicates distinct philosophy
+    /// slugs across all published claims.
+    #[test]
+    fn profile_summary_lists_only_owner_verified_repos_and_deduplicates_philosophies() {
+        let claims = vec![
+            PublishedClaim {
+                subject: "github:priyaraman/tidepool".to_string(),
+                object: "org.openlore.philosophy.test-driven".to_string(),
+                confidence_bp: 8000,
+                rkey: "r1".to_string(),
+            },
+            PublishedClaim {
+                subject: "github:priyaraman/tidepool".to_string(),
+                object: "org.openlore.philosophy.memory-safety".to_string(),
+                confidence_bp: 7000,
+                rkey: "r2".to_string(),
+            },
+            PublishedClaim {
+                subject: "github:other/unowned".to_string(),
+                object: "org.openlore.philosophy.test-driven".to_string(),
+                confidence_bp: 6000,
+                rkey: "r3".to_string(),
+            },
+            PublishedClaim {
+                subject: "github:priyaraman/unreachable".to_string(),
+                object: "org.openlore.philosophy.dependency-pinning".to_string(),
+                confidence_bp: 5000,
+                rkey: "r4".to_string(),
+            },
+        ];
+        let mut authorities = BTreeMap::new();
+        authorities.insert(
+            "github:priyaraman/tidepool".to_string(),
+            ClaimAuthority::OwnerVerified,
+        );
+        authorities.insert(
+            "github:other/unowned".to_string(),
+            ClaimAuthority::UnverifiedByOwner,
+        );
+        authorities.insert(
+            "github:priyaraman/unreachable".to_string(),
+            ClaimAuthority::Indeterminate,
+        );
+
+        let summary = ProfileSummary::from_claims(&claims, &authorities);
+        assert_eq!(summary.owned_repos, vec!["priyaraman/tidepool"]);
+        assert_eq!(
+            summary.philosophies,
+            vec!["dependency-pinning", "memory-safety", "test-driven"]
+        );
+
+        let content = ProfileContent::Claims(claims);
+        let html = profile_page(&ProfileView {
+            handle: "priyaraman.bsky.social",
+            owner_did: "did:plc:priya",
+            viewer_is_owner: false,
+            content: &content,
+            authorities: &authorities,
+        });
+        assert!(html.contains(r#"class="profile-summary""#), "{html}");
+        assert!(html.contains("Repos owned"), "{html}");
+        assert!(html.contains("Philosophies surfaced"), "{html}");
+        assert!(html.contains("dependency-pinning"), "{html}");
+        assert!(html.contains("memory-safety"), "{html}");
+        assert!(html.contains("test-driven"), "{html}");
     }
 }

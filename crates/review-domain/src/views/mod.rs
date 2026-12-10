@@ -58,8 +58,106 @@ const BACK_TO_QUEUE: &str = "Back to your review queue";
 /// The link text back to the owner's own profile.
 const BACK_TO_PROFILE: &str = "Back to your profile";
 
-/// The shared page chrome. `body` is the page-specific fragment.
-fn page(title: &str, body: Markup) -> String {
+/// Active navigation destination for `aria-current="page"` (ADR-011).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NavSection {
+    Queue,
+    Repos,
+    NewClaim,
+    Github,
+    Share,
+    Search,
+    Mcp,
+    Settings,
+    Profile,
+}
+
+/// Closed navigation chrome ADT (ADR-011). Unauthenticated pages cannot render
+/// a personal profile link, a CSRF-bearing Sign out form, or the left workspace nav.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NavChrome<'a> {
+    Public {
+        current: Option<NavSection>,
+    },
+    SignedIn {
+        handle: &'a str,
+        csrf_token: &'a str,
+        current: Option<NavSection>,
+    },
+}
+
+/// The ordered signed-in user operations in the left workspace nav (ADR-011).
+/// Sharing stays on `/@{handle}` once claims are published (US-BRA-008).
+const WORKSPACE_NAV_ITEMS: [(NavSection, &str, &str); 7] = [
+    (NavSection::Queue, "/review", "Review queue"),
+    (NavSection::Repos, REPOS_PATH, CHOOSE_REPOS_LABEL),
+    (NavSection::NewClaim, NEW_CLAIM_PATH, "New claim"),
+    (NavSection::Github, "/github", "GitHub"),
+    (NavSection::Search, SEARCH_PATH, "Search"),
+    (NavSection::Mcp, MCP_GUIDE_PATH, "MCP"),
+    (NavSection::Settings, "/settings", "Settings"),
+];
+
+fn global_nav(nav: NavChrome<'_>) -> Markup {
+    let brand_href = match nav {
+        NavChrome::SignedIn { .. } => "/review",
+        NavChrome::Public { .. } => "/",
+    };
+    html! {
+        header class="global-nav" {
+            a class="brand" href=(brand_href) {
+                img src=(APP_ICON_URL) alt="" width="24" height="24";
+                strong { (APP_NAME) }
+            }
+            nav class="global-nav-actions" aria-label="Account" {
+                @match nav {
+                    NavChrome::SignedIn { handle, csrf_token, current } => {
+                        a class="profile-link"
+                            href=(format!("/@{handle}"))
+                            aria-current=[matches!(current, Some(NavSection::Profile)).then_some("page")] {
+                            "@" (handle)
+                        }
+                        form class="signout-form" method="post" action="/signout" {
+                            (csrf_field(csrf_token))
+                            button class="button-utility" type="submit" { (SIGN_OUT_LABEL) }
+                        }
+                    }
+                    NavChrome::Public { current } => {
+                        a href=(SEARCH_PATH)
+                            aria-current=[matches!(current, Some(NavSection::Search)).then_some("page")] {
+                            "Search"
+                        }
+                        a href=(MCP_GUIDE_PATH)
+                            aria-current=[matches!(current, Some(NavSection::Mcp)).then_some("page")] {
+                            "MCP"
+                        }
+                        a class="button-utility" href="/" { "Sign in" }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn workspace_nav(current: Option<NavSection>) -> Markup {
+    html! {
+        nav class="workspace-nav" aria-label="Workspace" {
+            ul {
+                @for (section, href, label) in WORKSPACE_NAV_ITEMS {
+                    li {
+                        a href=(href)
+                            aria-current=[matches!(current, Some(active) if active == section).then_some("page")] {
+                            (label)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The shared page chrome with explicit top/left navigation (ADR-011).
+pub(crate) fn page_with_nav(title: &str, nav: NavChrome<'_>, body: Markup) -> String {
     html! {
         (DOCTYPE)
         html lang="en" {
@@ -74,15 +172,27 @@ fn page(title: &str, body: Markup) -> String {
                 script src="/assets/htmx.js" defer {}
             }
             body {
-                header {
-                    img src=(APP_ICON_URL) alt="" width="32" height="32";
-                    strong { (APP_NAME) }
+                (global_nav(nav))
+                @match nav {
+                    NavChrome::SignedIn { current, .. } => {
+                        div class="app-shell" {
+                            (workspace_nav(current))
+                            main { (body) }
+                        }
+                    }
+                    NavChrome::Public { .. } => {
+                        main { (body) }
+                    }
                 }
-                main { (body) }
             }
         }
     }
     .into_string()
+}
+
+/// The shared page chrome for public or standalone pages.
+fn page(title: &str, body: Markup) -> String {
+    page_with_nav(title, NavChrome::Public { current: None }, body)
 }
 
 /// The hidden anti-forgery field every state-changing form carries.

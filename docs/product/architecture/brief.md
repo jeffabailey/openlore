@@ -1531,6 +1531,8 @@ C4Container
   ADR-084, ADR-085
 - Owner-only signing (DESIGN, accepted): `docs/feature/owner-only-signing/design/`; ADR-086,
   ADR-087
-- UI/CLI core journey parity, review-app XRPC search, and authenticated MCP server (DESIGN, proposed 2026-12-09):
+- UI/CLI core journey parity, review-app XRPC search, and authenticated MCP server (DESIGN, delivered 2026-12-09):
   `docs/product/architecture/ADR-008.md`, `ADR-009.md`, `ADR-010.md`;
   formal model `docs/architecture/models/parity_and_mcp_authority.qnt` + `.receipts.txt`
+- Review-app navigation shell (top `global-nav` + signed-in left nav) and public profile summary (DESIGN, accepted 2026-12-10):
+  `docs/product/architecture/ADR-011.md` (aligned with `DESIGN.md`; preserves `I-BRA-5`)

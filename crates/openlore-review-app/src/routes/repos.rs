@@ -366,12 +366,19 @@ pub(crate) fn repos_page(
     };
     Reply::page(
         status,
-        views::repos_page(&ReposView {
-            csrf_token,
-            accounts: sections,
-            imports: &imports,
-            chosen: chosen_total(&scope, &ids, SCAN_REPO_CAP),
-            notice,
-        }),
+        views::repos_page_with_nav(
+            &ReposView {
+                csrf_token,
+                accounts: sections,
+                imports: &imports,
+                chosen: chosen_total(&scope, &ids, SCAN_REPO_CAP),
+                notice,
+            },
+            views::NavChrome::SignedIn {
+                handle: &session.handle,
+                csrf_token,
+                current: Some(views::NavSection::Repos),
+            },
+        ),
     )
 }

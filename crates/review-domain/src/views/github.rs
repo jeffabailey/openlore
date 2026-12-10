@@ -233,6 +233,9 @@ pub fn github_step_page(
         // serves it: nothing here can offer what such a deployment cannot
         // do. The accounts page is what the app serves (ADR-003 §1).
         false,
+        NavChrome::Public {
+            current: Some(NavSection::Github),
+        },
     )
 }
 
@@ -248,6 +251,29 @@ pub fn github_accounts_page(
     active_links: &[LinkRecord],
     github_connect: bool,
 ) -> String {
+    github_accounts_page_with_nav(
+        session_did,
+        csrf_token,
+        notice,
+        accounts,
+        active_links,
+        github_connect,
+        NavChrome::Public {
+            current: Some(NavSection::Github),
+        },
+    )
+}
+
+/// The GitHub accounts page with explicit navigation chrome (ADR-011).
+pub fn github_accounts_page_with_nav(
+    session_did: &str,
+    csrf_token: &str,
+    notice: Option<(OwnershipOutcome<'_>, &str)>,
+    accounts: &[GithubLink],
+    active_links: &[LinkRecord],
+    github_connect: bool,
+    nav: NavChrome<'_>,
+) -> String {
     let verified_login = accounts
         .iter()
         .find(|account| account.verified)
@@ -260,9 +286,11 @@ pub fn github_accounts_page(
         verified_login,
         active_links,
         github_connect,
+        nav,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn github_page(
     session_did: &str,
     csrf_token: &str,
@@ -271,9 +299,11 @@ fn github_page(
     verified_login: Option<&str>,
     active_links: &[LinkRecord],
     github_connect: bool,
+    nav: NavChrome<'_>,
 ) -> String {
-    page(
+    page_with_nav(
         "Prove your GitHub account",
+        nav,
         html! {
             h1 { "Prove your GitHub account is yours" }
             @if let Some((outcome, message)) = notice {
