@@ -235,6 +235,12 @@ jobs:
           # Install the exact target so every cell builds via `--target` — native
           # for 3 cells, cross (arm64→x86_64 macOS) for x86_64-apple-darwin.
           targets: ${{ matrix.triple }}
+      - name: Ensure pinned toolchain has target ${{ matrix.triple }}
+        shell: bash
+        # rust-toolchain.toml pins the exact channel cargo uses; dtolnay/rust-toolchain@stable
+        # installs targets onto `stable`, not the pinned toolchain. Running `rustup target add`
+        # inside the repo installs the target into the active rust-toolchain.toml toolchain.
+        run: rustup target add ${{ matrix.triple }}
       - uses: Swatinem/rust-cache@v2
         with:
           key: release-${{ matrix.triple }}
