@@ -6,3 +6,9 @@
 # openssl crate; openssl-probe only reads cert paths). Bump the base digest and drop this line
 # once distroless ships the fix. Extended 2026-12-02: the digest was still the latest.
 CVE-2026-84782 exp:2026-12-16
+
+# libc6 2.36-9+deb12u14 in gcr.io/distroless/cc-debian12:nonroot (OUTPUT_CHARSET env handling).
+# Fixed in Debian 2.36-9+deb12u15, but distroless has not rebuilt: the pinned digest is still the
+# latest. Both containers run nonroot (65532:65532), non-setuid Rust binaries with operator-owned
+# env vars. Bump the base digest and drop this line once distroless ships the fix.
+CVE-2026-136270 exp:2026-12-24
