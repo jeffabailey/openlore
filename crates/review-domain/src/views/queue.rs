@@ -758,6 +758,7 @@ pub fn review_page_of_scan(view: &QueueView<'_>, details: &ScanDetails<'_>) -> S
         "Your review queue",
         html! {
             p { "Signed in as @" (view.handle) }
+            (add_repo_form(view.csrf_token))
             @match view.github {
                 GithubStep::NotLinked if details.imports_listed => {
                     p {

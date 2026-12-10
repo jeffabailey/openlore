@@ -341,11 +341,11 @@ pub fn repos_page(view: &ReposView<'_>) -> String {
                 }
                 None => {}
             }
+            (imports_section(view.imports, view.csrf_token))
             p { "Tick the repos your next scan reads." }
             @for account in &view.accounts {
                 (account_section(account, view.csrf_token))
             }
-            (imports_section(view.imports, view.csrf_token))
             p { (chosen_line(view.chosen)) }
             (back_to_queue())
         },
@@ -438,13 +438,15 @@ fn nothing_to_choose(list: &ChooseList, name: &str, csrf_token: &str) -> Markup 
 }
 
 /// "Add repo": name a public repo as `owner/name` or its GitHub link.
-fn add_repo_form(csrf_token: &str) -> Markup {
+pub(super) fn add_repo_form(csrf_token: &str) -> Markup {
     html! {
         form method="post" action=(IMPORTS_PATH) {
             (csrf_field(csrf_token))
             label {
                 "Add a public repo "
-                input type="text" name=(IMPORT_REPO_FIELD) placeholder="owner/name or GitHub link";
+                input type="text" name=(IMPORT_REPO_FIELD)
+                    aria-label="Add a public repo"
+                    placeholder="owner/name or GitHub link";
             }
             " "
             button type="submit" { (ADD_REPO_LABEL) }
@@ -461,6 +463,7 @@ fn imports_section(imports: &[ImportedRepo], csrf_token: &str) -> Markup {
             @if imports.is_empty() {
                 p { "Name a public repo you don't own to get private suggestions about it." }
             }
+            (add_repo_form(csrf_token))
             ul {
                 @for import in imports {
                     li {
@@ -473,7 +476,6 @@ fn imports_section(imports: &[ImportedRepo], csrf_token: &str) -> Markup {
                     }
                 }
             }
-            (add_repo_form(csrf_token))
         }
     }
 }

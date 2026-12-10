@@ -656,8 +656,8 @@ fn a_pending_suggestion_is_a_card_with_its_evidence_and_three_actions() {
     }
     assert_eq!(
         html.matches(&csrf_input()).count(),
-        6,
-        "three card forms, scan, approve selected, sign out"
+        7,
+        "add repo, three card forms, scan, approve selected, sign out"
     );
 }
 
@@ -1167,4 +1167,41 @@ fn the_nothing_to_scan_notice_links_choose_repos() {
         r#"<p role="alert">{NOTHING_TO_SCAN_MESSAGE} <a href="{REPOS_PATH}">{CHOOSE_REPOS_LABEL}</a></p>"#
     );
     assert!(html.contains(&alert), "{html}");
+}
+
+/// "Add a public repo" appears at the top of `/repos`, above the owned repo
+/// checklist, so users do not have to scroll past all owned repos to add one.
+#[test]
+fn add_repo_form_is_at_the_top_of_repos_page() {
+    let html = repos_page(&ReposView {
+        csrf_token: CSRF,
+        accounts: Vec::new(),
+        imports: &[],
+        chosen: 0,
+        notice: None,
+    });
+    let add_form_pos = html
+        .find(&format!(r#"action="{IMPORTS_PATH}""#))
+        .expect("Add a public repo form present on /repos");
+    let tick_prompt_pos = html
+        .find("Tick the repos your next scan reads.")
+        .expect("owned repo checklist intro present on /repos");
+    assert!(
+        add_form_pos < tick_prompt_pos,
+        "Add a public repo form should appear above the repo checklist: {html}"
+    );
+}
+
+/// The signed-in front page (`/review`) also exposes the "Add a public repo"
+/// form with its CSRF token and accessible label.
+#[test]
+fn add_repo_form_is_on_the_review_front_page() {
+    let html = verified_queue(None, &[], Tally::default(), None);
+    for expected in [
+        format!(r#"<form method="post" action="{IMPORTS_PATH}">"#),
+        r#"aria-label="Add a public repo""#.to_string(),
+        format!(r#"<button type="submit">{ADD_REPO_LABEL}</button>"#),
+    ] {
+        assert!(html.contains(&expected), "missing {expected}: {html}");
+    }
 }
