@@ -14,11 +14,11 @@ use std::time::Duration;
 use adapter_atproto_did::IdentityLookup;
 use adapter_atproto_ingest::AtProtoIngestAdapter;
 use adapter_atproto_oauth::{ClientKey, OAuthClientAdapter, Upstreams};
-use adapter_index_query::HttpIndexQueryAdapter;
 use adapter_github::client::{
     token_days_left, token_expiry_needs_warning, TOKEN_EXPIRATION_HEADER,
 };
 use adapter_github::{GithubAdapter, GithubIdentityOAuth};
+use adapter_index_query::HttpIndexQueryAdapter;
 use adapter_review_store::{DataKey, DuckDbCaps, ReviewStore, StoreFaults};
 #[cfg(debug_assertions)]
 use adapter_review_store::{MigrationFault, ScanWriteFault};
@@ -838,9 +838,10 @@ fn app(wired: Wired) -> App {
             "",
             wired.config.atproto_address_policy,
         )),
-        index_query: wired.config.indexer_url.map(|url| {
-            Arc::new(HttpIndexQueryAdapter::for_url(url)) as Arc<dyn IndexQueryPort>
-        }),
+        index_query: wired
+            .config
+            .indexer_url
+            .map(|url| Arc::new(HttpIndexQueryAdapter::for_url(url)) as Arc<dyn IndexQueryPort>),
         oauth: wired.oauth,
         sessions: wired.store.clone(),
         github: Arc::new(github),
