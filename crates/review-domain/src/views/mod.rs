@@ -16,6 +16,7 @@ mod github;
 mod landing;
 mod manual_claim;
 mod mcp;
+mod philosophies;
 mod profile;
 mod publish;
 mod queue;
@@ -30,6 +31,7 @@ pub use github::*;
 pub use landing::*;
 pub use manual_claim::*;
 pub use mcp::*;
+pub use philosophies::*;
 pub use profile::*;
 pub use publish::*;
 pub use queue::*;
@@ -67,6 +69,7 @@ pub enum NavSection {
     Github,
     Share,
     Search,
+    Philosophies,
     Mcp,
     Settings,
     Profile,
@@ -88,12 +91,17 @@ pub enum NavChrome<'a> {
 
 /// The ordered signed-in user operations in the left workspace nav (ADR-011).
 /// Sharing stays on `/@{handle}` once claims are published (US-BRA-008).
-const WORKSPACE_NAV_ITEMS: [(NavSection, &str, &str); 7] = [
+const WORKSPACE_NAV_ITEMS: [(NavSection, &str, &str); 8] = [
     (NavSection::Queue, "/review", "Review queue"),
     (NavSection::Repos, REPOS_PATH, CHOOSE_REPOS_LABEL),
     (NavSection::NewClaim, NEW_CLAIM_PATH, "New claim"),
     (NavSection::Github, "/github", "GitHub"),
     (NavSection::Search, SEARCH_PATH, "Search"),
+    (
+        NavSection::Philosophies,
+        PHILOSOPHIES_PATH,
+        PHILOSOPHIES_LABEL,
+    ),
     (NavSection::Mcp, MCP_GUIDE_PATH, "MCP"),
     (NavSection::Settings, "/settings", "Settings"),
 ];
@@ -126,6 +134,10 @@ fn global_nav(nav: NavChrome<'_>) -> Markup {
                         a href=(SEARCH_PATH)
                             aria-current=[matches!(current, Some(NavSection::Search)).then_some("page")] {
                             "Search"
+                        }
+                        a href=(PHILOSOPHIES_PATH)
+                            aria-current=[matches!(current, Some(NavSection::Philosophies)).then_some("page")] {
+                            (PHILOSOPHIES_LABEL)
                         }
                         a href=(MCP_GUIDE_PATH)
                             aria-current=[matches!(current, Some(NavSection::Mcp)).then_some("page")] {

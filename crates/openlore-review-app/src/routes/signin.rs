@@ -62,6 +62,7 @@ pub(crate) enum PageRoute {
     ConfirmPublishSelected,
     Profile,
     Search,
+    Philosophies,
     McpGuide,
     SharePreview,
     ConfirmShare,
@@ -128,6 +129,7 @@ pub(crate) fn page_route(method: &Method, path: &str) -> Option<PageRoute> {
         ("GET", "/settings/forget") => Some(PageRoute::ForgetMePreview),
         ("POST", "/settings/forget") => Some(PageRoute::ConfirmForgetMe),
         ("GET", views::SEARCH_PATH) => Some(PageRoute::Search),
+        ("GET", views::PHILOSOPHIES_PATH) => Some(PageRoute::Philosophies),
         ("GET", views::MCP_GUIDE_PATH) => Some(PageRoute::McpGuide),
         ("GET" | "HEAD", profile) if profile.starts_with("/@") => Some(PageRoute::Profile),
         _ => None,
@@ -179,6 +181,7 @@ pub(crate) fn needs_of(route: PageRoute) -> RouteNeeds {
         // Anyone may read a profile, search the public index, or read the MCP guide.
         PageRoute::Profile => needs(Any, Public),
         PageRoute::Search => needs(Any, Public),
+        PageRoute::Philosophies => needs(Any, Public),
         PageRoute::McpGuide => needs(Any, Public),
         // Everything that writes to her own repo or changes who the app
         // knows her to be: her ATProto account, however she got here.
@@ -289,6 +292,21 @@ pub(crate) async fn handle(app: &Arc<App>, route: PageRoute, request: &PageReque
         PageRoute::SharePreview => share::share_preview(app, request).await,
         PageRoute::RetractPreview => retract::retract_preview(app, request).await,
         PageRoute::Search => search::search(app, request).await,
+        PageRoute::Philosophies => {
+            let viewer = current_session(app, request);
+            let csrf = viewer.as_ref().map(|(cookie, _)| csrf_token_for(cookie));
+            let nav = match (&viewer, &csrf) {
+                (Some((_, s)), Some(csrf_token)) => views::NavChrome::SignedIn {
+                    handle: &s.handle,
+                    csrf_token,
+                    current: Some(views::NavSection::Philosophies),
+                },
+                _ => views::NavChrome::Public {
+                    current: Some(views::NavSection::Philosophies),
+                },
+            };
+            Reply::page(StatusCode::OK, views::philosophies_page_with_nav(nav))
+        }
         PageRoute::McpGuide => {
             let viewer = current_session(app, request);
             let csrf = viewer.as_ref().map(|(cookie, _)| csrf_token_for(cookie));
@@ -631,13 +649,14 @@ mod tests {
     /// law (L2). [`name_of`] below names each variant without a wildcard,
     /// so a new route cannot be added without an arm there — and whoever
     /// adds it lands in this list.
-    const EVERY_ROUTE: [PageRoute; 44] = [
+    const EVERY_ROUTE: [PageRoute; 45] = [
         PageRoute::SignIn,
         PageRoute::GithubSignIn,
         PageRoute::PdsReturn,
         PageRoute::GithubCallback,
         PageRoute::Profile,
         PageRoute::Search,
+        PageRoute::Philosophies,
         PageRoute::McpGuide,
         PageRoute::ConfirmPublish,
         PageRoute::ApproveSelected,
@@ -701,13 +720,14 @@ mod tests {
 
     /// The pages anybody may have, signed in or not: the two doors, the two
     /// returns from them, a public profile, network search, and the MCP guide.
-    const PUBLIC_PAGES: [PageRoute; 7] = [
+    const PUBLIC_PAGES: [PageRoute; 8] = [
         PageRoute::SignIn,
         PageRoute::PdsReturn,
         PageRoute::GithubSignIn,
         PageRoute::GithubCallback,
         PageRoute::Profile,
         PageRoute::Search,
+        PageRoute::Philosophies,
         PageRoute::McpGuide,
     ];
 
@@ -721,6 +741,7 @@ mod tests {
             PageRoute::GithubCallback => "GithubCallback",
             PageRoute::Profile => "Profile",
             PageRoute::Search => "Search",
+            PageRoute::Philosophies => "Philosophies",
             PageRoute::McpGuide => "McpGuide",
             PageRoute::Review => "Review",
             PageRoute::SignOut => "SignOut",
@@ -778,7 +799,7 @@ mod tests {
             "a route is listed twice in EVERY_ROUTE: {names:?}"
         );
         assert_eq!(
-            listed, 44,
+            listed, 45,
             "EVERY_ROUTE must name every page the app routes"
         );
     }

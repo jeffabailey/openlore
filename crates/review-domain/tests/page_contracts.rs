@@ -1223,6 +1223,7 @@ fn signed_in_pages_render_top_nav_with_profile_link_and_left_workspace_nav() {
         r#"href="/claims/new""#,
         r#"href="/github""#,
         r#"href="/search""#,
+        r#"href="/philosophies""#,
         r#"href="/mcp""#,
         r#"href="/settings""#,
     ] {
@@ -1244,4 +1245,46 @@ fn public_pages_never_render_workspace_nav_or_signout() {
     assert!(html.contains("Sign in"), "{html}");
     assert!(!html.contains("workspace-nav"), "{html}");
     assert!(!html.contains(r#"action="/signout""#), "{html}");
+}
+
+/// ADR-012 (Slice V1): `/philosophies` renders every embedded seed philosophy
+/// with its canonical object ID, description, and search link, and marks
+/// `Philosophies` active in the signed-in left nav.
+#[test]
+fn philosophies_page_renders_all_seed_philosophies_with_descriptions() {
+    let html = philosophies_page_with_nav(NavChrome::SignedIn {
+        handle: "priyaraman.bsky.social",
+        csrf_token: CSRF,
+        current: Some(NavSection::Philosophies),
+    });
+    assert!(
+        html.contains(r#"<nav class="workspace-nav" aria-label="Workspace">"#),
+        "{html}"
+    );
+    assert!(
+        html.contains(r#"href="/philosophies" aria-current="page""#),
+        "{html}"
+    );
+    for seed in ports::lexicon::philosophy::seeds() {
+        let id = ports::lexicon::philosophy::object_id(&seed.name);
+        assert!(
+            html.contains(&format!(r#"id="{}""#, seed.name)),
+            "missing anchor for {}",
+            seed.name
+        );
+        assert!(
+            html.contains(&id),
+            "missing object id {id} for {}",
+            seed.name
+        );
+        assert!(
+            html.contains(&format!(r#"href="/search?dim=object&amp;q={id}""#)),
+            "missing search link for {id}"
+        );
+        assert!(
+            html.contains(&seed.description[..seed.description.len().min(32)]),
+            "missing description for {}",
+            seed.name
+        );
+    }
 }

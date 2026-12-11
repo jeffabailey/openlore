@@ -139,3 +139,33 @@ fn ui_documents_mcp_usage_on_public_guide_and_signed_in_settings() {
     assert!(priya.page.shows("openlore-mcp"));
     assert!(priya.page.shows("confirm_plan"));
 }
+
+#[test]
+fn philosophies_page_is_public_and_linked_from_signed_in_left_nav() {
+    let world = ReviewWorld::new();
+
+    // Anonymous visitor can browse /philosophies without workspace-nav.
+    let mut visitor = world.browser();
+    visitor.open("/philosophies");
+    assert_eq!(visitor.page.status, 200);
+    assert!(visitor.page.shows("Philosophies"));
+    assert!(visitor.page.shows("memory-safety"));
+    assert!(visitor.page.shows("dependency-pinning"));
+    assert!(visitor.page.shows("org.openlore.philosophy.memory-safety"));
+    assert!(
+        !visitor.page.html.contains(r#"class="workspace-nav""#),
+        "anonymous /philosophies should not render signed-in workspace-nav"
+    );
+
+    // Signed-in user can reach /philosophies directly from the left nav.
+    let mut priya = given_signed_in(&world, Persona::Priya);
+    priya.open("/review");
+    assert!(priya.page.html.contains(r#"href="/philosophies""#));
+    priya.open("/philosophies");
+    assert_eq!(priya.page.status, 200);
+    assert!(priya.page.html.contains(r#"class="workspace-nav""#));
+    assert!(priya
+        .page
+        .html
+        .contains(r#"href="/philosophies" aria-current="page""#));
+}
