@@ -29,7 +29,7 @@ services:
     stop_grace_period: 20s
     command: ["serve"]
     environment:
-      APP_ORIGIN: https://app.openlore.jeffbailey.us
+      APP_ORIGIN: https://openlore.space
       GITHUB_OAUTH_CLIENT_ID: Ov23lichX2UuHP5sshlX
       LISTEN_ADDR: 0.0.0.0:8080
       REVIEW_DB: /data/review-app.duckdb

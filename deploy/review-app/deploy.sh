@@ -25,7 +25,7 @@ set -euo pipefail
 
 IMAGE=ghcr.io/jeffabailey/openlore-review-app
 REGION=us-east-1
-APP_HOST=app.openlore.jeffbailey.us
+APP_HOST=openlore.space
 CERT_IDENTITY_RE='^https://github.com/jeffabailey/openlore/.github/workflows/ci.yml@refs/heads/main$'
 OIDC_ISSUER=https://token.actions.githubusercontent.com
 

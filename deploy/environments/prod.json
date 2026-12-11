@@ -13,10 +13,5 @@
     "name": "index.openlore.jeffbailey.us",
     "route53_zone_id": null
   },
-  "index_extra_hostnames": [
-    {
-      "name": "openlore.space",
-      "route53_zone_id": null
-    }
-  ]
+  "index_extra_hostnames": []
 }

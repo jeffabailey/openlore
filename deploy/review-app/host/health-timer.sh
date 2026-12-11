@@ -21,7 +21,7 @@ STATE=/run/review-app-health.state
 LOG_GROUP=/openlore/prod/review-app
 LOG_STREAM=host-health
 REGION=us-east-1
-HOST=app.openlore.jeffbailey.us
+HOST=openlore.space
 FAIL_LIMIT=3
 
 install_units() {
