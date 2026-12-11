@@ -35,5 +35,8 @@ command -v cargo >/dev/null 2>&1 || {
   exit 1
 }
 
+echo "==> Building openlore-review-app (debug)…"
+cargo build -p openlore-review-app --bin openlore-review-app
+
 exec cargo test -q -p openlore-review-app --test review_app_local_preview \
   -- --ignored --nocapture --exact launch_local_preview

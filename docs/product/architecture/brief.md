@@ -1536,5 +1536,7 @@ C4Container
   formal model `docs/architecture/models/parity_and_mcp_authority.qnt` + `.receipts.txt`
 - Review-app navigation shell (top `global-nav` + signed-in left nav) and public profile summary (DESIGN, delivered 2026-12-10):
   `docs/product/architecture/ADR-011.md` (aligned with `DESIGN.md`; preserves `I-BRA-5`)
-- Philosophies directory page (`GET /philosophies`) in left nav (DESIGN, accepted 2026-12-10):
+- Philosophies directory page (`GET /philosophies`) in left nav (DESIGN, delivered 2026-12-10):
   `docs/product/architecture/ADR-012.md` (reuses `ports::lexicon::philosophy::seeds()`, aligned with `DESIGN.md`)
+- Single canonical web UI (`openlore-review-app`) and local preview consolidation (DESIGN, accepted 2026-12-10):
+  `docs/product/architecture/ADR-013.md` (`run.sh` launches `openlore-review-app` local preview; `viewer-domain` deprecated)
