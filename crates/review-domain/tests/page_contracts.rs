@@ -1265,7 +1265,12 @@ fn philosophies_page_renders_all_seed_philosophies_with_descriptions() {
         html.contains(r#"href="/philosophies" aria-current="page""#),
         "{html}"
     );
-    for seed in ports::lexicon::philosophy::seeds() {
+    let seeds = ports::lexicon::philosophy::seeds();
+    assert!(
+        html.contains(&format!("<strong>{} philosophies</strong>", seeds.len())),
+        "missing total count at top of /philosophies: {html}"
+    );
+    for seed in seeds {
         let id = ports::lexicon::philosophy::object_id(&seed.name);
         assert!(
             html.contains(&format!(r#"id="{}""#, seed.name)),

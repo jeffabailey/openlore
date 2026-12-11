@@ -36,7 +36,8 @@ pub fn philosophies_page_with_nav(nav: NavChrome<'_>) -> String {
                 span class="summary-count" { "(" (entries.len()) ")" }
             }
             p {
-                "Shared philosophy vocabulary used across OpenLore claims, scrapers, and MCP tools."
+                strong { (entries.len()) " philosophies" }
+                " in the shared OpenLore vocabulary used across claims, scrapers, and MCP tools."
             }
             @for entry in &entries {
                 @let id = object_id(&entry.name);
