@@ -1293,3 +1293,38 @@ fn philosophies_page_renders_all_seed_philosophies_with_descriptions() {
         );
     }
 }
+
+/// Top nav includes an "About" link on both public and signed-in pages, and
+/// `/about` explains what OpenLore is, what it does, and why it's useful.
+#[test]
+fn about_page_is_linked_from_top_nav_and_explains_openlore() {
+    let public_html = about_page();
+    for expected in [
+        r#"<header class="global-nav">"#,
+        r#"href="/about" aria-current="page""#,
+        "About OpenLore",
+        "What OpenLore is",
+        "What it does",
+        "Why it's useful",
+    ] {
+        assert!(
+            public_html.contains(expected),
+            "missing {expected}: {public_html}"
+        );
+    }
+    assert!(!public_html.contains("workspace-nav"), "{public_html}");
+
+    let signed_in_html = about_page_with_nav(NavChrome::SignedIn {
+        handle: "priyaraman.bsky.social",
+        csrf_token: CSRF,
+        current: Some(NavSection::About),
+    });
+    assert!(
+        signed_in_html.contains(r#"href="/about" aria-current="page""#),
+        "{signed_in_html}"
+    );
+    assert!(
+        signed_in_html.contains(r#"<nav class="workspace-nav" aria-label="Workspace">"#),
+        "{signed_in_html}"
+    );
+}

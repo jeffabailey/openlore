@@ -169,3 +169,30 @@ fn philosophies_page_is_public_and_linked_from_signed_in_left_nav() {
         .html
         .contains(r#"href="/philosophies" aria-current="page""#));
 }
+
+#[test]
+fn about_page_is_public_and_linked_from_top_nav() {
+    let world = ReviewWorld::new();
+
+    let mut visitor = world.browser();
+    visitor.open("/");
+    assert!(visitor.page.html.contains(r#"href="/about""#));
+    visitor.open("/about");
+    assert_eq!(visitor.page.status, 200);
+    assert!(visitor.page.shows("About OpenLore"));
+    assert!(visitor.page.shows("What OpenLore is"));
+    assert!(visitor.page.shows("What it does"));
+    assert!(visitor.page.shows("Why it's useful"));
+    assert!(!visitor.page.html.contains(r#"class="workspace-nav""#));
+
+    let mut priya = given_signed_in(&world, Persona::Priya);
+    priya.open("/review");
+    assert!(priya.page.html.contains(r#"href="/about""#));
+    priya.open("/about");
+    assert_eq!(priya.page.status, 200);
+    assert!(priya.page.html.contains(r#"class="workspace-nav""#));
+    assert!(priya
+        .page
+        .html
+        .contains(r#"href="/about" aria-current="page""#));
+}

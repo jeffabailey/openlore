@@ -11,6 +11,7 @@ use review_ports::SuggestionKey;
 
 use crate::lifecycle::BASIS_POINTS;
 
+mod about;
 mod counter;
 mod github;
 mod landing;
@@ -26,6 +27,7 @@ mod search;
 mod settings;
 mod share;
 
+pub use about::*;
 pub use counter::*;
 pub use github::*;
 pub use landing::*;
@@ -70,6 +72,7 @@ pub enum NavSection {
     Share,
     Search,
     Philosophies,
+    About,
     Mcp,
     Settings,
     Profile,
@@ -120,6 +123,10 @@ fn global_nav(nav: NavChrome<'_>) -> Markup {
             nav class="global-nav-actions" aria-label="Account" {
                 @match nav {
                     NavChrome::SignedIn { handle, csrf_token, current } => {
+                        a href=(ABOUT_PATH)
+                            aria-current=[matches!(current, Some(NavSection::About)).then_some("page")] {
+                            (ABOUT_LABEL)
+                        }
                         a class="profile-link"
                             href=(format!("/@{handle}"))
                             aria-current=[matches!(current, Some(NavSection::Profile)).then_some("page")] {
@@ -131,6 +138,10 @@ fn global_nav(nav: NavChrome<'_>) -> Markup {
                         }
                     }
                     NavChrome::Public { current } => {
+                        a href=(ABOUT_PATH)
+                            aria-current=[matches!(current, Some(NavSection::About)).then_some("page")] {
+                            (ABOUT_LABEL)
+                        }
                         a href=(SEARCH_PATH)
                             aria-current=[matches!(current, Some(NavSection::Search)).then_some("page")] {
                             "Search"
