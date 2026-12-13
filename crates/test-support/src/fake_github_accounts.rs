@@ -213,13 +213,20 @@ impl SocialAccountsTrouble {
 pub struct GithubAccount {
     pub login: String,
     pub id: u64,
+    pub name: Option<String>,
     pub bio: Option<String>,
+    pub company: Option<String>,
+    pub location: Option<String>,
+    pub blog: Option<String>,
+    pub avatar_url: Option<String>,
     pub repos: Vec<GithubRepo>,
     /// `type: "Organization"` instead of `"User"` (an org cannot hold a DID
     /// in a bio; its repos are never owner-publishable, ADR-089 `OrgOwned`).
     pub organization: bool,
     /// The profile's social accounts, in the order GitHub serves them.
     pub social_accounts: Vec<SocialAccountEntry>,
+    /// Public organization logins served by `GET /users/{login}/orgs`.
+    pub orgs: Vec<String>,
 }
 
 impl GithubAccount {
@@ -227,10 +234,16 @@ impl GithubAccount {
         Self {
             login: login.to_string(),
             id,
+            name: None,
             bio: None,
+            company: None,
+            location: None,
+            blog: None,
+            avatar_url: None,
             repos: Vec::new(),
             organization: false,
             social_accounts: Vec::new(),
+            orgs: Vec::new(),
         }
     }
 
@@ -669,6 +682,36 @@ impl FakeGithubAccounts {
             .get_mut(&login.to_ascii_lowercase())
             .unwrap_or_else(|| panic!("FakeGithubAccounts: unknown login {login}"));
         account.social_accounts = entries;
+    }
+
+    /// Populate optional display fields on a user's `/users/{login}` profile.
+    pub fn set_profile_details(
+        &self,
+        login: &str,
+        name: Option<&str>,
+        company: Option<&str>,
+        location: Option<&str>,
+        blog: Option<&str>,
+        avatar_url: Option<&str>,
+    ) {
+        let mut accounts = self.state.accounts.lock().unwrap();
+        let account = accounts
+            .get_mut(&login.to_ascii_lowercase())
+            .unwrap_or_else(|| panic!("FakeGithubAccounts: unknown login {login}"));
+        account.name = name.map(str::to_string);
+        account.company = company.map(str::to_string);
+        account.location = location.map(str::to_string);
+        account.blog = blog.map(str::to_string);
+        account.avatar_url = avatar_url.map(str::to_string);
+    }
+
+    /// Replace the public organization logins served at `GET /users/{login}/orgs`.
+    pub fn set_orgs(&self, login: &str, orgs: Vec<&str>) {
+        let mut accounts = self.state.accounts.lock().unwrap();
+        let account = accounts
+            .get_mut(&login.to_ascii_lowercase())
+            .unwrap_or_else(|| panic!("FakeGithubAccounts: unknown login {login}"));
+        account.orgs = orgs.into_iter().map(str::to_string).collect();
     }
 
     /// `GET /users/{login}/social_accounts` breaks with `trouble` (every read,
@@ -1456,6 +1499,24 @@ fn route(state: &GhState, req: HttpRequest) -> HttpResponse {
                 (None, None) => not_found(),
             }
         }
+        ["users", login, "orgs"] => match accounts.get(&login.to_ascii_lowercase()) {
+            Some(a) => json_with_headers(
+                200,
+                &serde_json::Value::Array(
+                    a.orgs
+                        .iter()
+                        .map(|org| {
+                            serde_json::json!({
+                                "login": org,
+                                "avatar_url": format!("https://avatars.githubusercontent.com/{org}"),
+                            })
+                        })
+                        .collect(),
+                ),
+                &headers,
+            ),
+            None => not_found(),
+        },
         ["users", login, "repos"] => match accounts.get(&login.to_ascii_lowercase()) {
             Some(a) => json_with_headers(
                 200,
@@ -1591,11 +1652,12 @@ fn profile_json(a: &GithubAccount) -> serde_json::Value {
     serde_json::json!({
         "login": a.login,
         "id": a.id,
-        "name": serde_json::Value::Null,
+        "name": a.name,
         "bio": a.bio,
-        "company": serde_json::Value::Null,
-        "location": serde_json::Value::Null,
-        "blog": "",
+        "company": a.company,
+        "location": a.location,
+        "blog": a.blog.as_deref().unwrap_or(""),
+        "avatar_url": a.avatar_url,
         "followers": 0,
         "following": 0,
         "public_repos": a.repos.len(),

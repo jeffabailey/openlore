@@ -39,6 +39,8 @@ mod cross_instance_pull;
 mod federated_query;
 #[path = "federation_roundtrip.rs"]
 mod federation_roundtrip;
+#[path = "github_expanded_harvest.rs"]
+mod github_expanded_harvest;
 #[path = "github_proof_social_accounts.rs"]
 mod github_proof_social_accounts;
 #[path = "graph_query_explore.rs"]

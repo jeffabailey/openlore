@@ -44,8 +44,8 @@
 use async_trait::async_trait;
 use ports::{
     AccountRepoListing, AuthorityFile, GithubAccountProfile, GithubError, GithubPort,
-    ListingExtent, OwnedRepo, PersonProfile, ProbeOutcome, RateBudget, RawContributor, RepoFacts,
-    RepoObservation, Signal, SocialAccount, TargetKind,
+    ListingExtent, OwnedRepo, PersonProfile, ProbeOutcome, PublicActivitySummary, PublicOrg,
+    RateBudget, RawContributor, RepoFacts, RepoObservation, Signal, SocialAccount, TargetKind,
 };
 
 pub mod client;
@@ -320,48 +320,33 @@ impl GithubPort for GithubAdapter {
         // §2/§4). A rate-limit / auth failure on the probe propagates via `?`,
         // never silently read as "absent".
         let mut facts = client::parse_repo_facts(&body);
-        facts.cargo_lock_url = self.content_exists(owner, repo, "Cargo.lock").await?;
-        // RGSD-3: list `/tags` (a THIRD public endpoint) and probe
-        // `contents/CHANGELOG.md`, then set the two halves of the
-        // `SemverAndChangelog` CONJUNCTION before detection. `list_tags` →
-        // `pick_semver_tag` finds a semver-shaped tag name (`Some` only when the
-        // repo follows semver); the CHANGELOG probe reads 200 => Some(file
-        // html_url) / 404 => None exactly as the Cargo.lock probe does. The pure
-        // `detect_signals` then fires the `SemverAndChangelog` arm iff BOTH are
-        // `Some` (design §2/§4). A rate-limit / auth failure on either probe
-        // propagates via `?`, never silently read as "absent".
+        let tree_ref = facts.default_branch.as_deref().unwrap_or("HEAD");
+        if let Some((tree_paths, tree_truncated)) =
+            self.fetch_git_tree(owner, repo, tree_ref).await?
+        {
+            facts.tree_paths = tree_paths;
+            facts.tree_truncated = tree_truncated;
+        } else {
+            // Fallback for empty repos or legacy fakes that do not serve `/git/trees`.
+            facts.cargo_lock_url = self.content_exists(owner, repo, "Cargo.lock").await?;
+            facts.changelog_url = self.content_exists(owner, repo, "CHANGELOG.md").await?;
+            facts.docs_url = self.content_exists(owner, repo, "docs").await?;
+            facts.ci_workflows_url = self
+                .content_exists(owner, repo, ".github/workflows")
+                .await?;
+            facts.tests_dir_url = self.content_exists(owner, repo, "tests").await?;
+        }
         let tags = self.list_tags(owner, repo).await?;
         facts.semver_tag = scraper_domain::pick_semver_tag(&tags);
-        facts.changelog_url = self.content_exists(owner, repo, "CHANGELOG.md").await?;
-        // RGSD-4: fetch `/readme` (a FOURTH public endpoint) and probe
-        // `contents/docs` (reusing the RGSD-2 `contents/*` probe), then set the
-        // two disjuncts of the `DocsPresentAndSubstantial` DISJUNCTION before
-        // detection. `fetch_readme` → Some((size, url)) when a README exists (200)
-        // / None when absent (404); `content_exists(.., "docs")` → Some(url) when
-        // a `docs/` directory 200s / None when absent (404). The pure
-        // `detect_signals` then fires the `DocsPresentAndSubstantial` arm iff the
-        // README is SUBSTANTIAL OR a docs dir is present (design section 2/5). A
-        // rate-limit / auth failure on either probe propagates via `?`, never
-        // silently read as "absent".
         if let Some((readme_bytes, readme_url)) = self.fetch_readme(owner, repo).await? {
             facts.readme_bytes = Some(readme_bytes);
             facts.readme_url = Some(readme_url);
         }
-        facts.docs_url = self.content_exists(owner, repo, "docs").await?;
-        // RGSD-5: probe `contents/.github/workflows` and `contents/tests` (both
-        // REUSE the RGSD-2 `content_exists` fork — NO new endpoint type), then set
-        // the two disjuncts of the `TestRatioOrCiMatrix` DISJUNCTION before
-        // detection. `content_exists(.., ".github/workflows")` → Some(dir url) when
-        // the repo runs CI workflows (200) / None when absent (404);
-        // `content_exists(.., "tests")` → Some(dir url) when a `tests/` directory
-        // 200s / None when absent (404). The pure `detect_signals` then fires the
-        // `TestRatioOrCiMatrix` arm iff EITHER CI workflows OR a tests/ dir is
-        // present (design section 2/5). A rate-limit / auth failure on either probe
-        // propagates via `?`, never silently read as "absent".
-        facts.ci_workflows_url = self
-            .content_exists(owner, repo, ".github/workflows")
-            .await?;
-        facts.tests_dir_url = self.content_exists(owner, repo, "tests").await?;
+        if let Some((contributing, security)) = self.fetch_community_profile(owner, repo).await? {
+            facts.community_contributing_url = contributing;
+            facts.community_security_url = security;
+        }
+        facts.languages = self.fetch_languages(owner, repo).await?;
         Ok(scraper_domain::detect_signals(&facts))
     }
 
@@ -417,6 +402,23 @@ impl GithubPort for GithubAdapter {
             .get_public(&format!("/users/{login}/social_accounts"), login)
             .await?;
         client::parse_social_accounts(&body).map_err(GithubError::ApiShape)
+    }
+
+    async fn read_person_orgs(&self, login: &str) -> Result<Vec<PublicOrg>, GithubError> {
+        let body = self
+            .get_public(&format!("/users/{login}/orgs?per_page=30"), login)
+            .await?;
+        client::parse_person_orgs(&body).map_err(GithubError::ApiShape)
+    }
+
+    async fn read_person_public_events(
+        &self,
+        login: &str,
+    ) -> Result<PublicActivitySummary, GithubError> {
+        let body = self
+            .get_public(&format!("/users/{login}/events/public?per_page=100"), login)
+            .await?;
+        client::parse_person_public_events(&body, login).map_err(GithubError::ApiShape)
     }
 
     /// `GET {base}/user/{id}` — the account's current profile, whatever its
@@ -815,6 +817,75 @@ impl GithubAdapter {
         // / shape), never read as "no README".
         if status.as_u16() == 404 {
             return Ok(None);
+        }
+        let target = format!("{owner}/{repo}");
+        Err(classify_refusal(response, &target).await)
+    }
+
+    /// Fetch a repo's recursive git tree (`GET /repos/{o}/{r}/git/trees/{ref}?recursive=1`).
+    /// 404 or 409 (empty repo / legacy fake) returns `Ok(None)`. Rate-limit/auth/network errors propagate.
+    async fn fetch_git_tree(
+        &self,
+        owner: &str,
+        repo: &str,
+        git_ref: &str,
+    ) -> Result<Option<(Vec<String>, bool)>, GithubError> {
+        let url = format!(
+            "{}/repos/{owner}/{repo}/git/trees/{git_ref}?recursive=1",
+            self.api_base
+        );
+        let response = self.send_get(&url).await?;
+        let status = response.status();
+        if status.is_success() {
+            let body = response
+                .json::<serde_json::Value>()
+                .await
+                .map_err(|e| GithubError::ApiShape(format!("git tree body was not JSON: {e}")))?;
+            return Ok(Some(client::parse_git_tree(&body)));
+        }
+        if status == reqwest::StatusCode::NOT_FOUND || status == reqwest::StatusCode::CONFLICT {
+            return Ok(None);
+        }
+        let target = format!("{owner}/{repo}");
+        Err(classify_refusal(response, &target).await)
+    }
+
+    /// Fetch `/repos/{o}/{r}/community/profile`. 404 returns `Ok(None)`.
+    async fn fetch_community_profile(
+        &self,
+        owner: &str,
+        repo: &str,
+    ) -> Result<Option<(Option<String>, Option<String>)>, GithubError> {
+        let url = format!("{}/repos/{owner}/{repo}/community/profile", self.api_base);
+        let response = self.send_get(&url).await?;
+        let status = response.status();
+        if status.is_success() {
+            let body = response.json::<serde_json::Value>().await.map_err(|e| {
+                GithubError::ApiShape(format!("community profile body was not JSON: {e}"))
+            })?;
+            return Ok(Some(client::parse_community_profile(&body)));
+        }
+        if status == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        let target = format!("{owner}/{repo}");
+        Err(classify_refusal(response, &target).await)
+    }
+
+    /// Fetch `/repos/{o}/{r}/languages`. 404 returns `Ok(Vec::new())`.
+    async fn fetch_languages(&self, owner: &str, repo: &str) -> Result<Vec<String>, GithubError> {
+        let url = format!("{}/repos/{owner}/{repo}/languages", self.api_base);
+        let response = self.send_get(&url).await?;
+        let status = response.status();
+        if status.is_success() {
+            let body = response
+                .json::<serde_json::Value>()
+                .await
+                .map_err(|e| GithubError::ApiShape(format!("languages body was not JSON: {e}")))?;
+            return Ok(client::parse_languages(&body));
+        }
+        if status == reqwest::StatusCode::NOT_FOUND {
+            return Ok(Vec::new());
         }
         let target = format!("{owner}/{repo}");
         Err(classify_refusal(response, &target).await)

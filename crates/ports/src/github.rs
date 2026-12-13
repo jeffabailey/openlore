@@ -106,6 +106,20 @@ pub enum SignalKind {
     SemverAndChangelog,
     /// Primary language Rust OR a memory-safe language + no `unsafe`.
     MemorySafetyLanguage,
+    /// Statically type-safe language present in `/languages` (ADR-093).
+    StaticTypeSafetyLanguage,
+    /// Infrastructure-as-code manifest present in repo tree (ADR-093).
+    InfrastructureAsCodeManifest,
+    /// Reproducible build or toolchain pin present in repo tree (ADR-093).
+    ReproducibleBuildConfig,
+    /// Security / supply-chain policy present in repo tree or community profile (ADR-093).
+    SecuritySupplyChainConfig,
+    /// Contract-first API schema present in repo tree (ADR-093).
+    ContractFirstSchema,
+    /// BDD feature specifications present in repo tree (ADR-093).
+    BddFeatureSpecs,
+    /// Repository topic matching a seeded philosophy via `lexicon::philosophy::resolve` (ADR-093).
+    DeclaredPhilosophyTopic,
 }
 
 // -----------------------------------------------------------------------------
@@ -285,9 +299,35 @@ pub struct PersonProfile {
     pub followers: u64,
     pub following: u64,
     pub public_repos: u64,
+    /// Public avatar URL from `/users/{user}` (ADR-093).
+    pub avatar_url: Option<String>,
+    /// Public Twitter/X username from `/users/{user}` (ADR-093).
+    pub twitter_username: Option<String>,
+    /// Public gist count from `/users/{user}` (ADR-093).
+    pub public_gists: u64,
     /// RFC 3339 account creation time, verbatim.
     pub created_at: Option<String>,
     pub html_url: String,
+}
+
+/// One public GitHub organization from `GET /users/{login}/orgs` (ADR-093).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicOrg {
+    pub login: String,
+    pub html_url: String,
+    pub avatar_url: Option<String>,
+}
+
+/// Bounded summary of a person's recent public GitHub events from
+/// `GET /users/{login}/events/public?per_page=100` (ADR-093, 90-day window).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PublicActivitySummary {
+    /// Distinct external `owner/repo` names (excluding repos owned by the user).
+    pub external_repos: Vec<String>,
+    /// Count of `PullRequestReviewEvent` / `PullRequestReviewCommentEvent` events.
+    pub pr_review_count: u64,
+    /// Public event window in days (GitHub serves up to 90 days).
+    pub window_days: u16,
 }
 
 /// A profile that names a GitHub account — a positive numeric `id` and a

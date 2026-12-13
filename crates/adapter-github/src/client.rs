@@ -225,39 +225,146 @@ pub fn parse_repo_facts(body: &serde_json::Value) -> scraper_domain::RepoFacts {
         .and_then(serde_json::Value::as_str)
         .map(str::to_string)
         .unwrap_or_else(|| repo_url_from_target(body));
+    let default_branch = text(body, "default_branch");
+    let topics = body
+        .get("topics")
+        .and_then(serde_json::Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
     scraper_domain::RepoFacts {
         language,
         source_url,
-        // The Cargo.lock probe (RGSD-2) is a SEPARATE endpoint the effect shell
-        // issues after this body-reshape — `parse_repo_facts` reads ONLY the
-        // `/repos` body, so it defaults `cargo_lock_url` to `None`. `harvest_repo`
-        // fills it from `content_exists(owner, repo, "Cargo.lock")` before
-        // `detect_signals` runs (design §2/§4).
         cargo_lock_url: None,
-        // The `/tags` list (RGSD-3) and the `contents/CHANGELOG.md` probe are
-        // likewise SEPARATE endpoints — `parse_repo_facts` reads ONLY the
-        // `/repos` body, so both default to `None`. `harvest_repo` fills them
-        // from `list_tags` (→ `pick_semver_tag`) and `content_exists(owner, repo,
-        // "CHANGELOG.md")` before `detect_signals` runs (design §2/§4).
         semver_tag: None,
         changelog_url: None,
-        // The `/readme` fetch and the `contents/docs` probe (RGSD-4) are likewise
-        // SEPARATE endpoints — `parse_repo_facts` reads ONLY the `/repos` body, so
-        // all three default to `None`. `harvest_repo` fills them from
-        // `fetch_readme` (size + URL) and `content_exists(owner, repo, "docs")`
-        // before `detect_signals` runs (design section 2/5).
         readme_bytes: None,
         readme_url: None,
         docs_url: None,
-        // The `contents/.github/workflows` and `contents/tests` probes (RGSD-5)
-        // are likewise SEPARATE endpoints — `parse_repo_facts` reads ONLY the
-        // `/repos` body, so both default to `None`. `harvest_repo` fills them from
-        // `content_exists(owner, repo, ".github/workflows")` and
-        // `content_exists(owner, repo, "tests")` before `detect_signals` runs
-        // (design section 2/5).
         ci_workflows_url: None,
         tests_dir_url: None,
+        default_branch,
+        topics,
+        ..Default::default()
     }
+}
+
+/// Maximum tree entries decoded from `GET /repos/{o}/{r}/git/trees/{ref}?recursive=1`.
+pub const GIT_TREE_DECODED_LIMIT: usize = 10_000;
+
+/// Parse a `GET /repos/{o}/{r}/git/trees/{ref}?recursive=1` 200 body into
+/// `(paths, truncated)` (ADR-093). PURE.
+pub fn parse_git_tree(body: &serde_json::Value) -> (Vec<String>, bool) {
+    let truncated = flag(body, "truncated");
+    let paths = body
+        .get("tree")
+        .and_then(serde_json::Value::as_array)
+        .map(|entries| {
+            entries
+                .iter()
+                .take(GIT_TREE_DECODED_LIMIT)
+                .filter_map(|e| text(e, "path"))
+                .collect()
+        })
+        .unwrap_or_default();
+    (paths, truncated)
+}
+
+/// Parse a `GET /repos/{o}/{r}/languages` 200 body (`{"Rust": 12000, ...}`)
+/// into language names ordered by descending byte count (ADR-093). PURE.
+pub fn parse_languages(body: &serde_json::Value) -> Vec<String> {
+    let Some(obj) = body.as_object() else {
+        return Vec::new();
+    };
+    let mut pairs: Vec<(String, u64)> = obj
+        .iter()
+        .filter_map(|(k, v)| Some((k.clone(), v.as_u64()?)))
+        .collect();
+    pairs.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    pairs.into_iter().map(|(k, _)| k).collect()
+}
+
+/// Parse `contributing` and `security` public URLs from
+/// `GET /repos/{o}/{r}/community/profile` (ADR-093). PURE.
+pub fn parse_community_profile(body: &serde_json::Value) -> (Option<String>, Option<String>) {
+    let files = body.get("files");
+    let contributing = files
+        .and_then(|f| f.get("contributing"))
+        .and_then(|c| text(c, "html_url"));
+    let security = files
+        .and_then(|f| f.get("security"))
+        .and_then(|s| text(s, "html_url"));
+    (contributing, security)
+}
+
+/// Maximum public organizations decoded from `GET /users/{login}/orgs` (ADR-093).
+pub const PUBLIC_ORGS_LIMIT: usize = 30;
+
+/// Parse `GET /users/{login}/orgs?per_page=30` into [`ports::PublicOrg`]s (ADR-093). PURE.
+pub fn parse_person_orgs(body: &serde_json::Value) -> Result<Vec<ports::PublicOrg>, String> {
+    let rows = body
+        .as_array()
+        .ok_or_else(|| "the user orgs response was not a JSON array".to_string())?;
+    Ok(rows
+        .iter()
+        .take(PUBLIC_ORGS_LIMIT)
+        .filter_map(|row| {
+            let login = text(row, "login")?;
+            let html_url = format!("https://github.com/{login}");
+            Some(ports::PublicOrg {
+                login,
+                html_url,
+                avatar_url: text(row, "avatar_url"),
+            })
+        })
+        .collect())
+}
+
+/// Maximum public events decoded from `GET /users/{login}/events/public` (ADR-093).
+pub const PUBLIC_EVENTS_LIMIT: usize = 100;
+
+/// Parse `GET /users/{login}/events/public?per_page=100` into a bounded
+/// [`ports::PublicActivitySummary`] (90-day public window, ADR-093). PURE.
+pub fn parse_person_public_events(
+    body: &serde_json::Value,
+    login: &str,
+) -> Result<ports::PublicActivitySummary, String> {
+    let rows = body
+        .as_array()
+        .ok_or_else(|| "the user public events response was not a JSON array".to_string())?;
+    let own_prefix = format!("{}/", login.to_lowercase());
+    let mut external_repos: Vec<String> = Vec::new();
+    let mut pr_review_count: u64 = 0;
+
+    for row in rows.iter().take(PUBLIC_EVENTS_LIMIT) {
+        if let Some(ev_type) = text(row, "type") {
+            if matches!(
+                ev_type.as_str(),
+                "PullRequestReviewEvent" | "PullRequestReviewCommentEvent"
+            ) {
+                pr_review_count += 1;
+            }
+        }
+        if let Some(repo_name) = row.get("repo").and_then(|r| text(r, "name")) {
+            if !repo_name.to_lowercase().starts_with(&own_prefix)
+                && !external_repos.contains(&repo_name)
+            {
+                external_repos.push(repo_name);
+            }
+        }
+    }
+
+    Ok(ports::PublicActivitySummary {
+        external_repos,
+        pr_review_count,
+        window_days: 90,
+    })
 }
 
 /// Read the README's public `html_url` out of a `GET /repos/{owner}/{repo}/readme`
@@ -384,6 +491,9 @@ pub fn parse_person_profile(body: &serde_json::Value, user: &str) -> ports::Pers
         followers: count(body, "followers"),
         following: count(body, "following"),
         public_repos: count(body, "public_repos"),
+        avatar_url: text(body, "avatar_url"),
+        twitter_username: text(body, "twitter_username"),
+        public_gists: count(body, "public_gists"),
         created_at: text(body, "created_at"),
     }
 }
@@ -1251,5 +1361,55 @@ mod tests {
             proptest::prop_assert_eq!(token_expiry_needs_warning(days), days <= 14);
             proptest::prop_assert_eq!(token_days_left("never", now), None);
         }
+    }
+
+    #[test]
+    fn expanded_github_parsers_handle_valid_truncated_and_malformed_shapes() {
+        let (paths, truncated) = parse_git_tree(&serde_json::json!({
+            "truncated": true,
+            "tree": [{"path": "flake.nix"}, {"path": "SECURITY.md"}, {"other": 1}]
+        }));
+        assert!(truncated);
+        assert_eq!(paths, vec!["flake.nix", "SECURITY.md"]);
+
+        let langs = parse_languages(&serde_json::json!({"Rust": 100, "TypeScript": 400}));
+        assert_eq!(langs, vec!["TypeScript", "Rust"]);
+
+        let (contrib, sec) = parse_community_profile(&serde_json::json!({
+            "files": {
+                "contributing": {"html_url": "https://github.com/o/r/blob/main/CONTRIBUTING.md"},
+                "security": {"html_url": "https://github.com/o/r/blob/main/SECURITY.md"}
+            }
+        }));
+        assert_eq!(
+            contrib.as_deref(),
+            Some("https://github.com/o/r/blob/main/CONTRIBUTING.md")
+        );
+        assert_eq!(
+            sec.as_deref(),
+            Some("https://github.com/o/r/blob/main/SECURITY.md")
+        );
+
+        let orgs = parse_person_orgs(&serde_json::json!([
+            {"login": "openlore-org", "avatar_url": "https://avatars.githubusercontent.com/u/1"}
+        ]))
+        .expect("valid orgs array");
+        assert_eq!(orgs.len(), 1);
+        assert_eq!(orgs[0].login, "openlore-org");
+        assert!(parse_person_orgs(&serde_json::json!({"not": "array"})).is_err());
+
+        let activity = parse_person_public_events(
+            &serde_json::json!([
+                {"type": "PushEvent", "repo": {"name": "priya/own"}},
+                {"type": "PushEvent", "repo": {"name": "ext/lib"}},
+                {"type": "PullRequestReviewEvent", "repo": {"name": "ext/tool"}}
+            ]),
+            "priya",
+        )
+        .expect("valid events array");
+        assert_eq!(activity.external_repos, vec!["ext/lib", "ext/tool"]);
+        assert_eq!(activity.pr_review_count, 1);
+        assert_eq!(activity.window_days, 90);
+        assert!(parse_person_public_events(&serde_json::json!("bad"), "priya").is_err());
     }
 }

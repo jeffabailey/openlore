@@ -2,7 +2,7 @@
 //! scraping, the rate-budget note, and one summary per scraped repo. Pure.
 
 use super::*;
-use ports::{OwnedRepo, PersonProfile};
+use ports::{OwnedRepo, PersonProfile, PublicActivitySummary, PublicOrg, SocialAccount};
 use scraper_domain::PersonRepoSelection;
 
 /// GitHub's unauthenticated budget, in requests per hour.
@@ -40,6 +40,60 @@ pub fn render_person_profile(profile: &PersonProfile) -> String {
         profile.public_repos,
         plural_suffix(profile.public_repos as usize),
     ));
+    out
+}
+
+/// Optional extra public GitHub info (social links, orgs, 90-day external
+/// activity) rendered beneath the base profile block (ADR-093). Pure.
+pub fn render_person_extras(
+    social_accounts: &[SocialAccount],
+    orgs: &[PublicOrg],
+    activity: &PublicActivitySummary,
+) -> String {
+    let mut out = String::new();
+    for account in social_accounts {
+        out.push_str(&format!(
+            "  social    : {} ({})\n",
+            account.url, account.provider
+        ));
+    }
+    if !orgs.is_empty() {
+        let names = orgs
+            .iter()
+            .map(|o| o.login.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        out.push_str(&format!("  orgs      : {names}\n"));
+    }
+    if !activity.external_repos.is_empty() || activity.pr_review_count > 0 {
+        let mut parts = Vec::new();
+        if !activity.external_repos.is_empty() {
+            let repos = activity
+                .external_repos
+                .iter()
+                .take(8)
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(", ");
+            parts.push(format!("external repos: {repos}"));
+        }
+        if activity.pr_review_count > 0 {
+            parts.push(format!(
+                "{} PR review{}",
+                activity.pr_review_count,
+                plural_suffix(activity.pr_review_count as usize)
+            ));
+        }
+        let days = if activity.window_days > 0 {
+            activity.window_days
+        } else {
+            90
+        };
+        out.push_str(&format!(
+            "  activity  : {} (last {days} days)\n",
+            parts.join(" · ")
+        ));
+    }
     out
 }
 
@@ -174,6 +228,9 @@ mod person_tests {
             followers: 42,
             following: 3,
             public_repos: 1,
+            avatar_url: None,
+            twitter_username: None,
+            public_gists: 0,
             created_at: Some("2010-05-06T07:08:09Z".to_string()),
             html_url: "https://github.com/jeffabailey".to_string(),
         }

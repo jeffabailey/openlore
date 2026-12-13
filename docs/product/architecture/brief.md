@@ -1033,6 +1033,27 @@ production + 1 test-support + 1 xtask = 21 workspace members.**
   - Runner: `cargo nextest run --profile quiet` using hermetic `openlore-test-support` doubles (`FakePds`, `FakeGithub`, `FakeIndexQuery`).
   - Budgets: per-test `<= 250ms`, property tests (`proptest` projections of all 6 Quint invariants on pure domain functions) `<= 2s`, feature share `<= 30s` within the 300s default CI suite ceiling. No derogation required.
 
+### github-public-info-and-profile-card (DESIGN 2026-12-12, ADR-093 proposed)
+
+- **Paradigm:** `functional` (pure domain cores `ports`, `scraper-domain`, `review-domain`, `lexicon`; effect shells `adapter-github`, `cli`, `openlore-review-app`; zero new crates).
+- **Ordered value slices (no technical shards):**
+  - `G1` — Expanded public GitHub repo & person harvester: consolidate repo probes onto `GET /repos/{o}/{r}/git/trees/HEAD?recursive=1`, `/community/profile`, `/languages`, and already-fetched `topics`/`license` (`<= 7` requests/repo); widen `SignalKind` to 12 seeded-philosophy signals (polyglot lockfiles, IaC, reproducible builds, DevSecOps, API-first, BDD, static type safety, resolved repo topics); extend `PersonProfile` (`avatar_url`, `twitter_username`, `public_gists`) and add bounded `read_person_orgs` (max 30) and 1-page `read_person_public_events` (max 100, 90-day window) rendered in `cli scrape person`.
+  - `G2` — Live verified public GitHub card on `GET /@{handle}`: reuse the verified `GithubAccountProfile` from `check_repo_authority` (0 duplicate `/users/{login}` calls) plus `social_accounts` and `orgs` (`<= 2` extra calls) to render structured public fields (`avatar_url`, `name`, `@login`, `bio`, `company`, `location`, `blog`, sanitized `http`/`https` social links, `orgs`) above `ProfileSummary`. Zero PDS writes, zero `review-store` reads (`I-BRA-5`); 3-state `GithubProfileCard` (`Verified` | `NotLinked` | `Unavailable`).
+- **Explicitly excluded:** `org.openlore.profile` PDS sync, `/releases`, sampled `/commits`, and `{user}/{user}` profile README rendering.
+- **Agreement & architectural checks:**
+  - `docs/product/jobs.yaml :: J-004.signal_predicate_mapping` <-> `crates/scraper-domain/src/signal_predicate_mapping.yaml` (`Migrated`, pinned by `mapping_matches_ssot`).
+  - Pure parser contract tests in `adapter-github::client` for `git/trees`, `community/profile`, `languages`, `orgs`, and `events/public`.
+  - Existing `xtask check-arch` pure-core and `review_app_capability_boundary` rules hold unchanged.
+- **Constructive closure & formal verification:**
+  - Model: `docs/architecture/models/github_harvester_and_profile_card.qnt` + `github_harvester_and_profile_card.receipts.txt`.
+  - Safety + inhabitation: `quint run` (0.33.1, 10,000 samples × 12 steps) passed all 6 invariants, refuted both reachability witnesses (`enrichedCandidateIsImpossible`, `verifiedProfileCardIsImpossible`), and killed 6/6 mutants.
+  - Bounded symbolic verification (`quint verify` / Apalache): `INDETERMINATE` (host missing JDK/Apalache: `jenv: version '26' is not installed`; human waiver recorded 2026-12-12).
+  - Liveness: `no liveness claim: every repo harvest, person scrape, and GET /@{handle} render is bounded synchronous/async HTTP with a 10s timeout and fixed 1-page caps`.
+  - Runtime status: `DESIGNED_NOT_BUILT` for `G1` and `G2`.
+- **Test substrate & feedback-loop budgets (`test:feedback-loop-budget`):**
+  - Runner: `cargo nextest run --profile quiet` with hermetic `FakeGithub` (`crates/test-support`).
+  - Budgets: per-test `<= 250ms`, property tests (`proptest` projections of all 6 Quint invariants) `<= 2s`, feature share `<= 20s` within the 300s default CI suite ceiling. No derogation required.
+
 ## For Software Crafter
 
 ### scale-to-zero-hosting (DESIGN 2026-10-26, ADR-090 proposed)
@@ -1193,6 +1214,14 @@ production + 1 test-support + 1 xtask = 21 workspace members.**
   `review_accounts_write_only_in_github_route`; extend `REVIEW_OWNER_TABLES`; amend the
   review-store `DELETE` rule. Contract tests for `read_repo` and the paged listing are a required
   CI gate.
+- Paradigm: functional (ADR-007) — use @nw-functional-software-crafter.
+
+### github-public-info-and-profile-card (DESIGN 2026-12-12, ADR-093 proposed)
+
+- Zero new crates; extend `ports`, `adapter-github`, `scraper-domain`, `cli`, `review-domain`, `openlore-review-app`, and `test-support` in place.
+- `G1`: keep `docs/product/jobs.yaml :: J-004.signal_predicate_mapping` and `crates/scraper-domain/src/signal_predicate_mapping.yaml` in lockstep (`mapping_matches_ssot`). Resolve `DeclaredPhilosophyTopic` through `lexicon::philosophy::resolve` only — never mint an unseeded philosophy (`KPI-PV-6`). Stamp `default_confidence = 0.25` (`I-SCR-3`). Treat `git/trees` `truncated: true` honestly (match only returned paths; no recursive follow-up).
+- `G2` prefactoring (L2): return `(BTreeMap<String, ClaimAuthority>, Option<GithubAccountProfile>)` from `inspect_claim_authorities` in `crates/openlore-review-app/src/routes/profile.rs` (verify existing profile tests stay green first), then construct `GithubProfileCard` without a second `/users/{login}` fetch.
+- Sanitize `avatar_url`, `blog`, and `social_accounts[].url` through a pure `safe_http_url` helper in `review-domain::views::profile` admitting only `http://` and `https://`.
 - Paradigm: functional (ADR-007) — use @nw-functional-software-crafter.
 
 ## CLI surface (cumulative)

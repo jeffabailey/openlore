@@ -54,6 +54,30 @@ struct PredicateGroup {
     signals: Vec<Signal>,
 }
 
+/// Default confidence stamped on every scraped candidate (WD-52 / I-SCR-3).
+const DEFAULT_TOPIC_CONFIDENCE: f64 = 0.25;
+
+/// Prefix carried by [`ports::SignalKind::DeclaredPhilosophyTopic`] signal values.
+pub const TOPIC_SIGNAL_PREFIX: &str = "repo topic: ";
+
+/// Resolve a signal to `(philosophy_object_id, default_confidence)`, enforcing
+/// `KPI-PV-6` (every emitted object resolves in the seeded vocabulary).
+fn resolve_signal_target(
+    signal: &Signal,
+    mapping: &SignalPredicateMapping,
+) -> Option<(String, f64)> {
+    if signal.kind == ports::SignalKind::DeclaredPhilosophyTopic {
+        let slug = signal.value.strip_prefix(TOPIC_SIGNAL_PREFIX)?;
+        let seed = lexicon::philosophy::find(slug)?;
+        return Some((
+            lexicon::philosophy::object_id(&seed.name),
+            DEFAULT_TOPIC_CONFIDENCE,
+        ));
+    }
+    let entry = mapping.entry_for(signal.kind)?;
+    Some((entry.object.clone(), entry.default_confidence))
+}
+
 /// Group the mappable signals by their predicate, preserving first-appearance
 /// order of both predicates and the signals within each predicate. Signals
 /// with no mapping entry are dropped here (the only place a signal can vanish).
@@ -63,14 +87,14 @@ fn group_signals_by_predicate(
 ) -> Vec<PredicateGroup> {
     let mut groups: Vec<PredicateGroup> = Vec::new();
     for signal in signals {
-        let Some(entry) = mapping.entry_for(signal.kind) else {
+        let Some((object, confidence)) = resolve_signal_target(signal, mapping) else {
             continue; // signal kind not in the SSOT mapping — dropped, not an error
         };
-        match find_group(&mut groups, &entry.object) {
+        match find_group(&mut groups, &object) {
             Some(group) => group.signals.push(signal.clone()),
             None => groups.push(PredicateGroup {
-                object: entry.object.clone(),
-                confidence: entry.default_confidence,
+                object,
+                confidence,
                 signals: vec![signal.clone()],
             }),
         }

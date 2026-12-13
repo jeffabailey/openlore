@@ -107,8 +107,9 @@ pub use peer_storage::{
 
 pub use github::{
     AccountRepoListing, CandidateClaim, CandidateClaimError, GithubAccountProfile, GithubError,
-    ListedRepo, ListingExtent, OwnedRepo, PersonProfile, RawContributor, RepoFacts, RepoOwnerKind,
-    Signal, SignalKind, SocialAccount, TargetKind, LISTING_PAGE_LIMIT, LISTING_PAGE_SIZE,
+    ListedRepo, ListingExtent, OwnedRepo, PersonProfile, PublicActivitySummary, PublicOrg,
+    RawContributor, RepoFacts, RepoOwnerKind, Signal, SignalKind, SocialAccount, TargetKind,
+    LISTING_PAGE_LIMIT, LISTING_PAGE_SIZE,
 };
 
 // contributor-philosophy-inference (DDD-4 / ADR-063 §3): the NEW append-only
@@ -619,6 +620,23 @@ pub trait GithubPort: Send + Sync {
     /// never runs on a body GitHub did not serve as that shape. The provider
     /// slug is carried verbatim and decides nothing.
     async fn read_social_accounts(&self, login: &str) -> Result<Vec<SocialAccount>, GithubError>;
+
+    /// Read a person's public GitHub organizations: at most one page of
+    /// `GET /users/{login}/orgs?per_page=30` on the `/users/...` public
+    /// allowlist (ADR-093).
+    async fn read_person_orgs(&self, _login: &str) -> Result<Vec<PublicOrg>, GithubError> {
+        Ok(Vec::new())
+    }
+
+    /// Read a bounded 1-page summary of a person's recent public GitHub
+    /// activity: `GET /users/{login}/events/public?per_page=100` (90-day
+    /// public window, ADR-093).
+    async fn read_person_public_events(
+        &self,
+        _login: &str,
+    ) -> Result<PublicActivitySummary, GithubError> {
+        Ok(PublicActivitySummary::default())
+    }
 
     /// Read an account's current public profile by its stable numeric id:
     /// exactly ONE `GET /user/{id}` (UC-9, ADR-085 §4). A renamed account

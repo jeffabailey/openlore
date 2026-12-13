@@ -250,5 +250,12 @@ name = "review_app_any_atproto_server"
 path = "../../tests/acceptance/review_app_any_atproto_server.rs"
 harness = true
 
+# github-public-info-and-profile-card G2 (ADR-093): live verified public
+# GitHub card on GET /@{handle}, zero review-store access and zero PDS writes.
+[[test]]
+name = "review_app_github_profile_card"
+path = "../../tests/acceptance/review_app_github_profile_card.rs"
+harness = true
+
 [lints]
 workspace = true

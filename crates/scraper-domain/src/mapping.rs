@@ -185,6 +185,24 @@ fn signal_kind_for_description(description: &str) -> Option<SignalKind> {
         "Primary language is Rust OR memory-safety language + no unsafe blocks" => {
             Some(SignalKind::MemorySafetyLanguage)
         }
+        "Repository uses a statically type-safe language" => {
+            Some(SignalKind::StaticTypeSafetyLanguage)
+        }
+        "Infrastructure-as-code manifest present (flake.nix, Dockerfile, Terraform, Helm, Kustomize)" => {
+            Some(SignalKind::InfrastructureAsCodeManifest)
+        }
+        "Reproducible build or toolchain pin present (flake.nix+flake.lock, rust-toolchain.toml, mise.toml)" => {
+            Some(SignalKind::ReproducibleBuildConfig)
+        }
+        "Security or supply-chain policy present (SECURITY.md, Dependabot, Renovate, deny.toml, security workflow)" => {
+            Some(SignalKind::SecuritySupplyChainConfig)
+        }
+        "Contract-first API schema present (OpenAPI, Protobuf, GraphQL, Lexicon)" => {
+            Some(SignalKind::ContractFirstSchema)
+        }
+        "BDD feature specifications present (*.feature or features/)" => {
+            Some(SignalKind::BddFeatureSpecs)
+        }
         _ => None,
     }
 }

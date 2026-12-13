@@ -1,0 +1,33 @@
+Model: docs/architecture/models/github_harvester_and_profile_card.qnt
+SHA256: ed0b9a780df500b3c79937006b5c570ea27edfe278e32868607c64b97c3bb602
+Date: 2026-12-12
+Checker: quint 0.33.1 (Rust simulation backend); Apalache/Java NOT installed (jenv: version `26' is not installed)
+
+1. Typecheck:
+   argv: quint typecheck github_harvester_and_profile_card.qnt
+   exit: 0
+
+2. Randomized simulation (10,000 samples, max-steps=12):
+   - everyCandidateIsSeeded: PASS (0 violations)
+   - everyCandidateIsAuditableAndUninflated: PASS (0 violations)
+   - harvestIsBoundedAndHonest: PASS (0 violations)
+   - verifiedCardRequiresOwnerVerification: PASS (0 violations)
+   - cardLinksUseSafeSchemesOnly: PASS (0 violations)
+   - publicProfilePreservesIBra5AndBudget: PASS (0 violations)
+
+3. Reachability witnesses (refutation proves valid path is inhabited):
+   - enrichedCandidateIsImpossible: REFUTED in 1 step (12ms, seed 0x182442a2f99bca6b) -> enriched repo harvest reachable
+   - verifiedProfileCardIsImpossible: REFUTED in 2 steps (13ms, seed 0xc050f8986ecd26a) -> verified live profile card reachable with 0 PDS writes and 0 review-store reads
+
+4. One mutant per invariant (6/6 killed):
+   - M1 (remove SEEDED_PHILOSOPHIES.contains(topic) guard): KILLED by everyCandidateIsSeeded (12ms, seed 0x63a7c877549debc5)
+   - M2 (inflate candidate confidenceBp from 2500 to 5000): KILLED by everyCandidateIsAuditableAndUninflated (11ms, seed 0xd0a9903424650454)
+   - M3 (exceed MAX_REPO_REQUESTS = 7): KILLED by harvestIsBoundedAndHonest (12ms, seed 0x91d02855ea9ab7de)
+   - M4 (allow UnverifiedByOwner to construct Verified card): KILLED by verifiedCardRequiresOwnerVerification (12ms, seed 0x3d4d241fd43f74a8)
+   - M5 (remove sanitizeSchemes filter on cardLinkSchemes): KILLED by cardLinksUseSafeSchemesOnly (12ms, seed 0x191ad54da9f582d6)
+   - M6 (increment pdsWrites on renderPublicProfile): KILLED by publicProfilePreservesIBra5AndBudget (12ms, seed 0xf7c9ab09ae7f072e)
+
+5. Bounded symbolic verification (quint verify / Apalache):
+   - argv: quint verify docs/architecture/models/github_harvester_and_profile_card.qnt --invariant=everyCandidateIsSeeded --max-steps=2
+   - Status: INDETERMINATE (missing Java/Apalache: `jenv: version `26' is not installed`).
+   - Install remediation: install JDK 17+ (`brew install openjdk@21` or configure `jenv`) and Apalache, then rerun `quint verify docs/architecture/models/github_harvester_and_profile_card.qnt --invariant=<INV> --max-steps=8`.

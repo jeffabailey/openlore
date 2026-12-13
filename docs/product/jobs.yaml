@@ -469,6 +469,24 @@ jobs:
       - signal: "Primary language is Rust OR memory-safety language + no unsafe blocks"
         predicate: org.openlore.philosophy.memory-safety
         default_confidence: 0.25
+      - signal: "Repository uses a statically type-safe language"
+        predicate: org.openlore.philosophy.type-safety
+        default_confidence: 0.25
+      - signal: "Infrastructure-as-code manifest present (flake.nix, Dockerfile, Terraform, Helm, Kustomize)"
+        predicate: org.openlore.philosophy.infrastructure-as-code
+        default_confidence: 0.25
+      - signal: "Reproducible build or toolchain pin present (flake.nix+flake.lock, rust-toolchain.toml, mise.toml)"
+        predicate: org.openlore.philosophy.reproducible-builds
+        default_confidence: 0.25
+      - signal: "Security or supply-chain policy present (SECURITY.md, Dependabot, Renovate, deny.toml, security workflow)"
+        predicate: org.openlore.philosophy.devsecops
+        default_confidence: 0.25
+      - signal: "Contract-first API schema present (OpenAPI, Protobuf, GraphQL, Lexicon)"
+        predicate: org.openlore.philosophy.api-first
+        default_confidence: 0.25
+      - signal: "BDD feature specifications present (*.feature or features/)"
+        predicate: org.openlore.philosophy.behavior-driven-development
+        default_confidence: 0.25
 
 
   - id: J-005

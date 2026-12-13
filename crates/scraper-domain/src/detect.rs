@@ -26,7 +26,7 @@ use ports::{Signal, SignalKind};
 /// `source_url` a language-derived signal names as its public evidence. Later
 /// slices extend this with `has_cargo_lock`, `readme_bytes`, `tags`, … (design
 /// §2).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RepoFacts {
     /// The repo's primary language as GitHub reports it (`Some("Rust")`), or
     /// `None` when the API returns `language: null` (e.g. an empty repo).
@@ -91,7 +91,51 @@ pub struct RepoFacts {
     /// recursive tree walk) is NOT claimed; the cheap directory-presence proxy is
     /// used.
     pub tests_dir_url: Option<String>,
+    /// Default branch name from `/repos/{o}/{r}` (e.g. `"main"`), used to
+    /// build accurate blob/tree evidence URLs from `tree_paths` (ADR-093).
+    pub default_branch: Option<String>,
+    /// Repository `topics` from `/repos/{o}/{r}` (ADR-093).
+    pub topics: Vec<String>,
+    /// Language names from `/repos/{o}/{r}/languages` (ADR-093).
+    pub languages: Vec<String>,
+    /// Relative paths returned by `GET /repos/{o}/{r}/git/trees/HEAD?recursive=1` (ADR-093).
+    pub tree_paths: Vec<String>,
+    /// Whether GitHub truncated the recursive tree response (`truncated: true`).
+    pub tree_truncated: bool,
+    /// Public URL of `CONTRIBUTING.md` from `/community/profile`, if present.
+    pub community_contributing_url: Option<String>,
+    /// Public URL of `SECURITY.md` from `/community/profile`, if present.
+    pub community_security_url: Option<String>,
 }
+
+/// Curated statically type-safe languages for `StaticTypeSafetyLanguage` (ADR-093).
+pub const STATIC_TYPE_SAFE_LANGUAGES: [&str; 12] = [
+    "rust",
+    "typescript",
+    "haskell",
+    "ocaml",
+    "scala",
+    "kotlin",
+    "go",
+    "swift",
+    "elm",
+    "f#",
+    "c#",
+    "java",
+];
+
+/// Polyglot lockfiles evidencing pinned dependencies (ADR-093).
+const POLYGLOT_LOCKFILES: [&str; 9] = [
+    "Cargo.lock",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "uv.lock",
+    "poetry.lock",
+    "go.sum",
+    "flake.lock",
+    "Gemfile.lock",
+];
 
 /// The README byte-size floor at or above which a README counts as SUBSTANTIAL
 /// (RGSD-4, design section 5). An honest heuristic: a README of at least this
@@ -141,16 +185,178 @@ fn is_memory_safe_language(language: &str) -> bool {
 /// Later detectors (semver+changelog, docs, tests) extend the returned vector
 /// with their own arms.
 pub fn detect_signals(facts: &RepoFacts) -> Vec<Signal> {
-    [
+    let mut signals: Vec<Signal> = [
         detect_memory_safety_language(facts),
         detect_dependency_manifest_pinned(facts),
         detect_semver_and_changelog(facts),
         detect_docs_present_and_substantial(facts),
         detect_test_ratio_or_ci_matrix(facts),
+        detect_static_type_safety_language(facts),
+        detect_infrastructure_as_code(facts),
+        detect_reproducible_build_config(facts),
+        detect_security_supply_chain(facts),
+        detect_contract_first_schema(facts),
+        detect_bdd_feature_specs(facts),
     ]
     .into_iter()
     .flatten()
-    .collect()
+    .collect();
+    signals.extend(detect_declared_philosophy_topics(facts));
+    signals
+}
+
+fn repo_blob_url(facts: &RepoFacts, path: &str) -> String {
+    let branch = facts.default_branch.as_deref().unwrap_or("HEAD");
+    format!(
+        "{}/blob/{branch}/{path}",
+        facts.source_url.trim_end_matches('/')
+    )
+}
+
+fn repo_tree_url(facts: &RepoFacts, path: &str) -> String {
+    let branch = facts.default_branch.as_deref().unwrap_or("HEAD");
+    format!(
+        "{}/tree/{branch}/{path}",
+        facts.source_url.trim_end_matches('/')
+    )
+}
+
+fn find_tree_path(facts: &RepoFacts, predicate: impl Fn(&str) -> bool) -> Option<&str> {
+    facts
+        .tree_paths
+        .iter()
+        .map(String::as_str)
+        .find(|p| predicate(p))
+}
+
+fn detect_static_type_safety_language(facts: &RepoFacts) -> Option<Signal> {
+    let matched = facts
+        .languages
+        .iter()
+        .find(|lang| STATIC_TYPE_SAFE_LANGUAGES.contains(&lang.to_lowercase().as_str()))?;
+    Some(Signal {
+        kind: SignalKind::StaticTypeSafetyLanguage,
+        value: format!("statically type-safe language: {matched}"),
+        source_url: facts.source_url.clone(),
+    })
+}
+
+fn detect_infrastructure_as_code(facts: &RepoFacts) -> Option<Signal> {
+    let path = find_tree_path(facts, |p| {
+        let lower = p.to_lowercase();
+        p == "flake.nix"
+            || p == "Dockerfile"
+            || lower.ends_with("/dockerfile")
+            || lower.ends_with(".tf")
+            || p == "kustomization.yaml"
+            || p.ends_with("/kustomization.yaml")
+            || p.starts_with("helm/")
+            || p.starts_with("deploy/")
+    })?;
+    Some(Signal {
+        kind: SignalKind::InfrastructureAsCodeManifest,
+        value: format!("infrastructure-as-code manifest ({path})"),
+        source_url: repo_blob_url(facts, path),
+    })
+}
+
+fn detect_reproducible_build_config(facts: &RepoFacts) -> Option<Signal> {
+    let has_flake_pair = facts.tree_paths.iter().any(|p| p == "flake.nix")
+        && facts.tree_paths.iter().any(|p| p == "flake.lock");
+    if has_flake_pair {
+        return Some(Signal {
+            kind: SignalKind::ReproducibleBuildConfig,
+            value: "reproducible build config (flake.nix + flake.lock)".to_string(),
+            source_url: repo_blob_url(facts, "flake.nix"),
+        });
+    }
+    let path = find_tree_path(facts, |p| {
+        matches!(p, "rust-toolchain.toml" | "mise.toml" | ".tool-versions")
+    })?;
+    Some(Signal {
+        kind: SignalKind::ReproducibleBuildConfig,
+        value: format!("reproducible toolchain pin ({path})"),
+        source_url: repo_blob_url(facts, path),
+    })
+}
+
+fn detect_security_supply_chain(facts: &RepoFacts) -> Option<Signal> {
+    if let Some(url) = facts.community_security_url.as_deref() {
+        return Some(Signal {
+            kind: SignalKind::SecuritySupplyChainConfig,
+            value: "security policy present (SECURITY.md)".to_string(),
+            source_url: url.to_string(),
+        });
+    }
+    let path = find_tree_path(facts, |p| {
+        let lower = p.to_lowercase();
+        lower == "security.md"
+            || lower == ".github/security.md"
+            || lower == ".github/dependabot.yml"
+            || lower == ".github/dependabot.yaml"
+            || lower == "renovate.json"
+            || lower == "deny.toml"
+            || (lower.starts_with(".github/workflows/")
+                && (lower.contains("codeql")
+                    || lower.contains("trivy")
+                    || lower.contains("security")
+                    || lower.contains("slsa")))
+    })?;
+    Some(Signal {
+        kind: SignalKind::SecuritySupplyChainConfig,
+        value: format!("security / supply-chain config ({path})"),
+        source_url: repo_blob_url(facts, path),
+    })
+}
+
+fn detect_contract_first_schema(facts: &RepoFacts) -> Option<Signal> {
+    let path = find_tree_path(facts, |p| {
+        let lower = p.to_lowercase();
+        lower == "openapi.yaml"
+            || lower == "openapi.yml"
+            || lower == "openapi.json"
+            || lower == "swagger.json"
+            || lower.ends_with(".proto")
+            || lower.ends_with(".graphql")
+            || lower.starts_with("lexicons/")
+    })?;
+    Some(Signal {
+        kind: SignalKind::ContractFirstSchema,
+        value: format!("contract-first schema ({path})"),
+        source_url: repo_blob_url(facts, path),
+    })
+}
+
+fn detect_bdd_feature_specs(facts: &RepoFacts) -> Option<Signal> {
+    let path = find_tree_path(facts, |p| {
+        let lower = p.to_lowercase();
+        lower.ends_with(".feature") || lower.starts_with("features/")
+    })?;
+    Some(Signal {
+        kind: SignalKind::BddFeatureSpecs,
+        value: format!("BDD feature specification ({path})"),
+        source_url: repo_blob_url(facts, path),
+    })
+}
+
+fn detect_declared_philosophy_topics(facts: &RepoFacts) -> Vec<Signal> {
+    let mut seen = Vec::new();
+    let mut out = Vec::new();
+    for topic in &facts.topics {
+        let Some(seed) = lexicon::philosophy::resolve(topic) else {
+            continue;
+        };
+        if seen.contains(&seed.name) {
+            continue;
+        }
+        seen.push(seed.name.clone());
+        out.push(Signal {
+            kind: SignalKind::DeclaredPhilosophyTopic,
+            value: format!("{}{}", crate::derive::TOPIC_SIGNAL_PREFIX, seed.name),
+            source_url: facts.source_url.clone(),
+        });
+    }
+    out
 }
 
 /// The `TestRatioOrCiMatrix` detector arm (RGSD-5): fires when EITHER the repo
@@ -175,12 +381,33 @@ fn detect_test_ratio_or_ci_matrix(facts: &RepoFacts) -> Option<Signal> {
             source_url: ci_workflows_url.to_string(),
         });
     }
-    let tests_dir_url = facts.tests_dir_url.as_deref()?;
-    Some(Signal {
-        kind: SignalKind::TestRatioOrCiMatrix,
-        value: "tests/ directory present".to_string(),
-        source_url: tests_dir_url.to_string(),
-    })
+    let tests_dir_url = facts.tests_dir_url.as_deref();
+    if let Some(tests_dir_url) = tests_dir_url {
+        return Some(Signal {
+            kind: SignalKind::TestRatioOrCiMatrix,
+            value: "tests/ directory present".to_string(),
+            source_url: tests_dir_url.to_string(),
+        });
+    }
+    if facts
+        .tree_paths
+        .iter()
+        .any(|p| p.starts_with(".github/workflows/"))
+    {
+        return Some(Signal {
+            kind: SignalKind::TestRatioOrCiMatrix,
+            value: "CI workflows present (.github/workflows)".to_string(),
+            source_url: repo_tree_url(facts, ".github/workflows"),
+        });
+    }
+    if facts.tree_paths.iter().any(|p| p.starts_with("tests/")) {
+        return Some(Signal {
+            kind: SignalKind::TestRatioOrCiMatrix,
+            value: "tests/ directory present".to_string(),
+            source_url: repo_tree_url(facts, "tests"),
+        });
+    }
+    None
 }
 
 /// Whether a README of the given byte size counts as SUBSTANTIAL (RGSD-4): its
@@ -219,11 +446,38 @@ fn detect_docs_present_and_substantial(facts: &RepoFacts) -> Option<Signal> {
                 .unwrap_or_else(|| facts.source_url.clone()),
         });
     }
-    let docs_url = facts.docs_url.as_deref()?;
+    if let Some(docs_url) = facts.docs_url.as_deref() {
+        return Some(Signal {
+            kind: SignalKind::DocsPresentAndSubstantial,
+            value: "docs/ directory present".to_string(),
+            source_url: docs_url.to_string(),
+        });
+    }
+    if facts.tree_paths.iter().any(|p| p.starts_with("docs/")) {
+        return Some(Signal {
+            kind: SignalKind::DocsPresentAndSubstantial,
+            value: "docs/ directory present".to_string(),
+            source_url: repo_tree_url(facts, "docs"),
+        });
+    }
+    if let Some(path) = find_tree_path(facts, |p| {
+        let lower = p.to_lowercase();
+        lower.starts_with("docs/adrs/")
+            || lower.starts_with("adr/")
+            || lower == "architecture.md"
+            || lower == "contributing.md"
+    }) {
+        return Some(Signal {
+            kind: SignalKind::DocsPresentAndSubstantial,
+            value: format!("documentation artifact present ({path})"),
+            source_url: repo_blob_url(facts, path),
+        });
+    }
+    let contributing_url = facts.community_contributing_url.as_deref()?;
     Some(Signal {
         kind: SignalKind::DocsPresentAndSubstantial,
-        value: "docs/ directory present".to_string(),
-        source_url: docs_url.to_string(),
+        value: "CONTRIBUTING.md present".to_string(),
+        source_url: contributing_url.to_string(),
     })
 }
 
@@ -286,7 +540,10 @@ pub fn pick_semver_tag(names: &[String]) -> Option<String> {
 /// that fill `semver_tag` / `changelog_url` live in `adapter-github`.
 fn detect_semver_and_changelog(facts: &RepoFacts) -> Option<Signal> {
     let _semver_tag = facts.semver_tag.as_deref()?;
-    let changelog_url = facts.changelog_url.as_deref()?;
+    let changelog_url = facts.changelog_url.clone().or_else(|| {
+        find_tree_path(facts, |p| p.eq_ignore_ascii_case("CHANGELOG.md"))
+            .map(|p| repo_blob_url(facts, p))
+    })?;
     Some(Signal {
         kind: SignalKind::SemverAndChangelog,
         // Honest semantics (design §3): the repo follows semver in its tags AND
@@ -294,7 +551,7 @@ fn detect_semver_and_changelog(facts: &RepoFacts) -> Option<Signal> {
         value: "semver tags + CHANGELOG present".to_string(),
         // Source the signal at the committed CHANGELOG so the derived candidate
         // names it as evidence the user can audit (design §3, KPI-SCR-3).
-        source_url: changelog_url.to_string(),
+        source_url: changelog_url,
     })
 }
 
@@ -305,14 +562,24 @@ fn detect_semver_and_changelog(facts: &RepoFacts) -> Option<Signal> {
 /// PURE — a total predicate over the facts; the effect-shell probe that fills
 /// `cargo_lock_url` lives in `adapter-github`.
 fn detect_dependency_manifest_pinned(facts: &RepoFacts) -> Option<Signal> {
-    let cargo_lock_url = facts.cargo_lock_url.as_deref()?;
+    if let Some(cargo_lock_url) = facts.cargo_lock_url.as_deref() {
+        return Some(Signal {
+            kind: SignalKind::DependencyManifestPinned,
+            // Honest semantics (design §3): a committed Cargo.lock pins the
+            // dependency manifest to exact versions — that is exactly what the
+            // probe measured.
+            value: "Cargo.lock committed (pinned dependencies)".to_string(),
+            source_url: cargo_lock_url.to_string(),
+        });
+    }
+    let lockfile = find_tree_path(facts, |p| {
+        let file_name = p.rsplit('/').next().unwrap_or(p);
+        POLYGLOT_LOCKFILES.contains(&file_name)
+    })?;
     Some(Signal {
         kind: SignalKind::DependencyManifestPinned,
-        // Honest semantics (design §3): a committed Cargo.lock pins the
-        // dependency manifest to exact versions — that is exactly what the
-        // probe measured.
-        value: "Cargo.lock committed (pinned dependencies)".to_string(),
-        source_url: cargo_lock_url.to_string(),
+        value: format!("{lockfile} committed (pinned dependencies)"),
+        source_url: repo_blob_url(facts, lockfile),
     })
 }
 
@@ -388,6 +655,7 @@ mod tests {
                 docs_url: None,
                 ci_workflows_url: None,
                 tests_dir_url: None,
+                ..Default::default()
             };
             let signals = detect_signals(&facts);
             prop_assert_eq!(signals.len(), 1, "a memory-safety language fires exactly one signal");
@@ -426,6 +694,7 @@ mod tests {
                 docs_url: None,
                 ci_workflows_url: None,
                 tests_dir_url: None,
+                ..Default::default()
             };
             prop_assert!(
                 detect_signals(&facts).is_empty(),
@@ -448,6 +717,7 @@ mod tests {
                 docs_url: None,
                 ci_workflows_url: None,
                 tests_dir_url: None,
+                ..Default::default()
             };
             prop_assert!(
                 detect_signals(&facts).is_empty(),
@@ -478,6 +748,7 @@ mod tests {
                 docs_url: None,
                 ci_workflows_url: None,
                 tests_dir_url: None,
+                ..Default::default()
             };
             let signals = detect_signals(&facts);
             prop_assert_eq!(
@@ -513,6 +784,7 @@ mod tests {
                 docs_url: None,
                 ci_workflows_url: None,
                 tests_dir_url: None,
+                ..Default::default()
             };
             prop_assert!(
                 detect_signals(&facts)
@@ -542,6 +814,7 @@ mod tests {
                 docs_url: None,
                 ci_workflows_url: None,
                 tests_dir_url: None,
+                ..Default::default()
             };
             let kinds: Vec<SignalKind> = detect_signals(&facts).iter().map(|s| s.kind).collect();
             prop_assert!(
@@ -624,6 +897,7 @@ mod tests {
                 docs_url: None,
                 ci_workflows_url: None,
                 tests_dir_url: None,
+                ..Default::default()
             };
             let signals = detect_signals(&facts);
             let semver_signals: Vec<&Signal> = signals
@@ -674,6 +948,7 @@ mod tests {
                 docs_url: Some(docs_url),
                 ci_workflows_url: None,
                 tests_dir_url: None,
+                ..Default::default()
             };
             let kinds: Vec<SignalKind> = detect_signals(&facts).iter().map(|s| s.kind).collect();
             prop_assert!(kinds.contains(&SignalKind::MemorySafetyLanguage));
@@ -710,6 +985,7 @@ mod tests {
                 docs_url: docs_present.then(|| docs_url.clone()),
                 ci_workflows_url: None,
                 tests_dir_url: None,
+                ..Default::default()
             };
             let signals = detect_signals(&facts);
             let docs_signals: Vec<&Signal> = signals
@@ -771,6 +1047,7 @@ mod tests {
                     docs_url: None,
                     ci_workflows_url: None,
                     tests_dir_url: None,
+                ..Default::default()
                 };
                 detect_signals(&facts)
                     .iter()
@@ -816,6 +1093,7 @@ mod tests {
                 docs_url: None,
                 ci_workflows_url: ci_present.then(|| ci_url.clone()),
                 tests_dir_url: tests_present.then(|| tests_url.clone()),
+                ..Default::default()
             };
             let signals = detect_signals(&facts);
             let test_signals: Vec<&Signal> = signals
@@ -894,5 +1172,45 @@ mod tests {
         assert!(!is_semver_tag("v1"));
         assert!(!is_semver_tag("abc.def.ghi"));
         assert!(!is_semver_tag(""));
+    }
+
+    proptest! {
+        /// Quint INV-1 & INV-2 projection (ADR-093): over arbitrary repo topics,
+        /// languages, and tree paths (truncated or complete), every derived
+        /// candidate resolves to a seeded philosophy (KPI-PV-6), carries
+        /// default 0.25 confidence (I-SCR-3), and names non-empty public
+        /// evidence URLs (I-SCR-4).
+        #[test]
+        fn expanded_detection_only_emits_seeded_auditable_uninflated_candidates(
+            topics in proptest::collection::vec("[a-z0-9-]{1,24}", 0..6),
+            languages in proptest::collection::vec("[A-Za-z#]{1,14}", 0..4),
+            tree_paths in proptest::collection::vec("[A-Za-z0-9_./-]{1,32}", 0..8),
+            truncated in any::<bool>(),
+            source_url in arb_source_url(),
+        ) {
+            let facts = RepoFacts {
+                source_url: source_url.clone(),
+                default_branch: Some("main".to_string()),
+                topics,
+                languages,
+                tree_paths,
+                tree_truncated: truncated,
+                ..Default::default()
+            };
+            let mapping = crate::load_mapping(crate::EMBEDDED_MAPPING_YAML)
+                .expect("embedded SSOT mapping parses");
+            let signals = detect_signals(&facts);
+            let candidates = crate::derive_candidates("github:owner/repo", &signals, &mapping);
+            for c in &candidates {
+                prop_assert!(
+                    lexicon::philosophy::find(&c.object).is_some(),
+                    "unseeded candidate emitted: {}",
+                    c.object
+                );
+                prop_assert!((c.confidence - 0.25).abs() < f64::EPSILON);
+                prop_assert!(!c.source_signals().is_empty());
+                prop_assert!(c.evidence.iter().all(|u| u.starts_with("https://github.com/")));
+            }
+        }
     }
 }

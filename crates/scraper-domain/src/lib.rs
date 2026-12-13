@@ -148,7 +148,11 @@ mod tests {
     #[test]
     fn load_mapping_parses_all_five_ssot_entries() {
         let mapping = ssot_mapping();
-        assert_eq!(mapping.entries.len(), 5, "slice-02 SSOT has 5 entries");
+        assert_eq!(
+            mapping.entries.len(),
+            11,
+            "ADR-093 SSOT has 11 static entries"
+        );
         for entry in &mapping.entries {
             assert!(
                 entry.object.starts_with("org.openlore.philosophy."),

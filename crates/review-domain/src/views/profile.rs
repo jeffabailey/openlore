@@ -6,6 +6,7 @@ use maud::{html, Markup};
 
 use super::*;
 use crate::published::PublishedClaim;
+use ports::{GithubAccountProfile, PublicOrg, SocialAccount};
 
 /// The provenance label every profile claim carries (I-BRA-5).
 pub const SELF_ATTESTED_LABEL: &str = "self-attested";
@@ -54,6 +55,107 @@ pub enum ProfileContent {
     DirectoryUnreachable,
 }
 
+/// Three-state live public GitHub card on `GET /@{handle}` (ADR-093).
+/// Never collapses `Unavailable` into `NotLinked` or `Verified`, and never
+/// renders unverified GitHub data.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum GithubProfileCard {
+    Verified(Box<VerifiedGithubCard>),
+    #[default]
+    NotLinked,
+    Unavailable,
+}
+
+/// One sanitized social link for rendering in [`VerifiedGithubCard`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SanitizedSocialLink {
+    pub provider: String,
+    pub url: String,
+}
+
+/// Public GitHub profile fields rendered live for an owner-verified account (ADR-093).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifiedGithubCard {
+    pub login: String,
+    pub html_url: String,
+    pub avatar_url: Option<String>,
+    pub name: Option<String>,
+    pub bio: Option<String>,
+    pub company: Option<String>,
+    pub location: Option<String>,
+    pub blog: Option<String>,
+    pub social_links: Vec<SanitizedSocialLink>,
+    pub orgs: Vec<PublicOrg>,
+    pub extras_degraded: bool,
+}
+
+/// Admit only `http://` or `https://` URLs with a non-empty host (Quint INV-5). PURE.
+pub fn safe_http_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let rest = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))?;
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if host.is_empty() || trimmed.chars().any(char::is_control) {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+impl VerifiedGithubCard {
+    /// Construct a card strictly from an already-verified [`GithubAccountProfile`],
+    /// sanitizing every external URL through [`safe_http_url`]. PURE.
+    pub fn from_verified(
+        profile: &GithubAccountProfile,
+        social_accounts: &[SocialAccount],
+        orgs: &[PublicOrg],
+        extras_degraded: bool,
+    ) -> Self {
+        let html_url = format!("https://github.com/{}", profile.login);
+        let avatar_url = profile.avatar_url.as_deref().and_then(safe_http_url);
+        let blog = profile.blog.as_deref().and_then(safe_http_url);
+        let social_links = social_accounts
+            .iter()
+            .filter_map(|s| {
+                let url = safe_http_url(&s.url)?;
+                Some(SanitizedSocialLink {
+                    provider: s.provider.clone(),
+                    url,
+                })
+            })
+            .collect();
+        let orgs = orgs
+            .iter()
+            .take(30)
+            .filter_map(|o| {
+                let url = safe_http_url(&o.html_url)?;
+                Some(PublicOrg {
+                    login: o.login.clone(),
+                    html_url: url,
+                    avatar_url: o.avatar_url.as_deref().and_then(safe_http_url),
+                })
+            })
+            .collect();
+        Self {
+            login: profile.login.clone(),
+            html_url,
+            avatar_url,
+            name: profile.name.clone(),
+            bio: profile.bio.clone(),
+            company: profile.company.clone(),
+            location: profile.location.clone(),
+            blog,
+            social_links,
+            orgs,
+            extras_degraded,
+        }
+    }
+}
+
+/// Neutral notice shown when GitHub is unreachable on `GET /@{handle}` (ADR-093).
+pub const GITHUB_PROFILE_UNAVAILABLE_NOTICE: &str =
+    "GitHub profile details are currently unavailable.";
+
 /// A profile page: whose it is, whether its owner is looking, and what it shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProfileView<'a> {
@@ -62,6 +164,7 @@ pub struct ProfileView<'a> {
     pub viewer_is_owner: bool,
     pub content: &'a ProfileContent,
     pub authorities: &'a BTreeMap<String, ClaimAuthority>,
+    pub github_card: &'a GithubProfileCard,
 }
 
 fn profile_card(
@@ -166,6 +269,67 @@ fn profile_summary_section(summary: &ProfileSummary<'_>) -> Markup {
     }
 }
 
+fn github_profile_card_section(card: &GithubProfileCard) -> Markup {
+    match card {
+        GithubProfileCard::NotLinked => html! {},
+        GithubProfileCard::Unavailable => html! {
+            p class="github-profile-unavailable" role="status" {
+                (GITHUB_PROFILE_UNAVAILABLE_NOTICE)
+            }
+        },
+        GithubProfileCard::Verified(c) => html! {
+            section class="github-profile-card" aria-label="Verified GitHub profile" {
+                div class="github-profile-header" {
+                    @if let Some(avatar) = &c.avatar_url {
+                        img src=(avatar) alt=(format!("@{} avatar", c.login)) width="48" height="48";
+                    }
+                    div {
+                        h2 {
+                            @if let Some(name) = &c.name {
+                                (name) " "
+                            }
+                            a href=(c.html_url) { "@" (c.login) }
+                        }
+                        p class="github-profile-provenance" { "From GitHub (live · owner-verified)" }
+                    }
+                }
+                @if let Some(bio) = &c.bio {
+                    p class="github-profile-bio" { (bio) }
+                }
+                ul class="github-profile-meta" {
+                    @if let Some(company) = &c.company {
+                        li { "Company: " (company) }
+                    }
+                    @if let Some(location) = &c.location {
+                        li { "Location: " (location) }
+                    }
+                    @if let Some(blog) = &c.blog {
+                        li { "Website: " a href=(blog) { (blog) } }
+                    }
+                }
+                @if !c.social_links.is_empty() {
+                    ul class="github-profile-social" {
+                        @for link in &c.social_links {
+                            li {
+                                (link.provider) ": " a href=(link.url) { (link.url) }
+                            }
+                        }
+                    }
+                }
+                @if !c.orgs.is_empty() {
+                    ul class="github-profile-orgs" {
+                        @for org in &c.orgs {
+                            li {
+                                a href=(org.html_url) { (org.login) }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    }
+}
+
 /// The public profile (US-BRA-007): only what the PDS holds as published.
 pub fn profile_page(view: &ProfileView<'_>) -> String {
     profile_page_with_nav(view, NavChrome::Public { current: None })
@@ -188,6 +352,7 @@ pub fn profile_page_with_nav(view: &ProfileView<'_>, nav: NavChrome<'_>) -> Stri
                     }
                 },
                 ProfileContent::Claims(claims) => {
+                    (github_profile_card_section(view.github_card))
                     (profile_summary_section(&ProfileSummary::from_claims(claims, view.authorities)))
                     @for claim in claims {
                         (profile_card(
@@ -247,7 +412,8 @@ mod tests {
                 .collect();
             let content = ProfileContent::Claims(claims.clone());
             let empty = BTreeMap::new();
-            let html = profile_page(&ProfileView { handle: "priyaraman.bsky.social", owner_did: "did:plc:priya", viewer_is_owner, content: &content, authorities: &empty });
+            let card = GithubProfileCard::NotLinked;
+            let html = profile_page(&ProfileView { handle: "priyaraman.bsky.social", owner_did: "did:plc:priya", viewer_is_owner, content: &content, authorities: &empty, github_card: &card });
             prop_assert_eq!(html.matches("<article>").count(), claims.len());
             prop_assert_eq!(html.matches(SELF_ATTESTED_LABEL).count(), claims.len());
             prop_assert!(!html.contains("unverified"));
@@ -267,12 +433,14 @@ mod tests {
             ),
         ] {
             let empty = BTreeMap::new();
+            let card = GithubProfileCard::NotLinked;
             let html = profile_page(&ProfileView {
                 handle: "priyaraman.bsky.social",
                 owner_did: "did:plc:priya",
                 viewer_is_owner: false,
                 content: &content,
                 authorities: &empty,
+                github_card: &card,
             });
             assert!(html.contains(notice));
             assert!(!html.contains("<article>"));
@@ -333,12 +501,14 @@ mod tests {
         );
 
         let content = ProfileContent::Claims(claims);
+        let card = GithubProfileCard::NotLinked;
         let html = profile_page(&ProfileView {
             handle: "priyaraman.bsky.social",
             owner_did: "did:plc:priya",
             viewer_is_owner: false,
             content: &content,
             authorities: &authorities,
+            github_card: &card,
         });
         assert!(html.contains(r#"class="profile-summary""#), "{html}");
         assert!(html.contains("Repos owned"), "{html}");
@@ -346,5 +516,28 @@ mod tests {
         assert!(html.contains("dependency-pinning"), "{html}");
         assert!(html.contains("memory-safety"), "{html}");
         assert!(html.contains("test-driven"), "{html}");
+    }
+
+    proptest! {
+        /// Quint INV-5 projection (ADR-093): `safe_http_url` admits ONLY
+        /// `http://` or `https://` URLs with a non-empty host; `javascript:`,
+        /// `data:`, `file:`, and control characters are always rejected.
+        #[test]
+        fn safe_http_url_rejects_non_http_schemes(
+            scheme in prop_oneof![
+                Just("javascript:"),
+                Just("data:"),
+                Just("file://"),
+                Just("ftp://"),
+                Just("vbscript:"),
+            ],
+            tail in "[a-zA-Z0-9._/():;-]{1,40}",
+        ) {
+            let raw = format!("{scheme}{tail}");
+            prop_assert!(
+                safe_http_url(&raw).is_none(),
+                "non-http(s) URL must be rejected: {raw}"
+            );
+        }
     }
 }

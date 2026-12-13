@@ -28,6 +28,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
 
+use openlore_test_support::fake_github_accounts::SocialAccountEntry;
 use review_app::repos_and_accounts::*;
 use review_app::*;
 
@@ -57,12 +58,103 @@ impl LocalPreview {
     }
 }
 
+/// Seed realistic published claims and rich public GitHub profile data
+/// (bio, name, company, location, website, social links, orgs) for every
+/// fixture persona so opening any `/@<handle>` profile in the local preview
+/// showcases both claims and the live GitHub card:
+/// - Priya & Dmitri: owner-verified claims + full live GitHub profile card.
+/// - Aisha & Sam: third-party (`unverified-by-owner`) claims, no leaked card.
+fn seed_preview_claims(world: &ReviewWorld) {
+    // Rich public GitHub profile metadata for Priya (bio already holds her DID).
+    world.github.set_bio(
+        Persona::Priya.github_login(),
+        Some(&format!(
+            "Rust systems & local-first tools · {}",
+            Persona::Priya.did()
+        )),
+    );
+    world.github.set_profile_details(
+        Persona::Priya.github_login(),
+        Some("Priya Raman"),
+        Some("Tidepool Systems"),
+        Some("Portland, OR"),
+        Some("https://priyaraman.dev"),
+        Some("https://avatars.githubusercontent.com/u/5310001"),
+    );
+    world.github.set_social_accounts(
+        Persona::Priya.github_login(),
+        vec![
+            SocialAccountEntry::bluesky("https://bsky.app/profile/priyaraman.bsky.social"),
+            SocialAccountEntry::of("mastodon", "https://hachyderm.io/@priyaraman"),
+        ],
+    );
+    world.github.set_orgs(
+        Persona::Priya.github_login(),
+        vec!["tidepool-rs", "openlore-community"],
+    );
+
+    // Rich public GitHub profile metadata for Dmitri (verified bio + orgs + social).
+    world.github.set_bio(
+        Persona::Dmitri.github_login(),
+        Some(&format!(
+            "Deterministic builds & storage engines · {}",
+            Persona::Dmitri.did()
+        )),
+    );
+    world.github.set_profile_details(
+        Persona::Dmitri.github_login(),
+        Some("Dmitri Volkov"),
+        Some("Volkov Labs"),
+        Some("Berlin, DE"),
+        Some("https://volkov.dev"),
+        Some("https://avatars.githubusercontent.com/u/5310002"),
+    );
+    world.github.set_social_accounts(
+        Persona::Dmitri.github_login(),
+        vec![SocialAccountEntry::bluesky(
+            "https://bsky.app/profile/dmitri.volkov.dev",
+        )],
+    );
+    world
+        .github
+        .set_orgs(Persona::Dmitri.github_login(), vec!["ferrite-systems"]);
+
+    let fixtures: &[(Persona, Suggestion, i64)] = &[
+        (Persona::Priya, priya::TIDEPOOL_MEMORY_SAFETY, 8_500),
+        (Persona::Priya, priya::TIDEPOOL_TEST_DRIVEN, 7_500),
+        (Persona::Priya, priya::QUILL_DOCS_DOCUMENTATION_FIRST, 8_000),
+        (
+            Persona::Dmitri,
+            Suggestion::new("dvolkov", "forge-01", Philosophy::DependencyPinning),
+            8_000,
+        ),
+        (
+            Persona::Dmitri,
+            Suggestion::new("dvolkov", "forge-01", Philosophy::MemorySafety),
+            9_000,
+        ),
+        (Persona::Aisha, priya::QUILL_DOCS_DOCUMENTATION_FIRST, 7_000),
+        (
+            Persona::Aisha,
+            Suggestion::new("dvolkov", "forge-01", Philosophy::SemanticVersioning),
+            6_500,
+        ),
+        (Persona::Sam, priya::TIDEPOOL_DEPENDENCY_PINNING, 5_000),
+    ];
+
+    for (persona, suggestion, confidence_bp) in fixtures {
+        let claim = self_attested_claim_value(persona.did(), *suggestion, *confidence_bp, &[]);
+        seed_claim_record(&world.atproto, persona.did(), claim, None);
+    }
+}
+
 /// The one setup the launcher and its smoke test share: the
 /// review-app-repos-and-accounts world (Priya owns 7 public repos and her
-/// fake GitHub bio already carries her DID, so Verify succeeds at once) and
-/// the sign-in link.
+/// fake GitHub bio already carries her DID, so Verify succeeds at once),
+/// pre-seeded claims on every fixture persona's PDS, and the sign-in link.
 fn local_preview() -> LocalPreview {
     let world = rra_world();
+    seed_preview_claims(&world);
     let sign_in_link_origin = serve_sign_in_link(world.app.origin());
     LocalPreview {
         world,
@@ -107,6 +199,13 @@ fn banner(preview: &LocalPreview) -> String {
         "  Other fixture personas:".into(),
     ];
     lines.extend(others.into_iter().map(|link| format!("    {link}")));
+    lines.push(String::new());
+    lines.push("  Public profiles (pre-seeded with claims):".into());
+    lines.extend(
+        Persona::ALL
+            .iter()
+            .map(|p| format!("    {}/@{}", preview.origin(), p.handle())),
+    );
     lines.push(String::new());
     lines.push("Press Ctrl-C (or close stdin) to stop the app and every fake server.".into());
     lines.join("\n")
@@ -240,6 +339,82 @@ fn local_preview_signs_in_a_fixture_persona_on_loopback_and_reaches_choose_repos
         "{}",
         browser.page.text()
     );
+}
+
+/// @driving_port @real-io
+/// Scenario: every fixture persona in the local preview has pre-seeded claims
+///   Given the local preview is running
+///   When a reader opens /@<handle> for Priya, Dmitri, Aisha, and Sam
+///   Then every profile returns HTTP 200 with published claims visible
+///   And Priya and Dmitri show owner-verified claims and a live GitHub card
+///   And Aisha and Sam show unverified-by-owner claims with no GitHub card
+#[test]
+fn local_preview_seeds_published_claims_for_every_fixture_persona() {
+    let preview = local_preview();
+    let mut reader = Browser::new(preview.origin());
+
+    for (persona, expected_slug, expect_verified_card) in [
+        (Persona::Priya, "memory-safety", true),
+        (Persona::Dmitri, "dependency-pinning", true),
+        (Persona::Aisha, "documentation-first", false),
+        (Persona::Sam, "dependency-pinning", false),
+    ] {
+        let page = reader.open(&format!("/@{}", persona.handle())).clone();
+        assert_eq!(page.status, 200, "profile for {}", persona.handle());
+        assert!(
+            page.shows(expected_slug),
+            "expected seeded claim {expected_slug} on /@{};\n{}",
+            persona.handle(),
+            page.text()
+        );
+        assert_eq!(
+            page.html.contains(r#"class="github-profile-card""#),
+            expect_verified_card,
+            "unexpected github-profile-card state on /@{};\n{}",
+            persona.handle(),
+            page.html
+        );
+    }
+
+    // Verify rich GitHub profile data (name, company, location, website, social, orgs)
+    // renders live on Priya's and Dmitri's verified profile cards.
+    let priya_page = reader
+        .open(&format!("/@{}", Persona::Priya.handle()))
+        .clone();
+    for expected in [
+        "Priya Raman",
+        "Tidepool Systems",
+        "Portland, OR",
+        "https://priyaraman.dev",
+        "https://bsky.app/profile/priyaraman.bsky.social",
+        "https://hachyderm.io/@priyaraman",
+        "tidepool-rs",
+        "openlore-community",
+    ] {
+        assert!(
+            priya_page.shows(expected),
+            "expected GitHub profile detail {expected:?} on Priya's profile;\n{}",
+            priya_page.text()
+        );
+    }
+
+    let dmitri_page = reader
+        .open(&format!("/@{}", Persona::Dmitri.handle()))
+        .clone();
+    for expected in [
+        "Dmitri Volkov",
+        "Volkov Labs",
+        "Berlin, DE",
+        "https://volkov.dev",
+        "https://bsky.app/profile/dmitri.volkov.dev",
+        "ferrite-systems",
+    ] {
+        assert!(
+            dmitri_page.shows(expected),
+            "expected GitHub profile detail {expected:?} on Dmitri's profile;\n{}",
+            dmitri_page.text()
+        );
+    }
 }
 
 /// The launcher. Run it through `./review-app-preview.sh`.

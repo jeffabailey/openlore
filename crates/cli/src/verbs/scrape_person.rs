@@ -38,8 +38,9 @@ use scraper_domain::{
 };
 
 use crate::render::{
-    render_auth_report, render_person_profile, render_person_repo_list, render_person_repo_scrape,
-    render_public_data_banner, render_unauthenticated_budget_note, AuthReport,
+    render_auth_report, render_person_extras, render_person_profile, render_person_repo_list,
+    render_person_repo_scrape, render_public_data_banner, render_unauthenticated_budget_note,
+    AuthReport,
 };
 use crate::verbs::claim_publish::build_tokio_runtime;
 use crate::verbs::scrape_github::{
@@ -82,11 +83,21 @@ pub fn run(wiring: &Wiring, args: &ScrapePersonArgs) -> Result<ScrapePersonOutco
         .block_on(wiring.github.read_person(&user))
         .map_err(anyhow::Error::from)?;
     let auth = adapter_github::take_last_auth_report();
+    let social_accounts = runtime
+        .block_on(wiring.github.read_social_accounts(&profile.login))
+        .unwrap_or_default();
+    let orgs = runtime
+        .block_on(wiring.github.read_person_orgs(&profile.login))
+        .unwrap_or_default();
+    let activity = runtime
+        .block_on(wiring.github.read_person_public_events(&profile.login))
+        .unwrap_or_default();
     emit(&format!(
-        "Resolving person {} ... ok\n{}{}",
+        "Resolving person {} ... ok\n{}{}{}",
         profile.login,
         render_auth_report(&auth),
-        render_person_profile(&profile)
+        render_person_profile(&profile),
+        render_person_extras(&social_accounts, &orgs, &activity),
     ));
 
     let owned = runtime

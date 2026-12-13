@@ -566,8 +566,8 @@ fn scraper_domain_embedded_mapping_matches_jobs_yaml_ssot() {
 
     assert_eq!(
         embedded.entries.len(),
-        5,
-        "slice-02 SSOT has exactly 5 signal->predicate entries"
+        11,
+        "ADR-093 SSOT has exactly 11 static signal->predicate entries"
     );
     for entry in &embedded.entries {
         assert!(
