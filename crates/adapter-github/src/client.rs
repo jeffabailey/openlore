@@ -259,21 +259,16 @@ pub fn parse_repo_facts(body: &serde_json::Value) -> scraper_domain::RepoFacts {
 pub const GIT_TREE_DECODED_LIMIT: usize = 10_000;
 
 /// Parse a `GET /repos/{o}/{r}/git/trees/{ref}?recursive=1` 200 body into
-/// `(paths, truncated)` (ADR-093). PURE.
-pub fn parse_git_tree(body: &serde_json::Value) -> (Vec<String>, bool) {
+/// `Some((paths, truncated))`, or `None` when the body carries no `"tree"` array (ADR-093). PURE.
+pub fn parse_git_tree(body: &serde_json::Value) -> Option<(Vec<String>, bool)> {
+    let entries = body.get("tree")?.as_array()?;
     let truncated = flag(body, "truncated");
-    let paths = body
-        .get("tree")
-        .and_then(serde_json::Value::as_array)
-        .map(|entries| {
-            entries
-                .iter()
-                .take(GIT_TREE_DECODED_LIMIT)
-                .filter_map(|e| text(e, "path"))
-                .collect()
-        })
-        .unwrap_or_default();
-    (paths, truncated)
+    let paths = entries
+        .iter()
+        .take(GIT_TREE_DECODED_LIMIT)
+        .filter_map(|e| text(e, "path"))
+        .collect();
+    Some((paths, truncated))
 }
 
 /// Parse a `GET /repos/{o}/{r}/languages` 200 body (`{"Rust": 12000, ...}`)
@@ -1368,9 +1363,11 @@ mod tests {
         let (paths, truncated) = parse_git_tree(&serde_json::json!({
             "truncated": true,
             "tree": [{"path": "flake.nix"}, {"path": "SECURITY.md"}, {"other": 1}]
-        }));
+        }))
+        .expect("valid git tree");
         assert!(truncated);
         assert_eq!(paths, vec!["flake.nix", "SECURITY.md"]);
+        assert!(parse_git_tree(&serde_json::json!({"full_name": "o/r"})).is_none());
 
         let langs = parse_languages(&serde_json::json!({"Rust": 100, "TypeScript": 400}));
         assert_eq!(langs, vec!["TypeScript", "Rust"]);

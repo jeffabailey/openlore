@@ -841,7 +841,7 @@ impl GithubAdapter {
                 .json::<serde_json::Value>()
                 .await
                 .map_err(|e| GithubError::ApiShape(format!("git tree body was not JSON: {e}")))?;
-            return Ok(Some(client::parse_git_tree(&body)));
+            return Ok(client::parse_git_tree(&body));
         }
         if status == reqwest::StatusCode::NOT_FOUND || status == reqwest::StatusCode::CONFLICT {
             return Ok(None);
