@@ -1441,7 +1441,7 @@ const INDEXER: HostApp = HostApp {
 const BOTH_APPS: [&HostApp; 2] = [&REVIEW_APP, &INDEXER];
 
 fn review_app_host() -> String {
-    "app.openlore.jeffbailey.us".to_string()
+    "openlore.space".to_string()
 }
 
 /// The index hostname one operator's descriptor names, read from the fixture descriptor the
