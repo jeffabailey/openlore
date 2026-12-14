@@ -172,7 +172,10 @@ body > header a:focus-visible { outline-color: var(--color-partner-blue-light); 
   min-width: 0;
   max-width: var(--content-max);
   padding: var(--space-xxl) var(--space-xl);
+  overflow-wrap: anywhere;
 }
+
+img, svg { max-width: 100%; height: auto; }
 
 @media (width < 834px) {
   body {
@@ -204,7 +207,7 @@ p, li, dd { max-width: var(--measure); }
 #viewer-main ul, #viewer-main ol { padding-left: var(--space-lg); }
 li + li { margin-top: var(--space-xxs); }
 
-a { color: var(--accent); text-underline-offset: 0.15em; }
+a { color: var(--accent); text-underline-offset: 0.15em; overflow-wrap: anywhere; }
 a:hover { text-decoration-thickness: 2px; }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -214,11 +217,16 @@ code, pre, kbd, samp {
   font-size: var(--text-caption);
   letter-spacing: 0;
 }
+pre { max-width: 100%; overflow-x: auto; }
 code { overflow-wrap: anywhere; }
+pre code { overflow-wrap: normal; }
 
-dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-xxs) var(--space-md); }
+dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-xxs) var(--space-md); }
 dt { color: var(--muted); }
 dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  dl { grid-template-columns: minmax(0, 1fr); }
+}
 
 section + section { margin-top: var(--space-xl); }
 
