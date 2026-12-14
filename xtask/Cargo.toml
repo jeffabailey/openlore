@@ -51,3 +51,6 @@ tempfile = { workspace = true }
 # fix-indexer-deployment-follow-ups (L3): XP-19/XP-20 parse the health line as JSON so a
 # malformed line fails instead of matching substrings. Dev-only.
 serde_json = { workspace = true }
+
+[lints]
+workspace = true

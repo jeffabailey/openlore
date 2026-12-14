@@ -14,3 +14,6 @@ path = "src/lib.rs"
 [dependencies]
 ports = { path = "../ports" }
 chrono = { workspace = true }
+
+[lints]
+workspace = true

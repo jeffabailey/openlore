@@ -48,3 +48,6 @@ tokio = { workspace = true, features = ["rt", "net", "macros", "sync"] }
 # property tests moved here from the cli acceptance target (check-arch
 # CLI_FORBIDDEN_INDEXER_DEPS forbids cli from linking this crate).
 proptest = { workspace = true }
+
+[lints]
+workspace = true

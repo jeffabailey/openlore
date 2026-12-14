@@ -30,3 +30,6 @@ lexicon = { path = "../lexicon" }
 
 [dev-dependencies]
 proptest = { workspace = true }
+
+[lints]
+workspace = true

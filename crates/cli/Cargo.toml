@@ -82,7 +82,6 @@ url = { workspace = true }
 # `claim_publish::build_tokio_runtime`, a current-thread runtime).
 tokio = { workspace = true, features = ["macros", "rt", "net"] }
 tracing = { workspace = true }
-tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
 anyhow = { workspace = true }
 chrono = { workspace = true }
 serde = { workspace = true }

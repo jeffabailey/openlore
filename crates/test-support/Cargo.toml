@@ -73,3 +73,6 @@ hyper = { version = "1", features = ["client", "http1"] }
 [[test]]
 name = "state_delta_bootstrap"
 path = "../../tests/common/state_delta.rs"
+
+[lints]
+workspace = true

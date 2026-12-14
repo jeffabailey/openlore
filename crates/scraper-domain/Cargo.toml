@@ -44,3 +44,6 @@ claim-domain = { path = "../claim-domain" }
 
 [dev-dependencies]
 proptest = { workspace = true }
+
+[lints]
+workspace = true

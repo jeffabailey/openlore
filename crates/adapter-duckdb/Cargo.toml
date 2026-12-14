@@ -39,3 +39,13 @@ tempfile = { workspace = true }
 # Remove it when libduckdb-sys or ureq stops asking for aws-lc-rs.
 [build-dependencies]
 ureq = { version = ">=3.0, <3.6", default-features = false }
+
+# Cannot inherit `[workspace.lints]` with `workspace = true` while also
+# overriding `[lints.cargo]`, so mirror the workspace clippy allows here and
+# allow `unused_dependencies` for the intentional `ureq` version-cap above.
+[lints.cargo]
+unused_dependencies = "allow"
+
+[lints.clippy]
+doc_lazy_continuation = "allow"
+doc_overindented_list_items = "allow"
