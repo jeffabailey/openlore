@@ -44,8 +44,9 @@ use crate::wiring::{PageReads, ScopeLocks};
 /// server, which can be any HTTPS origin; with `'self'` alone browsers drop
 /// that redirect and signing in does nothing. `connect-src` lets the handle
 /// field's typeahead ask Bluesky's public AppView, straight from the browser,
-/// and `img-src` lets it show the matching accounts' avatars from Bluesky's
-/// image CDN. Styles fall back to `'self'`: the one linked stylesheet.
+/// and `img-src` lets pages show avatars from Bluesky's image CDN (handle
+/// typeahead) and GitHub's avatar CDN (verified public profile card, ADR-093).
+/// Styles fall back to `'self'`: the one linked stylesheet.
 pub(crate) const SECURITY_HEADERS: [(&str, &str); 4] = [
     (
         "strict-transport-security",
@@ -54,7 +55,7 @@ pub(crate) const SECURITY_HEADERS: [(&str, &str); 4] = [
     (
         "content-security-policy",
         "default-src 'self'; connect-src 'self' https://public.api.bsky.app; \
-         img-src 'self' https://cdn.bsky.app; \
+         img-src 'self' https://cdn.bsky.app https://avatars.githubusercontent.com; \
          frame-ancestors 'none'; base-uri 'none'; form-action 'self' https:",
     ),
     ("x-content-type-options", "nosniff"),
@@ -585,9 +586,9 @@ mod tests {
         assert_eq!(csp_directive("form-action"), vec!["'self'", "https:"]);
     }
 
-    /// The handle typeahead may call Bluesky's public AppView and show
-    /// avatars from Bluesky's image CDN, and nothing else off-origin;
-    /// scripts and styles stay the app's own.
+    /// The handle typeahead may call Bluesky's public AppView, and pages may
+    /// show avatars from Bluesky's and GitHub's image CDNs, and nothing else
+    /// off-origin; scripts and styles stay the app's own.
     #[test]
     fn pages_may_only_connect_to_the_app_and_the_public_bluesky_appview() {
         assert_eq!(
@@ -596,7 +597,11 @@ mod tests {
         );
         assert_eq!(
             csp_directive("img-src"),
-            vec!["'self'", "https://cdn.bsky.app"]
+            vec![
+                "'self'",
+                "https://cdn.bsky.app",
+                "https://avatars.githubusercontent.com",
+            ]
         );
         assert!(
             csp_directive("style-src").is_empty(),

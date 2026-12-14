@@ -139,3 +139,61 @@ fn public_profile_degrades_github_card_when_github_is_unreachable() {
         reader.page.html
     );
 }
+
+/// ```gherkin
+/// Scenario: Public profile CSP allows the verified GitHub avatar image to load
+///   Given Priya published a claim about github:priyaraman/tidepool
+///   And github.com/priyaraman has avatar_url https://avatars.githubusercontent.com/u/583231?v=4
+///   When a reader opens /@priyaraman.bsky.social
+///   Then HTTP 200 is returned with the avatar <img> rendered in the GitHub card
+///   And the response Content-Security-Policy img-src directive allows https://avatars.githubusercontent.com
+/// ```
+#[test]
+fn public_profile_csp_allows_verified_github_avatar_origin() {
+    let world = ReviewWorld::new();
+    let _priya = given_published(
+        &world,
+        Persona::Priya,
+        &[priya::TIDEPOOL_DEPENDENCY_PINNING],
+    );
+    let avatar_url = "https://avatars.githubusercontent.com/u/583231?v=4";
+    world.github.set_profile_details(
+        Persona::Priya.github_login(),
+        Some("Priya Raman"),
+        None,
+        None,
+        None,
+        Some(avatar_url),
+    );
+
+    let mut reader = world.browser();
+    when_opens_profile(&mut reader, Persona::Priya);
+
+    assert_eq!(reader.page.status, 200);
+    assert!(
+        reader.page.html.contains(&format!(r#"src="{avatar_url}""#)),
+        "WHAT: /@handle did not render the verified GitHub avatar <img>.\nHTML:\n{}",
+        reader.page.html
+    );
+    let csp = reader
+        .page
+        .headers
+        .iter()
+        .find(|(k, _)| k == "content-security-policy")
+        .map(|(_, v)| v.as_str())
+        .expect("WHAT: response is missing content-security-policy header");
+    let img_src: Vec<&str> = csp
+        .split(';')
+        .map(str::trim)
+        .find_map(|d| d.strip_prefix("img-src"))
+        .map(|rest| rest.split_whitespace().collect())
+        .unwrap_or_default();
+    assert!(
+        img_src.contains(&"https://avatars.githubusercontent.com"),
+        "WHAT: Content-Security-Policy img-src blocks GitHub avatars.\nCSP: {csp}\nimg-src: {img_src:?}"
+    );
+    assert!(
+        !img_src.contains(&"*") && !img_src.contains(&"https:"),
+        "WHAT: img-src widened beyond specific avatar CDNs.\nimg-src: {img_src:?}"
+    );
+}
