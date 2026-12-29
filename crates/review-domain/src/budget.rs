@@ -72,6 +72,32 @@ pub fn auto_resume_wait(
 /// Below this many remaining GitHub requests a scan pauses before its next repo.
 pub const GITHUB_REMAINING_FLOOR: u64 = 300;
 
+/// Public repo-page scans admitted in one hour, app-wide (ADR-014 D5): at
+/// most 1,400 of the server token's 5,000 requests an hour, so a visitor —
+/// or a crawler — can never take the budget signed-in scans run on. It is
+/// separate from [`APP_PAGE_READS_PER_HOUR`], so public views cannot block
+/// "Choose repos" either.
+pub const PUBLIC_REPO_SCANS_PER_HOUR: usize = 100;
+
+/// Whether one more PUBLIC repo-page scan may start (ADR-014 D5), given the
+/// ages (seconds) of the public scans already admitted this hour and the
+/// rate budget GitHub reported on its last answer (`remaining`, `reset_at`
+/// in Unix seconds; `None` = not yet observed, so nothing is known against
+/// it).
+///
+/// Two conditions, both of which time removes — a refused page makes no
+/// GitHub request, so a "busy" that nothing could clear would be permanent:
+/// the hour's admitted scans stay under [`PUBLIC_REPO_SCANS_PER_HOUR`], and
+/// GitHub's reported budget is at or above [`GITHUB_REMAINING_FLOOR`] or has
+/// since reset (`now >= reset_at`). The floor leaves the last of the budget
+/// to signed-in scans. PURE.
+pub fn public_scan_allowed(recent_ages_secs: &[u64], budget: Option<(u64, i64)>, now: i64) -> bool {
+    let budget_left = budget.is_none_or(|(remaining, reset_at)| {
+        remaining >= GITHUB_REMAINING_FLOOR || now >= reset_at
+    });
+    budget_left && budget_allows(recent_ages_secs, PUBLIC_REPO_SCANS_PER_HOUR, HOUR_SECS)
+}
+
 /// Who is scanning now, and when each DID started its recent scans.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ScanBudget {
@@ -531,6 +557,57 @@ mod tests {
             prop_assert_eq!(admit_page_requests(&owner, &app, wanted), expected);
             let app_with_old = [app.clone(), vec![HOUR_SECS; 50]].concat();
             prop_assert_eq!(admit_page_requests(&owner, &app_with_old, wanted), expected);
+        }
+
+        /// ADR-014 D5 (`publicShareIsBounded`, `floorProtectsScans`).
+        /// Universe: 0-300 public scan ages up to three hours, budgets
+        /// 0-5,000 with resets on both sides of `now`. A public scan starts
+        /// exactly when the scans inside the hour are under 100 AND GitHub
+        /// has at least the floor left or that reading has since reset; a
+        /// scan older than an hour never counts.
+        #[test]
+        fn a_public_scan_starts_only_within_its_hourly_share_and_above_the_floor(
+            ages in prop::collection::vec(0u64..(3 * HOUR_SECS), 0..300),
+            remaining in proptest::option::of(0u64..=5_000),
+            reset_offset in -3_600i64..3_600,
+            now in 1_000_000i64..2_000_000,
+        ) {
+            let budget = remaining.map(|remaining| (remaining, now + reset_offset));
+            let in_hour = ages.iter().filter(|age| **age < HOUR_SECS).count();
+            let budget_left = match budget {
+                None => true,
+                Some((remaining, reset_at)) => remaining >= 300 || now >= reset_at,
+            };
+            prop_assert_eq!(
+                public_scan_allowed(&ages, budget, now),
+                budget_left && in_hour < 100
+            );
+            let with_stale = [ages.clone(), vec![HOUR_SECS, 2 * HOUR_SECS]].concat();
+            prop_assert_eq!(
+                public_scan_allowed(&with_stale, budget, now),
+                public_scan_allowed(&ages, budget, now)
+            );
+        }
+
+        /// ADR-014 D5 (`busyHasACauseThatPasses`). Universe: a budget one
+        /// under the floor, resetting at any moment around `now`. It holds
+        /// scans back only before its reset: once `now` reaches `reset_at`
+        /// the same low reading blocks nobody, so every "busy" has a cause
+        /// time removes.
+        #[test]
+        fn a_low_reading_stops_mattering_once_its_reset_has_passed(
+            now in 1_000_000i64..2_000_000,
+            ahead in 1i64..3_600,
+            behind in 0i64..3_600,
+        ) {
+            let low = GITHUB_REMAINING_FLOOR - 1;
+            prop_assert!(!public_scan_allowed(&[], Some((low, now + ahead)), now));
+            prop_assert!(public_scan_allowed(&[], Some((low, now - behind)), now));
+            prop_assert!(public_scan_allowed(&[], Some((GITHUB_REMAINING_FLOOR, now + ahead)), now));
+            // The hour's share still binds, whatever GitHub has left.
+            let spent = vec![0u64; PUBLIC_REPO_SCANS_PER_HOUR];
+            prop_assert!(!public_scan_allowed(&spent, Some((5_000, now + ahead)), now));
+            prop_assert!(!public_scan_allowed(&spent, None, now));
         }
 
         /// Universe: (event ages, limit, window). Allowed exactly while the

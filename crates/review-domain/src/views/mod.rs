@@ -21,6 +21,8 @@ mod philosophies;
 mod profile;
 mod publish;
 mod queue;
+/// public-repo-page (ADR-014): the public repo page.
+mod repo;
 mod repos;
 mod retract;
 mod search;
@@ -37,6 +39,7 @@ pub use philosophies::*;
 pub use profile::*;
 pub use publish::*;
 pub use queue::*;
+pub use repo::*;
 pub use repos::*;
 pub use retract::*;
 pub use search::*;
