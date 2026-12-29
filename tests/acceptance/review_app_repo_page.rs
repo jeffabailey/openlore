@@ -1,4 +1,4 @@
-//! public-repo-page, slices R1 and R2: executable oracle (ADR-014).
+//! public-repo-page, slices R1 to R3: executable oracle (ADR-014).
 //!
 //! Driving port: the REAL `openlore-review-app` over HTTP, `GET
 //! /repo/{owner}/{name}`, opened by a signed-out, JS-less browser.
@@ -12,8 +12,7 @@
 //! - the 15 s limit on each scan step and `HEAD` requests: the crafter's tests
 //!   of the handler with a stub `GithubPort`, and of `page_route`;
 //! - an index that never answers: the crafter's test of the handler with a stub
-//!   `IndexQueryPort` (the 15 s limit);
-//! - links to the page (R3).
+//!   `IndexQueryPort` (the 15 s limit).
 
 #[path = "support/review_app/mod.rs"]
 mod review_app;
@@ -1296,5 +1295,107 @@ fn a_repo_that_is_not_found_shows_no_claims() {
     then_served(&page, 404, REPO_NOT_FOUND);
     for told in ["reproducible-builds", Persona::Dmitri.did()] {
         assert!(!page.html.contains(told), "{told:?} was shown");
+    }
+}
+
+// -----------------------------------------------------------------------------
+// R3: ways in
+// -----------------------------------------------------------------------------
+
+/// Where the page's one link labelled `label` leads.
+fn link_target(page: &Page, label: &str) -> String {
+    let targets: Vec<String> = html::links(&page.html)
+        .into_iter()
+        .filter(|(text, _)| text == label)
+        .map(|(_, href)| href)
+        .collect();
+    assert_eq!(targets.len(), 1, "links labelled {label:?}: {targets:?}");
+    targets[0].clone()
+}
+
+/// Follow the link labelled with the repo's name; it opens that repo's page,
+/// and that page leads on to GitHub.
+fn then_the_link_opens_the_repo_page(world: &ReviewWorld, from: &Page, repo: &str) {
+    let target = link_target(from, repo);
+    assert_eq!(target, format!("/repo/{repo}"));
+    let opened = when_opens(world, &target);
+    then_served(&opened, 200, repo);
+    let on = link_target(&opened, "View on GitHub");
+    assert_eq!(on, format!("https://github.com/{repo}"));
+}
+
+/// ```gherkin
+/// Scenario: From a person's profile to their repo
+///   Given Priya published a claim about priyaraman/tidepool, which she owns
+///   When a signed-out visitor follows tidepool under "Repos owned"
+///   Then tidepool's page opens, and links on to GitHub
+/// ```
+#[test]
+fn an_owned_repo_on_a_profile_opens_its_page() {
+    let world = ReviewWorld::new();
+    review_app::given_published(
+        &world,
+        Persona::Priya,
+        &[priya::TIDEPOOL_DEPENDENCY_PINNING],
+    );
+    let profile = when_opens(&world, &format!("/@{}", Persona::Priya.handle()));
+
+    let owned = html::elements(section(&profile, "Profile summary"), "div")
+        .into_iter()
+        .find(|card| card.contains("Repos owned") && !card.contains("Philosophies surfaced"))
+        .expect("the \"Repos owned\" card");
+    let hrefs: Vec<String> = html::links(owned).into_iter().map(|l| l.1).collect();
+
+    assert_eq!(hrefs, [TIDEPOOL]);
+    let opened = when_opens(&world, &hrefs[0]);
+    then_served(&opened, 200, "priyaraman/tidepool");
+    assert_eq!(
+        link_target(&opened, "View on GitHub"),
+        "https://github.com/priyaraman/tidepool"
+    );
+}
+
+/// ```gherkin
+/// Scenario: From a search result to the repo it is about
+///   Given Dmitri published a claim about priyaraman/tidepool
+///   When a signed-out visitor searches for the repo
+///   Then the result's repo opens tidepool's page, which links on to GitHub
+/// ```
+#[test]
+fn a_repo_in_a_search_result_opens_its_page() {
+    let (world, _index) = given_published(vec![dmitris_claim()]);
+
+    let results = when_opens(&world, &format!("/search?subject={TIDEPOOL_SUBJECT}"));
+
+    then_served(&results, 200, "priyaraman/tidepool");
+    then_the_link_opens_the_repo_page(&world, &results, "priyaraman/tidepool");
+}
+
+/// ```gherkin
+/// Scenario Outline: A result that is about no repo leads to no repo page
+///   Given the index holds a claim about <subject>
+///   When a visitor searches for it
+///   Then the result shows and nothing links to a repo page
+/// ```
+#[test]
+fn a_search_result_about_no_repo_links_to_no_repo_page() {
+    for subject in ["github:priyaraman", "github:priyaraman/tidepool/issues"] {
+        let (world, _index) = given_published(vec![IndexedRow::by(
+            Persona::Dmitri,
+            "bafyreinorepo",
+            subject,
+            "reproducible-builds",
+        )]);
+
+        let results = when_opens(&world, &format!("/search?subject={subject}"));
+
+        then_served(&results, 200, "reproducible-builds");
+        assert!(
+            !html::links(&results.html)
+                .iter()
+                .any(|(_, href)| href.starts_with("/repo/")),
+            "{subject}: {:?}",
+            html::links(&results.html)
+        );
     }
 }
