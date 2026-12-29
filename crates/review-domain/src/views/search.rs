@@ -12,22 +12,14 @@ pub const SEARCH_PATH: &str = "/search";
 pub const SEARCH_UNAVAILABLE_NOTICE: &str =
     "Network search is temporarily unavailable; live /@handle profiles still work.";
 
-/// One attributed claim row rendered on `/search` (non-Option `author_did`, I-AV-2).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SearchResultRow {
-    pub cid: String,
-    pub author_did: String,
-    pub subject: String,
-    pub object: String,
-    pub confidence_bp: u16,
-    pub is_counter: bool,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SearchStatus<'a> {
     Idle,
     Unavailable(&'a str),
-    Results(&'a [SearchResultRow]),
+    /// The attributed rows the index served, projected by the pure
+    /// [`network_claim_row`](crate::network_claim::network_claim_row) the
+    /// public repo page shares (non-`Option` `author_did`, I-AV-2).
+    Results(&'a [NetworkClaimRow]),
 }
 
 pub struct SearchPageView<'a> {

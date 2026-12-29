@@ -5,11 +5,9 @@
 //! unset or unreachable.
 
 use hyper::StatusCode;
-use ports::claim_domain::ReferenceType;
 use ports::SearchDimension;
-use review_domain::views::{
-    self, NavChrome, NavSection, SearchPageView, SearchResultRow, SearchStatus,
-};
+use review_domain::network_claim::{network_claim_row, NetworkClaimRow};
+use review_domain::views::{self, NavChrome, NavSection, SearchPageView, SearchStatus};
 
 use crate::http::{App, PageRequest, Reply};
 use crate::routes::signin::{csrf_token_for, current_session, field};
@@ -67,21 +65,7 @@ pub(crate) async fn search(app: &App, request: &PageRequest) -> Reply {
     };
     match client.search(dimension, trimmed, None).await {
         Ok(raw) => {
-            let rows: Vec<SearchResultRow> = raw
-                .results
-                .into_iter()
-                .map(|r| SearchResultRow {
-                    cid: r.cid.0,
-                    author_did: r.author_did.0,
-                    subject: r.subject,
-                    object: r.object,
-                    confidence_bp: (r.confidence.clamp(0.0, 1.0) * 10_000.0).round() as u16,
-                    is_counter: r
-                        .references
-                        .iter()
-                        .any(|rf| rf.ref_type == ReferenceType::Counters),
-                })
-                .collect();
+            let rows: Vec<NetworkClaimRow> = raw.results.iter().map(network_claim_row).collect();
             Reply::page(
                 StatusCode::OK,
                 views::search_page_with_nav(

@@ -53,6 +53,8 @@ pub use crate::selection::{card_id, selection_value, MAX_SELECTED, SELECTION_FIE
 /// inline Approve) or in place (Publish on an inline preview).
 const OUTCOME_REGION: &str = ".outcome";
 
+pub use crate::network_claim::{network_claim_row, NetworkClaimRow};
+
 pub use crate::published::{
     live_published_claim, profile_subject, published_claims, ProfileSubject, PublishedClaim,
 };

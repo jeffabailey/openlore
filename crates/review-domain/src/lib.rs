@@ -14,6 +14,8 @@ pub mod github_auth;
 pub mod kpi;
 pub mod lifecycle;
 pub mod link_plan;
+/// One attributed claim the network index serves, as a page renders it.
+pub mod network_claim;
 pub mod ownership;
 pub mod plans;
 pub mod published;

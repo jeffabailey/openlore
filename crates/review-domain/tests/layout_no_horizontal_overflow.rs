@@ -211,7 +211,7 @@ fn all_rendered_pages() -> Vec<(&'static str, String)> {
     )
     .expect("retract plan");
 
-    let search_hits = vec![SearchResultRow {
+    let search_hits = vec![NetworkClaimRow {
         cid: "bafyreicbrd3hjymfyqwgkfduz4tz45d75xoagphyaq53g2nokbiocjpiki".to_string(),
         author_did: OWNER.to_string(),
         subject: "github:jeffabailey/reusable-workflows-and-infrastructure".to_string(),
