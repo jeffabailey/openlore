@@ -59,6 +59,21 @@ pub struct GithubRepo {
     pub archived: bool,
     pub pushed_at: String,
     pub facts: RepoFacts,
+    /// What `GET /repos/{o}/{r}` says the repo is (ADR-014).
+    pub details: RepoDisplay,
+}
+
+/// The display fields of `GET /repos/{o}/{r}`, blank unless set (ADR-014).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RepoDisplay {
+    pub description: Option<String>,
+    pub homepage: Option<String>,
+    pub topics: Vec<String>,
+    /// The license's SPDX id.
+    pub license: Option<String>,
+    pub forks: u32,
+    /// A private repo the server token can read: a 200 body saying so.
+    pub private: bool,
 }
 
 impl GithubRepo {
@@ -73,7 +88,14 @@ impl GithubRepo {
             archived: false,
             pushed_at: "2026-09-01T00:00:00Z".to_string(),
             facts: RepoFacts::default(),
+            details: RepoDisplay::default(),
         }
+    }
+
+    /// The display fields GitHub serves for the repo.
+    pub fn details(mut self, details: RepoDisplay) -> Self {
+        self.details = details;
+        self
     }
 
     /// A fork (listed, but skipped by `select_person_repos`, BR-3).
@@ -505,6 +527,9 @@ struct GhState {
     /// answers for exactly these and refuses every other token, the app's own
     /// server token included, as real GitHub does.
     minted_user_tokens: Mutex<Option<crate::fake_github::MintedUserTokens>>,
+    /// Repos (`owner/name` lowercase) whose reads past the root answer `503`
+    /// (ADR-014: a scan that fails after the repo's details were read).
+    harvest_outage: Mutex<std::collections::BTreeSet<String>>,
     /// Each `GET /user` answered: (request number, the login served).
     identity_reads: Mutex<Vec<(u64, String)>>,
     /// Each request that carried a minted user token: (request number, path).
@@ -904,6 +929,17 @@ impl FakeGithubAccounts {
             outage.insert(login.to_ascii_lowercase());
         } else {
             outage.remove(&login.to_ascii_lowercase());
+        }
+    }
+
+    /// Reads past the root of `full_name` (tags, readme, contents, …) answer
+    /// `503` while `down`; the root itself still answers (ADR-014).
+    pub fn set_harvest_unreachable(&self, full_name: &str, down: bool) {
+        let mut outage = self.state.harvest_outage.lock().unwrap();
+        if down {
+            outage.insert(full_name.to_ascii_lowercase());
+        } else {
+            outage.remove(&full_name.to_ascii_lowercase());
         }
     }
 
@@ -1579,6 +1615,10 @@ fn route(state: &GhState, req: HttpRequest) -> HttpResponse {
                     None => not_found(),
                 };
             };
+            let full_name = format!("{}/{}", account.login, repo.name).to_ascii_lowercase();
+            if !rest.is_empty() && state.harvest_outage.lock().unwrap().contains(&full_name) {
+                return unavailable();
+            }
             if rest.join("/") == format!("contents/{}", AuthorityFile::PATH)
                 && state.authority_reads_rate_limited.load(Ordering::SeqCst)
             {
@@ -1675,6 +1715,13 @@ fn owner_json(a: &GithubAccount) -> serde_json::Value {
     })
 }
 
+/// The owner as a repo's own body names it, avatar included.
+fn repo_owner_json(a: &GithubAccount) -> serde_json::Value {
+    let mut owner = owner_json(a);
+    owner["avatar_url"] = serde_json::json!(a.avatar_url);
+    owner
+}
+
 fn repo_row(a: &GithubAccount, r: &GithubRepo) -> serde_json::Value {
     serde_json::json!({
         "id": r.id,
@@ -1711,8 +1758,13 @@ fn repo_endpoint(a: &GithubAccount, r: &GithubRepo, rest: &[&str]) -> (serde_jso
                 "id": r.id,
                 "name": r.name,
                 "full_name": format!("{}/{}", a.login, r.name),
-                "owner": owner_json(a),
-                "private": false,
+                "owner": repo_owner_json(a),
+                "private": r.details.private,
+                "description": r.details.description,
+                "homepage": r.details.homepage,
+                "topics": r.details.topics,
+                "license": r.details.license.as_ref().map(|id| serde_json::json!({"spdx_id": id})),
+                "forks_count": r.details.forks,
                 "fork": r.fork,
                 "archived": r.archived,
                 "stargazers_count": r.stars,

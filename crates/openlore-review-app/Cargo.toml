@@ -257,5 +257,12 @@ name = "review_app_github_profile_card"
 path = "../../tests/acceptance/review_app_github_profile_card.rs"
 harness = true
 
+# public-repo-page R1 (ADR-014): details and inferred philosophies on
+# GET /repo/{owner}/{name}, its cache and its hourly allowance.
+[[test]]
+name = "review_app_repo_page"
+path = "../../tests/acceptance/review_app_repo_page.rs"
+harness = true
+
 [lints]
 workspace = true

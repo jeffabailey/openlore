@@ -145,7 +145,7 @@ pub use refusing_port::{refusing_address, RefusingPort};
 pub mod fake_github_accounts;
 pub use fake_github_accounts::{
     AuthorityFile, FakeGithubAccounts, GithubAccount, GithubRepo, GithubRequest, OldLogin,
-    ProfileFlaw, RepoFacts,
+    ProfileFlaw, RepoDisplay, RepoFacts,
 };
 
 pub mod fake_instance;
