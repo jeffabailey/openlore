@@ -631,6 +631,19 @@ impl IndexedRow {
         }))
     }
 
+    /// Signed with the author's OpenLore key: the index then names the author
+    /// by a DID URL, `{did}#org.openlore.application`.
+    fn app_signed(mut self) -> Self {
+        let author = format!(
+            "{}#org.openlore.application",
+            self.0["author_did"].as_str().expect("an author")
+        );
+        self.0["author_did"] = author.clone().into();
+        self.0["verified_against"] = author.into();
+        self.0["provenance"] = "app-signed".into();
+        self
+    }
+
     fn predicate(mut self, predicate: &str) -> Self {
         self.0["predicate"] = predicate.into();
         self
@@ -866,7 +879,7 @@ fn a_contributor_list_github_will_not_serve_is_named_and_remembered() {
 
 /// ```gherkin
 /// Scenario: Contributors and claim authors show together, and are not matched
-///   Given Dmitri contributed to tidepool on GitHub as dvolkov
+///   Given Dmitri contributed one commit to tidepool on GitHub as dvolkov
 ///   And he published a claim about it under his DID
 ///   When a visitor opens its page
 ///   Then the people include dvolkov and, separately, Dmitri's DID
@@ -876,7 +889,7 @@ fn a_contributor_who_is_also_a_claim_author_shows_as_both() {
     let (world, _index) = given_published(vec![dmitris_claim()]);
     given_contributors(
         &world,
-        ContributorList::Rows(vec![ContributorRow::user("dvolkov", 5_310_002, 40)]),
+        ContributorList::Rows(vec![ContributorRow::user("dvolkov", 5_310_002, 1)]),
     );
 
     let page = when_opens(&world, TIDEPOOL);
@@ -889,6 +902,9 @@ fn a_contributor_who_is_also_a_claim_author_shows_as_both() {
     ] {
         assert!(people.contains(&person), "no {person}: {people:?}");
     }
+    let text = text_of(&page, PEOPLE);
+    assert!(text.contains("1 commit"), "{text}");
+    assert!(!text.contains("1 commits"), "{text}");
 }
 
 /// ```gherkin
@@ -1031,6 +1047,56 @@ fn a_claim_its_author_withdrew_does_not_show_and_nobody_else_can_hide_one() {
         "a withdrawal record is not a claim:\n{}",
         page.text()
     );
+}
+
+/// ```gherkin
+/// Scenario: One author is one person, however they signed
+///   Given Dmitri published three claims about tidepool, two signed by the app
+///   And he withdrew an app-signed one with a record his own repo attests
+///   When a visitor opens tidepool's page
+///   Then the withdrawn claim does not show
+///   And he is named once among the people, by his plain DID
+/// ```
+#[test]
+fn an_author_who_signed_in_two_ways_is_one_person() {
+    let (world, _index) = given_published(vec![
+        dmitris_claim().app_signed(),
+        IndexedRow::by(
+            Persona::Dmitri,
+            "bafyreidmitriwithdraws",
+            TIDEPOOL_SUBJECT,
+            "reproducible-builds",
+        )
+        .that("retracts", "bafyreidmitriclaim"),
+        IndexedRow::by(
+            Persona::Dmitri,
+            "bafyreidmitrisecond",
+            TIDEPOOL_SUBJECT,
+            "memory-safety",
+        )
+        .app_signed(),
+        IndexedRow::by(
+            Persona::Dmitri,
+            "bafyreidmitrithird",
+            TIDEPOOL_SUBJECT,
+            "semantic-versioning",
+        ),
+    ]);
+
+    let page = when_opens(&world, TIDEPOOL);
+
+    assert_eq!(page.status, 200, "{}", page.text());
+    let claims = text_of(&page, CLAIMS);
+    assert!(!claims.contains("reproducible-builds"), "{claims}");
+    let cards = html::elements(section(&page, CLAIMS), "article");
+    assert_eq!(cards.len(), 2, "{claims}");
+    let plain = format!("/@{}", Persona::Dmitri.did());
+    let authors: Vec<String> = hrefs_in(&page, PEOPLE)
+        .into_iter()
+        .filter(|href| href.starts_with("/@did:"))
+        .collect();
+    assert_eq!(authors, [plain]);
+    assert!(!page.html.contains("#org.openlore.application"));
 }
 
 /// ```gherkin

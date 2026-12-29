@@ -182,7 +182,7 @@ fn contributors_card(contributors: &Contributors) -> Markup {
                         @for person in people {
                             li {
                                 a href=(format!("https://github.com/{}", person.login)) { (person.login) }
-                                " · " (person.contributions) " commits"
+                                " · " (person.contributions) @if person.contributions == 1 { " commit" } @else { " commits" }
                             }
                         }
                     }

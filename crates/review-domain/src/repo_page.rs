@@ -10,7 +10,7 @@
 //! signals.
 
 use ports::claim_domain::identity_link::is_reserved_predicate;
-use ports::claim_domain::{ClaimLineage, RetractionIndex};
+use ports::claim_domain::{bare_did, ClaimLineage, RetractionIndex};
 use ports::{
     CandidateClaim, GithubError, NetworkResultRowRaw, RankedContributor, RawContributor,
     RepoProfile,
@@ -169,7 +169,10 @@ pub fn claims_about(rows: &[NetworkResultRowRaw]) -> RepoClaims {
                 && !withdrawn.is_self_retracted(lineage)
                 && !is_reserved_predicate(&row.predicate)
         })
-        .map(|(row, _)| network_claim_row(row))
+        .map(|(row, lineage)| NetworkClaimRow {
+            author_did: lineage.author_did.to_string(),
+            ..network_claim_row(row)
+        })
         .collect();
     // One order for every visitor, whatever order the index answered in.
     shown.sort_by(|left, right| claim_order(left).cmp(&claim_order(right)));
@@ -183,9 +186,12 @@ fn claim_order(row: &NetworkClaimRow) -> (&str, &str, &str) {
 }
 
 /// The reference-graph facts of one indexed row the withdrawal rules read.
+/// The author is the bare DID: the index names an app-signed row's author by
+/// a DID URL (`{did}#org.openlore.application`) and a self-attested row's by
+/// the DID alone, and both are one person.
 fn row_lineage(row: &NetworkResultRowRaw) -> ClaimLineage<'_> {
     ClaimLineage {
-        author_did: &row.author_did.0,
+        author_did: bare_did(&row.author_did.0),
         cid: &row.cid.0,
         references: &row.references,
     }
@@ -889,6 +895,46 @@ mod tests {
             for key in &expected {
                 prop_assert!(cache.fresh(key, now).is_some(), "{} went out early", key);
             }
+        }
+
+        /// How an author signed never changes the page (ADR-014 D7): rows whose
+        /// author the index names by a DID URL give exactly the page the same
+        /// rows give by bare DID, withdrawals across the two forms included.
+        #[test]
+        fn the_form_of_an_authors_did_never_changes_the_page(
+            specs in prop::collection::vec(
+                (0usize..3, prop::option::of(0usize..12), any::<bool>()),
+                0..=12,
+            ),
+        ) {
+            use ports::claim_domain::ReferenceType;
+            let rows_named = |name: &dyn Fn(&str, bool) -> String| -> Vec<NetworkResultRowRaw> {
+                specs
+                    .iter()
+                    .enumerate()
+                    .map(|(index, (author, withdraws, app_signed))| {
+                        let refs = withdraws.map_or_else(Vec::new, |cid| {
+                            references(ReferenceType::Retracts, &format!("bafy{cid:02}"))
+                        });
+                        let did = ["did:plc:aisha", "did:plc:dmitri", "did:plc:priya"][*author];
+                        indexed(
+                            &name(did, *app_signed),
+                            &format!("bafy{index:02}"),
+                            "embodiesPhilosophy",
+                            refs,
+                        )
+                    })
+                    .collect()
+            };
+            let bare = claims_about(&rows_named(&|did, _| did.to_string()));
+            let mixed = claims_about(&rows_named(&|did, app_signed| {
+                if app_signed {
+                    format!("{did}#org.openlore.application")
+                } else {
+                    did.to_string()
+                }
+            }));
+            prop_assert_eq!(mixed, bare);
         }
 
         /// Law `withdrawnClaimsAreHidden` (ADR-014 §6, ADR-060 I-RF-4).
