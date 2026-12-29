@@ -69,7 +69,13 @@ pub fn search_page_with_nav(view: &SearchPageView<'_>, nav: NavChrome<'_>) -> St
                 SearchStatus::Results(rows) => {
                     @for row in rows {
                         article {
-                            h2 { (claim_headline(&row.subject, &row.object)) }
+                            h2 {
+                                (claim_headline_linking(
+                                    &row.subject,
+                                    &row.object,
+                                    &claim_repo_href(&row.subject),
+                                ))
+                            }
                             p {
                                 "Author: "
                                 a href=(format!("/@{}", row.author_did)) { (row.author_did) }

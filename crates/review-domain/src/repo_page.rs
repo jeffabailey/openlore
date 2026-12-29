@@ -9,6 +9,7 @@
 //! [`RepoProfile`] and the candidates the pure derivation made from public
 //! signals.
 
+use ports::claim_domain::authority::{requirement, ClaimShape, Requirement};
 use ports::claim_domain::identity_link::is_reserved_predicate;
 use ports::claim_domain::{bare_did, ClaimLineage, RetractionIndex};
 use ports::{
@@ -317,6 +318,50 @@ pub fn repo_card(
 }
 
 // -----------------------------------------------------------------------------
+// Which repo an address or a claim subject names (ADR-014 D1, R3)
+// -----------------------------------------------------------------------------
+
+/// Where every public repo page lives. Both directions below read this one
+/// prefix, so an address a page links to is an address the page serves.
+pub const REPO_PAGE_PREFIX: &str = "/repo/";
+
+/// The relation the repo page asks the authority rules about. It asks only
+/// which repo a subject names, so any assertion predicate answers the same;
+/// this is the one every suggestion carries.
+const EMBODIES_PHILOSOPHY: &str = "embodiesPhilosophy";
+
+/// The repo a claim subject names, by the existing authority parser — no
+/// second repo-name parser exists (ADR-014 D1, §4). A bare login, an extra
+/// segment, a character GitHub does not allow and a name only the looser
+/// import shape would accept (`..`) all name no repo.
+fn repo_in(subject: &str) -> Option<(String, String)> {
+    match requirement(ClaimShape {
+        subject,
+        predicate: EMBODIES_PHILOSOPHY,
+        reference_types: &[],
+    }) {
+        Requirement::Repo { owner, name } => Some((owner, name)),
+        _ => None,
+    }
+}
+
+/// The page this claim subject's repo has here, when the subject names
+/// exactly one repo: `/repo/{owner}/{name}`. Anything else — a person, a
+/// malformed `github:` subject, another scheme — has no page, and the
+/// caller keeps whatever link it had (R3). PURE.
+pub fn repo_page_path(subject: &str) -> Option<String> {
+    let (owner, name) = repo_in(subject)?;
+    Some(format!("{REPO_PAGE_PREFIX}{owner}/{name}"))
+}
+
+/// The repo the address `path` names: the inverse of [`repo_page_path`].
+/// An address naming anything else names no repo, and nothing is asked of
+/// GitHub for it (ADR-014 D1). PURE.
+pub fn repo_named_by(path: &str) -> Option<(String, String)> {
+    repo_in(&format!("github:{}", path.strip_prefix(REPO_PAGE_PREFIX)?))
+}
+
+// -----------------------------------------------------------------------------
 // The in-memory cache of complete public scans (ADR-014 D5), as a VALUE
 // -----------------------------------------------------------------------------
 
@@ -416,6 +461,102 @@ impl ScanCache {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    /// R3: a subject naming one repo has a page here, in the letter case it
+    /// names; a person, an extra segment, `..`, a name GitHub would not
+    /// serve and any other scheme have none.
+    #[test]
+    fn only_a_subject_naming_one_repo_has_a_page() {
+        assert_eq!(
+            repo_page_path("github:priyaraman/tidepool").as_deref(),
+            Some("/repo/priyaraman/tidepool")
+        );
+        assert_eq!(
+            repo_page_path("github:PriyaRaman/Tide.Pool_1").as_deref(),
+            Some("/repo/PriyaRaman/Tide.Pool_1")
+        );
+        for nothing in [
+            "github:priyaraman",
+            "github:priyaraman/",
+            "github:-priyaraman/tidepool",
+            "github:priyaraman/tide pool",
+            "github:priyaraman/tidepool/issues",
+            "github:priyaraman/..",
+            "github:priyaraman/.",
+            "github:",
+            "gitlab:priyaraman/tidepool",
+            "did:plc:priya",
+            "priyaraman/tidepool",
+            "",
+        ] {
+            assert_eq!(repo_page_path(nothing), None, "{nothing}");
+        }
+    }
+
+    /// ADR-014 D1: only an address naming one public repo goes further; a
+    /// bare login, an extra segment, a character GitHub does not allow and
+    /// a name the import shape would accept (`..`) all name no repo.
+    #[test]
+    fn only_an_address_naming_one_repo_names_a_repo() {
+        assert_eq!(
+            repo_named_by("/repo/priyaraman/tidepool"),
+            Some(("priyaraman".to_string(), "tidepool".to_string()))
+        );
+        assert_eq!(
+            repo_named_by("/repo/PriyaRaman/Tide.Pool_1"),
+            Some(("PriyaRaman".to_string(), "Tide.Pool_1".to_string()))
+        );
+        for nothing in [
+            "/repo/priyaraman",
+            "/repo/priyaraman/",
+            "/repo/-priyaraman/tidepool",
+            "/repo/priyaraman/tide%20pool",
+            "/repo/priyaraman/tide pool",
+            "/repo/priyaraman/tidepool/issues",
+            "/repo/priyaraman/..",
+            "/repo/",
+            "/repos",
+        ] {
+            assert_eq!(repo_named_by(nothing), None, "{nothing}");
+        }
+    }
+
+    proptest! {
+        /// R3's law: every address [`repo_page_path`] hands a link is an
+        /// address the page's own parser accepts, and it names the same
+        /// repo. A link into the app can therefore never 404.
+        #[test]
+        fn every_address_linked_is_served_for_the_same_repo(
+            owner in "[a-zA-Z0-9][a-zA-Z0-9-]{0,20}[a-zA-Z0-9]",
+            name in "[a-zA-Z0-9._-]{1,40}",
+        ) {
+            prop_assume!(name != "." && name != "..");
+            let subject = format!("github:{owner}/{name}");
+            let path = repo_page_path(&subject).expect("a subject naming one repo");
+            prop_assert_eq!(path, format!("/repo/{owner}/{name}"));
+            prop_assert_eq!(
+                repo_named_by(&format!("/repo/{owner}/{name}")),
+                Some((owner, name))
+            );
+        }
+
+        /// A subject that names more than a repo, or no repo, never links
+        /// into the app.
+        #[test]
+        fn a_subject_that_is_not_one_repo_links_nowhere_here(
+            owner in "[a-zA-Z0-9]{1,20}",
+            name in "[a-zA-Z0-9]{1,20}",
+            extra in "[a-zA-Z0-9]{1,20}",
+        ) {
+            prop_assert_eq!(repo_page_path(&format!("github:{owner}")), None);
+            prop_assert_eq!(
+                repo_page_path(&format!("github:{owner}/{name}/{extra}")),
+                None
+            );
+            prop_assert_eq!(repo_page_path(&format!("github:{owner}/..")), None);
+            prop_assert_eq!(repo_page_path(&format!("gitlab:{owner}/{name}")), None);
+        }
+    }
 
     fn facts(full_name: &str) -> ports::RepoFacts {
         ports::RepoFacts {

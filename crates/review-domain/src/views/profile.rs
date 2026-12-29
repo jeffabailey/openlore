@@ -248,7 +248,7 @@ fn profile_summary_section(summary: &ProfileSummary<'_>) -> Markup {
                     ul {
                         @for repo in &summary.owned_repos {
                             li {
-                                a href=(format!("https://github.com/{repo}/")) { (repo) }
+                                a href=(claim_repo_href(&format!("github:{repo}"))) { (repo) }
                             }
                         }
                     }

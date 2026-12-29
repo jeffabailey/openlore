@@ -255,13 +255,31 @@ fn repo_path(subject: &str) -> &str {
     subject.strip_prefix("github:").unwrap_or(subject)
 }
 
-/// "<owner>/<repo> embodies <slug>", linking the repo.
-fn claim_headline(subject: &str, object: &str) -> Markup {
-    let repo = repo_path(subject);
+/// `https://github.com/priyaraman/tidepool/` of `github:priyaraman/tidepool`.
+fn github_repo_url(subject: &str) -> String {
+    format!("https://github.com/{}/", repo_path(subject))
+}
+
+/// Where the repo of claim `subject` opens: its page here when the subject
+/// names exactly one repo, else that repo on GitHub (ADR-014 R3). The
+/// fallback is what every headline linked to before this slice.
+fn claim_repo_href(subject: &str) -> String {
+    crate::repo_page::repo_page_path(subject).unwrap_or_else(|| github_repo_url(subject))
+}
+
+/// "<owner>/<repo> embodies <slug>", with the repo linked to `href`.
+fn claim_headline_linking(subject: &str, object: &str, href: &str) -> Markup {
     html! {
-        a href=(format!("https://github.com/{repo}/")) { (repo) }
+        a href=(href) { (repo_path(subject)) }
         " embodies " (philosophy_slug(object))
     }
+}
+
+/// "<owner>/<repo> embodies <slug>", linking the repo on GitHub. The
+/// signed-in surfaces (queue, counter, manual claim, retract and a
+/// profile's claim cards) all read this one.
+fn claim_headline(subject: &str, object: &str) -> Markup {
+    claim_headline_linking(subject, object, &github_repo_url(subject))
 }
 
 /// A suggestion's headline: "<repo> embodies <philosophy>".

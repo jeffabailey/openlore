@@ -12,15 +12,14 @@ use std::future::Future;
 use std::time::Duration;
 
 use hyper::StatusCode;
-use ports::claim_domain::authority::{requirement, ClaimShape, Requirement};
 use ports::{
     GithubError, GithubPort, IndexQueryError, IndexQueryPort, NetworkSearchResultRaw,
     RawContributor, SearchDimension, Signal,
 };
 use review_domain::repo_page::{
     claims_about, contributors_from, contributors_outcome, details_outcome, inferred_from,
-    repo_card, scan_key, CompleteScan, Contributors, DetailsOutcome, Inferred, RepoClaims,
-    RepoPageState, ScanRefusal,
+    repo_card, repo_named_by, scan_key, CompleteScan, Contributors, DetailsOutcome, Inferred,
+    RepoClaims, RepoPageState, ScanRefusal,
 };
 use review_domain::views::{self, NavChrome, RepoPageView};
 use scraper_domain::{derive_candidates, SignalPredicateMapping};
@@ -33,11 +32,6 @@ use crate::public_scans::{PublicRepoScans, ScanAdmission};
 /// hold a connection open.
 pub(crate) const SCAN_STEP_LIMIT: Duration = Duration::from_secs(15);
 
-/// The relation a repo page asks the authority rules about. It asks only
-/// which repo the address names, so any assertion predicate answers the
-/// same; this is the one every suggestion carries.
-const EMBODIES_PHILOSOPHY: &str = "embodiesPhilosophy";
-
 /// The only ports the public repo page reads through: public, read-only,
 /// plus the in-memory scans. No private store is reachable from here.
 #[derive(Clone, Copy)]
@@ -48,22 +42,6 @@ pub(crate) struct RepoPagePorts<'a> {
     pub(crate) index: Option<&'a dyn IndexQueryPort>,
     pub(crate) mapping: &'a SignalPredicateMapping,
     pub(crate) scans: &'a PublicRepoScans,
-}
-
-/// The repo `path` (`/repo/{owner}/{name}`) names, by the existing
-/// authority parser — no second repo-name parser exists. An address naming
-/// anything else (a bare login, an extra segment, a character GitHub does
-/// not allow) names no repo, and nothing is asked of GitHub.
-fn repo_named_by(path: &str) -> Option<(String, String)> {
-    let subject = format!("github:{}", path.strip_prefix("/repo/")?);
-    match requirement(ClaimShape {
-        subject: &subject,
-        predicate: EMBODIES_PHILOSOPHY,
-        reference_types: &[],
-    }) {
-        Requirement::Repo { owner, name } => Some((owner, name)),
-        _ => None,
-    }
 }
 
 /// What the details read answered within `limit`, as the page sees it: the
@@ -310,34 +288,6 @@ mod tests {
             kind: ports::SignalKind::DependencyManifestPinned,
             value: "Cargo.lock committed".to_string(),
             source_url: "https://github.com/priyaraman/tidepool/blob/main/Cargo.lock".to_string(),
-        }
-    }
-
-    /// ADR-014 D1: only an address naming one public repo goes further; a
-    /// bare login, an extra segment, a character GitHub does not allow and
-    /// a name the import shape would accept (`..`) all name no repo.
-    #[test]
-    fn only_an_address_naming_one_repo_names_a_repo() {
-        assert_eq!(
-            repo_named_by("/repo/priyaraman/tidepool"),
-            Some(("priyaraman".to_string(), "tidepool".to_string()))
-        );
-        assert_eq!(
-            repo_named_by("/repo/PriyaRaman/Tide.Pool_1"),
-            Some(("PriyaRaman".to_string(), "Tide.Pool_1".to_string()))
-        );
-        for nothing in [
-            "/repo/priyaraman",
-            "/repo/priyaraman/",
-            "/repo/-priyaraman/tidepool",
-            "/repo/priyaraman/tide%20pool",
-            "/repo/priyaraman/tide pool",
-            "/repo/priyaraman/tidepool/issues",
-            "/repo/priyaraman/..",
-            "/repo/",
-            "/repos",
-        ] {
-            assert_eq!(repo_named_by(nothing), None, "{nothing}");
         }
     }
 
