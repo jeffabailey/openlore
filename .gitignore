@@ -2,6 +2,8 @@
 /target/
 **/*.rs.bk
 Cargo.lock
+# The workspace lock is the supply-chain anchor (ADR-012).
+!/Cargo.lock
 
 # DuckDB
 *.duckdb
