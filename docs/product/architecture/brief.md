@@ -13,7 +13,7 @@ Read one section, not the whole file: `grep -n '^## ' docs/product/architecture/
 - [Style](#style)
 - [Component Inventory](#component-inventory)
 - [Application Architecture (per-feature design decisions, in-place extensions)](#application-architecture-per-feature-design-decisions-in-place-extensions)
-  - Per-feature entries (find one with `grep -n "^- \*\*<feature>:"`): `scale-to-zero-hosting`, `indexer-deployment`, `indexer-per-did-pds-fetch`, `bluesky-claim-review-app`, `review-app-repos-and-accounts`, `contributor-philosophy-inference`, `github-did-identity-link`, `owner-only-signing`, `serverless-philosophy-federation`, `homebrew-binary-distribution`, `retraction-aware-search-filter`, `slice-20 (viewer-search-full-follow-state)`, `slice-08 (viewer-network-search)`, `slice-07 (viewer-htmx-swaps)`, `slice-06 (htmx-scraper-viewer)`, `slice-05 (openlore-appview-search)`, `slice-02 (openlore-github-scraper)`, `slice-04 (openlore-scoring-graph)`, `slice-03 (openlore-federated-read)`
+  - Per-feature entries (find one with `grep -n "^- \*\*<feature>:"`): `public-repo-page`, `scale-to-zero-hosting`, `indexer-deployment`, `indexer-per-did-pds-fetch`, `bluesky-claim-review-app`, `review-app-repos-and-accounts`, `contributor-philosophy-inference`, `github-did-identity-link`, `owner-only-signing`, `serverless-philosophy-federation`, `homebrew-binary-distribution`, `retraction-aware-search-filter`, `slice-20 (viewer-search-full-follow-state)`, `slice-08 (viewer-network-search)`, `slice-07 (viewer-htmx-swaps)`, `slice-06 (htmx-scraper-viewer)`, `slice-05 (openlore-appview-search)`, `slice-02 (openlore-github-scraper)`, `slice-04 (openlore-scoring-graph)`, `slice-03 (openlore-federated-read)`
 - [For Acceptance Designer](#for-acceptance-designer)
 - [For Software Crafter](#for-software-crafter)
 - [CLI surface (cumulative)](#cli-surface-cumulative)
@@ -1054,6 +1054,19 @@ production + 1 test-support + 1 xtask = 21 workspace members.**
   - Runner: `cargo nextest run --profile quiet` with hermetic `FakeGithub` (`crates/test-support`).
   - Budgets: per-test `<= 250ms`, property tests (`proptest` projections of all 6 Quint invariants) `<= 2s`, feature share `<= 20s` within the 300s default CI suite ceiling. No derogation required.
 
+### public-repo-page (DESIGN 2026-12-28, ADR-014 accepted)
+
+- **Paradigm:** `functional`. Zero new crates and dependencies.
+- **What:** `GET /repo/{owner}/{name}`, public. Shows live GitHub details, philosophies inferred by a live scan of public signals, top contributors, and published claims with their authors.
+- **Ordered value slices:** `R1` details and inferences, with the cache and the hourly allowance; `R2` people and published claims; `R3` links from profiles and search.
+- **Binding rules:**
+  - The handler takes `RepoPagePorts`: no `App`, no `review_ports` type, no PDS write port (I-BRA-1, I-BRA-5).
+  - Inferences are labelled "Nobody has claimed these", name no author, show no confidence, and never merge with claims.
+  - At most 100 public scans an hour and 14 GitHub requests a scan, apart from signed-in allowances. The 300-request floor applies only until GitHub's `reset_at`.
+  - A failure is named. It never shows as "not found" or "none inferred".
+- **Driving port and substrate:** `openlore-review-app` over HTTP with `ReviewWorld` and `FakeGithubAccounts`; `tests/acceptance/review_app_repo_page.rs`; `cargo nextest run` in `local-dev`; feature share <= 20 s, no derogation.
+- **Formal verification:** `docs/architecture/models/public_repo_page.qnt` + `.receipts.txt`. Runtime status: `DESIGNED_NOT_BUILT`.
+
 ## For Software Crafter
 
 ### scale-to-zero-hosting (DESIGN 2026-10-26, ADR-090 proposed)
@@ -1569,3 +1582,5 @@ C4Container
   `docs/product/architecture/ADR-012.md` (reuses `ports::lexicon::philosophy::seeds()`, aligned with `DESIGN.md`)
 - Single canonical web UI (`openlore-review-app`) and local preview consolidation (DESIGN, accepted 2026-12-10):
   `docs/product/architecture/ADR-013.md` (`run.sh` launches `openlore-review-app` local preview; `viewer-domain` deprecated)
+- Public repo page `GET /repo/{owner}/{name}` (DESIGN, accepted 2026-12-28):
+  `docs/product/architecture/ADR-014.md` (extends ADR-011 and ADR-093; preserves `I-BRA-1` and `I-BRA-5`)

@@ -1,0 +1,41 @@
+Model: docs/architecture/models/public_repo_page.qnt (ADR-014)
+SHA256: 1dca693c71439dc7348bc91133d06c04e6a6a84f2ff8d763b640dcfb3e70cc8f
+Date: 2026-12-28
+Checker: quint 0.32.0 (Rust simulation backend), Apalache through `quint verify`, OpenJDK 21.0.12.1
+Host: Lima VM local-dev, through ~/Shell/infrastructure/local-dev/vm-run docs/architecture/models -- <argv>
+
+1. Typecheck
+   argv: quint typecheck public_repo_page.qnt
+   result: exit 0
+
+2. Simulation
+   argv: quint run public_repo_page.qnt --max-samples=10000 --max-steps=14 --invariant=allSafe --verbosity=1
+   result: exit 0, no violation (877 ms, seed 0x3cd60c08c57f729)
+   allSafe = inferencesArePublicOnly, publicShareIsBounded, floorProtectsScans, busyHasACauseThatPasses,
+             shownScanIsFresh, failuresAreNamed, withdrawnClaimsAreHidden
+
+3. Reachability witnesses (same argv, one --invariant each; exit 1 = refuted = reachable)
+   fullPageIsImpossible                       REFUTED  seed 0x10c5a889307beb3a
+   cachedPageWhileAllowanceSpentIsImpossible  REFUTED  seed 0x2a5f7f71194216bd
+   scanAfterResetIsImpossible                 REFUTED  seed 0x305c6385be7c1668
+
+4. Mutants (same argv, one edit each; exit 1 = killed), 7 of 7 killed
+   M1 add private pending suggestions to a scan    inferencesArePublicOnly   seed 0xb0147aab05ba197d
+   M2 drop the hourly limit                        publicShareIsBounded      seed 0xd28aa70c19bddf00
+   M3 drop the budget floor                        floorProtectsScans        seed 0x5a4e5e57824ab5a2
+   M4 ignore reset_at (a stale low reading blocks) busyHasACauseThatPasses   seed 0x592882c044a243a
+   M5 drop the cache lifetime                      shownScanIsFresh          seed 0xee8c0696ed6572fe
+   M6 show a failed harvest as "scanned"           failuresAreNamed          seed 0x34075f780ed524d7
+   M7 show withdrawn claims                        withdrawnClaimsAreHidden  seed 0x99c72099f7fe39fb
+
+5. Bounded symbolic verification
+   argv: quint verify public_repo_page.qnt --invariant=allSafe --max-steps=4
+   result: exit 0, NoError, no violation (34081 ms)
+   argv: quint verify public_repo_page.qnt --invariant=allSafe --max-steps=6 --server-endpoint=localhost:8833
+   result: exit 0, NoError, no violation (16760 ms)
+
+Limits
+   One repo, one cache entry, 2 philosophies, 2 claims, 2 scans an hour (100 in the app), one tick = 7.5 minutes.
+   Verification is bounded by depth; it is not an unbounded proof.
+   A page view is one atomic step: concurrent views, cache eviction (256 repos) and contributors are not modelled.
+   Model only: no runtime exists yet. ADR-014 section 6 maps each law to its test.
