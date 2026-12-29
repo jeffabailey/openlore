@@ -15,7 +15,7 @@
 | HTTP server | `hyper` 1.x + `hyper-util` + `http-body-util` (existing) | MIT | Existing. Adds a body limit (`http-body-util::Limited`), a header read timeout and a `/healthz` route. | `axum`: banned in `deny.toml` |
 | Control channel | Unix domain socket (`tokio::net::UnixListener` or `std::os::unix::net`) | MIT (tokio), std | New use of existing dependencies. Unix only (`cfg(unix)`). | Loopback TCP (mis-bind risk); signals (no result channel); a second container (store lock) |
 | Async runtime | tokio current-thread (existing) | MIT | Existing. The pass runs on a dedicated OS thread with its own current-thread runtime (ADR-080 §6). | Multi-thread runtime: not needed |
-| Container base | `gcr.io/distroless/cc-debian12`, linux/arm64 (as the review app) | Apache-2.0 | DEVOPS | Alpine/musl: DuckDB needs libstdc++ |
+| Container base | `gcr.io/distroless/cc-debian13`, linux/arm64 (as the review app) | Apache-2.0 | DEVOPS | Alpine/musl: DuckDB needs libstdc++ |
 | Image signing | cosign keyless via GitHub OIDC (existing pipeline) | Apache-2.0 | DEVOPS (mirror the review app) | none |
 | Scheduler | systemd timer + oneshot service (host) | LGPL-2.1 (OS component) | DEVOPS | cron: no `Persistent=`, no native overlap guard |
 | Reverse proxy and TLS | Caddy 2.8 (module-owned), stock directives only | Apache-2.0 | Existing. A new site file through the v1.7.0 import hook. | `caddy-ratelimit` build: changes a shared module (ADR-083) |

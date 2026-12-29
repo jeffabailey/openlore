@@ -298,7 +298,7 @@ All changes are in existing crates. There is **no schema migration and no lexico
 ## 9. Contracts DEVOPS must satisfy (platform details are DEVOPS's)
 
 1. **Image**: one CI-built, cosign-signed, linux/arm64 image of `openlore-indexer` on
-   `gcr.io/distroless/cc-debian12`, pinned by digest, mirroring the review-app pipeline.
+   `gcr.io/distroless/cc-debian13`, pinned by digest, mirroring the review-app pipeline.
 2. **Compose** (`/pds/indexer/compose.yaml`, its own project, on `pds_default`, no published port):
    - one service with `command: ["serve"]`, `restart: unless-stopped`, **`init: true`**,
      `stop_grace_period: 5s`;

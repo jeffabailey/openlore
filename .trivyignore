@@ -1,14 +1,2 @@
-# Read by both image scans in ci.yml. Every entry expires; the scan blocks again after that date.
-
-# libssl3 3.0.20 in gcr.io/distroless/cc-debian12:nonroot (DTLS handshake disclosure). Fixed in
-# Debian 3.0.22, but distroless has not rebuilt: the pinned digest is still the latest. Neither
-# binary loads libssl (they need only libc, libgcc_s, libm, libstdc++; Cargo.lock has no
-# openssl crate; openssl-probe only reads cert paths). Bump the base digest and drop this line
-# once distroless ships the fix. Extended 2026-12-02: the digest was still the latest.
-CVE-2026-84782 exp:2026-12-16
-
-# libc6 2.36-9+deb12u14 in gcr.io/distroless/cc-debian12:nonroot (OUTPUT_CHARSET env handling).
-# Fixed in Debian 2.36-9+deb12u15, but distroless has not rebuilt: the pinned digest is still the
-# latest. Both containers run nonroot (65532:65532), non-setuid Rust binaries with operator-owned
-# env vars. Bump the base digest and drop this line once distroless ships the fix.
-CVE-2026-136270 exp:2026-12-24
+# Read by both image scans in ci.yml. Give every entry an `exp:` date; the scan blocks again after it.
+# No entries: the cc-debian13 base (2026-12-28) has the fixes for the two CVEs waived on cc-debian12.

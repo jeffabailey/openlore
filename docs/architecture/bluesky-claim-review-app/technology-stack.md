@@ -23,7 +23,7 @@ means it is already in the workspace and adds no new supply-chain surface.
 | GitHub | existing `adapter-github` + one fine-grained PAT (public read) | — | Reused (ADR-076) | Rejected: per-user GitHub OAuth (later), GitHub App |
 | Identity resolution | `adapter-atproto-did` (resolve-only) and atrium's resolver inside OAuth | MIT | Reused / new | — |
 | Logging | `tracing` + `tracing-subscriber` (JSON) | MIT | Reused / new feature | Field allowlist, no secrets |
-| Container base | `gcr.io/distroless/cc-debian12` (arm64) | Apache-2.0 | New (DEVOPS) | DuckDB needs libstdc++. Rejected: `scratch`/musl (DuckDB's C++ on musl is a build risk) |
+| Container base | `gcr.io/distroless/cc-debian13` (arm64) | Apache-2.0 | New (DEVOPS) | DuckDB needs libstdc++. Rejected: `scratch`/musl (DuckDB's C++ on musl is a build risk) |
 | Image registry | GHCR (`ghcr.io/jeffabailey/…`) | Hosted service; free for public repos | New (DEVOPS) | Same account as the repo, so no extra credentials for public pulls |
 | Reverse proxy / TLS | Caddy 2.8 (existing container) | Apache-2.0 | Reused (ADR-075) | Exact-host site through the module import hook |
 | Hosting | Existing EC2 t4g.micro (tofu-aws-pds) | — | Reused (ADR-075) | $0 extra. Fallback: t4g.small (+$6.13/month) |

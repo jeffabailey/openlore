@@ -81,7 +81,7 @@ Backlog saved 2026-09-29 at the user's request ("save all this for a follow up")
 **Security recheck due 2026-11-24**
 - deny.toml ignores RUSTSEC-2026-0387 (crypto-bigint 0.5 via atrium-oauth 0.1.7 / jose-jwk 0.1.2 -> p256 0.13). Recheck: `cargo update && cargo deny check`; drop the ignore once p256 0.14 is reachable. Rechecked 2026-11-08: still blocked. atrium-oauth 0.2.0 (2026-10-27) still needs p256 ^0.13 / elliptic-curve ^0.13, jose-jwk has nothing newer than 0.1.2, and the advisory is patched only in crypto-bigint >= 0.7.6. `cargo deny check advisories` ok with the ignore kept. CVE-2026-84782 distroless recheck is a cloud routine on 2026-11-25 (trig_01KUsdguwYhRoF61ThV5FwTF); distroless was still unrebuilt (libssl3 3.0.20) on 11-08.
 
-**Deadline 2026-11-30: `.trivyignore` expiry**: CVE-2026-84782 (libssl3 in distroless cc-debian12) is ignored until 2026-11-30 (aa8e632). Before then, bump both Dockerfiles' base digest once distroless rebuilds, and drop the line, or image scans block again.
+**`.trivyignore` expiry: closed 2026-12-28.** Both images moved from distroless cc-debian12 to cc-debian13, which has the fixes for CVE-2026-84782 and CVE-2026-136270. No waivers remain.
 
 **fix-github-auth-report-headers follow-ups (2026-11-05, local, not pushed)**: D4, a token with a 200 lacking rate-limit headers still prints the "without GITHUB_TOKEN" note (needs an `Unreported` variant; output change, needs user decision); D6, the thread-local auth report depends on the current-thread runtime; D7, `auth_report_of` takes `Option<&str>` needlessly and the crate-wide `#![allow(dead_code)]`; whitespace-only GITHUB_TOKEN counts as set. Details in `docs/evolution/fix-github-auth-report-headers-evolution.md`.
 

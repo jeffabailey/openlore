@@ -1317,7 +1317,7 @@ fn the_host_may_read_the_did_list_and_its_own_logs_and_nothing_more() {
 fn the_image_is_a_signed_non_root_distroless_build_from_ci() {
     let dockerfile = read("crates/openlore-indexer/Dockerfile");
     assert!(
-        dockerfile.contains("FROM gcr.io/distroless/cc-debian12:nonroot@sha256:"),
+        dockerfile.contains("FROM gcr.io/distroless/cc-debian13:nonroot@sha256:"),
         "distroless by digest"
     );
     assert!(dockerfile.contains("USER 65532:65532"), "non-root");

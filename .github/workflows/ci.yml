@@ -302,8 +302,8 @@ jobs:
     needs: [test]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
-    # Built in a bookworm container so the binary's glibc symbols match distroless
-    # cc-debian12 (2.36); an ubuntu-24.04 build links 2.39 and fails to load there.
+    # Built in a bookworm container so the binary needs no glibc newer than 2.36. The runtime
+    # base, distroless cc-debian13, has 2.41.
     container:
       image: rust:1-bookworm@sha256:59037199c44290f2befcdd58dcc540164763fc296950255aaefeef096a1866b0
     permissions:
@@ -457,8 +457,8 @@ jobs:
     needs: [test, rio-object-store]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
-    # Built in a bookworm container so the binary's glibc symbols match distroless
-    # cc-debian12 (2.36); same pin as review-app-build.
+    # Built in a bookworm container so the binary needs no glibc newer than 2.36. The runtime
+    # base, distroless cc-debian13, has 2.41. Same pin as review-app-build.
     container:
       image: rust:1-bookworm@sha256:59037199c44290f2befcdd58dcc540164763fc296950255aaefeef096a1866b0
     permissions:
