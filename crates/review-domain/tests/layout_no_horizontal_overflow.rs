@@ -14,7 +14,8 @@ use ports::{GithubAccountProfile, PersonProfile, PublicOrg, SocialAccount};
 use review_domain::lifecycle::Tally;
 use review_domain::plans::{publish_plan, retract_plan, ClaimDraft};
 use review_domain::repo_page::{
-    Inferred, InferredPhilosophy, InferredSignal, RepoCard, RepoPageState, ScanRefusal,
+    Contributors, Inferred, InferredPhilosophy, InferredSignal, RepoCard, RepoClaims,
+    RepoPageState, ScanRefusal,
 };
 use review_domain::signin::PermissionMode;
 use review_domain::views::*;
@@ -53,7 +54,31 @@ fn long_repo_card() -> RepoCard {
                 )),
             }],
         }]),
+        contributors: Contributors::Listed(vec![ports::RankedContributor {
+            login: LONG_LOGIN.to_string(),
+            github_user_id: 5_310_002,
+            rank: 1,
+            contributions: 123_456,
+        }]),
     }
+}
+
+/// A GitHub login as long as GitHub allows one, unbroken.
+const LONG_LOGIN: &str = "a-contributor-login-of-thirty-nine-chars";
+
+/// A DID longer than any handle, unbroken: the page links it whole.
+const LONG_DID: &str = "did:web:a-very-long-self-hosted-identity-host.example.test";
+
+/// One published claim by an author named only by a long DID.
+fn long_repo_claims() -> RepoClaims {
+    RepoClaims::Listed(vec![NetworkClaimRow {
+        cid: "bafyreicbrd3hjymfyqwgkfduz4tz45d75xoagphyaq53g2nokbiocjpiki".to_string(),
+        author_did: LONG_DID.to_string(),
+        subject: format!("github:{LONG_REPO}"),
+        object: "org.openlore.philosophy.documentation-first".to_string(),
+        confidence_bp: 2500,
+        is_counter: true,
+    }])
 }
 
 fn signed_in(current: Option<NavSection>) -> NavChrome<'static> {
@@ -281,24 +306,47 @@ fn all_rendered_pages() -> Vec<(&'static str, String)> {
         (
             "repo_page_public",
             repo_page_with_nav(
-                LONG_REPO,
-                &RepoPageState::Found(Box::new(long_repo_card())),
+                &RepoPageView {
+                    requested: LONG_REPO,
+                    state: &RepoPageState::Found(Box::new(long_repo_card())),
+                    claims: &long_repo_claims(),
+                },
                 public(None),
             ),
         ),
         (
             "repo_page_signed_in",
             repo_page_with_nav(
-                LONG_REPO,
-                &RepoPageState::Found(Box::new(long_repo_card())),
+                &RepoPageView {
+                    requested: LONG_REPO,
+                    state: &RepoPageState::Found(Box::new(long_repo_card())),
+                    claims: &long_repo_claims(),
+                },
                 signed_in(None),
             ),
         ),
         (
             "repo_page_unavailable",
             repo_page_with_nav(
-                LONG_REPO,
-                &RepoPageState::Unavailable(ScanRefusal::GithubUnreachable),
+                &RepoPageView {
+                    requested: LONG_REPO,
+                    state: &RepoPageState::Unavailable(ScanRefusal::GithubUnreachable),
+                    claims: &long_repo_claims(),
+                },
+                public(None),
+            ),
+        ),
+        (
+            "repo_page_people_unavailable",
+            repo_page_with_nav(
+                &RepoPageView {
+                    requested: LONG_REPO,
+                    state: &RepoPageState::Found(Box::new(RepoCard {
+                        contributors: Contributors::Unavailable,
+                        ..long_repo_card()
+                    })),
+                    claims: &RepoClaims::Unavailable,
+                },
                 public(None),
             ),
         ),

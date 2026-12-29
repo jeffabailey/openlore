@@ -13,12 +13,16 @@ use std::time::Duration;
 
 use hyper::StatusCode;
 use ports::claim_domain::authority::{requirement, ClaimShape, Requirement};
-use ports::{GithubError, GithubPort, Signal};
+use ports::{
+    GithubError, GithubPort, IndexQueryError, IndexQueryPort, NetworkSearchResultRaw,
+    RawContributor, SearchDimension, Signal,
+};
 use review_domain::repo_page::{
-    details_outcome, inferred_from, repo_card, scan_key, CompleteScan, DetailsOutcome, Inferred,
+    claims_about, contributors_from, contributors_outcome, details_outcome, inferred_from,
+    repo_card, scan_key, CompleteScan, Contributors, DetailsOutcome, Inferred, RepoClaims,
     RepoPageState, ScanRefusal,
 };
-use review_domain::views::{self, NavChrome};
+use review_domain::views::{self, NavChrome, RepoPageView};
 use scraper_domain::{derive_candidates, SignalPredicateMapping};
 
 use crate::http::Reply;
@@ -39,6 +43,9 @@ const EMBODIES_PHILOSOPHY: &str = "embodiesPhilosophy";
 #[derive(Clone, Copy)]
 pub(crate) struct RepoPagePorts<'a> {
     pub(crate) github: &'a dyn GithubPort,
+    /// The claim index, when one is configured. Read-only and public: it
+    /// serves what anybody may already search at `/search` (ADR-009).
+    pub(crate) index: Option<&'a dyn IndexQueryPort>,
     pub(crate) mapping: &'a SignalPredicateMapping,
     pub(crate) scans: &'a PublicRepoScans,
 }
@@ -95,6 +102,58 @@ async fn inferred_within(
     }
 }
 
+/// Who GitHub listed within `limit`. GitHub's own refusal to list them is
+/// its ANSWER and may be remembered; a read that failed or outran the limit
+/// is the same thing to a visitor — unavailable — and never "none"
+/// (ADR-014 D4, D6).
+async fn contributors_within(
+    limit: Duration,
+    read: impl Future<Output = Result<Vec<RawContributor>, GithubError>>,
+) -> Contributors {
+    match tokio::time::timeout(limit, read).await {
+        Ok(Ok(rows)) => contributors_from(&rows),
+        Ok(Err(error)) => contributors_outcome(&error),
+        Err(_elapsed) => Contributors::Unavailable,
+    }
+}
+
+/// What the index answered within `limit`. An index that refused, that did
+/// not answer, or that outran the limit leaves the claims unavailable —
+/// never "nobody has claimed anything" (ADR-014 D6). The page's status is
+/// unchanged either way: the claims are one section, not the page.
+async fn claims_within(
+    limit: Duration,
+    search: impl Future<Output = Result<NetworkSearchResultRaw, IndexQueryError>>,
+) -> RepoClaims {
+    match tokio::time::timeout(limit, search).await {
+        Ok(Ok(found)) => claims_about(&found.results),
+        Ok(Err(_)) | Err(_) => RepoClaims::Unavailable,
+    }
+}
+
+/// The claims published about `full_name`, read live. An index nobody
+/// configured is the same to a visitor as one that did not answer: the
+/// claims are unavailable, and the page says so. The subject matches the
+/// index exactly, letter case included, so the name read here is the one
+/// GitHub serves now (ADR-014 §7).
+async fn published_claims_of(
+    limit: Duration,
+    index: Option<&dyn IndexQueryPort>,
+    full_name: &str,
+) -> RepoClaims {
+    match index {
+        None => RepoClaims::Unavailable,
+        Some(index) => {
+            let subject = format!("github:{full_name}");
+            claims_within(
+                limit,
+                index.search(SearchDimension::Subject, &subject, None),
+            )
+            .await
+        }
+    }
+}
+
 /// The public page of the repo `path` names, as `nav` frames it.
 pub(crate) async fn repo_page(
     ports: RepoPagePorts<'_>,
@@ -111,8 +170,19 @@ pub(crate) async fn repo_page(
         .last_rate_budget()
         .map(|budget| (budget.remaining, budget.reset_at));
     match ports.scans.admit(&scan_key(&owner, &name), budget) {
-        ScanAdmission::Cached(card) => found(&requested, *card, nav),
-        ScanAdmission::Refused(why) => refused(&requested, why, nav),
+        // The claims are never cached: a page GitHub was already asked for
+        // still searches the index live, under the name GitHub served then
+        // (ADR-014 D5, D7).
+        ScanAdmission::Cached(card) => {
+            let claims = published_claims_of(step_limit, ports.index, &card.full_name).await;
+            found(&requested, *card, &claims, nav)
+        }
+        // Nothing may be asked of GitHub, so nothing names the repo but the
+        // address the visitor typed; the claims need no GitHub answer.
+        ScanAdmission::Refused(why) => {
+            let claims = published_claims_of(step_limit, ports.index, &requested).await;
+            refused(&requested, why, &claims, nav)
+        }
         ScanAdmission::Admitted => scan(ports, (&owner, &name), &requested, nav, step_limit).await,
     }
 }
@@ -129,40 +199,78 @@ async fn scan(
     let profile =
         match details_within(step_limit, ports.github.read_repo_profile(owner, name)).await {
             Ok(profile) => profile,
+            // GitHub serves no public repo there: nothing of the repo is
+            // shown, its claims included (ADR-014 D6). The index is not
+            // asked at all.
             Err(DetailsOutcome::Gone) => return not_found(nav),
             Err(DetailsOutcome::Unreachable) => {
-                return refused(requested, ScanRefusal::GithubUnreachable, nav)
+                let claims = published_claims_of(step_limit, ports.index, requested).await;
+                return refused(requested, ScanRefusal::GithubUnreachable, &claims, nav);
             }
         };
     let full_name = profile.facts.full_name.clone();
     let (current_owner, current_name) = full_name.split_once('/').unwrap_or((owner, name));
-    let inferred = inferred_within(
-        step_limit,
-        &format!("github:{full_name}"),
-        ports.mapping,
-        ports.github.harvest_repo(current_owner, current_name),
-    )
-    .await;
-    let card = repo_card(&profile, inferred);
+    // The harvest, the contributor read and the index search are
+    // independent of each other, so a visitor waits for the slowest, not
+    // for their sum (ADR-014 D4). Each carries its own step limit.
+    let subject = format!("github:{full_name}");
+    let (inferred, contributors, claims) = tokio::join!(
+        inferred_within(
+            step_limit,
+            &subject,
+            ports.mapping,
+            ports.github.harvest_repo(current_owner, current_name),
+        ),
+        contributors_within(
+            step_limit,
+            ports.github.list_contributors(current_owner, current_name),
+        ),
+        published_claims_of(step_limit, ports.index, &full_name),
+    );
+    let card = repo_card(&profile, inferred, contributors);
     // Only a finished scan is held; a scan that did not finish is read
     // again on the next visit (ADR-014 D5).
     if let Some(complete) = CompleteScan::of(card.clone()) {
         ports.scans.store(scan_key(owner, name), complete);
     }
-    found(requested, card, nav)
+    found(requested, card, &claims, nav)
 }
 
-fn found(requested: &str, card: review_domain::repo_page::RepoCard, nav: NavChrome<'_>) -> Reply {
+fn found(
+    requested: &str,
+    card: review_domain::repo_page::RepoCard,
+    claims: &RepoClaims,
+    nav: NavChrome<'_>,
+) -> Reply {
     Reply::page(
         StatusCode::OK,
-        views::repo_page_with_nav(requested, &RepoPageState::Found(Box::new(card)), nav),
+        views::repo_page_with_nav(
+            &RepoPageView {
+                requested,
+                state: &RepoPageState::Found(Box::new(card)),
+                claims,
+            },
+            nav,
+        ),
     )
 }
 
-fn refused(requested: &str, refusal: ScanRefusal, nav: NavChrome<'_>) -> Reply {
+fn refused(
+    requested: &str,
+    refusal: ScanRefusal,
+    claims: &RepoClaims,
+    nav: NavChrome<'_>,
+) -> Reply {
     Reply::page(
         StatusCode::SERVICE_UNAVAILABLE,
-        views::repo_page_with_nav(requested, &RepoPageState::Unavailable(refusal), nav),
+        views::repo_page_with_nav(
+            &RepoPageView {
+                requested,
+                state: &RepoPageState::Unavailable(refusal),
+                claims,
+            },
+            nav,
+        ),
     )
 }
 
@@ -330,6 +438,92 @@ mod tests {
             .await,
             Inferred::Scanned(Vec::new())
         );
+    }
+
+    /// ADR-014 D4/D6: a contributor read that outruns the step limit leaves
+    /// the contributors unavailable — never "none", and never GitHub's own
+    /// "I do not list them", which the page would remember for 15 minutes.
+    #[tokio::test]
+    async fn a_contributor_read_that_outruns_its_limit_is_unavailable() {
+        let outran = contributors_within(Duration::from_millis(20), async {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            Ok(vec![RawContributor {
+                login: "dvolkov".to_string(),
+                user_id: 5_310_002,
+                account_type: "User".to_string(),
+                contributions: 40,
+            }])
+        })
+        .await;
+        assert_eq!(outran, Contributors::Unavailable);
+
+        let refused = contributors_within(SCAN_STEP_LIMIT, async {
+            Err(GithubError::ContributorsUnavailable {
+                target: "priyaraman/tidepool".to_string(),
+                reason: "the contributor list is too large".to_string(),
+            })
+        })
+        .await;
+        assert_eq!(refused, Contributors::NotListedByGithub);
+
+        let listed = contributors_within(SCAN_STEP_LIMIT, async {
+            Ok(vec![RawContributor {
+                login: "dvolkov".to_string(),
+                user_id: 5_310_002,
+                account_type: "User".to_string(),
+                contributions: 40,
+            }])
+        })
+        .await;
+        let Contributors::Listed(people) = listed else {
+            panic!("a contributor read inside its limit came back");
+        };
+        assert_eq!(people.len(), 1);
+        assert_eq!(people[0].login, "dvolkov");
+    }
+
+    /// ADR-014 D6: an index search that outruns the step limit, or that
+    /// refused, leaves the claims unavailable — never "nobody has claimed
+    /// anything". The page's own status is decided by GitHub, not by this.
+    #[tokio::test]
+    async fn an_index_search_that_outruns_its_limit_leaves_the_claims_unavailable() {
+        let outran = claims_within(Duration::from_millis(20), async {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            Ok(empty_answer())
+        })
+        .await;
+        assert_eq!(outran, RepoClaims::Unavailable);
+
+        let refused = claims_within(SCAN_STEP_LIMIT, async {
+            Err(IndexQueryError::Unreachable {
+                message: "connection refused".to_string(),
+            })
+        })
+        .await;
+        assert_eq!(refused, RepoClaims::Unavailable);
+
+        let answered = claims_within(SCAN_STEP_LIMIT, async { Ok(empty_answer()) }).await;
+        assert_eq!(answered, RepoClaims::Listed(Vec::new()));
+    }
+
+    /// ADR-014 D6: no index is configured, so the claims are unavailable —
+    /// and no search is attempted, because there is nothing to ask.
+    #[tokio::test]
+    async fn an_index_nobody_configured_leaves_the_claims_unavailable() {
+        assert_eq!(
+            published_claims_of(SCAN_STEP_LIMIT, None, "priyaraman/tidepool").await,
+            RepoClaims::Unavailable
+        );
+    }
+
+    fn empty_answer() -> NetworkSearchResultRaw {
+        NetworkSearchResultRaw {
+            results: Vec::new(),
+            distinct_author_count: 0,
+            total_claims: 0,
+            suggestion: None,
+            withheld_unknown_provenance: 0,
+        }
     }
 
     /// The limit the dispatcher uses is the one ADR-014 D4 names.

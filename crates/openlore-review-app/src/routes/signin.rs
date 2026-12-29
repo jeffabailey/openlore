@@ -388,6 +388,7 @@ pub(crate) async fn handle(app: &Arc<App>, route: PageRoute, request: &PageReque
             // Public read ports only: no store, no plans, no PDS write.
             let ports = repo_page::RepoPagePorts {
                 github: app.github.as_ref(),
+                index: app.index_query.as_deref(),
                 mapping: &app.mapping,
                 scans: &app.public_scans,
             };

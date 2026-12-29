@@ -9,8 +9,15 @@
 //! [`RepoProfile`] and the candidates the pure derivation made from public
 //! signals.
 
-use ports::{CandidateClaim, GithubError, RepoProfile};
+use ports::claim_domain::identity_link::is_reserved_predicate;
+use ports::claim_domain::{ClaimLineage, RetractionIndex};
+use ports::{
+    CandidateClaim, GithubError, NetworkResultRowRaw, RankedContributor, RawContributor,
+    RepoProfile,
+};
+use scraper_domain::select_contributors;
 
+use crate::network_claim::{network_claim_row, NetworkClaimRow};
 use crate::philosophy_slug;
 use crate::views::safe_http_url;
 
@@ -38,6 +45,10 @@ pub struct RepoCard {
     /// Where the repo itself lives.
     pub html_url: String,
     pub inferred: Inferred,
+    /// The people GitHub says write the code. No philosophy is ever
+    /// attached to one of them: an inference is nobody's belief (ADR-014
+    /// §7).
+    pub contributors: Contributors,
 }
 
 /// What the scan of public signals produced, or that it did not finish
@@ -65,6 +76,119 @@ pub struct InferredSignal {
     pub value: String,
     /// The public GitHub URL evidencing it, when it is an `http(s)` one.
     pub evidence_url: Option<String>,
+}
+
+/// Who GitHub says contributes to the repo (ADR-014 D6). GitHub's own "I
+/// will not list them" is its ANSWER, not a failure: it is told apart from
+/// a read that did not come back, and only it may be remembered (D5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Contributors {
+    /// The top human contributors, most commits first. Empty when only
+    /// bots, or nobody, contributed.
+    Listed(Vec<RankedContributor>),
+    /// GitHub answered that it does not list this repo's contributors (the
+    /// list is too large, or the repo is empty).
+    NotListedByGithub,
+    /// The read did not come back. Never "none", never "GitHub does not
+    /// list them" (law `failuresAreNamed`).
+    Unavailable,
+}
+
+/// The claims people published about the repo (ADR-014 D6, D7). An index
+/// that said nothing is never shown as "nobody has claimed anything".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RepoClaims {
+    Listed(Vec<NetworkClaimRow>),
+    Unavailable,
+}
+
+impl RepoClaims {
+    /// The distinct author DIDs of the claims SHOWN, sorted (ADR-014 D7).
+    /// A withdrawn claim is not shown, so its author is not named here, and
+    /// a visitor cannot read who withdrew what off this list.
+    pub fn authors(&self) -> Vec<&str> {
+        match self {
+            Self::Unavailable => Vec::new(),
+            Self::Listed(claims) => {
+                let mut dids: Vec<&str> = claims
+                    .iter()
+                    .map(|claim| claim.author_did.as_str())
+                    .collect();
+                dids.sort_unstable();
+                dids.dedup();
+                dids
+            }
+        }
+    }
+}
+
+/// How many human contributors the public page shows (ADR-014 D4).
+pub const PUBLIC_CONTRIBUTOR_COUNT: usize = 10;
+
+/// The top human contributors of the raw rows GitHub served: the bot rule
+/// and the ranking are `scraper_domain::select_contributors`'s, unchanged —
+/// this page does not get its own idea of who is a person. PURE.
+pub fn contributors_from(rows: &[RawContributor]) -> Contributors {
+    Contributors::Listed(select_contributors(rows, PUBLIC_CONTRIBUTOR_COUNT).people)
+}
+
+/// Classify one failed contributor read (ADR-014 D6, law `failuresAreNamed`).
+/// Exhaustive over [`GithubError`] with no wildcard arm: a new failure mode
+/// cannot silently become "GitHub does not list them", which the page
+/// remembers for 15 minutes. PURE.
+pub fn contributors_outcome(error: &GithubError) -> Contributors {
+    match error {
+        GithubError::ContributorsUnavailable { .. } => Contributors::NotListedByGithub,
+        GithubError::NotFound { .. }
+        | GithubError::NotPublic { .. }
+        | GithubError::RateLimited { .. }
+        | GithubError::TokenRejected
+        | GithubError::Network(_)
+        | GithubError::ApiShape(_) => Contributors::Unavailable,
+    }
+}
+
+/// The claims about the repo a visitor may see, from EVERY row the index
+/// returned for its subject (ADR-014 D7). PURE.
+///
+/// Three kinds of row never show, and the index returns all of them:
+/// a claim its OWN author withdrew, the withdrawal records themselves, and
+/// an identity link, which is not a claim about the repo (U-27). A counter,
+/// and a `retracts` by anybody but the claim's author, hide nothing: they
+/// are not the author's own withdrawal (ADR-060 I-RF-4). The whole set is
+/// read before anything is dropped, so a withdrawal that arrived after what
+/// it withdraws still counts.
+pub fn claims_about(rows: &[NetworkResultRowRaw]) -> RepoClaims {
+    let lineages: Vec<ClaimLineage<'_>> = rows.iter().map(row_lineage).collect();
+    let withdrawn = RetractionIndex::build(&lineages);
+    let mut shown: Vec<NetworkClaimRow> = rows
+        .iter()
+        .zip(&lineages)
+        .filter(|(row, lineage)| {
+            !lineage.is_retraction()
+                && !withdrawn.is_self_retracted(lineage)
+                && !is_reserved_predicate(&row.predicate)
+        })
+        .map(|(row, _)| network_claim_row(row))
+        .collect();
+    // One order for every visitor, whatever order the index answered in.
+    shown.sort_by(|left, right| claim_order(left).cmp(&claim_order(right)));
+    RepoClaims::Listed(shown)
+}
+
+/// The order claims are shown in: the philosophy, then its author, then the
+/// claim itself — total, so the page is a function of the rows alone.
+fn claim_order(row: &NetworkClaimRow) -> (&str, &str, &str) {
+    (&row.object, &row.author_did, &row.cid)
+}
+
+/// The reference-graph facts of one indexed row the withdrawal rules read.
+fn row_lineage(row: &NetworkResultRowRaw) -> ClaimLineage<'_> {
+    ClaimLineage {
+        author_did: &row.author_did.0,
+        cid: &row.cid.0,
+        references: &row.references,
+    }
 }
 
 /// What the page answers (ADR-014 D6). A repo GitHub does not serve is not
@@ -152,8 +276,13 @@ fn push_date(pushed_at: Option<&String>) -> Option<String> {
 /// Project one public repo and its inferences into the card the page
 /// renders. Every external URL passes [`safe_http_url`], so a `javascript:`
 /// website is simply not there to render (ADR-014 D8). PURE.
-pub fn repo_card(profile: &RepoProfile, inferred: Inferred) -> RepoCard {
+pub fn repo_card(
+    profile: &RepoProfile,
+    inferred: Inferred,
+    contributors: Contributors,
+) -> RepoCard {
     RepoCard {
+        contributors,
         html_url: format!("https://github.com/{}", profile.facts.full_name),
         full_name: profile.facts.full_name.clone(),
         owner_login: profile.facts.owner_login.clone(),
@@ -186,17 +315,24 @@ pub fn scan_key(owner: &str, name: &str) -> String {
     format!("{owner}/{name}").to_ascii_lowercase()
 }
 
-/// A scan the cache may hold: one whose inferences actually came back.
-/// There is no other way to build one, so a temporary failure cannot be
-/// cached and later shown as what the repo is (ADR-014 D5).
+/// A scan the cache may hold: one whose inferences AND contributors came
+/// back. There is no other way to build one, so a temporary failure cannot
+/// be cached and later shown as what the repo is (ADR-014 D5).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompleteScan(Box<RepoCard>);
 
 impl CompleteScan {
-    /// `Some` only when the card's inferences were scanned; a card whose
-    /// scan failed is not a complete scan.
+    /// `Some` only when every read the card holds came back: the harvest
+    /// gave its inferences, and GitHub either listed the contributors or
+    /// answered that it will not list them — its own answer, which may be
+    /// remembered. A read that did not come back is not a complete scan.
     pub fn of(card: RepoCard) -> Option<Self> {
-        matches!(card.inferred, Inferred::Scanned(_)).then(|| Self(Box::new(card)))
+        let scanned = matches!(card.inferred, Inferred::Scanned(_));
+        let answered = match card.contributors {
+            Contributors::Listed(_) | Contributors::NotListedByGithub => true,
+            Contributors::Unavailable => false,
+        };
+        (scanned && answered).then(|| Self(Box::new(card)))
     }
 
     pub fn card(&self) -> &RepoCard {
@@ -292,7 +428,60 @@ mod tests {
     }
 
     fn scanned_card(full_name: &str) -> RepoCard {
-        repo_card(&profile(full_name), Inferred::Scanned(Vec::new()))
+        repo_card(
+            &profile(full_name),
+            Inferred::Scanned(Vec::new()),
+            Contributors::Listed(Vec::new()),
+        )
+    }
+
+    fn contributor(login: &str, user_id: u64, contributions: u64) -> RawContributor {
+        RawContributor {
+            login: login.to_string(),
+            user_id,
+            account_type: "User".to_string(),
+            contributions,
+        }
+    }
+
+    /// One indexed row: who signed it, its own CID, its predicate and what
+    /// it references.
+    fn indexed(
+        author_did: &str,
+        cid: &str,
+        predicate: &str,
+        references: Vec<ports::claim_domain::ClaimReference>,
+    ) -> NetworkResultRowRaw {
+        NetworkResultRowRaw {
+            author_did: ports::claim_domain::Did(author_did.to_string()),
+            cid: ports::claim_domain::Cid(cid.to_string()),
+            subject: "github:priyaraman/tidepool".to_string(),
+            predicate: predicate.to_string(),
+            object: "org.openlore.philosophy.reproducible-builds".to_string(),
+            confidence: 0.85,
+            composed_at: "2026-10-04T15:02:11Z".parse().expect("an instant"),
+            verified_against: ports::claim_domain::KeyId(author_did.to_string()),
+            evidence: Vec::new(),
+            references,
+            provenance: ports::PeerClaimProvenance::AppSigned,
+        }
+    }
+
+    fn references(
+        ref_type: ports::claim_domain::ReferenceType,
+        cid: &str,
+    ) -> Vec<ports::claim_domain::ClaimReference> {
+        vec![ports::claim_domain::ClaimReference {
+            ref_type,
+            cid: ports::claim_domain::Cid(cid.to_string()),
+        }]
+    }
+
+    fn shown_cids(claims: &RepoClaims) -> Vec<&str> {
+        match claims {
+            RepoClaims::Unavailable => Vec::new(),
+            RepoClaims::Listed(rows) => rows.iter().map(|row| row.cid.as_str()).collect(),
+        }
     }
 
     fn signal(kind: ports::SignalKind, value: &str, source_url: &str) -> ports::Signal {
@@ -368,6 +557,7 @@ mod tests {
                     ..profile("priyaraman/tidepool")
                 },
                 Inferred::Unavailable,
+                Contributors::Unavailable,
             )
             .last_push_date
         };
@@ -402,6 +592,7 @@ mod tests {
                     ..profile("priyaraman/tidepool")
                 },
                 Inferred::Unavailable,
+                Contributors::Unavailable,
             );
             assert_eq!(card.homepage, None, "{unsafe_url}");
             assert_eq!(card.owner_avatar_url, None, "{unsafe_url}");
@@ -415,6 +606,7 @@ mod tests {
                 ..profile("priyaraman/tidepool")
             },
             Inferred::Unavailable,
+            Contributors::Unavailable,
         );
         assert_eq!(
             card.homepage.as_deref(),
@@ -472,9 +664,151 @@ mod tests {
     /// be made into a [`CompleteScan`] at all.
     #[test]
     fn a_failed_scan_cannot_be_cached() {
-        let failed = repo_card(&profile("priyaraman/tidepool"), Inferred::Unavailable);
+        let failed = repo_card(
+            &profile("priyaraman/tidepool"),
+            Inferred::Unavailable,
+            Contributors::Listed(Vec::new()),
+        );
         assert_eq!(CompleteScan::of(failed), None);
         assert!(CompleteScan::of(scanned_card("priyaraman/tidepool")).is_some());
+    }
+
+    /// ADR-014 D5: a card whose contributor read did not come back is not a
+    /// complete scan either, so "Contributors are unavailable right now" is
+    /// never remembered for 15 minutes. GitHub's OWN answer that it will not
+    /// list them is remembered: it is an answer, not a failure.
+    // bypass: a closed three-way outcome; one card per arm IS the universe.
+    #[test]
+    fn a_card_whose_contributors_did_not_come_back_cannot_be_cached() {
+        let card_with = |contributors: Contributors| {
+            repo_card(
+                &profile("priyaraman/tidepool"),
+                Inferred::Scanned(Vec::new()),
+                contributors,
+            )
+        };
+        assert_eq!(CompleteScan::of(card_with(Contributors::Unavailable)), None);
+        assert!(CompleteScan::of(card_with(Contributors::NotListedByGithub)).is_some());
+        assert!(CompleteScan::of(card_with(Contributors::Listed(Vec::new()))).is_some());
+    }
+
+    /// Law `failuresAreNamed` (ADR-014 §6) for the contributor read: the
+    /// exhaustive table over every `GithubError`. Only GitHub's own refusal
+    /// to list them is `NotListedByGithub` — the one answer the page
+    /// remembers; every other failure is unavailable, never "none" and never
+    /// "GitHub does not list them".
+    // bypass: a closed error set; one row per variant IS the universe.
+    #[test]
+    fn only_githubs_own_refusal_to_list_contributors_is_named_as_one() {
+        let target = || "priyaraman/tidepool".to_string();
+        for (error, expected) in [
+            (
+                GithubError::ContributorsUnavailable {
+                    target: target(),
+                    reason: "the contributor list is too large".to_string(),
+                },
+                Contributors::NotListedByGithub,
+            ),
+            (
+                GithubError::ContributorsUnavailable {
+                    target: target(),
+                    reason: "the repository is empty".to_string(),
+                },
+                Contributors::NotListedByGithub,
+            ),
+            (
+                GithubError::NotFound { target: target() },
+                Contributors::Unavailable,
+            ),
+            (
+                GithubError::NotPublic { target: target() },
+                Contributors::Unavailable,
+            ),
+            (
+                GithubError::RateLimited {
+                    authenticated: true,
+                },
+                Contributors::Unavailable,
+            ),
+            (
+                GithubError::RateLimited {
+                    authenticated: false,
+                },
+                Contributors::Unavailable,
+            ),
+            (GithubError::TokenRejected, Contributors::Unavailable),
+            (
+                GithubError::Network("connection refused".to_string()),
+                Contributors::Unavailable,
+            ),
+            (
+                GithubError::ApiShape("unexpected HTTP status 503".to_string()),
+                Contributors::Unavailable,
+            ),
+        ] {
+            assert_eq!(contributors_outcome(&error), expected, "{error:?}");
+        }
+    }
+
+    /// ADR-014 D4: the page shows the top ten HUMAN contributors, most
+    /// commits first, by the selection the scraper already owns — bots out,
+    /// GitHub's own order not trusted.
+    #[test]
+    fn the_page_shows_the_top_ten_humans_most_commits_first() {
+        let mut rows: Vec<RawContributor> = (1..=12)
+            .map(|n| contributor(&format!("coder-{n:02}"), n, n * 10))
+            .collect();
+        rows.push(RawContributor {
+            account_type: "Bot".to_string(),
+            ..contributor("release-helper", 90, 900)
+        });
+        rows.push(contributor("dependabot[bot]", 91, 800));
+        let Contributors::Listed(people) = contributors_from(&rows) else {
+            panic!("a contributor list that came back is Listed");
+        };
+        assert_eq!(people.len(), PUBLIC_CONTRIBUTOR_COUNT);
+        assert_eq!(
+            people.iter().map(|p| p.login.as_str()).collect::<Vec<_>>(),
+            (3..=12)
+                .rev()
+                .map(|n| format!("coder-{n:02}"))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(people[0].contributions, 120);
+        // Nobody contributed, or only bots did: a finished read with nothing
+        // in it, never a failure.
+        assert_eq!(contributors_from(&[]), Contributors::Listed(Vec::new()));
+    }
+
+    /// ADR-014 D7: an identity link is not a claim about the repo (U-27),
+    /// and the authors named are exactly those of the claims SHOWN, sorted.
+    #[test]
+    fn an_identity_link_is_no_claim_and_the_authors_are_those_of_the_claims_shown() {
+        let rows = vec![
+            indexed("did:plc:dmitri", "bafyreilink", "sameAs", Vec::new()),
+            indexed(
+                "did:plc:dmitri",
+                "bafyreidmitri",
+                "embodiesPhilosophy",
+                Vec::new(),
+            ),
+            indexed(
+                "did:plc:aisha",
+                "bafyreiaisha",
+                "embodiesPhilosophy",
+                references(
+                    ports::claim_domain::ReferenceType::Counters,
+                    "bafyreidmitri",
+                ),
+            ),
+        ];
+        let claims = claims_about(&rows);
+        assert_eq!(shown_cids(&claims), ["bafyreiaisha", "bafyreidmitri"]);
+        assert_eq!(claims.authors(), ["did:plc:aisha", "did:plc:dmitri"]);
+        // An index that said nothing names nobody: "unavailable" is not
+        // "nobody has claimed anything".
+        assert_eq!(RepoClaims::Unavailable.authors(), Vec::<&str>::new());
+        assert_eq!(claims_about(&[]), RepoClaims::Listed(Vec::new()));
     }
 
     /// The key is the requested name in lower case, so any letter case of
@@ -554,6 +888,110 @@ mod tests {
             }
             for key in &expected {
                 prop_assert!(cache.fresh(key, now).is_some(), "{} went out early", key);
+            }
+        }
+
+        /// Law `withdrawnClaimsAreHidden` (ADR-014 §6, ADR-060 I-RF-4).
+        /// Universe: up to 40 claims by four authors, countering each other
+        /// freely, some of them identity links. Three observations, none of
+        /// them the projection's own filter read back:
+        ///
+        /// 1. with no withdrawal anywhere, every claim stands and only an
+        ///    identity link is absent — a counter hides nothing;
+        /// 2. adding a `retracts` by EVERY OTHER author, for every claim at
+        ///    once, changes the page not at all, and no withdrawal record
+        ///    appears as a claim of its own;
+        /// 3. one `retracts` by a claim's OWN author removes that claim and
+        ///    leaves every other where it was, and the authors named stay a
+        ///    sorted, distinct subset of who was named before.
+        #[test]
+        fn only_a_claims_own_author_withdraws_it_from_the_public_page(
+            specs in prop::collection::vec(
+                (0usize..4, prop::bool::weighted(0.15), prop::option::of(0usize..40)),
+                0..=40,
+            ),
+            target in 0usize..40,
+        ) {
+            use ports::claim_domain::ReferenceType;
+            const AUTHORS: [&str; 4] = [
+                "did:plc:aisha",
+                "did:plc:dmitri",
+                "did:plc:priya",
+                "did:plc:sven",
+            ];
+            let cid_of = |index: usize| format!("bafy{index:02}");
+            let rows: Vec<NetworkResultRowRaw> = specs
+                .iter()
+                .enumerate()
+                .map(|(index, (author, reserved, counters))| {
+                    let predicate = if *reserved { "sameAs" } else { "embodiesPhilosophy" };
+                    let refs = (*counters).map_or_else(Vec::new, |countered| {
+                        references(ReferenceType::Counters, &cid_of(countered % specs.len()))
+                    });
+                    indexed(AUTHORS[*author], &cid_of(index), predicate, refs)
+                })
+                .collect();
+            let base = claims_about(&rows);
+            let shown = shown_cids(&base);
+
+            // 1. Nothing is withdrawn here, so every claim stands.
+            let standing: Vec<String> = specs
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, reserved, _))| !reserved)
+                .map(|(index, _)| cid_of(index))
+                .collect();
+            let mut expected_standing: Vec<&str> =
+                standing.iter().map(String::as_str).collect();
+            expected_standing.sort_unstable();
+            let mut sorted_shown = shown.clone();
+            sorted_shown.sort_unstable();
+            prop_assert_eq!(sorted_shown, expected_standing);
+
+            // Every visitor reads one order, whatever order the index
+            // answered in.
+            let reversed: Vec<NetworkResultRowRaw> = rows.iter().rev().cloned().collect();
+            let reversed_claims = claims_about(&reversed);
+            prop_assert_eq!(shown_cids(&reversed_claims), shown.clone());
+
+            // 2. Every other author retracts every claim: nothing changes.
+            let mut heckled = rows.clone();
+            for (index, (author, _, _)) in specs.iter().enumerate() {
+                for step in 1..AUTHORS.len() {
+                    let heckler = AUTHORS[(author + step) % AUTHORS.len()];
+                    heckled.push(indexed(
+                        heckler,
+                        &format!("heckle{index:02}by{step}"),
+                        "embodiesPhilosophy",
+                        references(ReferenceType::Retracts, &cid_of(index)),
+                    ));
+                }
+            }
+            let heckled_claims = claims_about(&heckled);
+            prop_assert_eq!(shown_cids(&heckled_claims), shown.clone());
+
+            // 3. The claim's own author withdraws exactly that claim.
+            if !specs.is_empty() {
+                let chosen = target % specs.len();
+                let gone = cid_of(chosen);
+                let mut withdrawn = rows.clone();
+                withdrawn.push(indexed(
+                    AUTHORS[specs[chosen].0],
+                    &format!("withdraw{chosen:02}"),
+                    "embodiesPhilosophy",
+                    references(ReferenceType::Retracts, &gone),
+                ));
+                let after = claims_about(&withdrawn);
+                let expected: Vec<&str> = shown
+                    .iter()
+                    .copied()
+                    .filter(|cid| *cid != gone.as_str())
+                    .collect();
+                prop_assert_eq!(shown_cids(&after), expected);
+                let before_authors = base.authors();
+                let after_authors = after.authors();
+                prop_assert!(after_authors.iter().all(|did| before_authors.contains(did)));
+                prop_assert!(after_authors.windows(2).all(|pair| pair[0] < pair[1]));
             }
         }
 

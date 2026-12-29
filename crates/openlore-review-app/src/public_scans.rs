@@ -83,7 +83,7 @@ impl PublicRepoScans {
 #[cfg(test)]
 mod tests {
     use review_domain::budget::{GITHUB_REMAINING_FLOOR, PUBLIC_REPO_SCANS_PER_HOUR};
-    use review_domain::repo_page::{repo_card, scan_key, Inferred};
+    use review_domain::repo_page::{repo_card, scan_key, Contributors, Inferred};
 
     use super::*;
 
@@ -110,6 +110,7 @@ mod tests {
                 owner_avatar_url: None,
             },
             Inferred::Scanned(Vec::new()),
+            Contributors::Listed(Vec::new()),
         )
     }
 
