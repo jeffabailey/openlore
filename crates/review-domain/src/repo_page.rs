@@ -11,6 +11,7 @@
 
 use ports::{CandidateClaim, GithubError, RepoProfile};
 
+use crate::philosophy_slug;
 use crate::views::safe_http_url;
 
 /// Public repo details, ready to render: every external URL already
@@ -81,7 +82,8 @@ pub enum ScanRefusal {
     /// The hour's public allowance is spent, or GitHub's budget is at the
     /// floor: nothing was asked of GitHub.
     Busy,
-    /// GitHub did not answer (down, rate limited, or a body we cannot read).
+    /// GitHub did not answer (down, rate limited, or a body we cannot read),
+    /// or its last answer said our requests are used up until its reset.
     GithubUnreachable,
 }
 
@@ -109,11 +111,6 @@ pub fn details_outcome(error: &GithubError) -> DetailsOutcome {
     }
 }
 
-/// `dependency-pinning` of `org.openlore.philosophy.dependency-pinning`.
-fn slug_of(object: &str) -> String {
-    object.rsplit('.').next().unwrap_or(object).to_string()
-}
-
 /// Project the candidates the pure derivation made from public signals into
 /// what the inferred section shows, in the order the derivation produced
 /// them. PURE.
@@ -122,7 +119,7 @@ pub fn inferred_from(candidates: &[CandidateClaim]) -> Inferred {
         candidates
             .iter()
             .map(|candidate| InferredPhilosophy {
-                slug: slug_of(&candidate.object),
+                slug: philosophy_slug(&candidate.object).to_string(),
                 signals: candidate
                     .source_signals()
                     .iter()
@@ -256,12 +253,9 @@ impl ScanCache {
     }
 
     /// How many scans are held (the cap's observation).
-    pub fn len(&self) -> usize {
+    #[cfg(test)]
+    fn held_count(&self) -> usize {
         self.held.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.held.is_empty()
     }
 }
 
@@ -491,6 +485,26 @@ mod tests {
         assert_eq!(scan_key("priyaraman", "tidepool"), "priyaraman/tidepool");
     }
 
+    /// The edge of `shownScanIsFresh`, which random ages seldom hit: at
+    /// exactly 15 minutes a scan is no longer shown, and storing another
+    /// repo then drops it.
+    #[test]
+    fn a_scan_is_gone_at_exactly_fifteen_minutes() {
+        let scan = |name: &str| CompleteScan::of(scanned_card(name)).expect("a finished scan");
+        let tidepool = "priyaraman/tidepool";
+        let cache = ScanCache::default().stored(tidepool.to_string(), scan(tidepool), 1_000);
+        let edge = 1_000 + PUBLIC_SCAN_LIFETIME_SECS;
+        assert!(cache.fresh(tidepool, edge - 1).is_some());
+        assert!(cache.fresh(tidepool, edge).is_none());
+        let ferrite = "dvolkov/ferrite";
+        let before = cache
+            .clone()
+            .stored(ferrite.to_string(), scan(ferrite), edge - 1);
+        assert_eq!(before.held_count(), 2);
+        let after = cache.stored(ferrite.to_string(), scan(ferrite), edge);
+        assert_eq!(after.held_count(), 1);
+    }
+
     proptest! {
         /// Law `shownScanIsFresh` (ADR-014 §6). Universe: a scan stored at
         /// any moment, read at any later one. It is shown exactly while it
@@ -535,8 +549,8 @@ mod tests {
                 expected.push(key);
                 let over = expected.len().saturating_sub(PUBLIC_SCAN_CACHE_LIMIT);
                 expected.drain(..over);
-                prop_assert_eq!(cache.len(), expected.len());
-                prop_assert!(cache.len() <= PUBLIC_SCAN_CACHE_LIMIT);
+                prop_assert_eq!(cache.held_count(), expected.len());
+                prop_assert!(cache.held_count() <= PUBLIC_SCAN_CACHE_LIMIT);
             }
             for key in &expected {
                 prop_assert!(cache.fresh(key, now).is_some(), "{} went out early", key);

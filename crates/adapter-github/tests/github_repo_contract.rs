@@ -291,3 +291,24 @@ async fn a_second_redirect_is_refused_not_followed() {
         "the second redirect is not followed"
     );
 }
+
+/// ADR-014 D4: a repo made private between the page's two reads gives no
+/// signals, and nothing more is asked about it.
+#[tokio::test]
+async fn a_repo_that_reads_as_private_is_not_harvested() {
+    let mut case = recorded("user_200");
+    case.replies[0].body["private"] = serde_json::Value::Bool(true);
+    let github = FakeRepos::serve(case.replies);
+
+    let harvested = GithubAdapter::for_api_base(github.base.clone())
+        .harvest_repo("octocat", "Hello-World")
+        .await;
+
+    assert_eq!(
+        harvested,
+        Err(GithubError::NotPublic {
+            target: "octocat/Hello-World".to_string()
+        })
+    );
+    assert_eq!(github.asked(), [case.request], "one request, then nothing");
+}

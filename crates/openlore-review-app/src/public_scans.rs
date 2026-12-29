@@ -11,8 +11,8 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use review_domain::budget::{public_scan_allowed, HOUR_SECS};
-use review_domain::repo_page::{CompleteScan, RepoCard, ScanCache};
+use review_domain::budget::{github_is_exhausted, public_scan_allowed, HOUR_SECS};
+use review_domain::repo_page::{CompleteScan, RepoCard, ScanCache, ScanRefusal};
 
 use crate::limiter::unix_now;
 
@@ -24,9 +24,9 @@ pub(crate) enum ScanAdmission {
     /// This view may scan; its share of the hour is already spent, however
     /// the scan ends (ADR-014 D5).
     Admitted,
-    /// No public scan may start now: the hour's allowance is spent, or
-    /// GitHub's reported budget is at the floor and has not reset.
-    Busy,
+    /// No public scan may start now, and why: the hour's allowance or the
+    /// floor (busy), or GitHub refusing us until its reset.
+    Refused(ScanRefusal),
 }
 
 /// The public scans held in memory and when each was admitted.
@@ -59,8 +59,12 @@ impl PublicRepoScans {
             .iter()
             .map(|at| now.saturating_sub(*at))
             .collect();
-        if !public_scan_allowed(&ages, budget, i64::try_from(now).unwrap_or_default()) {
-            return ScanAdmission::Busy;
+        let unix = i64::try_from(now).unwrap_or_default();
+        if github_is_exhausted(budget, unix) {
+            return ScanAdmission::Refused(ScanRefusal::GithubUnreachable);
+        }
+        if !public_scan_allowed(&ages, budget, unix) {
+            return ScanAdmission::Refused(ScanRefusal::Busy);
         }
         state.admitted.push(now);
         ScanAdmission::Admitted
@@ -138,7 +142,7 @@ mod tests {
         }
         assert!(matches!(
             scans.admit(&scan_key("dvolkov", "ferrite"), None),
-            ScanAdmission::Busy
+            ScanAdmission::Refused(ScanRefusal::Busy)
         ));
         assert!(matches!(scans.admit(&key, None), ScanAdmission::Cached(_)));
     }
@@ -152,7 +156,12 @@ mod tests {
         let low = Some((GITHUB_REMAINING_FLOOR - 1, now + 3_600));
         assert!(matches!(
             scans.admit("dvolkov/ferrite", low),
-            ScanAdmission::Busy
+            ScanAdmission::Refused(ScanRefusal::Busy)
+        ));
+        // Nothing left at all is GitHub refusing us, not us being busy.
+        assert!(matches!(
+            scans.admit("dvolkov/ferrite", Some((0, now + 3_600))),
+            ScanAdmission::Refused(ScanRefusal::GithubUnreachable)
         ));
         let reset = Some((GITHUB_REMAINING_FLOOR - 1, now - 1));
         assert!(matches!(

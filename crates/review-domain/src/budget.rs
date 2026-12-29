@@ -79,6 +79,13 @@ pub const GITHUB_REMAINING_FLOOR: u64 = 300;
 /// "Choose repos" either.
 pub const PUBLIC_REPO_SCANS_PER_HOUR: usize = 100;
 
+/// Whether GitHub's last answer said our requests are used up and that has
+/// not reset: a request now would be refused. The public page names this as
+/// GitHub not answering, never as "busy" (ADR-014 D6). PURE.
+pub fn github_is_exhausted(budget: Option<(u64, i64)>, now: i64) -> bool {
+    budget.is_some_and(|(remaining, reset_at)| remaining == 0 && now < reset_at)
+}
+
 /// Whether one more PUBLIC repo-page scan may start (ADR-014 D5), given the
 /// ages (seconds) of the public scans already admitted this hour and the
 /// rate budget GitHub reported on its last answer (`remaining`, `reset_at`
@@ -586,6 +593,22 @@ mod tests {
                 public_scan_allowed(&with_stale, budget, now),
                 public_scan_allowed(&ages, budget, now)
             );
+        }
+
+        /// ADR-014 D6. Universe: any reading, on both sides of its reset.
+        /// GitHub is exhausted only at zero left and before the reset, and
+        /// then no public scan may start.
+        #[test]
+        fn github_is_exhausted_only_at_zero_and_before_its_reset(
+            remaining in prop_oneof![Just(0u64), 0u64..=5_000],
+            reset_offset in -3i64..=3,
+            now in 1_000_000i64..2_000_000,
+        ) {
+            let budget = Some((remaining, now + reset_offset));
+            let exhausted = github_is_exhausted(budget, now);
+            prop_assert_eq!(exhausted, remaining == 0 && reset_offset > 0);
+            prop_assert!(!(exhausted && public_scan_allowed(&[], budget, now)));
+            prop_assert!(!github_is_exhausted(None, now));
         }
 
         /// ADR-014 D5 (`busyHasACauseThatPasses`). Universe: a budget one

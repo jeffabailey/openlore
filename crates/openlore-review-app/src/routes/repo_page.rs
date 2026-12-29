@@ -27,7 +27,7 @@ use crate::public_scans::{PublicRepoScans, ScanAdmission};
 /// How long one scan step may take before the page says the scan did not
 /// finish (ADR-014 D4). A visitor waits for a page; a slow GitHub must not
 /// hold a connection open.
-pub(crate) const HARVEST_LIMIT: Duration = Duration::from_secs(15);
+pub(crate) const SCAN_STEP_LIMIT: Duration = Duration::from_secs(15);
 
 /// The relation a repo page asks the authority rules about. It asks only
 /// which repo the address names, so any assertion predicate answers the
@@ -100,7 +100,7 @@ pub(crate) async fn repo_page(
     ports: RepoPagePorts<'_>,
     path: &str,
     nav: NavChrome<'_>,
-    harvest_limit: Duration,
+    step_limit: Duration,
 ) -> Reply {
     let Some((owner, name)) = repo_named_by(path) else {
         return not_found(nav);
@@ -110,11 +110,10 @@ pub(crate) async fn repo_page(
         .github
         .last_rate_budget()
         .map(|budget| (budget.remaining, budget.reset_at));
-    let key = scan_key(&owner, &name);
-    match ports.scans.admit(&key, budget) {
+    match ports.scans.admit(&scan_key(&owner, &name), budget) {
         ScanAdmission::Cached(card) => found(&requested, *card, nav),
-        ScanAdmission::Busy => refused(&requested, ScanRefusal::Busy, nav),
-        ScanAdmission::Admitted => scan(ports, &owner, &name, key, nav, harvest_limit).await,
+        ScanAdmission::Refused(why) => refused(&requested, why, nav),
+        ScanAdmission::Admitted => scan(ports, (&owner, &name), &requested, nav, step_limit).await,
     }
 }
 
@@ -122,25 +121,23 @@ pub(crate) async fn repo_page(
 /// GitHub named — so a renamed repo is scanned under its current name.
 async fn scan(
     ports: RepoPagePorts<'_>,
-    owner: &str,
-    name: &str,
-    key: String,
+    (owner, name): (&str, &str),
+    requested: &str,
     nav: NavChrome<'_>,
-    harvest_limit: Duration,
+    step_limit: Duration,
 ) -> Reply {
-    let requested = format!("{owner}/{name}");
     let profile =
-        match details_within(harvest_limit, ports.github.read_repo_profile(owner, name)).await {
+        match details_within(step_limit, ports.github.read_repo_profile(owner, name)).await {
             Ok(profile) => profile,
             Err(DetailsOutcome::Gone) => return not_found(nav),
             Err(DetailsOutcome::Unreachable) => {
-                return refused(&requested, ScanRefusal::GithubUnreachable, nav)
+                return refused(requested, ScanRefusal::GithubUnreachable, nav)
             }
         };
     let full_name = profile.facts.full_name.clone();
     let (current_owner, current_name) = full_name.split_once('/').unwrap_or((owner, name));
     let inferred = inferred_within(
-        harvest_limit,
+        step_limit,
         &format!("github:{full_name}"),
         ports.mapping,
         ports.github.harvest_repo(current_owner, current_name),
@@ -150,9 +147,9 @@ async fn scan(
     // Only a finished scan is held; a scan that did not finish is read
     // again on the next visit (ADR-014 D5).
     if let Some(complete) = CompleteScan::of(card.clone()) {
-        ports.scans.store(key, complete);
+        ports.scans.store(scan_key(owner, name), complete);
     }
-    found(&requested, card, nav)
+    found(requested, card, nav)
 }
 
 fn found(requested: &str, card: review_domain::repo_page::RepoCard, nav: NavChrome<'_>) -> Reply {
@@ -256,7 +253,7 @@ mod tests {
         .await;
         assert_eq!(stalled.err(), Some(DetailsOutcome::Unreachable));
 
-        let gone = details_within(HARVEST_LIMIT, async {
+        let gone = details_within(SCAN_STEP_LIMIT, async {
             Err(GithubError::NotPublic {
                 target: "priyaraman/tidepool".to_string(),
             })
@@ -264,7 +261,7 @@ mod tests {
         .await;
         assert_eq!(gone.err(), Some(DetailsOutcome::Gone));
 
-        let read = details_within(HARVEST_LIMIT, async {
+        let read = details_within(SCAN_STEP_LIMIT, async {
             Ok(profile_of("priyaraman/tidewater"))
         })
         .await;
@@ -293,7 +290,7 @@ mod tests {
         assert_eq!(outran, Inferred::Unavailable);
 
         let failed = inferred_within(
-            HARVEST_LIMIT,
+            SCAN_STEP_LIMIT,
             "github:priyaraman/tidepool",
             &mapping(),
             async { Err(GithubError::Network("connection refused".to_string())) },
@@ -307,7 +304,7 @@ mod tests {
     #[tokio::test]
     async fn a_harvest_within_the_limit_yields_what_its_signals_gave() {
         let scanned = inferred_within(
-            HARVEST_LIMIT,
+            SCAN_STEP_LIMIT,
             "github:priyaraman/tidepool",
             &mapping(),
             async { Ok(vec![cargo_lock_signal()]) },
@@ -325,7 +322,7 @@ mod tests {
         );
         assert_eq!(
             inferred_within(
-                HARVEST_LIMIT,
+                SCAN_STEP_LIMIT,
                 "github:priyaraman/estuary",
                 &mapping(),
                 async { Ok(Vec::new()) }
@@ -337,7 +334,7 @@ mod tests {
 
     /// The limit the dispatcher uses is the one ADR-014 D4 names.
     #[test]
-    fn the_harvest_limit_is_fifteen_seconds() {
-        assert_eq!(HARVEST_LIMIT, Duration::from_secs(15));
+    fn the_step_limit_is_the_fifteen_seconds_adr_014_names() {
+        assert_eq!(SCAN_STEP_LIMIT, Duration::from_secs(15));
     }
 }

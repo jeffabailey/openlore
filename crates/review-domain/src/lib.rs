@@ -26,3 +26,8 @@ pub mod session;
 pub mod share;
 pub mod signin;
 pub mod views;
+
+/// `dependency-pinning` of `org.openlore.philosophy.dependency-pinning`.
+pub(crate) fn philosophy_slug(object: &str) -> &str {
+    object.rsplit('.').next().unwrap_or(object)
+}

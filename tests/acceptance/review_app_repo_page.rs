@@ -421,6 +421,7 @@ fn a_failed_scan_is_named_and_is_not_remembered() {
 ///   Given GitHub is <trouble>
 ///   When a visitor opens tidepool's page
 ///   Then the answer is 503 with a notice that never says "not found" or "none"
+///   And the next visitor reads the same, never that OpenLore is busy
 /// ```
 #[test]
 fn a_github_outage_is_never_shown_as_not_found() {
@@ -433,17 +434,16 @@ fn a_github_outage_is_never_shown_as_not_found() {
         let world = ReviewWorld::new();
         begin(&world);
 
-        let page = when_opens(&world, TIDEPOOL);
+        for visit in ["first", "second"] {
+            let page = when_opens(&world, TIDEPOOL);
+            let seen = format!("GitHub {trouble}, {visit} visit:\n{}", page.text());
 
-        assert_eq!(page.status, 503, "GitHub {trouble}:\n{}", page.text());
-        assert!(
-            shows_a_refusal(&page),
-            "GitHub {trouble}: the page must say so:\n{}",
-            page.text()
-        );
-        assert!(page.shows(GITHUB_SILENT), "{}", page.text());
-        for wrong in [REPO_NOT_FOUND, NONE_INFERRED, BUSY] {
-            assert!(!page.shows(wrong), "GitHub {trouble}:\n{}", page.text());
+            assert_eq!(page.status, 503, "{seen}");
+            assert!(shows_a_refusal(&page), "the page must say so: {seen}");
+            assert!(page.shows(GITHUB_SILENT), "{seen}");
+            for wrong in [REPO_NOT_FOUND, NONE_INFERRED, BUSY] {
+                assert!(!page.shows(wrong), "{seen}");
+            }
         }
     }
 }

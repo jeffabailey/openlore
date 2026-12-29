@@ -308,6 +308,11 @@ impl GithubPort for GithubAdapter {
             Some(body) => body,
             None => self.get_public(&path, &target).await?,
         };
+        // Public data only (I-SCR-2): the token may read a repo the public
+        // cannot, and one may turn private between two reads.
+        if is_private_refusal(&body) {
+            return Err(GithubError::NotPublic { target });
+        }
         // The returned signals are ENTIRELY the product of REAL detection over
         // the live repo facts (`detect_signals`) — the synthetic `signals[]`
         // bridge is retired (RGSD-6). Each fact the five detectors read is

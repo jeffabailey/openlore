@@ -10,6 +10,7 @@ use maud::{html, Markup, DOCTYPE};
 use review_ports::SuggestionKey;
 
 use crate::lifecycle::BASIS_POINTS;
+use crate::philosophy_slug;
 
 mod about;
 mod counter;
@@ -250,11 +251,6 @@ fn back_to_profile(profile_path: &str) -> Markup {
 /// `priyaraman/tidepool` of `github:priyaraman/tidepool`.
 fn repo_path(subject: &str) -> &str {
     subject.strip_prefix("github:").unwrap_or(subject)
-}
-
-/// `dependency-pinning` of `org.openlore.philosophy.dependency-pinning`.
-fn philosophy_slug(object: &str) -> &str {
-    object.rsplit('.').next().unwrap_or(object)
 }
 
 /// "<owner>/<repo> embodies <slug>", linking the repo.

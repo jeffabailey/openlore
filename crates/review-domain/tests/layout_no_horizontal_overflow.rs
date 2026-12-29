@@ -13,6 +13,9 @@ use ports::claim_domain::{Confidence, Did, UnsignedClaim};
 use ports::{GithubAccountProfile, PersonProfile, PublicOrg, SocialAccount};
 use review_domain::lifecycle::Tally;
 use review_domain::plans::{publish_plan, retract_plan, ClaimDraft};
+use review_domain::repo_page::{
+    Inferred, InferredPhilosophy, InferredSignal, RepoCard, RepoPageState, ScanRefusal,
+};
 use review_domain::signin::PermissionMode;
 use review_domain::views::*;
 use review_ports::{Suggestion, SuggestionKey};
@@ -22,6 +25,36 @@ const HANDLE: &str = "very-long-community-handle.bsky.social";
 const CSRF: &str = "csrf-token-layout-audit";
 const AT_URI: &str =
     "at://did:plc:ugdk4xz7im2lhb6lad6xpvfe/org.openlore.claim/bafyreicbrd3hjymfyqwgkfduz4tz45d75xoagphyaq53g2nokbiocjpiki";
+
+const LONG_REPO: &str = "a-very-long-organisation-login-here/reusable-workflows-and-infrastructure";
+
+/// A repo whose every field is long and unbroken.
+fn long_repo_card() -> RepoCard {
+    let unbroken = "w".repeat(120);
+    RepoCard {
+        full_name: LONG_REPO.to_string(),
+        owner_login: "a-very-long-organisation-login-here".to_string(),
+        description: Some(unbroken.clone()),
+        homepage: Some(format!("https://example.com/{unbroken}")),
+        language: Some("Rust".to_string()),
+        topics: vec!["a-topic-as-long-as-github-allows-it-to-be-fifty-ch".to_string(); 6],
+        license: Some("Apache-2.0".to_string()),
+        stars: 1_234_567,
+        forks: 98_765,
+        last_push_date: Some("2026-09-01".to_string()),
+        owner_avatar_url: None,
+        html_url: format!("https://github.com/{LONG_REPO}"),
+        inferred: Inferred::Scanned(vec![InferredPhilosophy {
+            slug: "dependency-pinning".to_string(),
+            signals: vec![InferredSignal {
+                value: "Cargo.lock committed".to_string(),
+                evidence_url: Some(format!(
+                    "https://github.com/{LONG_REPO}/blob/main/{unbroken}"
+                )),
+            }],
+        }]),
+    }
+}
 
 fn signed_in(current: Option<NavSection>) -> NavChrome<'static> {
     NavChrome::SignedIn {
@@ -245,6 +278,31 @@ fn all_rendered_pages() -> Vec<(&'static str, String)> {
             profile_page_with_nav(&profile_view, signed_in(Some(NavSection::Profile))),
         ),
         ("profile_not_found", profile_not_found_page()),
+        (
+            "repo_page_public",
+            repo_page_with_nav(
+                LONG_REPO,
+                &RepoPageState::Found(Box::new(long_repo_card())),
+                public(None),
+            ),
+        ),
+        (
+            "repo_page_signed_in",
+            repo_page_with_nav(
+                LONG_REPO,
+                &RepoPageState::Found(Box::new(long_repo_card())),
+                signed_in(None),
+            ),
+        ),
+        (
+            "repo_page_unavailable",
+            repo_page_with_nav(
+                LONG_REPO,
+                &RepoPageState::Unavailable(ScanRefusal::GithubUnreachable),
+                public(None),
+            ),
+        ),
+        ("repo_not_found", repo_not_found_page_with_nav(public(None))),
         (
             "review_queue",
             review_page(&QueueView {

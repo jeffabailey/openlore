@@ -15,6 +15,7 @@ use review_ports::{PlanKind, StoredPublishPlan, SuggestionKey};
 use serde_json::{json, Value};
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::philosophy_slug;
 use crate::plans::PlanError;
 use crate::views::PublishedClaim;
 
@@ -251,10 +252,6 @@ pub fn restore_share_plan(
         Ok(draft) if is_share => Ok(SharePostPlan { draft }),
         _ => Err(PlanError::NotTheOwnersRecord),
     }
-}
-
-fn philosophy_slug(object: &str) -> &str {
-    object.rsplit('.').next().unwrap_or(object)
 }
 
 fn distinct_philosophies(published: &[PublishedClaim]) -> Vec<&str> {

@@ -391,7 +391,7 @@ pub(crate) async fn handle(app: &Arc<App>, route: PageRoute, request: &PageReque
                 mapping: &app.mapping,
                 scans: &app.public_scans,
             };
-            repo_page::repo_page(ports, &request.path, nav, repo_page::HARVEST_LIMIT).await
+            repo_page::repo_page(ports, &request.path, nav, repo_page::SCAN_STEP_LIMIT).await
         }
     }
 }

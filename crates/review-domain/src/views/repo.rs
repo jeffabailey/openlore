@@ -78,7 +78,7 @@ fn details_section(card: &RepoCard) -> Markup {
                 }
             }
             @if !card.topics.is_empty() {
-                ul class="chip-list" {
+                ul class="chip-list" aria-label="Topics" {
                     @for topic in &card.topics {
                         li { (topic) }
                     }
@@ -172,7 +172,7 @@ pub fn repo_not_found_page_with_nav(nav: NavChrome<'_>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::repo_page::{InferredSignal, PUBLIC_SCAN_LIFETIME_SECS};
+    use crate::repo_page::InferredSignal;
     use proptest::prelude::*;
 
     fn card(inferred: Inferred) -> RepoCard {
@@ -332,7 +332,6 @@ mod tests {
             // The same card, rendered later from the cache, is the same page.
             let again = repo_page_with_nav("PriyaRaman/TidePool", &RepoPageState::Found(Box::new(shown)), NavChrome::Public { current: None });
             prop_assert_eq!(html, again);
-            prop_assert!(PUBLIC_SCAN_LIFETIME_SECS > 0);
         }
     }
 }
