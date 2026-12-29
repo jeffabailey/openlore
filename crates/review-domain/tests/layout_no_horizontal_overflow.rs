@@ -64,7 +64,7 @@ fn long_repo_card() -> RepoCard {
 }
 
 /// A GitHub login as long as GitHub allows one, unbroken.
-const LONG_LOGIN: &str = "a-contributor-login-of-thirty-nine-chars";
+const LONG_LOGIN: &str = "a-contributor-login-of-39-characters-xx";
 
 /// A DID longer than any handle, unbroken: the page links it whole.
 const LONG_DID: &str = "did:web:a-very-long-self-hosted-identity-host.example.test";

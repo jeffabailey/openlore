@@ -103,6 +103,17 @@ pub enum RepoClaims {
 }
 
 impl RepoClaims {
+    /// These claims, when the search could not prove there are no others:
+    /// the claims found still show, and finding none is `Unavailable`, never
+    /// "nobody has claimed anything" (ADR-014 D6). PURE.
+    #[must_use]
+    pub fn possibly_incomplete(self) -> Self {
+        match self {
+            Self::Listed(claims) if claims.is_empty() => Self::Unavailable,
+            found => found,
+        }
+    }
+
     /// The distinct author DIDs of the claims SHOWN, sorted (ADR-014 D7).
     /// A withdrawn claim is not shown, so its author is not named here, and
     /// a visitor cannot read who withdrew what off this list.

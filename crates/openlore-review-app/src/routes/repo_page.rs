@@ -126,6 +126,11 @@ async fn claims_within(
     search: impl Future<Output = Result<NetworkSearchResultRaw, IndexQueryError>>,
 ) -> RepoClaims {
     match tokio::time::timeout(limit, search).await {
+        // The index adapter withholds rows whose attestation it does not know
+        // (ADR-079): with any withheld, finding none proves nothing.
+        Ok(Ok(found)) if found.withheld_unknown_provenance > 0 => {
+            claims_about(&found.results).possibly_incomplete()
+        }
         Ok(Ok(found)) => claims_about(&found.results),
         Ok(Err(_)) | Err(_) => RepoClaims::Unavailable,
     }
@@ -179,10 +184,7 @@ pub(crate) async fn repo_page(
         }
         // Nothing may be asked of GitHub, so nothing names the repo but the
         // address the visitor typed; the claims need no GitHub answer.
-        ScanAdmission::Refused(why) => {
-            let claims = published_claims_of(step_limit, ports.index, &requested).await;
-            refused(&requested, why, &claims, nav)
-        }
+        ScanAdmission::Refused(why) => refused(ports, &requested, why, nav, step_limit).await,
         ScanAdmission::Admitted => scan(ports, (&owner, &name), &requested, nav, step_limit).await,
     }
 }
@@ -204,8 +206,14 @@ async fn scan(
             // asked at all.
             Err(DetailsOutcome::Gone) => return not_found(nav),
             Err(DetailsOutcome::Unreachable) => {
-                let claims = published_claims_of(step_limit, ports.index, requested).await;
-                return refused(requested, ScanRefusal::GithubUnreachable, &claims, nav);
+                return refused(
+                    ports,
+                    requested,
+                    ScanRefusal::GithubUnreachable,
+                    nav,
+                    step_limit,
+                )
+                .await;
             }
         };
     let full_name = profile.facts.full_name.clone();
@@ -255,19 +263,26 @@ fn found(
     )
 }
 
-fn refused(
+/// The page when GitHub gave nothing: why, and the claims found under the
+/// name as typed. GitHub did not confirm that name, and the index matches a
+/// name exactly, so finding none under it proves nothing (ADR-014 D6).
+async fn refused(
+    ports: RepoPagePorts<'_>,
     requested: &str,
     refusal: ScanRefusal,
-    claims: &RepoClaims,
     nav: NavChrome<'_>,
+    step_limit: Duration,
 ) -> Reply {
+    let claims = published_claims_of(step_limit, ports.index, requested)
+        .await
+        .possibly_incomplete();
     Reply::page(
         StatusCode::SERVICE_UNAVAILABLE,
         views::repo_page_with_nav(
             &RepoPageView {
                 requested,
                 state: &RepoPageState::Unavailable(refusal),
-                claims,
+                claims: &claims,
             },
             nav,
         ),

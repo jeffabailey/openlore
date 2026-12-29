@@ -1000,6 +1000,10 @@ fn published_claims_name_their_authors_and_stay_apart_from_inferences() {
     let mut wanted = [Persona::Dmitri, Persona::Aisha].map(|p| format!("/@{}", p.did()));
     wanted.sort();
     assert_eq!(authors, wanted);
+    let people = text_of(&page, PEOPLE);
+    for philosophy in ["dependency-pinning", "memory-safety", "reproducible-builds"] {
+        assert!(!people.contains(philosophy), "{philosophy:?}:\n{people}");
+    }
     let inferred = text_of(&page, INFERRED_HEADING);
     for claimed in ["did:", "reproducible-builds", "counter-claim"] {
         assert!(!inferred.contains(claimed), "{claimed:?}:\n{inferred}");
@@ -1137,6 +1141,47 @@ fn a_missing_claim_index_costs_the_page_only_its_claims() {
         assert!(!claims.contains(NO_CLAIMS), "{trouble}: {claims}");
         assert!(inferred_section(&page).contains("dependency-pinning"));
     }
+}
+
+/// ```gherkin
+/// Scenario: A claim the app cannot vouch for is not "no claims"
+///   Given the index holds one claim about tidepool, attested in a way the app
+///     does not know, so it is withheld
+///   When a visitor opens tidepool's page
+///   Then the claims are unavailable, not "none"
+/// ```
+#[test]
+fn a_withheld_claim_is_never_shown_as_no_claims() {
+    let mut withheld = dmitris_claim();
+    withheld.0["provenance"] = "org-signed".into();
+    let (world, _index) = given_published(vec![withheld]);
+
+    let page = when_opens(&world, TIDEPOOL);
+
+    assert_eq!(page.status, 200, "{}", page.text());
+    let claims = text_of(&page, CLAIMS);
+    assert!(claims.contains(CLAIMS_UNAVAILABLE), "{claims}");
+    assert!(!claims.contains(NO_CLAIMS), "{claims}");
+}
+
+/// ```gherkin
+/// Scenario: Without GitHub, nobody knows how the repo's name is written
+///   Given Dmitri published a claim about priyaraman/tidepool
+///   And GitHub is unreachable
+///   When a visitor opens /repo/PriyaRaman/TidePool
+///   Then the claims are unavailable, not "none": the index matches exactly
+/// ```
+#[test]
+fn an_unconfirmed_name_without_claims_is_never_shown_as_no_claims() {
+    let (world, _index) = given_published(vec![dmitris_claim()]);
+    world.github.set_offline(true);
+
+    let page = when_opens(&world, "/repo/PriyaRaman/TidePool");
+
+    then_served(&page, 503, GITHUB_SILENT);
+    let claims = text_of(&page, CLAIMS);
+    assert!(claims.contains(CLAIMS_UNAVAILABLE), "{claims}");
+    assert!(!claims.contains(NO_CLAIMS), "{claims}");
 }
 
 /// ```gherkin
