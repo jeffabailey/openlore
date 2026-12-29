@@ -568,3 +568,25 @@ fn a_low_reading_from_before_the_reset_blocks_nobody() {
     then_served(&next, 200, "dvolkov/ferrite");
     assert!(inferred_section(&next).contains("dependency-pinning"));
 }
+
+/// ```gherkin
+/// Scenario: A signed-in reader keeps her own menu, and nobody else gets it
+///   Given Priya is signed in
+///   When she and then a signed-out visitor open tidepool's page
+///   Then she is offered "Sign out" and the visitor "Sign in"
+/// ```
+#[test]
+fn a_signed_in_reader_keeps_her_own_menu() {
+    let world = ReviewWorld::new();
+    let mut priya = given_pending_suggestions(&world, Persona::Priya);
+
+    let hers = priya.open(TIDEPOOL).clone();
+    let visitors = when_opens(&world, TIDEPOOL);
+
+    then_served(&hers, 200, INFERRED_HEADING);
+    then_served(&visitors, 200, INFERRED_HEADING);
+    assert!(hers.shows("Sign out"), "{}", hers.text());
+    assert!(!hers.shows("Sign in"), "{}", hers.text());
+    assert!(visitors.shows("Sign in"), "{}", visitors.text());
+    assert!(!visitors.shows("Sign out"), "{}", visitors.text());
+}

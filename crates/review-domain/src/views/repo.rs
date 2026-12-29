@@ -54,8 +54,8 @@ fn details_section(card: &RepoCard) -> Markup {
                     img src=(avatar) alt=(format!("@{} avatar", card.owner_login)) width="48" height="48";
                 }
                 div {
-                    h2 { a href=(card.html_url) { (card.full_name) } }
                     p class="github-profile-provenance" { "From GitHub (live · public data)" }
+                    p { a href=(card.html_url) { "View on GitHub" } }
                 }
             }
             @if let Some(description) = &card.description {
@@ -109,7 +109,7 @@ fn inferred_row(philosophy: &InferredPhilosophy) -> Markup {
 /// The inferred section: ONE section, with no section inside it (ADR-014 D9).
 fn inferred_section(inferred: &Inferred) -> Markup {
     html! {
-        section class="profile-summary" aria-label=(INFERRED_HEADING) {
+        section aria-label=(INFERRED_HEADING) {
             h2 { (INFERRED_HEADING) }
             p { (NOBODY_CLAIMED_NOTICE) }
             @match inferred {
@@ -118,8 +118,10 @@ fn inferred_section(inferred: &Inferred) -> Markup {
                     p { (NONE_INFERRED_NOTICE) }
                 },
                 Inferred::Scanned(philosophies) => {
-                    @for philosophy in philosophies {
-                        (inferred_row(philosophy))
+                    div class="profile-summary" {
+                        @for philosophy in philosophies {
+                            (inferred_row(philosophy))
+                        }
                     }
                 },
             }
