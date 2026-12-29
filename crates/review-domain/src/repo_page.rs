@@ -142,10 +142,13 @@ fn push_date(pushed_at: Option<&String>) -> Option<String> {
     let at = pushed_at?.trim();
     let date = at.split('T').next().unwrap_or_default();
     let shaped = date.len() == 10
-        && date
-            .chars()
-            .enumerate()
-            .all(|(i, c)| if i == 4 || i == 7 { c == '-' } else { c.is_ascii_digit() });
+        && date.chars().enumerate().all(|(i, c)| {
+            if i == 4 || i == 7 {
+                c == '-'
+            } else {
+                c.is_ascii_digit()
+            }
+        });
     shaped.then(|| date.to_string())
 }
 
@@ -225,7 +228,9 @@ impl ScanCache {
     pub fn fresh(&self, key: &str, now: u64) -> Option<&RepoCard> {
         self.held
             .iter()
-            .find(|held| held.key == key && now.saturating_sub(held.stored_at) < PUBLIC_SCAN_LIFETIME_SECS)
+            .find(|held| {
+                held.key == key && now.saturating_sub(held.stored_at) < PUBLIC_SCAN_LIFETIME_SECS
+            })
             .map(|held| held.scan.card())
     }
 
@@ -417,7 +422,10 @@ mod tests {
             },
             Inferred::Unavailable,
         );
-        assert_eq!(card.homepage.as_deref(), Some("https://tidepool.example/docs"));
+        assert_eq!(
+            card.homepage.as_deref(),
+            Some("https://tidepool.example/docs")
+        );
         assert!(card.owner_avatar_url.is_some());
     }
 

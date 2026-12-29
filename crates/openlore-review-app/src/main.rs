@@ -23,6 +23,8 @@ mod admin;
 mod config;
 mod http;
 mod limiter;
+/// public-repo-page (ADR-014 D5): the public scan cache and allowance.
+mod public_scans;
 mod routes {
     pub(crate) mod confirm;
     pub(crate) mod counter;
@@ -33,6 +35,7 @@ mod routes {
     pub(crate) mod manual_claim;
     pub(crate) mod profile;
     pub(crate) mod publish;
+    pub(crate) mod repo_page;
     pub(crate) mod repos;
     pub(crate) mod retract;
     pub(crate) mod review;

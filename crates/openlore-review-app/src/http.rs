@@ -32,6 +32,7 @@ use tokio::sync::Semaphore;
 
 use crate::admin;
 use crate::limiter::{ScanLimiter, ShareAllowance};
+use crate::public_scans::PublicRepoScans;
 use crate::routes::github::VerifyAttempts;
 use crate::routes::signin;
 use crate::wiring::{PageReads, ScopeLocks};
@@ -121,6 +122,9 @@ pub(crate) struct App {
     pub(crate) scope_locks: ScopeLocks,
     /// One DID's page actions' recent GitHub requests (review R3).
     pub(crate) page_reads: PageReads,
+    /// The public repo pages scanned recently and the hour's public
+    /// allowance (ADR-014 D5).
+    pub(crate) public_scans: PublicRepoScans,
 }
 
 /// The static public routes.

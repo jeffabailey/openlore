@@ -485,11 +485,7 @@ impl GithubPort for GithubAdapter {
     /// as identity (ADR-014 D3). A body served as private is
     /// `NotPublic`: the page answers it exactly as it answers a missing
     /// repo, and publishes nothing of it.
-    async fn read_repo_profile(
-        &self,
-        owner: &str,
-        name: &str,
-    ) -> Result<RepoProfile, GithubError> {
+    async fn read_repo_profile(&self, owner: &str, name: &str) -> Result<RepoProfile, GithubError> {
         let target = format!("{owner}/{name}");
         let body = self
             .get_public(&format!("/repos/{target}"), &target)

@@ -224,7 +224,13 @@ mod tests {
             html.contains("https://github.com/priyaraman/tidepool/blob/main/Cargo.lock"),
             "{html}"
         );
-        for forbidden in ["0.25", "confidence", "Confidence", "did:", SELF_ATTESTED_LABEL] {
+        for forbidden in [
+            "0.25",
+            "confidence",
+            "Confidence",
+            "did:",
+            SELF_ATTESTED_LABEL,
+        ] {
             assert!(!html.contains(forbidden), "{forbidden:?} in {html}");
         }
     }

@@ -20,8 +20,8 @@ use sha2::{Digest, Sha256};
 use crate::http::{App, PageRequest, Reply};
 use crate::limiter::unix_now_secs;
 use crate::routes::{
-    counter, github, github_link, github_oauth, imports, manual_claim, profile, publish, repos,
-    retract, review, scan, search, settings, share,
+    counter, github, github_link, github_oauth, imports, manual_claim, profile, publish, repo_page,
+    repos, retract, review, scan, search, settings, share,
 };
 use crate::wiring::{emit, observe, Counted, LogEvent};
 
@@ -61,6 +61,8 @@ pub(crate) enum PageRoute {
     ApproveSelected,
     ConfirmPublishSelected,
     Profile,
+    /// Anyone may read one public repo's page (ADR-014 D1).
+    RepoPage,
     Search,
     Philosophies,
     About,
@@ -134,6 +136,8 @@ pub(crate) fn page_route(method: &Method, path: &str) -> Option<PageRoute> {
         ("GET", views::ABOUT_PATH) => Some(PageRoute::About),
         ("GET", views::MCP_GUIDE_PATH) => Some(PageRoute::McpGuide),
         ("GET" | "HEAD", profile) if profile.starts_with("/@") => Some(PageRoute::Profile),
+        // Singular `/repo/`: the signed-in "Choose repos" lives at `/repos`.
+        ("GET" | "HEAD", repo) if repo.starts_with("/repo/") => Some(PageRoute::RepoPage),
         _ => None,
     }
 }
@@ -182,6 +186,7 @@ pub(crate) fn needs_of(route: PageRoute) -> RouteNeeds {
         PageRoute::GithubCallback => needs(Any, Public),
         // Anyone may read a profile, search the public index, or read the MCP guide.
         PageRoute::Profile => needs(Any, Public),
+        PageRoute::RepoPage => needs(Any, Public),
         PageRoute::Search => needs(Any, Public),
         PageRoute::Philosophies => needs(Any, Public),
         PageRoute::About => needs(Any, Public),
@@ -368,6 +373,25 @@ pub(crate) async fn handle(app: &Arc<App>, route: PageRoute, request: &PageReque
                 github: app.github.as_ref(),
             };
             profile::profile(ports, &request.path, viewer_session).await
+        }
+        PageRoute::RepoPage => {
+            let viewer = current_session(app, request);
+            let csrf = viewer.as_ref().map(|(cookie, _)| csrf_token_for(cookie));
+            let nav = match (&viewer, &csrf) {
+                (Some((_, s)), Some(csrf_token)) => views::NavChrome::SignedIn {
+                    handle: &s.handle,
+                    csrf_token,
+                    current: None,
+                },
+                _ => views::NavChrome::Public { current: None },
+            };
+            // Public read ports only: no store, no plans, no PDS write.
+            let ports = repo_page::RepoPagePorts {
+                github: app.github.as_ref(),
+                mapping: &app.mapping,
+                scans: &app.public_scans,
+            };
+            repo_page::repo_page(ports, &request.path, nav, repo_page::HARVEST_LIMIT).await
         }
     }
 }
@@ -667,12 +691,13 @@ mod tests {
     /// law (L2). [`name_of`] below names each variant without a wildcard,
     /// so a new route cannot be added without an arm there — and whoever
     /// adds it lands in this list.
-    const EVERY_ROUTE: [PageRoute; 46] = [
+    const EVERY_ROUTE: [PageRoute; 47] = [
         PageRoute::SignIn,
         PageRoute::GithubSignIn,
         PageRoute::PdsReturn,
         PageRoute::GithubCallback,
         PageRoute::Profile,
+        PageRoute::RepoPage,
         PageRoute::Search,
         PageRoute::Philosophies,
         PageRoute::About,
@@ -739,12 +764,13 @@ mod tests {
 
     /// The pages anybody may have, signed in or not: the two doors, the two
     /// returns from them, a public profile, network search, and the MCP guide.
-    const PUBLIC_PAGES: [PageRoute; 9] = [
+    const PUBLIC_PAGES: [PageRoute; 10] = [
         PageRoute::SignIn,
         PageRoute::PdsReturn,
         PageRoute::GithubSignIn,
         PageRoute::GithubCallback,
         PageRoute::Profile,
+        PageRoute::RepoPage,
         PageRoute::Search,
         PageRoute::Philosophies,
         PageRoute::About,
@@ -760,6 +786,7 @@ mod tests {
             PageRoute::PdsReturn => "PdsReturn",
             PageRoute::GithubCallback => "GithubCallback",
             PageRoute::Profile => "Profile",
+            PageRoute::RepoPage => "RepoPage",
             PageRoute::Search => "Search",
             PageRoute::Philosophies => "Philosophies",
             PageRoute::About => "About",
@@ -820,7 +847,7 @@ mod tests {
             "a route is listed twice in EVERY_ROUTE: {names:?}"
         );
         assert_eq!(
-            listed, 46,
+            listed, 47,
             "EVERY_ROUTE must name every page the app routes"
         );
     }
@@ -872,6 +899,8 @@ mod tests {
             (Method::GET, "/settings/forget"),
             (Method::POST, "/settings/forget"),
             (Method::GET, "/@priya.test"),
+            (Method::GET, "/repo/priyaraman/tidepool"),
+            (Method::HEAD, "/repo/priyaraman/tidepool"),
         ] {
             let route = page_route(&method, path).expect("a routed path");
             assert!(

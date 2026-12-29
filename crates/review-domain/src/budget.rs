@@ -92,9 +92,8 @@ pub const PUBLIC_REPO_SCANS_PER_HOUR: usize = 100;
 /// since reset (`now >= reset_at`). The floor leaves the last of the budget
 /// to signed-in scans. PURE.
 pub fn public_scan_allowed(recent_ages_secs: &[u64], budget: Option<(u64, i64)>, now: i64) -> bool {
-    let budget_left = budget.is_none_or(|(remaining, reset_at)| {
-        remaining >= GITHUB_REMAINING_FLOOR || now >= reset_at
-    });
+    let budget_left = budget
+        .is_none_or(|(remaining, reset_at)| remaining >= GITHUB_REMAINING_FLOOR || now >= reset_at);
     budget_left && budget_allows(recent_ages_secs, PUBLIC_REPO_SCANS_PER_HOUR, HOUR_SECS)
 }
 

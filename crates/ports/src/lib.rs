@@ -60,10 +60,10 @@ pub use publish::{
 mod contribution_link;
 mod federated_row;
 mod github;
-/// public-repo-page (ADR-014 D3): what GitHub says one public repo IS.
-mod repo_profile;
 mod graph;
 mod peer_storage;
+/// public-repo-page (ADR-014 D3): what GitHub says one public repo IS.
+mod repo_profile;
 
 pub use federated_row::{
     AuthorRelationship, FederatedRow, PeerInfo, PeerRecordPage, PeerSubscription, SignedRecord,
@@ -675,11 +675,7 @@ pub trait GithubPort: Send + Sync {
     /// body whose `private` is missing or not a boolean is
     /// [`GithubError::ApiShape`]: the page never guesses that a repo is
     /// public.
-    async fn read_repo_profile(
-        &self,
-        owner: &str,
-        name: &str,
-    ) -> Result<RepoProfile, GithubError>;
+    async fn read_repo_profile(&self, owner: &str, name: &str) -> Result<RepoProfile, GithubError>;
 
     /// One repo authority observation (ADR-087 §4): [`read_repo`](Self::read_repo)
     /// plus ALWAYS one `GET /repos/{full_name}/contents/.github/openlore-authority`
