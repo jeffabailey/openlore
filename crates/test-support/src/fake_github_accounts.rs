@@ -61,6 +61,51 @@ pub struct GithubRepo {
     pub facts: RepoFacts,
     /// What `GET /repos/{o}/{r}` says the repo is (ADR-014).
     pub details: RepoDisplay,
+    /// What `GET /repos/{o}/{r}/contributors` answers (ADR-014).
+    pub contributors: ContributorList,
+}
+
+/// What GitHub answers when asked who contributes to a repo (ADR-014).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ContributorList {
+    /// The accounts, in the order GitHub serves them.
+    Rows(Vec<ContributorRow>),
+    /// GitHub's own refusal: the list is too large to serve (`403`).
+    TooLarge,
+    /// An empty repo: `204` and no body.
+    EmptyRepo,
+    /// GitHub answers `503` to this read only.
+    ServerError,
+}
+
+/// One row of a repo's contributor list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContributorRow {
+    pub login: String,
+    pub id: u64,
+    /// GitHub's account `type`: `User` or `Bot`.
+    pub account_type: String,
+    pub contributions: u64,
+}
+
+impl ContributorRow {
+    /// A row GitHub types `User`.
+    pub fn user(login: &str, id: u64, contributions: u64) -> Self {
+        Self {
+            login: login.to_string(),
+            id,
+            account_type: "User".to_string(),
+            contributions,
+        }
+    }
+
+    /// A row GitHub types `Bot`.
+    pub fn bot(login: &str, id: u64, contributions: u64) -> Self {
+        Self {
+            account_type: "Bot".to_string(),
+            ..Self::user(login, id, contributions)
+        }
+    }
 }
 
 /// The display fields of `GET /repos/{o}/{r}`, blank unless set (ADR-014).
@@ -89,7 +134,14 @@ impl GithubRepo {
             pushed_at: "2026-09-01T00:00:00Z".to_string(),
             facts: RepoFacts::default(),
             details: RepoDisplay::default(),
+            contributors: ContributorList::Rows(Vec::new()),
         }
+    }
+
+    /// What GitHub answers when asked who contributes to the repo.
+    pub fn contributors(mut self, contributors: ContributorList) -> Self {
+        self.contributors = contributors;
+        self
     }
 
     /// The display fields GitHub serves for the repo.
@@ -1739,6 +1791,32 @@ fn repo_row(a: &GithubAccount, r: &GithubRepo) -> serde_json::Value {
     })
 }
 
+fn contributors_reply(list: &ContributorList) -> (serde_json::Value, u16) {
+    match list {
+        ContributorList::Rows(rows) => (
+            rows.iter()
+                .map(|row| {
+                    serde_json::json!({
+                        "login": row.login,
+                        "id": row.id,
+                        "type": row.account_type,
+                        "contributions": row.contributions,
+                    })
+                })
+                .collect(),
+            200,
+        ),
+        ContributorList::TooLarge => (
+            serde_json::json!({"message": "The history or contributor list is too large to list contributors for this repository via the API."}),
+            403,
+        ),
+        ContributorList::EmptyRepo => (serde_json::Value::Null, 204),
+        ContributorList::ServerError => {
+            (serde_json::json!({"message": "Service Unavailable"}), 503)
+        }
+    }
+}
+
 fn repo_endpoint(a: &GithubAccount, r: &GithubRepo, rest: &[&str]) -> (serde_json::Value, u16) {
     let blob = |file: &str| {
         format!(
@@ -1785,7 +1863,7 @@ fn repo_endpoint(a: &GithubAccount, r: &GithubRepo, rest: &[&str]) -> (serde_jso
             ),
             200,
         ),
-        ["contributors"] => (serde_json::json!([]), 200),
+        ["contributors"] => contributors_reply(&r.contributors),
         ["readme"] => match r.facts.readme_bytes {
             Some(size) => (
                 serde_json::json!({"name": "README.md", "path": "README.md", "type": "file", "size": size, "html_url": blob("README.md")}),
