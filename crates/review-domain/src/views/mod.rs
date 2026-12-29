@@ -267,7 +267,14 @@ fn claim_repo_href(subject: &str) -> String {
     crate::repo_page::repo_page_path(subject).unwrap_or_else(|| github_repo_url(subject))
 }
 
-/// "<owner>/<repo> embodies <slug>", with the repo linked to `href`.
+/// "<owner>/<repo> embodies <slug>", with the repo linked where
+/// [`claim_repo_href`] says: the headline of a public search result.
+fn claim_headline_opening_page(subject: &str, object: &str) -> Markup {
+    claim_headline_linking(subject, object, &claim_repo_href(subject))
+}
+
+/// "<owner>/<repo> embodies <slug>", with the repo linked to `href`. Only
+/// the two headlines around it call this, each with its own subject's link.
 fn claim_headline_linking(subject: &str, object: &str, href: &str) -> Markup {
     html! {
         a href=(href) { (repo_path(subject)) }

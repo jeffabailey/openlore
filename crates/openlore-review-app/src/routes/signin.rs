@@ -137,7 +137,9 @@ pub(crate) fn page_route(method: &Method, path: &str) -> Option<PageRoute> {
         ("GET", views::MCP_GUIDE_PATH) => Some(PageRoute::McpGuide),
         ("GET" | "HEAD", profile) if profile.starts_with("/@") => Some(PageRoute::Profile),
         // Singular `/repo/`: the signed-in "Choose repos" lives at `/repos`.
-        ("GET" | "HEAD", repo) if repo.starts_with("/repo/") => Some(PageRoute::RepoPage),
+        ("GET" | "HEAD", repo) if repo.starts_with(review_domain::repo_page::REPO_PAGE_PREFIX) => {
+            Some(PageRoute::RepoPage)
+        }
         _ => None,
     }
 }
