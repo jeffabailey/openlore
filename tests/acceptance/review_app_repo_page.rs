@@ -1379,7 +1379,12 @@ fn a_repo_in_a_search_result_opens_its_page() {
 /// ```
 #[test]
 fn a_search_result_about_no_repo_links_to_no_repo_page() {
-    for subject in ["github:priyaraman", "github:priyaraman/tidepool/issues"] {
+    for subject in [
+        "github:priyaraman",
+        "github:priyaraman/tidepool/issues",
+        "github:-priyaraman/tidepool",
+        "npm:priyaraman/tidepool",
+    ] {
         let (world, _index) = given_published(vec![IndexedRow::by(
             Persona::Dmitri,
             "bafyreinorepo",
