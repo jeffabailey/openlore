@@ -60,6 +60,8 @@ pub use publish::{
 mod contribution_link;
 mod federated_row;
 mod github;
+/// public-repo-page (ADR-014 D3): what GitHub says one public repo IS.
+mod repo_profile;
 mod graph;
 mod peer_storage;
 
@@ -111,6 +113,8 @@ pub use github::{
     RawContributor, RepoFacts, RepoOwnerKind, Signal, SignalKind, SocialAccount, TargetKind,
     LISTING_PAGE_LIMIT, LISTING_PAGE_SIZE,
 };
+
+pub use repo_profile::RepoProfile;
 
 // contributor-philosophy-inference (DDD-4 / ADR-063 §3): the NEW append-only
 // `ContributionLinkPort` — local, unsigned observation data (who builds a
@@ -661,6 +665,21 @@ pub trait GithubPort: Send + Sync {
     /// (a renamed or transferred repo); the facts come from the final body.
     /// 404 (missing or private, one meaning) is [`GithubError::NotFound`].
     async fn read_repo(&self, owner: &str, name: &str) -> Result<RepoFacts, GithubError>;
+
+    /// One public repo as GitHub serves it NOW, facts and display fields
+    /// together (ADR-014 D3): exactly one `GET /repos/{owner}/{name}`,
+    /// following at most one same-host redirect, as
+    /// [`read_repo`](Self::read_repo) does. A 200 body saying `private:
+    /// true` is [`GithubError::NotPublic`] — the server's token may read
+    /// repos the public cannot, and a public page must never publish one. A
+    /// body whose `private` is missing or not a boolean is
+    /// [`GithubError::ApiShape`]: the page never guesses that a repo is
+    /// public.
+    async fn read_repo_profile(
+        &self,
+        owner: &str,
+        name: &str,
+    ) -> Result<RepoProfile, GithubError>;
 
     /// One repo authority observation (ADR-087 §4): [`read_repo`](Self::read_repo)
     /// plus ALWAYS one `GET /repos/{full_name}/contents/.github/openlore-authority`

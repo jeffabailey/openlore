@@ -45,7 +45,8 @@ use async_trait::async_trait;
 use ports::{
     AccountRepoListing, AuthorityFile, GithubAccountProfile, GithubError, GithubPort,
     ListingExtent, OwnedRepo, PersonProfile, ProbeOutcome, PublicActivitySummary, PublicOrg,
-    RateBudget, RawContributor, RepoFacts, RepoObservation, Signal, SocialAccount, TargetKind,
+    RateBudget, RawContributor, RepoFacts, RepoObservation, RepoProfile, Signal, SocialAccount,
+    TargetKind,
 };
 
 pub mod client;
@@ -477,6 +478,26 @@ impl GithubPort for GithubAdapter {
             .get_public(&format!("/repos/{target}"), &target)
             .await?;
         client::parse_repo_read(&body).map_err(GithubError::ApiShape)
+    }
+
+    /// `GET {base}/repos/{owner}/{name}` once, as
+    /// [`read_repo`](GithubPort::read_repo) does, read for display as well
+    /// as identity (ADR-014 D3). A body served as private is
+    /// `NotPublic`: the page answers it exactly as it answers a missing
+    /// repo, and publishes nothing of it.
+    async fn read_repo_profile(
+        &self,
+        owner: &str,
+        name: &str,
+    ) -> Result<RepoProfile, GithubError> {
+        let target = format!("{owner}/{name}");
+        let body = self
+            .get_public(&format!("/repos/{target}"), &target)
+            .await?;
+        match client::parse_repo_profile(&body).map_err(GithubError::ApiShape)? {
+            client::RepoProfileRead::Public(profile) => Ok(*profile),
+            client::RepoProfileRead::Private => Err(GithubError::NotPublic { target }),
+        }
     }
 
     /// [`read_repo`](GithubPort::read_repo), then ALWAYS the authority file

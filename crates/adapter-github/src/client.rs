@@ -617,6 +617,68 @@ pub fn parse_repo_read(body: &serde_json::Value) -> Result<ports::RepoFacts, Str
     })
 }
 
+/// What a `GET /repos/{o}/{r}` body says a repo IS (ADR-014 D3): either a
+/// public repo the page may show, or one GitHub served as private — which
+/// only the server's own token can see, so no public page shows it. The two
+/// are different outcomes, not one value with a flag.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RepoProfileRead {
+    Public(Box<ports::RepoProfile>),
+    /// The body says `private: true`.
+    Private,
+}
+
+/// A licence id GitHub serves when it could not identify one; it names no
+/// licence (ADR-014 D3).
+const UNIDENTIFIED_LICENSE: &str = "NOASSERTION";
+
+/// Reshape a `GET /repos/{o}/{r}` body (the final one, after any redirect)
+/// into [`RepoProfileRead`] (ADR-014 D3), strictly: identity comes from
+/// [`parse_repo_read`], so there stays ONE repo-identity parser, and a body
+/// whose `private` is missing or not a boolean is refused — a public page
+/// never guesses that a repo is public. A licence GitHub could not identify
+/// (`NOASSERTION`) and a blank website are carried as none. PURE.
+pub fn parse_repo_profile(body: &serde_json::Value) -> Result<RepoProfileRead, String> {
+    let Some(private) = body.get("private").and_then(serde_json::Value::as_bool) else {
+        return Err("the repo body has no boolean `private`".to_string());
+    };
+    if private {
+        return Ok(RepoProfileRead::Private);
+    }
+    let facts = parse_repo_read(body)?;
+    let license = body
+        .get("license")
+        .and_then(|license| text(license, "spdx_id"))
+        .filter(|id| id != UNIDENTIFIED_LICENSE);
+    let topics = body
+        .get("topics")
+        .and_then(serde_json::Value::as_array)
+        .map(|topics| {
+            topics
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|topic| !topic.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(RepoProfileRead::Public(Box::new(ports::RepoProfile {
+        facts,
+        description: text(body, "description"),
+        homepage: text(body, "homepage"),
+        language: text(body, "language"),
+        topics,
+        license,
+        stars: count(body, "stargazers_count"),
+        forks: count(body, "forks_count"),
+        pushed_at: text(body, "pushed_at"),
+        owner_avatar_url: body
+            .get("owner")
+            .and_then(|owner| text(owner, "avatar_url")),
+    })))
+}
+
 /// Where a repo lists the DIDs that may sign about it (ADR-087 §3), read on
 /// the default branch.
 pub const AUTHORITY_FILE_PATH: &str = ".github/openlore-authority";
@@ -799,6 +861,166 @@ fn rel_next(link_header: &str) -> Option<&str> {
             .any(|param| param.trim() == "rel=\"next\"")
             .then(|| target.trim().trim_start_matches('<').trim_end_matches('>'))
     })
+}
+
+#[cfg(test)]
+mod repo_profile_contract {
+    use super::*;
+
+    /// A realistic `GET /repos/{o}/{r}` body, as GitHub serves one, with the
+    /// keys this parser reads. `tweak` edits it per case.
+    fn repos_body(tweak: impl FnOnce(&mut serde_json::Value)) -> serde_json::Value {
+        let mut body = serde_json::json!({
+            "id": 913_477_201_u64,
+            "node_id": "R_kgDOLaBcOQ",
+            "name": "tidepool",
+            "full_name": "priyaraman/tidepool",
+            "private": false,
+            "owner": {
+                "login": "priyaraman",
+                "id": 4_210_001_u64,
+                "avatar_url": "https://avatars.githubusercontent.com/u/4210001?v=4",
+                "html_url": "https://github.com/priyaraman",
+                "type": "User",
+                "site_admin": false
+            },
+            "html_url": "https://github.com/priyaraman/tidepool",
+            "description": "Tide models for everyone",
+            "fork": false,
+            "created_at": "2024-02-11T18:04:02Z",
+            "updated_at": "2026-08-30T09:12:44Z",
+            "pushed_at": "2026-09-01T00:00:00Z",
+            "homepage": "https://tidepool.example/docs",
+            "size": 10_244,
+            "stargazers_count": 120,
+            "watchers_count": 120,
+            "language": "Rust",
+            "forks_count": 17,
+            "open_issues_count": 4,
+            "license": {
+                "key": "mit",
+                "name": "MIT License",
+                "spdx_id": "MIT",
+                "url": "https://api.github.com/licenses/mit",
+                "node_id": "MDc6TGljZW5zZTEz"
+            },
+            "allow_forking": true,
+            "is_template": false,
+            "topics": ["oceanography", "simulation"],
+            "visibility": "public",
+            "archived": false,
+            "disabled": false,
+            "default_branch": "main"
+        });
+        tweak(&mut body);
+        body
+    }
+
+    fn public(body: &serde_json::Value) -> ports::RepoProfile {
+        match parse_repo_profile(body).expect("a public repo body is read") {
+            RepoProfileRead::Public(profile) => *profile,
+            RepoProfileRead::Private => panic!("the body says the repo is public"),
+        }
+    }
+
+    /// The recorded body, field for field: GitHub changes apart from us, so
+    /// a renamed or retyped key fails here, not on a visitor's page.
+    #[test]
+    fn a_recorded_repos_body_is_read_field_for_field() {
+        let profile = public(&repos_body(|_| {}));
+        assert_eq!(profile.facts.full_name, "priyaraman/tidepool");
+        assert_eq!(profile.facts.owner_login, "priyaraman");
+        assert_eq!(profile.facts.repo_id, 913_477_201);
+        assert!(!profile.facts.fork && !profile.facts.archived);
+        assert_eq!(
+            profile.description.as_deref(),
+            Some("Tide models for everyone")
+        );
+        assert_eq!(
+            profile.homepage.as_deref(),
+            Some("https://tidepool.example/docs")
+        );
+        assert_eq!(profile.language.as_deref(), Some("Rust"));
+        assert_eq!(profile.topics, ["oceanography", "simulation"]);
+        assert_eq!(profile.license.as_deref(), Some("MIT"));
+        assert_eq!(profile.stars, 120);
+        assert_eq!(profile.forks, 17);
+        assert_eq!(profile.pushed_at.as_deref(), Some("2026-09-01T00:00:00Z"));
+        assert_eq!(
+            profile.owner_avatar_url.as_deref(),
+            Some("https://avatars.githubusercontent.com/u/4210001?v=4")
+        );
+    }
+
+    /// A blank website, a `null` description and no topics key: GitHub's own
+    /// way of saying the owner left them blank.
+    #[test]
+    fn blank_display_fields_are_read_as_none() {
+        let profile = public(&repos_body(|body| {
+            body["homepage"] = serde_json::json!("");
+            body["description"] = serde_json::Value::Null;
+            body["language"] = serde_json::Value::Null;
+            body.as_object_mut().expect("an object").remove("topics");
+        }));
+        assert_eq!(profile.homepage, None);
+        assert_eq!(profile.description, None);
+        assert_eq!(profile.language, None);
+        assert!(profile.topics.is_empty());
+    }
+
+    /// A licence GitHub could not identify names no licence; no licence key
+    /// at all reads the same.
+    #[test]
+    fn an_unidentified_or_absent_license_is_none() {
+        let noassertion = public(&repos_body(|body| {
+            body["license"]["spdx_id"] = serde_json::json!(UNIDENTIFIED_LICENSE);
+        }));
+        assert_eq!(noassertion.license, None);
+        let absent = public(&repos_body(|body| {
+            body["license"] = serde_json::Value::Null;
+        }));
+        assert_eq!(absent.license, None);
+    }
+
+    /// A 200 body saying the repo is private is its own outcome: the
+    /// server's token can read it, and no public page may show it.
+    #[test]
+    fn a_private_body_is_its_own_outcome() {
+        let body = repos_body(|body| {
+            body["private"] = serde_json::json!(true);
+            body["description"] = serde_json::json!("Unannounced product");
+        });
+        assert_eq!(parse_repo_profile(&body), Ok(RepoProfileRead::Private));
+    }
+
+    /// A body without a boolean `private` is refused, naming the field: the
+    /// page never guesses that a repo is public.
+    #[test]
+    fn a_body_without_a_boolean_private_is_refused() {
+        for missing in [
+            repos_body(|body| {
+                body.as_object_mut().expect("an object").remove("private");
+            }),
+            repos_body(|body| body["private"] = serde_json::json!("false")),
+            repos_body(|body| body["private"] = serde_json::Value::Null),
+        ] {
+            let refusal = parse_repo_profile(&missing).expect_err("refused");
+            assert!(refusal.contains("private"), "{refusal}");
+        }
+    }
+
+    /// Identity stays strict and has one parser: a body `parse_repo_read`
+    /// refuses is refused here too, in its words.
+    #[test]
+    fn a_body_without_an_identity_is_refused_by_the_one_repo_parser() {
+        let nameless = repos_body(|body| {
+            body.as_object_mut().expect("an object").remove("full_name");
+        });
+        assert_eq!(
+            parse_repo_profile(&nameless).expect_err("refused"),
+            parse_repo_read(&nameless).expect_err("refused")
+        );
+    }
 }
 
 #[cfg(test)]
