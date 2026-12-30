@@ -36,6 +36,9 @@ services:
       REVIEW_DB_MEMORY_LIMIT_MB: "48"
       REVIEW_DB_THREADS: "1"
       OPENLORE_REVIEW_SCAN_CONCURRENCY: "2"
+      # The claim index: search, and published claims on /repo/{owner}/{name}. The app starts
+      # without it, but then both say they are unavailable.
+      OPENLORE_INDEXER_URL: https://index.openlore.jeffbailey.us
       SECRETS_DIR: /run/secrets
       LOG_FORMAT: json
     volumes:
