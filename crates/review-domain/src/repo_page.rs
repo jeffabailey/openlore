@@ -276,6 +276,7 @@ pub fn scan_notice(coverage: HarvestCoverage) -> Option<&'static str> {
         HarvestCoverage::FileListCutShort => Some(FILE_LIST_CUT_SHORT_NOTICE),
         HarvestCoverage::Complete
         | HarvestCoverage::FileListUnavailable
+        | HarvestCoverage::LanguagesNotCounted
         | HarvestCoverage::ContentsNotRead => None,
     }
 }

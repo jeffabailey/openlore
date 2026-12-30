@@ -44,9 +44,8 @@
 use async_trait::async_trait;
 use ports::{
     AccountRepoListing, AuthorityFile, GithubAccountProfile, GithubError, GithubPort, Harvest,
-    HarvestCoverage, ListingExtent, OwnedRepo, PersonProfile, ProbeOutcome, PublicActivitySummary,
-    PublicOrg, RateBudget, RawContributor, RepoFacts, RepoObservation, RepoProfile, SocialAccount,
-    TargetKind,
+    ListingExtent, OwnedRepo, PersonProfile, ProbeOutcome, PublicActivitySummary, PublicOrg,
+    RateBudget, RawContributor, RepoFacts, RepoObservation, RepoProfile, SocialAccount, TargetKind,
 };
 
 pub mod client;
@@ -332,26 +331,20 @@ impl GithubPort for GithubAdapter {
         // is the same root lockfile a listed `Cargo.lock` would be, and a 404
         // is a total answer, never an error.
         let tree_ref = facts.default_branch.as_deref().unwrap_or("HEAD");
-        let coverage = if let Some((tree_paths, tree_truncated)) =
-            self.fetch_git_tree(owner, repo, tree_ref).await?
-        {
+        let listing = self.fetch_git_tree(owner, repo, tree_ref).await?;
+        let tree_truncated = listing.as_ref().map(|(_, truncated)| *truncated);
+        if let Some((tree_paths, truncated)) = listing {
             facts.tree_paths = tree_paths;
-            facts.tree_truncated = tree_truncated;
-            if tree_truncated {
-                HarvestCoverage::FileListCutShort
-            } else {
-                HarvestCoverage::Complete
-            }
+            facts.tree_truncated = truncated;
         } else {
             facts.cargo_lock_url = self.content_exists(owner, repo, "Cargo.lock").await?;
-            HarvestCoverage::FileListUnavailable
-        };
+        }
         // How much of the code each language is (ADR-015 D2, Share). An empty
         // answer leaves every share rule silent.
         facts.language_bytes = self.fetch_languages(owner, repo).await?;
         Ok(Harvest {
             signals: scraper_domain::detect_signals(&facts),
-            coverage,
+            coverage: client::harvest_coverage(tree_truncated, !facts.language_bytes.is_empty()),
         })
     }
 

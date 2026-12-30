@@ -143,12 +143,15 @@ pub struct Harvest {
 pub enum HarvestCoverage {
     /// Every read the rules need came back whole.
     Complete,
-    /// GitHub listed only part of the repo's files (`truncated: true`), so a
-    /// path that is missing may still be there.
+    /// Only part of the repo's files was read (GitHub says `truncated: true`,
+    /// or the list is longer than the reader decodes), so a path that is missing may still be there.
     FileListCutShort,
     /// GitHub listed no files at all (an empty repo); the few single-file
     /// probes ran instead.
     FileListUnavailable,
+    /// GitHub gave no languages for a repo whose files it listed: it has no
+    /// code, or GitHub has not counted it yet. The two look the same.
+    LanguagesNotCounted,
     /// The file CONTENTS could not be read (no token, or the read failed).
     /// Reached only from I2, where content rules exist.
     ContentsNotRead,

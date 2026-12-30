@@ -242,14 +242,19 @@ pub fn parse_repo_facts(body: &serde_json::Value) -> scraper_domain::RepoFacts {
     }
 }
 
-/// Maximum tree entries decoded from `GET /repos/{o}/{r}/git/trees/{ref}?recursive=1`.
-pub const GIT_TREE_DECODED_LIMIT: usize = 10_000;
+/// Maximum tree entries decoded from `GET /repos/{o}/{r}/git/trees/{ref}?recursive=1`:
+/// GitHub's own documented limit, so a list GitHub serves whole is read whole.
+pub const GIT_TREE_DECODED_LIMIT: usize = 100_000;
 
 /// Parse a `GET /repos/{o}/{r}/git/trees/{ref}?recursive=1` 200 body into
 /// `Some((paths, truncated))`, or `None` when the body carries no `"tree"` array (ADR-093). PURE.
+///
+/// `truncated` is true when GitHub cut the list short OR this reader did: a
+/// path neither served nor decoded proves nothing, so a capped read must never
+/// count as complete (ADR-015 D3/D4).
 pub fn parse_git_tree(body: &serde_json::Value) -> Option<(Vec<String>, bool)> {
     let entries = body.get("tree")?.as_array()?;
-    let truncated = flag(body, "truncated");
+    let truncated = flag(body, "truncated") || entries.len() > GIT_TREE_DECODED_LIMIT;
     let paths = entries
         .iter()
         .take(GIT_TREE_DECODED_LIMIT)
@@ -270,6 +275,25 @@ pub fn parse_languages(body: &serde_json::Value) -> Vec<(String, u64)> {
         .collect();
     pairs.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     pairs
+}
+
+/// How completely a harvest read its evidence (ADR-015 D3). PURE.
+///
+/// `tree_truncated` is `None` when GitHub listed no files. A read is complete
+/// only when the share rules had languages to measure too: GitHub answers with
+/// no languages while it still counts them, and that silence must not take a
+/// language suggestion back.
+pub fn harvest_coverage(
+    tree_truncated: Option<bool>,
+    languages_counted: bool,
+) -> ports::HarvestCoverage {
+    use ports::HarvestCoverage;
+    match (tree_truncated, languages_counted) {
+        (None, _) => HarvestCoverage::FileListUnavailable,
+        (Some(true), _) => HarvestCoverage::FileListCutShort,
+        (Some(false), false) => HarvestCoverage::LanguagesNotCounted,
+        (Some(false), true) => HarvestCoverage::Complete,
+    }
 }
 
 /// Maximum public organizations decoded from `GET /users/{login}/orgs` (ADR-093).
@@ -334,22 +358,6 @@ pub fn parse_person_public_events(
         pr_review_count,
         window_days: 90,
     })
-}
-
-/// Read the README's public `html_url` out of a `GET /repos/{owner}/{repo}/readme`
-/// 200 body (RGSD-4). PURE — a value-in / value-out reshape of the
-/// already-fetched JSON (the network I/O lives in `lib.rs`).
-///
-/// The real GitHub `readme` API returns the file's `html_url`
-/// (`https://github.com/{owner}/{repo}/blob/{ref}/README.md`); when it is absent
-/// the URL is reconstructed from `owner`/`repo` so a detected
-/// `DocsPresentAndSubstantial` signal always names a public evidence URL the user
-/// can audit (design section 3, KPI-SCR-3).
-pub fn readme_html_url(body: &serde_json::Value, owner: &str, repo: &str) -> String {
-    body.get("html_url")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("https://github.com/{owner}/{repo}/blob/HEAD/README.md"))
 }
 
 /// Reconstruct a public repo URL from the response body's `target` object when
@@ -976,6 +984,7 @@ mod repo_profile_contract {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ports::HarvestCoverage;
     use proptest::prelude::*;
 
     /// What a generated body says its account number is.
@@ -1551,5 +1560,41 @@ mod tests {
         assert_eq!(activity.pr_review_count, 1);
         assert_eq!(activity.window_days, 90);
         assert!(parse_person_public_events(&serde_json::json!("bad"), "priya").is_err());
+    }
+
+    /// ADR-015 D3/D4: a list this reader cut short is as partial as one GitHub
+    /// cut short, so a rescan never takes a suggestion back because of it.
+    #[test]
+    fn a_file_list_longer_than_the_reader_decodes_counts_as_cut_short() {
+        let listing = |entries: usize| {
+            let tree: Vec<_> = (0..entries)
+                .map(|n| serde_json::json!({ "path": format!("f{n}") }))
+                .collect();
+            serde_json::json!({ "tree": tree, "truncated": false })
+        };
+        let (paths, truncated) = parse_git_tree(&listing(GIT_TREE_DECODED_LIMIT)).expect("a tree");
+        assert_eq!((paths.len(), truncated), (GIT_TREE_DECODED_LIMIT, false));
+        let (paths, truncated) =
+            parse_git_tree(&listing(GIT_TREE_DECODED_LIMIT + 1)).expect("a tree");
+        assert_eq!((paths.len(), truncated), (GIT_TREE_DECODED_LIMIT, true));
+    }
+
+    /// ADR-015 D3: only a whole file list WITH counted languages is complete.
+    #[test]
+    fn a_harvest_is_complete_only_when_files_and_languages_were_both_read() {
+        for (tree_truncated, languages_counted, expected) in [
+            (Some(false), true, HarvestCoverage::Complete),
+            (Some(false), false, HarvestCoverage::LanguagesNotCounted),
+            (Some(true), true, HarvestCoverage::FileListCutShort),
+            (Some(true), false, HarvestCoverage::FileListCutShort),
+            (None, true, HarvestCoverage::FileListUnavailable),
+            (None, false, HarvestCoverage::FileListUnavailable),
+        ] {
+            assert_eq!(
+                harvest_coverage(tree_truncated, languages_counted),
+                expected,
+                "{tree_truncated:?} {languages_counted}"
+            );
+        }
     }
 }

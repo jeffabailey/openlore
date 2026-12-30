@@ -229,6 +229,41 @@ fn a_rescan_over_a_cut_short_file_list_withdraws_nothing() {
 }
 
 /// ```gherkin
+/// Scenario: A rescan before GitHub has counted the languages withdraws nothing
+///   Given Priya has pending suggestions that rest on tidepool's languages
+///   And GitHub lists every file but gives no languages
+///   When she scans again
+///   Then those suggestions are still waiting and nothing was withdrawn
+/// ```
+#[test]
+fn a_rescan_before_github_counted_the_languages_withdraws_nothing() {
+    let world = ReviewWorld::new();
+    given_the_repos_as_they_were(&world);
+    let mut priya = given_pending_suggestions(&world, Persona::Priya);
+    let before = pending_on_queue(&mut priya);
+    assert!(
+        before.contains(&priya::TIDEPOOL_MEMORY_SAFETY.phrase()),
+        "the scenario needs a language suggestion waiting"
+    );
+
+    world.github.put_repo(
+        "priyaraman",
+        tidepool_with_a_root_lockfile().language_bytes(&[]),
+    );
+    assert_eq!(when_scan_finishes(&mut priya), "completed");
+
+    let summary = priya.page.text();
+    assert_eq!(
+        pending_on_queue(&mut priya),
+        before,
+        "WHAT: a scan that read no languages withdrew a suggestion.\n\
+         WHY: no languages can mean GitHub has not counted them yet (ADR-015 D3/D4).\n\
+         HOW: withdraw only on complete coverage."
+    );
+    assert!(!summary.contains("withdrawn"), "{summary}");
+}
+
+/// ```gherkin
 /// Scenario: A rescan of a repo GitHub lists no files for withdraws nothing
 ///   Given Priya has a pending suggestion for a repo whose lockfile is gone
 ///   And GitHub serves no file list for it

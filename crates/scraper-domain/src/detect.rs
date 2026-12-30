@@ -456,7 +456,10 @@ fn defines_steps(path: &str) -> bool {
 fn detect_bdd_feature_specs(facts: &RepoFacts) -> Option<Signal> {
     let feature = find_counting_path(facts, |path| extension(path) == "feature")?;
     let steps = find_tree_path(facts, |path| {
-        extension(path) != "feature" && defines_steps(path)
+        let extension = extension(path);
+        extension != "feature"
+            && !DOC_EXTENSIONS.contains(&extension.as_str())
+            && defines_steps(path)
     })?;
     Some(Signal {
         kind: SignalKind::BddFeatureSpecs,
@@ -555,6 +558,12 @@ mod tests {
             value_of(&polyglot, SignalKind::StaticTypeSafetyLanguage),
             Some("Go and Java are 84% of the code".to_string())
         );
+        // A language without one byte of code is not named.
+        let with_an_empty_one = facts_with(&[("Go", 60_000), ("Java", 0)], &[]);
+        assert_eq!(
+            value_of(&with_an_empty_one, SignalKind::StaticTypeSafetyLanguage),
+            Some("Go is 100% of the code".to_string())
+        );
         assert!(!kinds(&polyglot).contains(&SignalKind::MemorySafetyLanguage));
         // C and C++ accept unsafe casts, so they are not in the list.
         let unsafe_casts = facts_with(&[("C", 90_000), ("Rust", 10_000)], &[]);
@@ -636,6 +645,7 @@ mod tests {
             "infra/main.tf",
             "infra/main.bicep",
             "Pulumi.yaml",
+            "Pulumi.yml",
             "k8s/kustomization.yaml",
             "charts/app/Chart.yaml",
         ] {
@@ -647,6 +657,7 @@ mod tests {
         }
         for refused in [
             "Dockerfile",
+            "src/pulumi.ts",
             ".devcontainer/devcontainer.json",
             "tests/infra/main.tf",
             "examples/k8s/kustomization.yaml",
@@ -715,6 +726,8 @@ mod tests {
         }
         for refused in [
             vec!["features/checkout.feature", "src/main.rs"],
+            // A document runs no steps.
+            vec!["features/checkout.feature", "docs/next-steps.md"],
             vec!["docs/features/legacy.feature", "features/steps/checkout.rs"],
         ] {
             let facts = facts_with(&[], &refused);
