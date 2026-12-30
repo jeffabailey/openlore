@@ -1,34 +1,34 @@
 signal_predicate_mapping:
-  - signal: "Dependency manifest pins exact versions (Cargo.lock committed, == pins)"
+  - signal: "A lockfile is committed at the repo root (ADR-015 D2)"
     predicate: org.openlore.philosophy.dependency-pinning
     default_confidence: 0.25
-  - signal: "Docs directory present + README > 200 lines + doc-comment density high"
+  - signal: "A folder of documents agreed before the code (rfcs, proposals, specs, specifications, openspec), at the root or in docs/ (ADR-015 D2)"
     predicate: org.openlore.philosophy.documentation-first
     default_confidence: 0.25
-  - signal: "Test-to-source file ratio > 0.5 OR CI runs a test matrix"
+  - signal: "The owner declares test-driven as a repo topic; tests in CI mean continuous-integration, which is I2's signal (ADR-015 D2)"
     predicate: org.openlore.philosophy.test-driven
     default_confidence: 0.25
-  - signal: "Tags follow semver + CHANGELOG present"
+  - signal: "The owner declares semantic-versioning as a repo topic; reading version tags and the repo's own promise is I2's rule (ADR-015 D2)"
     predicate: org.openlore.philosophy.semantic-versioning
     default_confidence: 0.25
-  - signal: "Primary language is Rust OR memory-safety language + no unsafe blocks"
+  - signal: "Rust is 50% or more of the code, by the bytes GitHub counted (ADR-015 D2)"
     predicate: org.openlore.philosophy.memory-safety
     default_confidence: 0.25
-  - signal: "Repository uses a statically type-safe language"
+  - signal: "Statically typed languages are 50% or more of the code, together (ADR-015 D2)"
     predicate: org.openlore.philosophy.type-safety
     default_confidence: 0.25
-  - signal: "Infrastructure-as-code manifest present (flake.nix, Dockerfile, Terraform, Helm, Kustomize)"
+  - signal: "A Terraform, Bicep, Pulumi, Kustomize or Helm manifest outside tests, examples, docs and vendored code (ADR-015 D2)"
     predicate: org.openlore.philosophy.infrastructure-as-code
     default_confidence: 0.25
-  - signal: "Reproducible build or toolchain pin present (flake.nix+flake.lock, rust-toolchain.toml, mise.toml)"
+  - signal: "The owner declares reproducible-builds as a repo topic; a Nix flake fixes the inputs, not the output (ADR-015 D2)"
     predicate: org.openlore.philosophy.reproducible-builds
     default_confidence: 0.25
-  - signal: "Security or supply-chain policy present (SECURITY.md, Dependabot, Renovate, deny.toml, security workflow)"
+  - signal: "A workflow file named for a known scanner; what a workflow runs is I2's read (ADR-015 D2)"
     predicate: org.openlore.philosophy.devsecops
     default_confidence: 0.25
-  - signal: "Contract-first API schema present (OpenAPI, Protobuf, GraphQL, Lexicon)"
+  - signal: "An OpenAPI file, a lexicon, or .proto files with a root buf.yaml or in a root proto/ or api/ folder (ADR-015 D2)"
     predicate: org.openlore.philosophy.api-first
     default_confidence: 0.25
-  - signal: "BDD feature specifications present (*.feature or features/)"
+  - signal: "Feature files outside tests, examples and docs, with step definitions (ADR-015 D2)"
     predicate: org.openlore.philosophy.behavior-driven-development
     default_confidence: 0.25

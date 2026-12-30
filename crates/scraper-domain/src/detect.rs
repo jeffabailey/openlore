@@ -1,108 +1,140 @@
-//! `detect` — the PURE signal-detection core (RGSD-1 walking skeleton).
+//! `detect` — the PURE signal-detection core (ADR-015 D2).
 //!
 //! Sibling of [`derive_candidates`](crate::derive_candidates): where
 //! `derive_candidates` maps already-detected [`Signal`](ports::Signal)s onto
 //! philosophy candidates, `detect_signals` DECIDES which of the bounded
 //! [`SignalKind`](ports::SignalKind)s a REAL public repo exhibits from the
-//! structured facts the effect shell reshaped out of the GitHub API response.
-//! PURE: `RepoFacts` in, `Vec<Signal>` out; NO I/O.
+//! structured facts the effect shell reshaped out of GitHub's public answers.
+//! PURE: [`RepoFacts`] in, `Vec<Signal>` out; NO I/O.
 //!
-//! RGSD-1 (design §2/§5) implements ONLY the `MemorySafetyLanguage` arm — the
-//! primary-language half of that signal — reading the repo's real `language`
-//! field. Detectors 2–5 (dependency-pinning, semver+changelog, docs, tests)
-//! land in later slices, each adding one pure predicate arm over an extended
-//! `RepoFacts`.
+//! ## A rule fires only when its evidence meets the definition (ADR-015 D2)
+//!
+//! Three conditions hold over every rule here:
+//!
+//! 1. **Share** — a language counts only at 50% or more of the code, measured
+//!    in bytes, and the signal says how much it measured.
+//! 2. **Place** — files under tests, fixtures, examples, samples, benchmarks,
+//!    demos, docs, vendored code or dev containers do not count, and a
+//!    lockfile counts only at the root.
+//! 3. **Silence** — when the evidence is missing or was not read, the rule
+//!    says nothing. It never guesses.
+//!
+//! The philosophies whose I1 rule is silence itself — semantic-versioning,
+//! reproducible-builds and test-driven — reach a reader only when their owner
+//! declares them as a repo topic. `TestRatioOrCiMatrix` keeps its name and its
+//! mapping entry, and no rule emits it: tests in CI show continuous
+//! integration, which is I2's signal (ADR-015 D2).
 
 use ports::{Signal, SignalKind};
 
 use crate::repo_facts::RepoFacts;
 
-/// Curated statically type-safe languages for `StaticTypeSafetyLanguage` (ADR-093).
-pub const STATIC_TYPE_SAFE_LANGUAGES: [&str; 12] = [
-    "rust",
-    "typescript",
-    "haskell",
-    "ocaml",
-    "scala",
-    "kotlin",
-    "go",
-    "swift",
-    "elm",
-    "f#",
-    "c#",
-    "java",
+/// Statically typed languages for `StaticTypeSafetyLanguage` (ADR-015 D2).
+/// Stored LOWERCASE so the match against GitHub's language names is
+/// case-insensitive. C and C++ are deliberately absent: their type systems
+/// accept unsafe casts. TypeScript joins the list in I2, where a strict root
+/// `tsconfig` can be read.
+pub const STATIC_TYPE_SAFE_LANGUAGES: [&str; 11] = [
+    "rust", "haskell", "ocaml", "scala", "kotlin", "go", "swift", "elm", "f#", "c#", "java",
 ];
 
-/// Polyglot lockfiles evidencing pinned dependencies (ADR-093).
-const POLYGLOT_LOCKFILES: [&str; 9] = [
+/// The languages whose share evidences memory-safety (ADR-015 D2): the seeded
+/// definition asks for STATIC safety with no data races, which only Rust gives
+/// among the languages GitHub counts. A garbage-collected language is not it
+/// (ADR-015 §4) — to include one, the definition changes, not this rule.
+pub const MEMORY_SAFE_LANGUAGES: [&str; 1] = ["rust"];
+
+/// Lockfiles that pin a repo's dependencies, counted AT THE ROOT only
+/// (ADR-015 D2, Place): a lockfile in a nested example or benchmark pins that
+/// example, not the repo. `flake.lock` is deliberately absent — it can cover
+/// only the Nix shell.
+const ROOT_LOCKFILES: [&str; 15] = [
     "Cargo.lock",
     "package-lock.json",
     "pnpm-lock.yaml",
     "yarn.lock",
+    "bun.lock",
+    "bun.lockb",
     "uv.lock",
     "poetry.lock",
+    "Pipfile.lock",
     "go.sum",
-    "flake.lock",
     "Gemfile.lock",
+    "composer.lock",
+    "mix.lock",
+    "pubspec.lock",
+    "Package.resolved",
 ];
 
-/// The README byte-size floor at or above which a README counts as SUBSTANTIAL
-/// (RGSD-4, design section 5). An honest heuristic: a README of at least this
-/// many bytes is thorough enough to evidence the documentation-first
-/// philosophy. SPIKE-verified -- real substantial READMEs (ripgrep's `size`
-/// 21615) clear it comfortably, while a stub README (octocat/Hello-World's
-/// `size` 13) does not.
-pub const README_SUBSTANTIAL_BYTES: u64 = 3000;
-
-/// The curated set of memory-safety languages (design §2) — languages with
-/// memory-safety guarantees (ownership-based like Rust, or runtime/GC-managed
-/// like Go, Python, Ruby, Java) that embody the memory-safety philosophy.
-/// Stored LOWERCASE so the match against GitHub's `language`
-/// string is case-insensitive. Deliberately EXCLUDES C, C++, and assembly
-/// (unsafe-by-default) — the over-firing guard the RGSD-1 negative scenario
-/// pins.
-pub const MEMORY_SAFE_LANGUAGES: [&str; 14] = [
-    "rust", "go", "swift", "kotlin", "java", "c#", "python", "ruby", "scala", "haskell", "elixir",
-    "erlang", "ocaml", "clojure",
+/// Folders whose files do not count as a repo's own evidence (ADR-015 D2,
+/// Place). Matched against each DIRECTORY segment of a path, lowercased.
+const EXCLUDED_PLACES: [&str; 22] = [
+    "test",
+    "tests",
+    "testing",
+    "testdata",
+    "fixture",
+    "fixtures",
+    "example",
+    "examples",
+    "sample",
+    "samples",
+    "bench",
+    "benches",
+    "benchmark",
+    "benchmarks",
+    "demo",
+    "demos",
+    "doc",
+    "docs",
+    "vendor",
+    "vendored",
+    "third_party",
+    ".devcontainer",
 ];
 
-/// Whether a language string names a memory-safety language (case-insensitive
-/// membership in [`MEMORY_SAFE_LANGUAGES`]). PURE.
-fn is_memory_safe_language(language: &str) -> bool {
-    let normalized = language.to_lowercase();
-    MEMORY_SAFE_LANGUAGES.contains(&normalized.as_str())
-}
+/// Folders of documents agreed before the code (ADR-015 D2). `spec/` is
+/// deliberately absent: it is a common test folder.
+const DESIGN_DOC_FOLDERS: [&str; 5] = ["rfcs", "proposals", "specs", "specifications", "openspec"];
+
+/// Document file extensions a design-doc folder must hold: Markdown,
+/// reStructuredText or AsciiDoc (ADR-015 D2). A folder of pictures is not a
+/// written contract.
+const DOC_EXTENSIONS: [&str; 5] = ["md", "markdown", "rst", "adoc", "asciidoc"];
+
+/// Scanners a workflow file may be named for (ADR-015 D2, the I1 remainder of
+/// devsecops): until I2 reads what a workflow RUNS, only a file named for a
+/// known scanner counts.
+const SCANNER_WORKFLOW_NAMES: [&str; 13] = [
+    "codeql",
+    "trivy",
+    "zizmor",
+    "scorecard",
+    "semgrep",
+    "snyk",
+    "gitleaks",
+    "trufflehog",
+    "cargo-deny",
+    "cargo_deny",
+    "osv-scanner",
+    "dependency-review",
+    "grype",
+];
 
 /// Detect the bounded public signals a real repo exhibits from its
 /// [`RepoFacts`]. PURE + total.
 ///
-/// Each detector arm is INDEPENDENT: a repo can fire both the
-/// `MemorySafetyLanguage` arm (RGSD-1) and the `DependencyManifestPinned` arm
-/// (RGSD-2) — the returned vector is the union of every arm that fired.
-///
-/// - `MemorySafetyLanguage` (RGSD-1): when the primary `language` is present
-///   AND in [`MEMORY_SAFE_LANGUAGES`] (case-insensitive), emit exactly one
-///   [`SignalKind::MemorySafetyLanguage`] signal whose `value` is HONEST about
-///   what was measured — the primary language only, NOT "no unsafe blocks"
-///   (design §3, deferred). Every out-of-set or absent language yields none.
-/// - `DependencyManifestPinned` (RGSD-2): when `cargo_lock_url` is `Some(url)`
-///   (a committed `Cargo.lock` — the manifest is pinned), emit exactly one
-///   [`SignalKind::DependencyManifestPinned`] signal sourced at that URL. A
-///   `None` (no committed Cargo.lock) yields none — detection is
-///   Cargo.lock-gated, never unconditional (design §2, the over-firing guard).
-///
-/// Later detectors (semver+changelog, docs, tests) extend the returned vector
-/// with their own arms.
+/// Each rule is INDEPENDENT and gives AT MOST ONE signal; the returned vector
+/// is the union of the rules that fired, in the order ADR-015 D2 names, with
+/// the owner's declared topics last. A philosophy appears where its first
+/// signal does.
 pub fn detect_signals(facts: &RepoFacts) -> Vec<Signal> {
     let mut signals: Vec<Signal> = [
         detect_memory_safety_language(facts),
         detect_dependency_manifest_pinned(facts),
-        detect_semver_and_changelog(facts),
-        detect_docs_present_and_substantial(facts),
-        detect_test_ratio_or_ci_matrix(facts),
+        detect_design_documents(facts),
         detect_static_type_safety_language(facts),
         detect_infrastructure_as_code(facts),
-        detect_reproducible_build_config(facts),
         detect_security_supply_chain(facts),
         detect_contract_first_schema(facts),
         detect_bdd_feature_specs(facts),
@@ -122,14 +154,7 @@ fn repo_blob_url(facts: &RepoFacts, path: &str) -> String {
     )
 }
 
-fn repo_tree_url(facts: &RepoFacts, path: &str) -> String {
-    let branch = facts.default_branch.as_deref().unwrap_or("HEAD");
-    format!(
-        "{}/tree/{branch}/{path}",
-        facts.source_url.trim_end_matches('/')
-    )
-}
-
+/// The first path the predicate admits, in GitHub's own order.
 fn find_tree_path(facts: &RepoFacts, predicate: impl Fn(&str) -> bool) -> Option<&str> {
     facts
         .tree_paths
@@ -138,30 +163,208 @@ fn find_tree_path(facts: &RepoFacts, predicate: impl Fn(&str) -> bool) -> Option
         .find(|p| predicate(p))
 }
 
-fn detect_static_type_safety_language(facts: &RepoFacts) -> Option<Signal> {
-    let matched = facts
-        .languages
+/// The file name of a path (its last segment).
+fn file_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+/// The file name without its extension, lowercased.
+fn file_stem(path: &str) -> String {
+    let name = file_name(path);
+    name.rsplit_once('.')
+        .map_or(name, |(stem, _)| stem)
+        .to_lowercase()
+}
+
+/// The file extension of a path, lowercased (empty when it has none).
+fn extension(path: &str) -> String {
+    file_name(path)
+        .rsplit_once('.')
+        .map_or(String::new(), |(_, ext)| ext.to_lowercase())
+}
+
+/// The directory segments of a path, outermost first.
+fn directories(path: &str) -> Vec<&str> {
+    let mut segments: Vec<&str> = path.split('/').collect();
+    segments.pop();
+    segments
+}
+
+/// Whether a path sits in a place whose files are not the repo's own evidence
+/// (ADR-015 D2, Place). PURE.
+fn is_excluded_place(path: &str) -> bool {
+    directories(path)
         .iter()
-        .find(|lang| STATIC_TYPE_SAFE_LANGUAGES.contains(&lang.to_lowercase().as_str()))?;
+        .any(|segment| EXCLUDED_PLACES.contains(&segment.to_lowercase().as_str()))
+}
+
+/// A path that counts: it is listed, and it is not in an excluded place.
+fn find_counting_path(facts: &RepoFacts, predicate: impl Fn(&str) -> bool) -> Option<&str> {
+    find_tree_path(facts, |path| !is_excluded_place(path) && predicate(path))
+}
+
+// -----------------------------------------------------------------------------
+// Share — a language counts only at 50% or more of the code (ADR-015 D2)
+// -----------------------------------------------------------------------------
+
+/// What a share rule measured: the languages it counted, in GitHub's order,
+/// and their WHOLE percentage of the code, rounded down.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LanguageShare {
+    counted: Vec<String>,
+    percent: u64,
+}
+
+impl LanguageShare {
+    /// The evidence text a reader can check: "Rust is 95% of the code",
+    /// "Go and Java are 84% of the code" (ADR-015 D2, a share names what was
+    /// measured).
+    fn evidence(&self) -> String {
+        let verb = if self.counted.len() == 1 { "is" } else { "are" };
+        format!("{} {verb} {}% of the code", self.named(), self.percent)
+    }
+
+    /// The counted languages as a reader reads a list of them.
+    fn named(&self) -> String {
+        match self.counted.split_last() {
+            None => String::new(),
+            Some((last, [])) => last.clone(),
+            Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        }
+    }
+}
+
+/// The share `admitted` languages hold of a repo's code, when it reaches half
+/// of it (ADR-015 D2, Share). PURE + total.
+///
+/// The half is decided on the BYTES (`2 * part >= total`), never on the
+/// rounded percentage, so a repo one byte short of half does not pass as
+/// half. `None` when nothing was counted (silence), or when the admitted
+/// languages hold less than half.
+fn language_share(facts: &RepoFacts, admitted: &[&str]) -> Option<LanguageShare> {
+    let total: u64 = facts.language_bytes.iter().map(|(_, bytes)| bytes).sum();
+    if total == 0 {
+        return None;
+    }
+    let counted: Vec<(String, u64)> = facts
+        .language_bytes
+        .iter()
+        .filter(|(name, bytes)| *bytes > 0 && admitted.contains(&name.to_lowercase().as_str()))
+        .cloned()
+        .collect();
+    let part: u64 = counted.iter().map(|(_, bytes)| bytes).sum();
+    if 2 * part < total {
+        return None;
+    }
+    Some(LanguageShare {
+        counted: counted.into_iter().map(|(name, _)| name).collect(),
+        // Whole percentage, rounded down: integer arithmetic, so the number a
+        // reader sees is the number that was measured.
+        percent: part * 100 / total,
+    })
+}
+
+/// memory-safety (ADR-015 D2): Rust is 50% or more of the code. The signal
+/// names the share it measured — never "no unsafe blocks", which nothing here
+/// read.
+fn detect_memory_safety_language(facts: &RepoFacts) -> Option<Signal> {
+    let share = language_share(facts, &MEMORY_SAFE_LANGUAGES)?;
     Some(Signal {
-        kind: SignalKind::StaticTypeSafetyLanguage,
-        value: format!("statically type-safe language: {matched}"),
+        kind: SignalKind::MemorySafetyLanguage,
+        value: share.evidence(),
         source_url: facts.source_url.clone(),
     })
 }
 
+/// type-safety (ADR-015 D2): statically typed languages are 50% or more of
+/// the code, together. TypeScript counts from I2 only.
+fn detect_static_type_safety_language(facts: &RepoFacts) -> Option<Signal> {
+    let share = language_share(facts, &STATIC_TYPE_SAFE_LANGUAGES)?;
+    Some(Signal {
+        kind: SignalKind::StaticTypeSafetyLanguage,
+        value: share.evidence(),
+        source_url: facts.source_url.clone(),
+    })
+}
+
+// -----------------------------------------------------------------------------
+// Place — what a file proves depends on where it is (ADR-015 D2)
+// -----------------------------------------------------------------------------
+
+/// dependency-pinning (ADR-015 D2): a lockfile is AT THE ROOT. A lockfile in
+/// an example or a benchmark pins that, not the repo, and `flake.lock` can
+/// cover only the Nix shell.
+fn detect_dependency_manifest_pinned(facts: &RepoFacts) -> Option<Signal> {
+    if let Some(path) = find_tree_path(facts, |path| {
+        !path.contains('/') && ROOT_LOCKFILES.contains(&path)
+    }) {
+        return Some(Signal {
+            kind: SignalKind::DependencyManifestPinned,
+            value: format!("{path} committed (pinned dependencies)"),
+            source_url: repo_blob_url(facts, path),
+        });
+    }
+    // GitHub listed no files: the single-file probe of the ROOT Cargo.lock is
+    // what was read instead, and a 200 is the same root lockfile.
+    let cargo_lock_url = facts.cargo_lock_url.as_deref()?;
+    Some(Signal {
+        kind: SignalKind::DependencyManifestPinned,
+        value: "Cargo.lock committed (pinned dependencies)".to_string(),
+        source_url: cargo_lock_url.to_string(),
+    })
+}
+
+/// Whether `path` is a document inside a design-doc folder at the root or in
+/// `docs/` (ADR-015 D2). A folder deeper than that does not count, and the
+/// folder must hold a DOCUMENT: a folder of pictures is no written contract.
+fn is_design_document(path: &str) -> bool {
+    let folders = directories(path);
+    let names_a_design_folder = |segment: &&str| {
+        DESIGN_DOC_FOLDERS.contains(&segment.to_lowercase().as_str())
+    };
+    let placed = match folders.as_slice() {
+        [first, ..] if names_a_design_folder(first) => true,
+        [first, second, ..] if first.eq_ignore_ascii_case("docs") => {
+            names_a_design_folder(second)
+        }
+        _ => false,
+    };
+    placed && DOC_EXTENSIONS.contains(&extension(path).as_str())
+}
+
+/// documentation-first (ADR-015 D2): a folder of documents agreed before the
+/// code — `rfcs/`, `proposals/`, `specs/`, `specifications/` or `openspec/`,
+/// at the root or in `docs/`. A README's size and a `docs/` folder show that
+/// documentation exists, not that it came first, so neither fires this.
+fn detect_design_documents(facts: &RepoFacts) -> Option<Signal> {
+    let path = find_tree_path(facts, is_design_document)?;
+    let folder = directories(path).join("/");
+    Some(Signal {
+        kind: SignalKind::DocsPresentAndSubstantial,
+        value: format!("documents agreed before the code ({folder}/: {path})"),
+        source_url: repo_blob_url(facts, path),
+    })
+}
+
+/// Whether `path` provisions infrastructure: Terraform, Bicep, Pulumi,
+/// Kustomize or Helm (ADR-015 D2). A Dockerfile, a dev container and an
+/// example provision nothing.
+fn provisions_infrastructure(path: &str) -> bool {
+    let name = file_name(path);
+    let extension = extension(path);
+    extension == "tf"
+        || extension == "bicep"
+        || name.eq_ignore_ascii_case("kustomization.yaml")
+        || name.eq_ignore_ascii_case("kustomization.yml")
+        || name.eq_ignore_ascii_case("Chart.yaml")
+        || (name.to_lowercase().starts_with("pulumi.")
+            && (extension == "yaml" || extension == "yml"))
+}
+
+/// infrastructure-as-code (ADR-015 D2): a provisioning manifest outside the
+/// excluded places.
 fn detect_infrastructure_as_code(facts: &RepoFacts) -> Option<Signal> {
-    let path = find_tree_path(facts, |p| {
-        let lower = p.to_lowercase();
-        p == "flake.nix"
-            || p == "Dockerfile"
-            || lower.ends_with("/dockerfile")
-            || lower.ends_with(".tf")
-            || p == "kustomization.yaml"
-            || p.ends_with("/kustomization.yaml")
-            || p.starts_with("helm/")
-            || p.starts_with("deploy/")
-    })?;
+    let path = find_counting_path(facts, provisions_infrastructure)?;
     Some(Signal {
         kind: SignalKind::InfrastructureAsCodeManifest,
         value: format!("infrastructure-as-code manifest ({path})"),
@@ -169,85 +372,90 @@ fn detect_infrastructure_as_code(facts: &RepoFacts) -> Option<Signal> {
     })
 }
 
-fn detect_reproducible_build_config(facts: &RepoFacts) -> Option<Signal> {
-    let has_flake_pair = facts.tree_paths.iter().any(|p| p == "flake.nix")
-        && facts.tree_paths.iter().any(|p| p == "flake.lock");
-    if has_flake_pair {
-        return Some(Signal {
-            kind: SignalKind::ReproducibleBuildConfig,
-            value: "reproducible build config (flake.nix + flake.lock)".to_string(),
-            source_url: repo_blob_url(facts, "flake.nix"),
-        });
-    }
-    let path = find_tree_path(facts, |p| {
-        matches!(p, "rust-toolchain.toml" | "mise.toml" | ".tool-versions")
-    })?;
-    Some(Signal {
-        kind: SignalKind::ReproducibleBuildConfig,
-        value: format!("reproducible toolchain pin ({path})"),
-        source_url: repo_blob_url(facts, path),
-    })
-}
-
+/// devsecops, as far as I1 can read it (ADR-015 D2): a workflow file named
+/// for a known scanner. `SECURITY.md` and an update bot are not checks in the
+/// pipeline; what a workflow RUNS is I2's read.
 fn detect_security_supply_chain(facts: &RepoFacts) -> Option<Signal> {
-    if let Some(url) = facts.community_security_url.as_deref() {
-        return Some(Signal {
-            kind: SignalKind::SecuritySupplyChainConfig,
-            value: "security policy present (SECURITY.md)".to_string(),
-            source_url: url.to_string(),
-        });
-    }
-    let path = find_tree_path(facts, |p| {
-        let lower = p.to_lowercase();
-        lower == "security.md"
-            || lower == ".github/security.md"
-            || lower == ".github/dependabot.yml"
-            || lower == ".github/dependabot.yaml"
-            || lower == "renovate.json"
-            || lower == "deny.toml"
-            || (lower.starts_with(".github/workflows/")
-                && (lower.contains("codeql")
-                    || lower.contains("trivy")
-                    || lower.contains("security")
-                    || lower.contains("slsa")))
+    let path = find_tree_path(facts, |path| {
+        path.starts_with(".github/workflows/")
+            && SCANNER_WORKFLOW_NAMES
+                .iter()
+                .any(|scanner| file_stem(path).contains(scanner))
     })?;
     Some(Signal {
         kind: SignalKind::SecuritySupplyChainConfig,
-        value: format!("security / supply-chain config ({path})"),
+        value: format!("security scanner workflow ({path})"),
         source_url: repo_blob_url(facts, path),
     })
 }
 
+/// Whether `path` is a published API contract: an OpenAPI document or an
+/// ATProto lexicon (ADR-015 D2).
+fn is_published_contract(path: &str) -> bool {
+    let stem = file_stem(path);
+    let extension = extension(path);
+    let document = matches!(extension.as_str(), "yaml" | "yml" | "json");
+    (document && (stem == "openapi" || stem == "swagger")) || path.starts_with("lexicons/")
+}
+
+/// Whether a `.proto` file is a published contract rather than an internal
+/// message: `buf.yaml` at the root declares the module, or the file sits in a
+/// root `proto/` or `api/` folder (ADR-015 D2).
+fn is_declared_proto(facts: &RepoFacts, path: &str) -> bool {
+    if extension(path) != "proto" {
+        return false;
+    }
+    let buf_module = facts
+        .tree_paths
+        .iter()
+        .any(|p| p == "buf.yaml" || p == "buf.yml");
+    buf_module || path.starts_with("proto/") || path.starts_with("api/")
+}
+
+/// api-first (ADR-015 D2): an OpenAPI file, a lexicon, or `.proto` files the
+/// repo publishes as its contract. `.proto` files in tests or inside a
+/// transport are messages between its own parts, not an offered API.
 fn detect_contract_first_schema(facts: &RepoFacts) -> Option<Signal> {
-    let path = find_tree_path(facts, |p| {
-        let lower = p.to_lowercase();
-        lower == "openapi.yaml"
-            || lower == "openapi.yml"
-            || lower == "openapi.json"
-            || lower == "swagger.json"
-            || lower.ends_with(".proto")
-            || lower.ends_with(".graphql")
-            || lower.starts_with("lexicons/")
+    let path = find_counting_path(facts, |path| {
+        is_published_contract(path) || is_declared_proto(facts, path)
     })?;
     Some(Signal {
         kind: SignalKind::ContractFirstSchema,
-        value: format!("contract-first schema ({path})"),
+        value: format!("published API contract ({path})"),
         source_url: repo_blob_url(facts, path),
     })
 }
 
+/// Whether `path` defines the steps a feature file's sentences run (ADR-015
+/// D2): a file in a `steps` or `step_definitions` folder, or one whose stem
+/// ends in `step` or `steps`.
+fn defines_steps(path: &str) -> bool {
+    let in_steps_folder = directories(path).iter().any(|segment| {
+        let segment = segment.to_lowercase();
+        segment == "steps" || segment == "step_definitions" || segment == "step-definitions"
+    });
+    let stem = file_stem(path);
+    in_steps_folder || stem.ends_with("step") || stem.ends_with("steps")
+}
+
+/// behavior-driven-development (ADR-015 D2): `.feature` files outside the
+/// excluded places, AND step definitions. A feature file nobody runs is a
+/// document, not a practice.
 fn detect_bdd_feature_specs(facts: &RepoFacts) -> Option<Signal> {
-    let path = find_tree_path(facts, |p| {
-        let lower = p.to_lowercase();
-        lower.ends_with(".feature") || lower.starts_with("features/")
+    let feature = find_counting_path(facts, |path| extension(path) == "feature")?;
+    let steps = find_tree_path(facts, |path| {
+        extension(path) != "feature" && defines_steps(path)
     })?;
     Some(Signal {
         kind: SignalKind::BddFeatureSpecs,
-        value: format!("BDD feature specification ({path})"),
-        source_url: repo_blob_url(facts, path),
+        value: format!("feature files with step definitions ({feature}, {steps})"),
+        source_url: repo_blob_url(facts, feature),
     })
 }
 
+/// Any seeded philosophy the owner declared as a repo topic, by name or alias
+/// (ADR-015 D2, last row; unchanged). One signal per philosophy, in the order
+/// the topics are served.
 fn detect_declared_philosophy_topics(facts: &RepoFacts) -> Vec<Signal> {
     let mut seen = Vec::new();
     let mut out = Vec::new();
@@ -268,831 +476,365 @@ fn detect_declared_philosophy_topics(facts: &RepoFacts) -> Vec<Signal> {
     out
 }
 
-/// The `TestRatioOrCiMatrix` detector arm (RGSD-5): fires when EITHER the repo
-/// runs CI workflows (`ci_workflows_url` is `Some`) OR has a `tests/` directory
-/// (`tests_dir_url` is `Some`) — the DISJUNCTION (design section 2/5). Either
-/// disjunct alone fires it; returns `None` when NEITHER holds. PURE — a total
-/// predicate over the facts; the effect-shell `content_exists` probes that fill
-/// `ci_workflows_url` / `tests_dir_url` live in `adapter-github` (reusing the
-/// RGSD-2 probe, no new effect method).
-///
-/// The emitted signal is HONEST about which evidence was measured (design
-/// section 3): when the CI disjunct fires (CI takes precedence when both are
-/// present) it names the CI workflows and is sourced at the workflows URL;
-/// otherwise it names the `tests/` directory and is sourced there. The deferred
-/// "test/source ratio > 0.5" precision (a full recursive tree walk) is NEVER
-/// claimed.
-fn detect_test_ratio_or_ci_matrix(facts: &RepoFacts) -> Option<Signal> {
-    if let Some(ci_workflows_url) = facts.ci_workflows_url.as_deref() {
-        return Some(Signal {
-            kind: SignalKind::TestRatioOrCiMatrix,
-            value: "CI workflows present (.github/workflows)".to_string(),
-            source_url: ci_workflows_url.to_string(),
-        });
-    }
-    let tests_dir_url = facts.tests_dir_url.as_deref();
-    if let Some(tests_dir_url) = tests_dir_url {
-        return Some(Signal {
-            kind: SignalKind::TestRatioOrCiMatrix,
-            value: "tests/ directory present".to_string(),
-            source_url: tests_dir_url.to_string(),
-        });
-    }
-    if facts
-        .tree_paths
-        .iter()
-        .any(|p| p.starts_with(".github/workflows/"))
-    {
-        return Some(Signal {
-            kind: SignalKind::TestRatioOrCiMatrix,
-            value: "CI workflows present (.github/workflows)".to_string(),
-            source_url: repo_tree_url(facts, ".github/workflows"),
-        });
-    }
-    if facts.tree_paths.iter().any(|p| p.starts_with("tests/")) {
-        return Some(Signal {
-            kind: SignalKind::TestRatioOrCiMatrix,
-            value: "tests/ directory present".to_string(),
-            source_url: repo_tree_url(facts, "tests"),
-        });
-    }
-    None
-}
-
-/// Whether a README of the given byte size counts as SUBSTANTIAL (RGSD-4): its
-/// `size` is present AND at or above [`README_SUBSTANTIAL_BYTES`]. PURE + total.
-/// A `None` (no README) or a below-threshold size is NOT substantial — the
-/// under-firing guard the RGSD-4 negative scenario pins.
-fn is_substantial_readme(readme_bytes: Option<u64>) -> bool {
-    readme_bytes.is_some_and(|bytes| bytes >= README_SUBSTANTIAL_BYTES)
-}
-
-/// The `DocsPresentAndSubstantial` detector arm (RGSD-4): fires when EITHER the
-/// repo has a SUBSTANTIAL README (`readme_bytes >= README_SUBSTANTIAL_BYTES`) OR
-/// a `docs/` directory is present (`docs_url` is `Some`) — the DISJUNCTION
-/// (design section 2/5). Either disjunct alone fires it. Returns `None` when
-/// NEITHER holds (a tiny README with no docs dir never fires). PURE — a total
-/// predicate over the facts; the effect-shell probes that fill `readme_bytes` /
-/// `readme_url` / `docs_url` live in `adapter-github`.
-///
-/// The emitted signal is HONEST about which evidence was measured (design
-/// section 3): when the README disjunct fires it names the actual README byte
-/// count and is sourced at the README's URL; otherwise it names the `docs/`
-/// directory and is sourced there. The deferred "doc-comment density" refinement
-/// is NEVER claimed.
-fn detect_docs_present_and_substantial(facts: &RepoFacts) -> Option<Signal> {
-    if is_substantial_readme(facts.readme_bytes) {
-        let bytes = facts.readme_bytes.unwrap_or_default();
-        return Some(Signal {
-            kind: SignalKind::DocsPresentAndSubstantial,
-            value: format!("substantial README ({bytes} bytes)"),
-            // Source at the README the harvest read so the derived candidate
-            // names its evidence (design section 3, KPI-SCR-3); fall back to the
-            // repo URL if the README URL is somehow absent.
-            source_url: facts
-                .readme_url
-                .clone()
-                .unwrap_or_else(|| facts.source_url.clone()),
-        });
-    }
-    if let Some(docs_url) = facts.docs_url.as_deref() {
-        return Some(Signal {
-            kind: SignalKind::DocsPresentAndSubstantial,
-            value: "docs/ directory present".to_string(),
-            source_url: docs_url.to_string(),
-        });
-    }
-    if facts.tree_paths.iter().any(|p| p.starts_with("docs/")) {
-        return Some(Signal {
-            kind: SignalKind::DocsPresentAndSubstantial,
-            value: "docs/ directory present".to_string(),
-            source_url: repo_tree_url(facts, "docs"),
-        });
-    }
-    if let Some(path) = find_tree_path(facts, |p| {
-        let lower = p.to_lowercase();
-        lower.starts_with("docs/adrs/")
-            || lower.starts_with("adr/")
-            || lower == "architecture.md"
-            || lower == "contributing.md"
-    }) {
-        return Some(Signal {
-            kind: SignalKind::DocsPresentAndSubstantial,
-            value: format!("documentation artifact present ({path})"),
-            source_url: repo_blob_url(facts, path),
-        });
-    }
-    let contributing_url = facts.community_contributing_url.as_deref()?;
-    Some(Signal {
-        kind: SignalKind::DocsPresentAndSubstantial,
-        value: "CONTRIBUTING.md present".to_string(),
-        source_url: contributing_url.to_string(),
-    })
-}
-
-/// Whether a tag name follows semantic versioning (RGSD-3). PURE + total. A
-/// LOOSE match: the name is semver iff it carries a `MAJOR.MINOR.PATCH` numeric
-/// core (each component ≥ 1 ASCII digit) somewhere within it, tolerating an
-/// optional leading `v` (`v1.2.3`), an optional `<pkgname>-` prefix
-/// (`wincolor-0.1.6`), and an optional `-prerelease` / `+build` suffix
-/// (`v2.0.0-rc1`). Hand-rolled — NO regex dependency (the pure core stays
-/// dependency-light). A name with fewer than three dot-separated numeric
-/// components (`v1`, `1.2`) or none at all (`nightly`, `latest`) is NOT semver.
-fn is_semver_tag(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    (0..bytes.len()).any(|start| {
-        // A core may only START at a component boundary — a digit not preceded
-        // by another digit — so `1.2.3` is found once, not at every digit.
-        let starts_component =
-            bytes[start].is_ascii_digit() && (start == 0 || !bytes[start - 1].is_ascii_digit());
-        starts_component && matches_semver_core_at(bytes, start)
-    })
-}
-
-/// Whether `bytes[start..]` opens with three dot-separated ASCII-digit groups
-/// (`D+.D+.D+`) — the `MAJOR.MINOR.PATCH` core. Any suffix after the third
-/// group (a `-rc1` prerelease, a `+build`, or nothing) is tolerated. PURE.
-fn matches_semver_core_at(bytes: &[u8], start: usize) -> bool {
-    let mut i = start;
-    for group in 0..3 {
-        let group_start = i;
-        while i < bytes.len() && bytes[i].is_ascii_digit() {
-            i += 1;
-        }
-        if i == group_start {
-            return false; // each component needs at least one digit
-        }
-        if group < 2 {
-            // the first two components must be followed by a `.` separator
-            if i >= bytes.len() || bytes[i] != b'.' {
-                return false;
-            }
-            i += 1;
-        }
-    }
-    true
-}
-
-/// The FIRST semver-shaped tag name in `names` (per [`is_semver_tag`]), or
-/// `None` when none follow semver (RGSD-3). PURE. Called by the effect shell
-/// after `list_tags` to fill [`RepoFacts::semver_tag`].
-pub fn pick_semver_tag(names: &[String]) -> Option<String> {
-    names.iter().find(|name| is_semver_tag(name)).cloned()
-}
-
-/// The `SemverAndChangelog` detector arm (RGSD-3): fires when the repo BOTH
-/// publishes a semver-shaped tag (`semver_tag` is `Some`) AND commits a
-/// CHANGELOG (`changelog_url` is `Some`) — the CONJUNCTION (design §2). Returns
-/// `Some(signal)` sourced at the committed CHANGELOG's public URL, or `None`
-/// when EITHER half is absent (semver tags alone, or a CHANGELOG alone, never
-/// fires it). PURE — a total predicate over the facts; the effect-shell probes
-/// that fill `semver_tag` / `changelog_url` live in `adapter-github`.
-fn detect_semver_and_changelog(facts: &RepoFacts) -> Option<Signal> {
-    let _semver_tag = facts.semver_tag.as_deref()?;
-    let changelog_url = facts.changelog_url.clone().or_else(|| {
-        find_tree_path(facts, |p| p.eq_ignore_ascii_case("CHANGELOG.md"))
-            .map(|p| repo_blob_url(facts, p))
-    })?;
-    Some(Signal {
-        kind: SignalKind::SemverAndChangelog,
-        // Honest semantics (design §3): the repo follows semver in its tags AND
-        // commits a CHANGELOG — that is exactly what the two probes measured.
-        value: "semver tags + CHANGELOG present".to_string(),
-        // Source the signal at the committed CHANGELOG so the derived candidate
-        // names it as evidence the user can audit (design §3, KPI-SCR-3).
-        source_url: changelog_url,
-    })
-}
-
-/// The `DependencyManifestPinned` detector arm (RGSD-2): fires when the repo
-/// commits a `Cargo.lock` (`cargo_lock_url` is `Some`), meaning its dependency
-/// manifest pins exact versions. Returns `Some(signal)` sourced at the
-/// committed Cargo.lock's public URL, or `None` when no Cargo.lock is present.
-/// PURE — a total predicate over the facts; the effect-shell probe that fills
-/// `cargo_lock_url` lives in `adapter-github`.
-fn detect_dependency_manifest_pinned(facts: &RepoFacts) -> Option<Signal> {
-    if let Some(cargo_lock_url) = facts.cargo_lock_url.as_deref() {
-        return Some(Signal {
-            kind: SignalKind::DependencyManifestPinned,
-            // Honest semantics (design §3): a committed Cargo.lock pins the
-            // dependency manifest to exact versions — that is exactly what the
-            // probe measured.
-            value: "Cargo.lock committed (pinned dependencies)".to_string(),
-            source_url: cargo_lock_url.to_string(),
-        });
-    }
-    let lockfile = find_tree_path(facts, |p| {
-        let file_name = p.rsplit('/').next().unwrap_or(p);
-        POLYGLOT_LOCKFILES.contains(&file_name)
-    })?;
-    Some(Signal {
-        kind: SignalKind::DependencyManifestPinned,
-        value: format!("{lockfile} committed (pinned dependencies)"),
-        source_url: repo_blob_url(facts, lockfile),
-    })
-}
-
-/// The `MemorySafetyLanguage` detector arm (RGSD-1): fires when the primary
-/// language is present AND memory-safe. Returns `Some(signal)` or `None` — the
-/// caller flattens each arm's option into the returned signal vector.
-fn detect_memory_safety_language(facts: &RepoFacts) -> Option<Signal> {
-    let language = facts.language.as_deref()?;
-    if !is_memory_safe_language(language) {
-        return None;
-    }
-    Some(Signal {
-        kind: SignalKind::MemorySafetyLanguage,
-        // Honest semantics (design §3): name ONLY the primary language that was
-        // measured — the deferred "no unsafe blocks" refinement is NOT claimed.
-        value: format!("primary language: {language}"),
-        source_url: facts.source_url.clone(),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::prelude::*;
 
-    /// A GitHub-shaped public repo URL strategy (mirrors the derive strategies'
-    /// URL shape) so a detected signal's `source_url` is realistic.
+    /// A GitHub-shaped public repo URL strategy so a detected signal's
+    /// `source_url` is realistic.
     fn arb_source_url() -> impl Strategy<Value = String> {
         "https://github\\.com/[a-z0-9-]{1,16}/[a-z0-9-]{1,16}"
     }
 
-    /// A memory-safety language in an ARBITRARY case (upper/lower/mixed) — the
-    /// detection must match case-insensitively (design §2).
-    fn arb_memory_safe_language() -> impl Strategy<Value = String> {
-        let base = prop::sample::select(MEMORY_SAFE_LANGUAGES.to_vec());
-        (base, any::<u64>()).prop_map(|(lang, seed)| recase(lang, seed))
-    }
-
-    /// Re-case a lowercase string deterministically from a seed so the strategy
-    /// explores mixed-case spellings (`Rust`, `RUST`, `rUsT`, …).
-    fn recase(lower: &str, seed: u64) -> String {
-        lower
-            .chars()
-            .enumerate()
-            .map(|(i, c)| {
-                if (seed >> (i % 64)) & 1 == 1 {
-                    c.to_ascii_uppercase()
-                } else {
-                    c
-                }
-            })
-            .collect()
-    }
-
-    proptest! {
-        /// Property (design §7): EVERY memory-safety language, in ANY case,
-        /// yields EXACTLY ONE `MemorySafetyLanguage` signal whose `value` names
-        /// the language verbatim and whose `source_url` is the repo's URL — and
-        /// nothing else.
-        #[test]
-        fn every_memory_safe_language_any_case_yields_exactly_one_signal(
-            language in arb_memory_safe_language(),
-            source_url in arb_source_url(),
-        ) {
-            let facts = RepoFacts {
-                language: Some(language.clone()),
-                source_url: source_url.clone(),
-                cargo_lock_url: None,
-                semver_tag: None,
-                changelog_url: None,
-                readme_bytes: None,
-                readme_url: None,
-                docs_url: None,
-                ci_workflows_url: None,
-                tests_dir_url: None,
-                ..Default::default()
-            };
-            let signals = detect_signals(&facts);
-            prop_assert_eq!(signals.len(), 1, "a memory-safety language fires exactly one signal");
-            prop_assert_eq!(signals[0].kind, SignalKind::MemorySafetyLanguage);
-            prop_assert_eq!(&signals[0].source_url, &source_url);
-            prop_assert!(
-                signals[0].value.contains(&language),
-                "the signal value must name the primary language honestly (design §3); got {:?}",
-                signals[0].value
-            );
-            // Honest semantics (design §3): the value must NOT claim the
-            // deferred "no unsafe" refinement was verified.
-            prop_assert!(
-                !signals[0].value.to_lowercase().contains("unsafe"),
-                "RGSD-1 must not claim `no unsafe` was verified (design §3); got {:?}",
-                signals[0].value
-            );
-        }
-
-        /// Property: an out-of-set language (NOT memory-safe) — including C/C++,
-        /// which are deliberately excluded — yields NO signal (the over-firing
-        /// guard the RGSD-1 negative scenario pins).
-        #[test]
-        fn a_non_memory_safe_language_yields_no_signal(
-            language in prop::sample::select(vec!["C", "C++", "Assembly", "COBOL", "Fortran"]),
-            source_url in arb_source_url(),
-        ) {
-            let facts = RepoFacts {
-                language: Some(language.to_string()),
-                source_url,
-                cargo_lock_url: None,
-                semver_tag: None,
-                changelog_url: None,
-                readme_bytes: None,
-                readme_url: None,
-                docs_url: None,
-                ci_workflows_url: None,
-                tests_dir_url: None,
-                ..Default::default()
-            };
-            prop_assert!(
-                detect_signals(&facts).is_empty(),
-                "a non-memory-safe language ({language}) must fire no signal"
-            );
-        }
-
-        /// Property: an ABSENT language (`None` — the API reported `null`)
-        /// yields NO signal.
-        #[test]
-        fn an_absent_language_yields_no_signal(source_url in arb_source_url()) {
-            let facts = RepoFacts {
-                language: None,
-                source_url,
-                cargo_lock_url: None,
-                semver_tag: None,
-                changelog_url: None,
-                readme_bytes: None,
-                readme_url: None,
-                docs_url: None,
-                ci_workflows_url: None,
-                tests_dir_url: None,
-                ..Default::default()
-            };
-            prop_assert!(
-                detect_signals(&facts).is_empty(),
-                "an absent language must fire no signal"
-            );
-        }
-
-        /// Property (RGSD-2, design §2/§5): a repo whose `cargo_lock_url` is
-        /// `Some(url)` (a committed Cargo.lock) fires EXACTLY ONE
-        /// `DependencyManifestPinned` signal sourced at that URL — regardless
-        /// of the language (the arms are independent). The `language` is drawn
-        /// from the NON-memory-safe set so the memory-safety arm stays quiet,
-        /// isolating the dependency-pinning arm as the only thing that fires.
-        #[test]
-        fn a_committed_cargo_lock_fires_exactly_one_dependency_pinning_signal(
-            language in prop::sample::select(vec!["C", "C++", "Assembly", "COBOL"]),
-            cargo_lock_url in arb_source_url(),
-            source_url in arb_source_url(),
-        ) {
-            let facts = RepoFacts {
-                language: Some(language.to_string()),
-                source_url,
-                cargo_lock_url: Some(cargo_lock_url.clone()),
-                semver_tag: None,
-                changelog_url: None,
-                readme_bytes: None,
-                readme_url: None,
-                docs_url: None,
-                ci_workflows_url: None,
-                tests_dir_url: None,
-                ..Default::default()
-            };
-            let signals = detect_signals(&facts);
-            prop_assert_eq!(
-                signals.len(), 1,
-                "a committed Cargo.lock fires exactly one signal (language {} is non-safe)",
-                language
-            );
-            prop_assert_eq!(signals[0].kind, SignalKind::DependencyManifestPinned);
-            prop_assert_eq!(
-                &signals[0].source_url, &cargo_lock_url,
-                "the dependency-pinning signal must be sourced at the committed Cargo.lock URL"
-            );
-        }
-
-        /// Property (RGSD-2, over-firing guard, design §2): a repo whose
-        /// `cargo_lock_url` is `None` (no committed Cargo.lock) fires NO
-        /// `DependencyManifestPinned` signal — detection is Cargo.lock-gated,
-        /// never unconditional. Paired with a non-memory-safe language so the
-        /// FULL signal set is empty (isolating the gate).
-        #[test]
-        fn an_absent_cargo_lock_fires_no_dependency_pinning_signal(
-            language in prop::sample::select(vec!["C", "C++", "Assembly", "COBOL"]),
-            source_url in arb_source_url(),
-        ) {
-            let facts = RepoFacts {
-                language: Some(language.to_string()),
-                source_url,
-                cargo_lock_url: None,
-                semver_tag: None,
-                changelog_url: None,
-                readme_bytes: None,
-                readme_url: None,
-                docs_url: None,
-                ci_workflows_url: None,
-                tests_dir_url: None,
-                ..Default::default()
-            };
-            prop_assert!(
-                detect_signals(&facts)
-                    .iter()
-                    .all(|s| s.kind != SignalKind::DependencyManifestPinned),
-                "no committed Cargo.lock must fire no dependency-pinning signal (over-firing guard)"
-            );
-        }
-
-        /// Property (RGSD-2 + RGSD-1 independence, design §2): a repo that is
-        /// BOTH memory-safe AND commits a Cargo.lock fires BOTH signals — the
-        /// two detector arms are independent, neither suppresses the other.
-        #[test]
-        fn a_memory_safe_repo_with_a_cargo_lock_fires_both_signals(
-            language in arb_memory_safe_language(),
-            cargo_lock_url in arb_source_url(),
-            source_url in arb_source_url(),
-        ) {
-            let facts = RepoFacts {
-                language: Some(language),
-                source_url,
-                cargo_lock_url: Some(cargo_lock_url),
-                semver_tag: None,
-                changelog_url: None,
-                readme_bytes: None,
-                readme_url: None,
-                docs_url: None,
-                ci_workflows_url: None,
-                tests_dir_url: None,
-                ..Default::default()
-            };
-            let kinds: Vec<SignalKind> = detect_signals(&facts).iter().map(|s| s.kind).collect();
-            prop_assert!(
-                kinds.contains(&SignalKind::MemorySafetyLanguage),
-                "the memory-safety arm must still fire when a Cargo.lock is also present"
-            );
-            prop_assert!(
-                kinds.contains(&SignalKind::DependencyManifestPinned),
-                "the dependency-pinning arm must fire alongside the memory-safety arm (independent arms)"
-            );
-        }
-
-        /// Property (RGSD-3): every tag in the SEMVER corpus — bare, `v`-prefixed,
-        /// package-prefixed (`wincolor-0.1.6`), or prerelease-suffixed
-        /// (`v2.0.0-rc1`) — is recognized by `is_semver_tag`; every tag in the
-        /// NON-semver corpus (release-channel names, too-few components, empty) is
-        /// rejected. The LOOSE `MAJOR.MINOR.PATCH` match, hand-rolled (no regex).
-        #[test]
-        fn is_semver_tag_accepts_the_semver_corpus_and_rejects_the_rest(
-            semver in prop::sample::select(vec![
-                "1.2.3", "v1.2.3", "wincolor-0.1.6", "14.1.1", "v2.0.0-rc1",
-            ]),
-            non_semver in prop::sample::select(vec![
-                "nightly", "latest", "release", "v1", "1.2", "",
-            ]),
-        ) {
-            prop_assert!(
-                is_semver_tag(semver),
-                "{semver:?} follows MAJOR.MINOR.PATCH and must be recognized as semver"
-            );
-            prop_assert!(
-                !is_semver_tag(non_semver),
-                "{non_semver:?} is not MAJOR.MINOR.PATCH and must NOT be recognized as semver"
-            );
-        }
-
-        /// Property (RGSD-3): `pick_semver_tag` returns the FIRST semver-shaped
-        /// tag in the list, or `None` when the list has none — regardless of how
-        /// many non-semver channel names precede it.
-        #[test]
-        fn pick_semver_tag_finds_the_first_semver_name_or_none(
-            channels in prop::collection::vec(
-                prop::sample::select(vec!["nightly", "latest", "release"]),
-                0..4,
-            ),
-            semver in prop::sample::select(vec!["1.2.3", "v9.9.9", "wincolor-0.1.6"]),
-        ) {
-            // A list of only non-semver channel names yields None.
-            let channels_only: Vec<String> = channels.iter().map(|s| s.to_string()).collect();
-            prop_assert_eq!(pick_semver_tag(&channels_only), None);
-
-            // With a semver tag appended after the channel names, pick finds it
-            // (it is the first — and only — semver-shaped name in the list).
-            let mut with_semver = channels_only.clone();
-            with_semver.push(semver.to_string());
-            prop_assert_eq!(pick_semver_tag(&with_semver), Some(semver.to_string()));
-        }
-
-        /// Property (RGSD-3, design §2): the `SemverAndChangelog` arm fires IFF
-        /// BOTH `semver_tag` AND `changelog_url` are `Some` — the CONJUNCTION.
-        /// Neither half alone fires it; when it fires there is EXACTLY ONE such
-        /// signal, sourced at the committed CHANGELOG's URL (design §3). The
-        /// `language`/`cargo_lock_url` are absent so this arm is isolated.
-        #[test]
-        fn semver_and_changelog_fires_only_on_the_conjunction(
-            semver_present in any::<bool>(),
-            changelog_present in any::<bool>(),
-            tag in arb_source_url(),
-            changelog in arb_source_url(),
-            source_url in arb_source_url(),
-        ) {
-            let facts = RepoFacts {
-                language: None,
-                source_url,
-                cargo_lock_url: None,
-                semver_tag: semver_present.then(|| tag.clone()),
-                changelog_url: changelog_present.then(|| changelog.clone()),
-                readme_bytes: None,
-                readme_url: None,
-                docs_url: None,
-                ci_workflows_url: None,
-                tests_dir_url: None,
-                ..Default::default()
-            };
-            let signals = detect_signals(&facts);
-            let semver_signals: Vec<&Signal> = signals
+    fn facts_with(language_bytes: &[(&str, u64)], tree_paths: &[&str]) -> RepoFacts {
+        RepoFacts {
+            source_url: "https://github.com/acme/widget".to_string(),
+            default_branch: Some("main".to_string()),
+            language_bytes: language_bytes
                 .iter()
-                .filter(|s| s.kind == SignalKind::SemverAndChangelog)
-                .collect();
-            prop_assert_eq!(
-                !semver_signals.is_empty(),
-                semver_present && changelog_present,
-                "SemverAndChangelog must fire IFF BOTH halves present (semver={}, changelog={})",
-                semver_present, changelog_present
-            );
-            if semver_present && changelog_present {
-                prop_assert_eq!(
-                    semver_signals.len(), 1,
-                    "the conjunction fires exactly one SemverAndChangelog signal"
-                );
-                prop_assert_eq!(
-                    &semver_signals[0].source_url, &changelog,
-                    "the signal must be sourced at the committed CHANGELOG's URL (design §3)"
-                );
-            }
-        }
-
-        /// Property (RGSD-3 + RGSD-4 independence, design section 2): a repo that
-        /// is memory-safe AND commits a Cargo.lock AND follows semver with a
-        /// CHANGELOG AND has a substantial README + docs dir fires ALL FOUR arms
-        /// — the detectors are independent, none suppresses another.
-        #[test]
-        fn all_four_facts_fire_all_four_arms(
-            language in arb_memory_safe_language(),
-            cargo_lock_url in arb_source_url(),
-            semver_tag in arb_source_url(),
-            changelog_url in arb_source_url(),
-            readme_url in arb_source_url(),
-            docs_url in arb_source_url(),
-            readme_bytes in README_SUBSTANTIAL_BYTES..1_000_000,
-            source_url in arb_source_url(),
-        ) {
-            let facts = RepoFacts {
-                language: Some(language),
-                source_url,
-                cargo_lock_url: Some(cargo_lock_url),
-                semver_tag: Some(semver_tag),
-                changelog_url: Some(changelog_url),
-                readme_bytes: Some(readme_bytes),
-                readme_url: Some(readme_url),
-                docs_url: Some(docs_url),
-                ci_workflows_url: None,
-                tests_dir_url: None,
-                ..Default::default()
-            };
-            let kinds: Vec<SignalKind> = detect_signals(&facts).iter().map(|s| s.kind).collect();
-            prop_assert!(kinds.contains(&SignalKind::MemorySafetyLanguage));
-            prop_assert!(kinds.contains(&SignalKind::DependencyManifestPinned));
-            prop_assert!(kinds.contains(&SignalKind::SemverAndChangelog));
-            prop_assert!(kinds.contains(&SignalKind::DocsPresentAndSubstantial));
-        }
-
-        /// Property (RGSD-4, design section 2/5): the `DocsPresentAndSubstantial`
-        /// arm fires IFF EITHER the README is SUBSTANTIAL
-        /// (`readme_bytes >= README_SUBSTANTIAL_BYTES`) OR a `docs/` dir is
-        /// present (`docs_url` is `Some`) — the DISJUNCTION. When it fires there
-        /// is EXACTLY ONE such signal; when the README disjunct is the one that
-        /// fires the signal is HONEST — it names the README and is sourced at the
-        /// README URL (design section 3); otherwise it names the docs dir and is
-        /// sourced there. `language`/`cargo_lock`/semver are absent so this arm
-        /// is isolated. `readme_bytes` spans both sides of the threshold.
-        #[test]
-        fn docs_present_fires_only_on_the_readme_or_docs_disjunction(
-            readme_bytes in prop::option::of(0u64..2 * README_SUBSTANTIAL_BYTES),
-            docs_present in any::<bool>(),
-            readme_url in arb_source_url(),
-            docs_url in arb_source_url(),
-            source_url in arb_source_url(),
-        ) {
-            let facts = RepoFacts {
-                language: None,
-                source_url,
-                cargo_lock_url: None,
-                semver_tag: None,
-                changelog_url: None,
-                readme_bytes,
-                readme_url: readme_bytes.map(|_| readme_url.clone()),
-                docs_url: docs_present.then(|| docs_url.clone()),
-                ci_workflows_url: None,
-                tests_dir_url: None,
-                ..Default::default()
-            };
-            let signals = detect_signals(&facts);
-            let docs_signals: Vec<&Signal> = signals
-                .iter()
-                .filter(|s| s.kind == SignalKind::DocsPresentAndSubstantial)
-                .collect();
-            let substantial = readme_bytes.is_some_and(|b| b >= README_SUBSTANTIAL_BYTES);
-            let should_fire = substantial || docs_present;
-            prop_assert_eq!(
-                !docs_signals.is_empty(),
-                should_fire,
-                "DocsPresentAndSubstantial must fire IFF a substantial README OR a docs dir \
-                 (readme_bytes={:?}, docs_present={})",
-                readme_bytes, docs_present
-            );
-            if should_fire {
-                prop_assert_eq!(
-                    docs_signals.len(), 1,
-                    "the disjunction fires exactly one DocsPresentAndSubstantial signal"
-                );
-                if substantial {
-                    prop_assert!(
-                        docs_signals[0].value.contains("README"),
-                        "a substantial README must name the README in its value (design section 3); got {:?}",
-                        docs_signals[0].value
-                    );
-                    prop_assert_eq!(
-                        &docs_signals[0].source_url, &readme_url,
-                        "the README disjunct must source the signal at the README URL (design section 3)"
-                    );
-                } else {
-                    prop_assert_eq!(
-                        &docs_signals[0].source_url, &docs_url,
-                        "the docs-dir disjunct must source the signal at the docs/ dir URL (design section 3)"
-                    );
-                }
-            }
-        }
-
-        /// Property (RGSD-4 boundary + under-firing guard, design section 5): a
-        /// README EXACTLY at [`README_SUBSTANTIAL_BYTES`] with NO docs dir fires
-        /// the signal (>= is inclusive), while a README ONE byte below the
-        /// threshold with NO docs dir does NOT — a tiny README alone never
-        /// counts (the guardrail the RGSD-4 negative scenario pins).
-        #[test]
-        fn readme_at_threshold_fires_but_one_below_does_not(
-            readme_url in arb_source_url(),
-            source_url in arb_source_url(),
-        ) {
-            let fires = |bytes: u64| {
-                let facts = RepoFacts {
-                    language: None,
-                    source_url: source_url.clone(),
-                    cargo_lock_url: None,
-                    semver_tag: None,
-                    changelog_url: None,
-                    readme_bytes: Some(bytes),
-                    readme_url: Some(readme_url.clone()),
-                    docs_url: None,
-                    ci_workflows_url: None,
-                    tests_dir_url: None,
-                ..Default::default()
-                };
-                detect_signals(&facts)
-                    .iter()
-                    .any(|s| s.kind == SignalKind::DocsPresentAndSubstantial)
-            };
-            prop_assert!(
-                fires(README_SUBSTANTIAL_BYTES),
-                "a README exactly at the threshold must fire (>= is inclusive)"
-            );
-            prop_assert!(
-                !fires(README_SUBSTANTIAL_BYTES - 1),
-                "a README one byte below the threshold with no docs dir must NOT fire"
-            );
-        }
-
-        /// Property (RGSD-5, design section 2/5): the `TestRatioOrCiMatrix` arm
-        /// fires IFF EITHER CI workflows are present (`ci_workflows_url` is
-        /// `Some`) OR a `tests/` dir is present (`tests_dir_url` is `Some`) — the
-        /// DISJUNCTION. Neither disjunct alone is required; when it fires there is
-        /// EXACTLY ONE such signal, and it is HONEST about which evidence was
-        /// measured (design section 3): when the CI disjunct fires it names the CI
-        /// workflows and is sourced at the workflows URL (CI takes precedence when
-        /// both are present); otherwise it names the `tests/` dir and is sourced
-        /// there. `language`/`cargo_lock`/semver/docs are absent so this arm is
-        /// isolated. Both booleans span present/absent so all four quadrants of
-        /// the disjunction are exercised.
-        #[test]
-        fn test_ratio_or_ci_matrix_fires_only_on_the_ci_or_tests_disjunction(
-            ci_present in any::<bool>(),
-            tests_present in any::<bool>(),
-            ci_url in arb_source_url(),
-            tests_url in arb_source_url(),
-            source_url in arb_source_url(),
-        ) {
-            let facts = RepoFacts {
-                language: None,
-                source_url,
-                cargo_lock_url: None,
-                semver_tag: None,
-                changelog_url: None,
-                readme_bytes: None,
-                readme_url: None,
-                docs_url: None,
-                ci_workflows_url: ci_present.then(|| ci_url.clone()),
-                tests_dir_url: tests_present.then(|| tests_url.clone()),
-                ..Default::default()
-            };
-            let signals = detect_signals(&facts);
-            let test_signals: Vec<&Signal> = signals
-                .iter()
-                .filter(|s| s.kind == SignalKind::TestRatioOrCiMatrix)
-                .collect();
-            let should_fire = ci_present || tests_present;
-            prop_assert_eq!(
-                !test_signals.is_empty(),
-                should_fire,
-                "TestRatioOrCiMatrix must fire IFF CI workflows OR a tests/ dir \
-                 (ci_present={}, tests_present={})",
-                ci_present, tests_present
-            );
-            if should_fire {
-                prop_assert_eq!(
-                    test_signals.len(), 1,
-                    "the disjunction fires exactly one TestRatioOrCiMatrix signal"
-                );
-                // The deferred "test/source ratio > 0.5" precision is NEVER
-                // claimed (design section 3): the value must not claim a ratio.
-                prop_assert!(
-                    !test_signals[0].value.to_lowercase().contains("ratio"),
-                    "RGSD-5 must not claim a test/source ratio was computed (design section 3); got {:?}",
-                    test_signals[0].value
-                );
-                if ci_present {
-                    // CI takes precedence when both are present: sourced at the
-                    // workflows URL and names the CI workflows (design section 3).
-                    prop_assert!(
-                        test_signals[0].value.contains("workflows"),
-                        "a present CI directory must name the CI workflows in its value; got {:?}",
-                        test_signals[0].value
-                    );
-                    prop_assert_eq!(
-                        &test_signals[0].source_url, &ci_url,
-                        "the CI disjunct must source the signal at the .github/workflows URL"
-                    );
-                } else {
-                    // tests-only: sourced at the tests/ dir URL and names it.
-                    prop_assert!(
-                        test_signals[0].value.contains("tests/"),
-                        "the tests-dir disjunct must name the tests/ dir in its value; got {:?}",
-                        test_signals[0].value
-                    );
-                    prop_assert_eq!(
-                        &test_signals[0].source_url, &tests_url,
-                        "the tests-dir disjunct must source the signal at the tests/ dir URL"
-                    );
-                }
-            }
+                .map(|(name, bytes)| ((*name).to_string(), *bytes))
+                .collect(),
+            tree_paths: tree_paths.iter().map(|p| (*p).to_string()).collect(),
+            ..Default::default()
         }
     }
 
-    /// Boundary behavior of the hand-rolled `is_semver_tag` scan (RGSD-3): a core
-    /// is found starting at ANY component boundary (a digit not preceded by a
-    /// digit), so a `MAJOR.MINOR.PATCH` run that immediately follows non-digit
-    /// characters (`abc234.5.6` — the digits open a fresh run after `c`) IS
-    /// recognized. This pins the `starts_component` boundary predicate: because
-    /// `matches_semver_core_at` depends only on the digit-run's END and the char
-    /// after it — never on how far into the run the scan started — a match at any
-    /// mid-run offset always coincides with a match at that run's boundary, so
-    /// the boundary scan loses no real semver tag (and the boundary check is not
-    /// an equivalent no-op: it stops `is_semver_tag` from re-scanning every digit
-    /// of a run). Example-based (Mandate 11): these are the exact boundary points.
+    fn kinds(facts: &RepoFacts) -> Vec<SignalKind> {
+        detect_signals(facts).iter().map(|s| s.kind).collect()
+    }
+
+    fn value_of(facts: &RepoFacts, kind: SignalKind) -> Option<String> {
+        detect_signals(facts)
+            .into_iter()
+            .find(|s| s.kind == kind)
+            .map(|s| s.value)
+    }
+
+    /// ADR-015 D2, Share: the half is decided on the bytes, so a repo exactly
+    /// half Rust counts and one byte short does not — whatever the rounded
+    /// percentage says. The signal names the share it measured.
     #[test]
-    fn is_semver_tag_matches_at_a_component_boundary_after_non_digits() {
-        // A digit run that opens a valid core right after letters matches at that
-        // run's boundary (the digits are a fresh component, not mid-run).
-        assert!(is_semver_tag("abc234.5.6"));
-        assert!(is_semver_tag("12.34.56"));
-        assert!(is_semver_tag("release-1.2.3"));
-        // Fewer than three numeric components is never semver, whatever the
-        // surrounding characters.
-        assert!(!is_semver_tag("1.2"));
-        assert!(!is_semver_tag("v1"));
-        assert!(!is_semver_tag("abc.def.ghi"));
-        assert!(!is_semver_tag(""));
+    fn a_language_counts_at_exactly_half_the_code_and_not_one_byte_below() {
+        let half = facts_with(&[("Rust", 50_000), ("C", 50_000)], &[]);
+        let short = facts_with(&[("Rust", 49_999), ("C", 50_001)], &[]);
+        assert!(kinds(&half).contains(&SignalKind::MemorySafetyLanguage));
+        assert!(!kinds(&short).contains(&SignalKind::MemorySafetyLanguage));
+        assert_eq!(
+            value_of(&half, SignalKind::MemorySafetyLanguage),
+            Some("Rust is 50% of the code".to_string())
+        );
+        assert_eq!(
+            value_of(
+                &facts_with(&[("Rust", 60_000), ("C", 40_000)], &[]),
+                SignalKind::MemorySafetyLanguage
+            ),
+            Some("Rust is 60% of the code".to_string())
+        );
+    }
+
+    /// ADR-015 D2: type-safety counts the statically typed languages
+    /// TOGETHER, and names each one it counted. A garbage-collected language
+    /// is statically typed but is not static memory safety (ADR-015 §4).
+    #[test]
+    fn statically_typed_languages_count_together_and_are_named() {
+        let polyglot = facts_with(&[("Go", 60_000), ("Java", 24_000), ("Shell", 16_000)], &[]);
+        assert_eq!(
+            value_of(&polyglot, SignalKind::StaticTypeSafetyLanguage),
+            Some("Go and Java are 84% of the code".to_string())
+        );
+        assert!(!kinds(&polyglot).contains(&SignalKind::MemorySafetyLanguage));
+        // C and C++ accept unsafe casts, so they are not in the list.
+        let unsafe_casts = facts_with(&[("C", 90_000), ("Rust", 10_000)], &[]);
+        assert!(!kinds(&unsafe_casts).contains(&SignalKind::StaticTypeSafetyLanguage));
+        // TypeScript counts from I2 only.
+        let typescript = facts_with(&[("TypeScript", 80_000), ("CSS", 20_000)], &[]);
+        assert!(!kinds(&typescript).contains(&SignalKind::StaticTypeSafetyLanguage));
+    }
+
+    /// ADR-015 D2, Place: a lockfile counts at the root only, and
+    /// `flake.lock` never — it can cover the Nix shell alone.
+    #[test]
+    fn a_lockfile_counts_at_the_root_only() {
+        let root = facts_with(&[], &["Cargo.lock", "src/main.rs"]);
+        assert_eq!(
+            value_of(&root, SignalKind::DependencyManifestPinned),
+            Some("Cargo.lock committed (pinned dependencies)".to_string())
+        );
+        for refused in [
+            vec!["examples/demo/Cargo.lock"],
+            vec!["flake.nix", "flake.lock"],
+            vec!["tests/fixtures/package-lock.json"],
+        ] {
+            let facts = facts_with(&[], &refused);
+            assert!(
+                !kinds(&facts).contains(&SignalKind::DependencyManifestPinned),
+                "{refused:?}"
+            );
+        }
+    }
+
+    /// ADR-015 D2: documents agreed before the code live in one of five
+    /// folders, at the root or in `docs/`, and hold documents. A `docs/`
+    /// folder, a decision record and a folder of pictures are none of that.
+    #[test]
+    fn documentation_first_reads_the_folders_its_definition_names() {
+        for accepted in [
+            "specifications/0001-wire-format.md",
+            "docs/rfcs/0001-wire-format.rst",
+            "proposals/0001-wire-format.adoc",
+            "openspec/0001-wire-format.md",
+            "specs/0001-wire-format.md",
+        ] {
+            let facts = facts_with(&[], &[accepted]);
+            assert!(
+                kinds(&facts).contains(&SignalKind::DocsPresentAndSubstantial),
+                "{accepted}"
+            );
+        }
+        for refused in [
+            // Deeper than docs/ does not count.
+            "docs/design/specifications/0001-wire.md",
+            // `spec/` is a common test folder.
+            "spec/wire_format.md",
+            // A folder of pictures is no written contract.
+            "specifications/diagram.png",
+            // Documentation that exists, not documentation that came first.
+            "docs/guide.md",
+            "docs/adrs/001-init.md",
+            "README.md",
+        ] {
+            let facts = facts_with(&[], &[refused]);
+            assert!(
+                !kinds(&facts).contains(&SignalKind::DocsPresentAndSubstantial),
+                "{refused}"
+            );
+        }
+    }
+
+    /// ADR-015 D2: five provisioning tools, outside the excluded places. A
+    /// Dockerfile, a dev container and an example provision nothing.
+    #[test]
+    fn infrastructure_as_code_reads_provisioning_manifests_in_places_that_count() {
+        for accepted in [
+            "infra/main.tf",
+            "infra/main.bicep",
+            "Pulumi.yaml",
+            "k8s/kustomization.yaml",
+            "charts/app/Chart.yaml",
+        ] {
+            let facts = facts_with(&[], &[accepted]);
+            assert!(
+                kinds(&facts).contains(&SignalKind::InfrastructureAsCodeManifest),
+                "{accepted}"
+            );
+        }
+        for refused in [
+            "Dockerfile",
+            ".devcontainer/devcontainer.json",
+            "tests/infra/main.tf",
+            "examples/k8s/kustomization.yaml",
+            "flake.nix",
+            "deploy/README.md",
+        ] {
+            let facts = facts_with(&[], &[refused]);
+            assert!(
+                !kinds(&facts).contains(&SignalKind::InfrastructureAsCodeManifest),
+                "{refused}"
+            );
+        }
+    }
+
+    /// ADR-015 D2: an OpenAPI file or a lexicon is a published contract; a
+    /// `.proto` file needs a root `buf.yaml` or a root `proto/`/`api/`
+    /// folder, so messages inside a transport or a test do not count.
+    #[test]
+    fn api_first_reads_published_contracts_only() {
+        for accepted in [
+            vec!["openapi.yaml"],
+            vec!["lexicons/org/openlore/claim.json"],
+            vec!["buf.yaml", "rpc/wire.proto"],
+            vec!["proto/wire.proto"],
+            vec!["api/wire.proto"],
+        ] {
+            let facts = facts_with(&[], &accepted);
+            assert!(
+                kinds(&facts).contains(&SignalKind::ContractFirstSchema),
+                "{accepted:?}"
+            );
+        }
+        for refused in [
+            vec!["tests/rpc/wire.proto", "src/transport/internal.proto"],
+            vec!["examples/openapi.yaml"],
+            vec!["vendored/proto/wire.proto"],
+        ] {
+            let facts = facts_with(&[], &refused);
+            assert!(
+                !kinds(&facts).contains(&SignalKind::ContractFirstSchema),
+                "{refused:?}"
+            );
+        }
+    }
+
+    /// ADR-015 D2: feature files count with step definitions — a file in a
+    /// `steps` or `step_definitions` folder, or a stem ending in step/steps.
+    #[test]
+    fn bdd_needs_feature_files_and_the_steps_that_run_them() {
+        for accepted in [
+            vec!["features/checkout.feature", "features/steps/checkout.rs"],
+            vec!["features/checkout.feature", "step_definitions/checkout.ts"],
+            vec!["features/checkout.feature", "src/checkout_steps.rs"],
+        ] {
+            let facts = facts_with(&[], &accepted);
+            assert!(
+                kinds(&facts).contains(&SignalKind::BddFeatureSpecs),
+                "{accepted:?}"
+            );
+        }
+        for refused in [
+            vec!["features/checkout.feature", "src/main.rs"],
+            vec!["docs/features/legacy.feature", "features/steps/checkout.rs"],
+        ] {
+            let facts = facts_with(&[], &refused);
+            assert!(
+                !kinds(&facts).contains(&SignalKind::BddFeatureSpecs),
+                "{refused:?}"
+            );
+        }
+    }
+
+    /// ADR-015 D2: until I2 reads what a workflow runs, only a workflow named
+    /// for a known scanner shows a check in the pipeline.
+    #[test]
+    fn devsecops_reads_a_workflow_named_for_a_scanner_and_nothing_else() {
+        let scanned = facts_with(&[], &[".github/workflows/codeql.yml"]);
+        assert!(kinds(&scanned).contains(&SignalKind::SecuritySupplyChainConfig));
+        for refused in [
+            "SECURITY.md",
+            ".github/dependabot.yml",
+            "renovate.json",
+            "deny.toml",
+            ".github/workflows/ci.yml",
+        ] {
+            let facts = facts_with(&[], &[refused]);
+            assert!(
+                !kinds(&facts).contains(&SignalKind::SecuritySupplyChainConfig),
+                "{refused}"
+            );
+        }
+    }
+
+    /// ADR-015 D2: the philosophies whose I1 rule is silence show nothing,
+    /// however much the old rules read into these files.
+    #[test]
+    fn the_philosophies_without_an_i1_rule_stay_silent() {
+        let tempting = facts_with(
+            &[("Rust", 95_000), ("Shell", 5_000)],
+            &[
+                "flake.nix",
+                "flake.lock",
+                "rust-toolchain.toml",
+                "mise.toml",
+                ".github/workflows/ci.yml",
+                "tests/smoke.rs",
+                "CHANGELOG.md",
+                "README.md",
+            ],
+        );
+        for silent in [
+            SignalKind::ReproducibleBuildConfig,
+            SignalKind::SemverAndChangelog,
+            SignalKind::TestRatioOrCiMatrix,
+            SignalKind::DocsPresentAndSubstantial,
+            SignalKind::SecuritySupplyChainConfig,
+        ] {
+            assert!(!kinds(&tempting).contains(&silent), "{silent:?}");
+        }
+    }
+
+    /// ADR-015 D2, Silence: nothing counted, nothing listed, nothing said.
+    #[test]
+    fn a_repo_nothing_was_read_about_fires_nothing() {
+        assert!(detect_signals(&RepoFacts::default()).is_empty());
+        assert!(detect_signals(&facts_with(&[], &[])).is_empty());
     }
 
     proptest! {
-        /// Quint INV-1 & INV-2 projection (ADR-093): over arbitrary repo topics,
-        /// languages, and tree paths (truncated or complete), every derived
-        /// candidate resolves to a seeded philosophy (KPI-PV-6), carries
-        /// default 0.25 confidence (I-SCR-3), and names non-empty public
-        /// evidence URLs (I-SCR-4).
+        /// ADR-015 §7 `pageIsProved`: removing evidence never ADDS an
+        /// inference. Universe: an arbitrary subset of a repo's files and
+        /// language counts — dropping any of them only ever leaves the same
+        /// signals or fewer.
         #[test]
-        fn expanded_detection_only_emits_seeded_auditable_uninflated_candidates(
+        fn removing_evidence_never_adds_an_inference(
+            keep in proptest::collection::vec(any::<bool>(), 12),
+            keep_languages in any::<bool>(),
+        ) {
+            let every_path = [
+                "Cargo.lock",
+                "specifications/0001-wire-format.md",
+                "openapi.yaml",
+                "infra/main.tf",
+                "features/checkout.feature",
+                "features/steps/checkout.rs",
+                ".github/workflows/codeql.yml",
+                "buf.yaml",
+                "rpc/wire.proto",
+                "examples/demo/Cargo.lock",
+                "spec/wire_format.md",
+                "src/main.rs",
+            ];
+            let languages: &[(&str, u64)] = &[("Rust", 95_000), ("Shell", 5_000)];
+            let whole = facts_with(languages, &every_path);
+            let fewer_paths: Vec<&str> = every_path
+                .iter()
+                .zip(keep.iter())
+                .filter(|(_, keep)| **keep)
+                .map(|(path, _)| *path)
+                .collect();
+            let fewer = facts_with(
+                if keep_languages { languages } else { &[] },
+                &fewer_paths,
+            );
+            let whole_kinds = kinds(&whole);
+            for kind in kinds(&fewer) {
+                prop_assert!(
+                    whole_kinds.contains(&kind),
+                    "{kind:?} fired on less evidence than it did on all of it"
+                );
+            }
+        }
+
+        /// ADR-015 D2: each rule gives AT MOST ONE signal, whatever the repo
+        /// holds — a reader never meets the same philosophy twice from the
+        /// same rule.
+        #[test]
+        fn each_rule_gives_at_most_one_signal(
+            tree_paths in proptest::collection::vec("[A-Za-z0-9_./-]{1,32}", 0..12),
+            language_bytes in proptest::collection::vec(("[A-Za-z#+]{1,12}", 0u64..100_000), 0..5),
+            source_url in arb_source_url(),
+        ) {
+            let facts = RepoFacts {
+                source_url,
+                default_branch: Some("main".to_string()),
+                language_bytes,
+                tree_paths,
+                ..Default::default()
+            };
+            let mut seen: Vec<SignalKind> = Vec::new();
+            for kind in kinds(&facts) {
+                prop_assert!(!seen.contains(&kind), "{kind:?} fired twice");
+                seen.push(kind);
+            }
+        }
+
+        /// Quint INV-1 & INV-2 projection: over arbitrary topics, language
+        /// counts and file lists, every derived candidate resolves to a
+        /// seeded philosophy (KPI-PV-6), carries the default 0.25 confidence
+        /// (I-SCR-3), and names public evidence a reader can open (I-SCR-4).
+        #[test]
+        fn detection_only_emits_seeded_auditable_uninflated_candidates(
             topics in proptest::collection::vec("[a-z0-9-]{1,24}", 0..6),
-            languages in proptest::collection::vec("[A-Za-z#]{1,14}", 0..4),
+            language_bytes in proptest::collection::vec(("[A-Za-z#+]{1,12}", 0u64..100_000), 0..4),
             tree_paths in proptest::collection::vec("[A-Za-z0-9_./-]{1,32}", 0..8),
             truncated in any::<bool>(),
             source_url in arb_source_url(),
@@ -1101,10 +843,10 @@ mod tests {
                 source_url: source_url.clone(),
                 default_branch: Some("main".to_string()),
                 topics,
-                languages,
+                language_bytes,
                 tree_paths,
                 tree_truncated: truncated,
-                ..Default::default()
+                cargo_lock_url: None,
             };
             let mapping = crate::load_mapping(crate::EMBEDDED_MAPPING_YAML)
                 .expect("embedded SSOT mapping parses");

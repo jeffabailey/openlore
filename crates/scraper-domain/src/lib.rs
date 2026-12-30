@@ -9,8 +9,9 @@
 //!
 //! ## Public surface
 //!
-//! - [`detect_signals`] + [`RepoFacts`] + [`MEMORY_SAFE_LANGUAGES`] — the pure
-//!   signal detection over real repo facts (RGSD-1; sibling of the derivation).
+//! - [`detect_signals`] + [`RepoFacts`] + [`MEMORY_SAFE_LANGUAGES`] +
+//!   [`STATIC_TYPE_SAFE_LANGUAGES`] — the pure evidence-based signal detection
+//!   over real repo facts (ADR-015 D2; sibling of the derivation).
 //! - [`derive_candidates`] — the pure derivation (J-004b load-bearing surface).
 //! - [`load_mapping`] + [`SignalPredicateMapping`] — parse the embedded SSOT.
 //! - [`EMBEDDED_MAPPING_YAML`] — the compile-time SSOT snapshot.
@@ -33,7 +34,7 @@ mod target;
 mod proptest_strategies;
 
 pub use derive::derive_candidates;
-pub use detect::{detect_signals, pick_semver_tag, MEMORY_SAFE_LANGUAGES};
+pub use detect::{detect_signals, MEMORY_SAFE_LANGUAGES, STATIC_TYPE_SAFE_LANGUAGES};
 pub use repo_facts::RepoFacts;
 pub use mapping::{
     load_mapping, MappingEntry, MappingError, SignalPredicateMapping, EMBEDDED_MAPPING_YAML,

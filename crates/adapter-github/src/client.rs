@@ -206,20 +206,16 @@ pub fn strip_trailing_slashes(mut s: String) -> String {
 }
 
 /// Reshape a real `/repos/{owner}/{repo}` response body into the pure
-/// [`RepoFacts`](scraper_domain::RepoFacts) the signal detector reads (RGSD-1,
-/// design §2). PURE: a value-in / value-out reshape of the already-fetched JSON
-/// (the network I/O lives in `lib.rs`), mirroring [`parse_tag_names`] /
-/// [`auth_report_of`].
+/// [`RepoFacts`](scraper_domain::RepoFacts) the signal detection reads
+/// (ADR-015 D2). PURE: a value-in / value-out reshape of the already-fetched
+/// JSON (the network I/O lives in `lib.rs`), mirroring [`parse_languages`].
 ///
-/// Reads the top-level `language` (a string → `Some`; `null`/absent → `None`)
-/// and `html_url` (the repo's public URL). When `html_url` is absent the URL is
-/// reconstructed from the `target` object's owner/repo so a detected signal
-/// always names a public evidence URL.
+/// Reads `html_url` (the repo's public URL), `default_branch` (so a file's
+/// evidence URL names the branch it was read on) and `topics` (what the owner
+/// declared). When `html_url` is absent the URL is reconstructed from the
+/// `target` object's owner/repo, so a detected signal always names a public
+/// evidence URL. Every other fact is read from its own endpoint.
 pub fn parse_repo_facts(body: &serde_json::Value) -> scraper_domain::RepoFacts {
-    let language = body
-        .get("language")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_string);
     let source_url = body
         .get("html_url")
         .and_then(serde_json::Value::as_str)
@@ -239,16 +235,7 @@ pub fn parse_repo_facts(body: &serde_json::Value) -> scraper_domain::RepoFacts {
         })
         .unwrap_or_default();
     scraper_domain::RepoFacts {
-        language,
         source_url,
-        cargo_lock_url: None,
-        semver_tag: None,
-        changelog_url: None,
-        readme_bytes: None,
-        readme_url: None,
-        docs_url: None,
-        ci_workflows_url: None,
-        tests_dir_url: None,
         default_branch,
         topics,
         ..Default::default()
@@ -273,7 +260,7 @@ pub fn parse_git_tree(body: &serde_json::Value) -> Option<(Vec<String>, bool)> {
 
 /// Parse a `GET /repos/{o}/{r}/languages` 200 body (`{"Rust": 12000, ...}`)
 /// into language names ordered by descending byte count (ADR-093). PURE.
-pub fn parse_languages(body: &serde_json::Value) -> Vec<String> {
+pub fn parse_languages(body: &serde_json::Value) -> Vec<(String, u64)> {
     let Some(obj) = body.as_object() else {
         return Vec::new();
     };
@@ -282,7 +269,7 @@ pub fn parse_languages(body: &serde_json::Value) -> Vec<String> {
         .filter_map(|(k, v)| Some((k.clone(), v.as_u64()?)))
         .collect();
     pairs.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    pairs.into_iter().map(|(k, _)| k).collect()
+    pairs
 }
 
 /// Parse `contributing` and `security` public URLs from
@@ -1344,57 +1331,40 @@ mod tests {
     }
 
     /// `parse_repo_facts` reshapes a real `/repos` body into `RepoFacts`
-    /// (RGSD-1, design §2). A body with a top-level `language` STRING yields
-    /// `Some(language)` verbatim; a `language: null` or a body that omits the
-    /// field yields `None`. The `source_url` is read from `html_url`. PURE —
-    /// the pure decomposition of `harvest_repo`'s detection over real facts.
+    /// (ADR-015 D2): the public URL, the default branch and the topics the
+    /// owner declared. The language a repo is "written in" is NOT read here —
+    /// a share rule reads the byte counts of `/languages` instead, so the
+    /// language GitHub names first cannot stand in for how much of the code it
+    /// is. PURE — the pure decomposition of `harvest_repo`'s detection.
     #[test]
-    fn parse_repo_facts_reads_language_and_source_url_from_a_real_body() {
-        // A realistic `/repos` body: top-level `language` string + `html_url`,
-        // NO synthetic `signals[]` (the shape the live API returns).
-        let with_language = serde_json::json!({
+    fn parse_repo_facts_reads_the_url_branch_and_declared_topics_of_a_real_body() {
+        let body = serde_json::json!({
             "target": { "kind": "repo", "full_name": "rust-lang/cargo" },
             "language": "Rust",
+            "default_branch": "main",
+            "topics": ["test-driven", " ", "unknown-meme"],
             "html_url": "https://github.com/rust-lang/cargo",
         });
-        let facts = parse_repo_facts(&with_language);
-        assert_eq!(facts.language, Some("Rust".to_string()));
+        let facts = parse_repo_facts(&body);
         assert_eq!(facts.source_url, "https://github.com/rust-lang/cargo");
-
-        // `language: null` -> None (an empty repo the API reports as null).
-        let null_language = serde_json::json!({
-            "language": serde_json::Value::Null,
-            "html_url": "https://github.com/some-org/empty-repo",
-        });
-        assert_eq!(parse_repo_facts(&null_language).language, None);
-
-        // Language field entirely absent (a legacy `signals[]` body) -> None.
-        let absent_language = serde_json::json!({
-            "html_url": "https://github.com/some-org/legacy",
-            "signals": [],
-        });
-        assert_eq!(parse_repo_facts(&absent_language).language, None);
+        assert_eq!(facts.default_branch.as_deref(), Some("main"));
+        assert_eq!(facts.topics, vec!["test-driven", "unknown-meme"]);
+        // The facts a repo body cannot carry stay empty until their own
+        // endpoint is read (ADR-015 D2, Silence).
+        assert!(facts.language_bytes.is_empty());
+        assert!(facts.tree_paths.is_empty());
+        assert_eq!(facts.cargo_lock_url, None);
 
         // `html_url` ABSENT: the `source_url` is reconstructed from the
         // `target.full_name` so a detected signal always names a public
         // evidence URL (the `repo_url_from_target` fallback arm).
         let no_html_url = serde_json::json!({
             "target": { "kind": "repo", "full_name": "rust-lang/cargo" },
-            "language": "Rust",
         });
         assert_eq!(
             parse_repo_facts(&no_html_url).source_url,
             "https://github.com/rust-lang/cargo",
             "an absent html_url must be reconstructed from target.full_name"
-        );
-
-        // Neither `html_url` NOR a `target.full_name`: fall back to the bare
-        // GitHub host rather than an empty / bogus URL.
-        let no_url_at_all = serde_json::json!({ "language": "Go" });
-        assert_eq!(
-            parse_repo_facts(&no_url_at_all).source_url,
-            "https://github.com",
-            "with no html_url and no target the URL degrades to the bare host"
         );
     }
 
@@ -1592,7 +1562,10 @@ mod tests {
         assert!(parse_git_tree(&serde_json::json!({"full_name": "o/r"})).is_none());
 
         let langs = parse_languages(&serde_json::json!({"Rust": 100, "TypeScript": 400}));
-        assert_eq!(langs, vec!["TypeScript", "Rust"]);
+        assert_eq!(
+            langs,
+            vec![("TypeScript".to_string(), 400), ("Rust".to_string(), 100)]
+        );
 
         let (contrib, sec) = parse_community_profile(&serde_json::json!({
             "files": {

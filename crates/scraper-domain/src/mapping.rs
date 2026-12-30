@@ -172,35 +172,35 @@ fn parse_entry(entry: EntryDto) -> Result<MappingEntry, MappingError> {
 /// SSOT edit that adds a signal kind extends both this match and `SignalKind`.
 fn signal_kind_for_description(description: &str) -> Option<SignalKind> {
     match description {
-        "Dependency manifest pins exact versions (Cargo.lock committed, == pins)" => {
+        "A lockfile is committed at the repo root (ADR-015 D2)" => {
             Some(SignalKind::DependencyManifestPinned)
         }
-        "Docs directory present + README > 200 lines + doc-comment density high" => {
+        "A folder of documents agreed before the code (rfcs, proposals, specs, specifications, openspec), at the root or in docs/ (ADR-015 D2)" => {
             Some(SignalKind::DocsPresentAndSubstantial)
         }
-        "Test-to-source file ratio > 0.5 OR CI runs a test matrix" => {
+        "The owner declares test-driven as a repo topic; tests in CI mean continuous-integration, which is I2's signal (ADR-015 D2)" => {
             Some(SignalKind::TestRatioOrCiMatrix)
         }
-        "Tags follow semver + CHANGELOG present" => Some(SignalKind::SemverAndChangelog),
-        "Primary language is Rust OR memory-safety language + no unsafe blocks" => {
+        "The owner declares semantic-versioning as a repo topic; reading version tags and the repo's own promise is I2's rule (ADR-015 D2)" => Some(SignalKind::SemverAndChangelog),
+        "Rust is 50% or more of the code, by the bytes GitHub counted (ADR-015 D2)" => {
             Some(SignalKind::MemorySafetyLanguage)
         }
-        "Repository uses a statically type-safe language" => {
+        "Statically typed languages are 50% or more of the code, together (ADR-015 D2)" => {
             Some(SignalKind::StaticTypeSafetyLanguage)
         }
-        "Infrastructure-as-code manifest present (flake.nix, Dockerfile, Terraform, Helm, Kustomize)" => {
+        "A Terraform, Bicep, Pulumi, Kustomize or Helm manifest outside tests, examples, docs and vendored code (ADR-015 D2)" => {
             Some(SignalKind::InfrastructureAsCodeManifest)
         }
-        "Reproducible build or toolchain pin present (flake.nix+flake.lock, rust-toolchain.toml, mise.toml)" => {
+        "The owner declares reproducible-builds as a repo topic; a Nix flake fixes the inputs, not the output (ADR-015 D2)" => {
             Some(SignalKind::ReproducibleBuildConfig)
         }
-        "Security or supply-chain policy present (SECURITY.md, Dependabot, Renovate, deny.toml, security workflow)" => {
+        "A workflow file named for a known scanner; what a workflow runs is I2's read (ADR-015 D2)" => {
             Some(SignalKind::SecuritySupplyChainConfig)
         }
-        "Contract-first API schema present (OpenAPI, Protobuf, GraphQL, Lexicon)" => {
+        "An OpenAPI file, a lexicon, or .proto files with a root buf.yaml or in a root proto/ or api/ folder (ADR-015 D2)" => {
             Some(SignalKind::ContractFirstSchema)
         }
-        "BDD feature specifications present (*.feature or features/)" => {
+        "Feature files outside tests, examples and docs, with step definitions (ADR-015 D2)" => {
             Some(SignalKind::BddFeatureSpecs)
         }
         _ => None,
@@ -247,7 +247,7 @@ mod philosophy_vocabulary_tests {
     /// for a malformed signal. The rejection under test must come from the DRIFT
     /// OBJECT, not the signal.
     const VALID_SSOT_SIGNAL: &str =
-        "Primary language is Rust OR memory-safety language + no unsafe blocks";
+        "Rust is 50% or more of the code, by the bytes GitHub counted (ADR-015 D2)";
 
     // -------------------------------------------------------------------------
     // PRIMARY RED (MISSING_FUNCTIONALITY) — AC-007.2 / KPI-PV-6.

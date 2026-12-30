@@ -326,6 +326,11 @@ impl GithubPort for GithubAdapter {
         // §2/§4). A rate-limit / auth failure on the probe propagates via `?`,
         // never silently read as "absent".
         let mut facts = client::parse_repo_facts(&body);
+        // The file list GitHub serves is what the path rules read (ADR-015
+        // D2, Place). When GitHub lists no files at all — an empty repo — the
+        // ONE single-file probe of the root `Cargo.lock` runs instead; a 200
+        // is the same root lockfile a listed `Cargo.lock` would be, and a 404
+        // is a total answer, never an error.
         let tree_ref = facts.default_branch.as_deref().unwrap_or("HEAD");
         if let Some((tree_paths, tree_truncated)) =
             self.fetch_git_tree(owner, repo, tree_ref).await?
@@ -333,26 +338,11 @@ impl GithubPort for GithubAdapter {
             facts.tree_paths = tree_paths;
             facts.tree_truncated = tree_truncated;
         } else {
-            // Fallback for empty repos or legacy fakes that do not serve `/git/trees`.
             facts.cargo_lock_url = self.content_exists(owner, repo, "Cargo.lock").await?;
-            facts.changelog_url = self.content_exists(owner, repo, "CHANGELOG.md").await?;
-            facts.docs_url = self.content_exists(owner, repo, "docs").await?;
-            facts.ci_workflows_url = self
-                .content_exists(owner, repo, ".github/workflows")
-                .await?;
-            facts.tests_dir_url = self.content_exists(owner, repo, "tests").await?;
         }
-        let tags = self.list_tags(owner, repo).await?;
-        facts.semver_tag = scraper_domain::pick_semver_tag(&tags);
-        if let Some((readme_bytes, readme_url)) = self.fetch_readme(owner, repo).await? {
-            facts.readme_bytes = Some(readme_bytes);
-            facts.readme_url = Some(readme_url);
-        }
-        if let Some((contributing, security)) = self.fetch_community_profile(owner, repo).await? {
-            facts.community_contributing_url = contributing;
-            facts.community_security_url = security;
-        }
-        facts.languages = self.fetch_languages(owner, repo).await?;
+        // How much of the code each language is (ADR-015 D2, Share). An empty
+        // answer leaves every share rule silent.
+        facts.language_bytes = self.fetch_languages(owner, repo).await?;
         Ok(scraper_domain::detect_signals(&facts))
     }
 
@@ -760,90 +750,6 @@ impl GithubAdapter {
         Err(classify_refusal(response, &target).await)
     }
 
-    /// List a public repo's tag names (RGSD-3). Issues
-    /// `GET {api_base}/repos/{owner}/{repo}/tags` and reads the SPIKE-verified
-    /// tags contract:
-    ///
-    /// - **2xx** => `Ok(tag_names)` — the JSON array of `{"name": <tag>}`
-    ///   objects reshaped into the tag-name list via
-    ///   [`client::parse_tag_names`]. An untagged repo the API serves as `[]`
-    ///   yields an empty list (no tags), never an error;
-    /// - any non-2xx => the SAME [`GithubError`] classification `get_public`
-    ///   uses (403 => `RateLimited`, 401 => `TokenRejected`, transport =>
-    ///   `Network`) so a rate-limit / auth failure mid-harvest is surfaced,
-    ///   never silently read as "no tags".
-    ///
-    /// The path is on the public allowlist (`/repos/...`); no private surface is
-    /// reached (WD-51 / I-SCR-2). The token is NEVER logged (US-SCR-004). The
-    /// pure `pick_semver_tag` then decides whether any listed tag is
-    /// semver-shaped (design §2/§4).
-    async fn list_tags(&self, owner: &str, repo: &str) -> Result<Vec<String>, GithubError> {
-        let url = format!("{}/repos/{owner}/{repo}/tags", self.api_base);
-        let response = self.send_get(&url).await?;
-
-        let status = response.status();
-        if status.is_success() {
-            let body = response
-                .json::<serde_json::Value>()
-                .await
-                .map_err(|e| GithubError::ApiShape(format!("tags body was not JSON: {e}")))?;
-            return Ok(client::parse_tag_names(&body));
-        }
-
-        let target = format!("{owner}/{repo}");
-        Err(classify_refusal(response, &target).await)
-    }
-
-    /// Fetch a public repo's README size + URL (RGSD-4). Issues
-    /// `GET {api_base}/repos/{owner}/{repo}/readme` and reads the SPIKE-verified
-    /// README contract:
-    ///
-    /// - **2xx** => `Ok(Some((size, html_url)))` — the README's `size` in bytes
-    ///   (the real GitHub `readme` API carries it) + its public `html_url` (or a
-    ///   reconstructed blob URL when absent). The pure `detect_signals` then
-    ///   decides whether the `size` is SUBSTANTIAL (design section 5);
-    /// - **404** => `Ok(None)` — the repo has NO README. Absent is NOT an error:
-    ///   a repo without a README is a perfectly valid public repo, so the fetch
-    ///   is a TOTAL, railway-oriented result (the negative guardrail relies on
-    ///   this);
-    /// - any OTHER status => the SAME [`GithubError`] classification `get_public`
-    ///   uses (403 => `RateLimited`, 401 => `TokenRejected`, transport =>
-    ///   `Network`) so a rate-limit / auth failure mid-harvest is surfaced, never
-    ///   silently read as "no README".
-    ///
-    /// The path is on the public allowlist (`/repos/...`); no private surface is
-    /// reached (WD-51 / I-SCR-2). The token is NEVER logged (US-SCR-004).
-    async fn fetch_readme(
-        &self,
-        owner: &str,
-        repo: &str,
-    ) -> Result<Option<(u64, String)>, GithubError> {
-        let url = format!("{}/repos/{owner}/{repo}/readme", self.api_base);
-        let response = self.send_get(&url).await?;
-
-        let status = response.status();
-        if status.is_success() {
-            let body = response
-                .json::<serde_json::Value>()
-                .await
-                .map_err(|e| GithubError::ApiShape(format!("readme body was not JSON: {e}")))?;
-            let size = body
-                .get("size")
-                .and_then(serde_json::Value::as_u64)
-                .unwrap_or(0);
-            return Ok(Some((size, client::readme_html_url(&body, owner, repo))));
-        }
-
-        // 404 = no README (a total result, NOT an error). Every other non-2xx is
-        // a real failure classified exactly as get_public does (rate-limit / auth
-        // / shape), never read as "no README".
-        if status.as_u16() == 404 {
-            return Ok(None);
-        }
-        let target = format!("{owner}/{repo}");
-        Err(classify_refusal(response, &target).await)
-    }
-
     /// Fetch a repo's recursive git tree (`GET /repos/{o}/{r}/git/trees/{ref}?recursive=1`).
     /// 404 or 409 (empty repo / legacy fake) returns `Ok(None)`. Rate-limit/auth/network errors propagate.
     async fn fetch_git_tree(
@@ -872,30 +778,12 @@ impl GithubAdapter {
         Err(classify_refusal(response, &target).await)
     }
 
-    /// Fetch `/repos/{o}/{r}/community/profile`. 404 returns `Ok(None)`.
-    async fn fetch_community_profile(
+    /// Fetch `/repos/{o}/{r}/languages`. 404 returns `Ok(Vec::new())`.
+    async fn fetch_languages(
         &self,
         owner: &str,
         repo: &str,
-    ) -> Result<Option<(Option<String>, Option<String>)>, GithubError> {
-        let url = format!("{}/repos/{owner}/{repo}/community/profile", self.api_base);
-        let response = self.send_get(&url).await?;
-        let status = response.status();
-        if status.is_success() {
-            let body = response.json::<serde_json::Value>().await.map_err(|e| {
-                GithubError::ApiShape(format!("community profile body was not JSON: {e}"))
-            })?;
-            return Ok(Some(client::parse_community_profile(&body)));
-        }
-        if status == reqwest::StatusCode::NOT_FOUND {
-            return Ok(None);
-        }
-        let target = format!("{owner}/{repo}");
-        Err(classify_refusal(response, &target).await)
-    }
-
-    /// Fetch `/repos/{o}/{r}/languages`. 404 returns `Ok(Vec::new())`.
-    async fn fetch_languages(&self, owner: &str, repo: &str) -> Result<Vec<String>, GithubError> {
+    ) -> Result<Vec<(String, u64)>, GithubError> {
         let url = format!("{}/repos/{owner}/{repo}/languages", self.api_base);
         let response = self.send_get(&url).await?;
         let status = response.status();
