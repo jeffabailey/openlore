@@ -1274,22 +1274,31 @@ mod tests {
     /// withdraws nothing.
     #[tokio::test]
     async fn a_contents_answer_past_four_mebibytes_is_not_read() {
-        let wanted = client::WantedFiles {
-            asked: vec!["README.md".to_string()],
-            skipped: 0,
-        };
-        for (length, is_read) in [(4_194_304, true), (4_194_305, false)] {
+        for (length, skipped, is_read) in [
+            (4_194_304, 0, true),
+            (4_194_305, 0, false),
+            (4_194_304, 1, true),
+        ] {
+            let wanted = client::WantedFiles {
+                asked: vec!["README.md".to_string()],
+                skipped,
+            };
             let mut body = br#"{"data":{"repository":{"isPrivate":false,"nameWithOwner":"o/r","f0":{"text":"hi","isTruncated":false,"isBinary":false,"byteSize":2}}}}"#.to_vec();
             body.resize(length, b' ');
             let answer = GithubAdapter::with_token(answering(200, body), "t")
                 .fetch_file_contents("o", "r", "HEAD", &wanted, "o/r")
                 .await
                 .expect("a public answer");
-            assert_eq!(
-                matches!(answer, client::ContentsAnswer::Read { .. }),
-                is_read,
-                "an answer of {length} bytes"
-            );
+            // A file the limits left out makes the answer a partial one.
+            let expected = |cut_short| client::ContentsAnswer::Read {
+                files: [("README.md".to_string(), "hi".to_string())].into(),
+                cut_short,
+            };
+            let expected = match is_read {
+                true => expected(skipped > 0),
+                false => client::ContentsAnswer::NotRead,
+            };
+            assert_eq!(answer, expected, "{length} bytes, {skipped} skipped");
         }
     }
 

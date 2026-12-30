@@ -644,6 +644,8 @@ mod tests {
             "- We follow [Semantic\n  Versioning](https://semver.org)",
             "# Versions\n\nWe follow SemVer (since 1.0)",
             "<b>We follow</b> semver",
+            "We follow\n2 rules and semver",
+            "We follow\n(mostly) semver",
             "This crate uses **semantic versioning**",
             "We are using semver for all releases",
             "```\nuse x;\n```\nWe follow semver",
@@ -653,7 +655,8 @@ mod tests {
         for no_promise in [
             "- use the new parser\n- bump semver to 7",
             "* follow redirects\n* semver 7",
-            "1. use yarn\n2. semver 7",
+            "1) follow redirects\n2) semver 7",
+            "We follow 3 rules\n2. semver",
             "Use yarn\n\nsemver 7",
             "## Use yarn\nsemver 7",
             "| use yarn |\n| semver 7 |",
