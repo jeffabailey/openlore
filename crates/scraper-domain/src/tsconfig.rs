@@ -98,6 +98,21 @@ pub fn without_comments(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// ADR-015 D2: the setting is read from the JSON a compiler reads — a
+    /// block comment is not a setting, and the word inside a string is text.
+    #[test]
+    fn a_comment_or_a_string_is_not_the_setting() {
+        assert!(is_strict(
+            "{ /* strict: false, as it used to be */ \"compilerOptions\": { \"strict\": true } }"
+        ));
+        assert!(!is_strict(
+            "{ \"compilerOptions\": { \"extends\": \"\\\"strict\\\": true\" } }"
+        ));
+        assert!(!is_strict(
+            "{ \"compilerOptions\": { /* \"strict\": true */ \"target\": \"es2022\" } }"
+        ));
+    }
+
     use super::*;
 
     /// ADR-015 D2: `"strict": true` in the compiler's own options, among the

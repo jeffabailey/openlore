@@ -30,7 +30,7 @@ const ROOT_TSCONFIG: &str = "tsconfig.json";
 /// which costs a philosophy, not a false claim).
 ///
 /// Matched as whole words inside one command, so `cargo build && cargo test`
-/// runs tests and `make test-fixtures` does not.
+/// runs tests while `cargo testimonial` does not.
 pub const TEST_COMMANDS: [&str; 40] = [
     "cargo test",
     "cargo nextest",
@@ -416,17 +416,26 @@ const SCRIPT_RUNNERS: [&str; 10] = [
     "npm", "pnpm", "yarn", "bun", "deno", "turbo", "nx", "make", "gradle", "gradlew",
 ];
 
+/// Words that make a target PREPARE a test run rather than run it: `make
+/// test-fixtures` builds what the tests read, and building inputs is not
+/// running a suite (found in review, 2026-12-29).
+const PREPARATION_WORDS: [&str; 6] = ["fixture", "data", "deps", "setup", "build", "clean"];
+
 /// Script or target names that RUN tests: `test`, `test:ci`, `test-unit`,
 /// `tests`, and a plain `check` (a named check such as
 /// `check-limited-abi` checks that one thing, which is not the suite).
 fn names_a_test_task(word: &str) -> bool {
-    word.starts_with("test") || word == "check"
+    (word.starts_with("test") || word == "check")
+        && !PREPARATION_WORDS
+            .iter()
+            .any(|preparation| word.contains(preparation))
 }
 
 /// Whether a command runs one of the known test commands, or a runner's own
 /// test script or target.
 fn runs_a_test(command: &str) -> bool {
-    TEST_COMMANDS.iter().any(|test| runs(command, test)) || runs_a_test_task(command)
+    let words = program_words(command);
+    runs_one_of(&words, &TEST_COMMANDS) || runs_a_test_task(command)
 }
 
 /// Whether `command` is a known runner running a task that names tests
@@ -455,14 +464,12 @@ fn runs_a_test_task(command: &str) -> bool {
 
 /// Whether a command runs one of the known scanners.
 fn runs_a_scanner(command: &str) -> bool {
-    SCANNER_COMMANDS
-        .iter()
-        .any(|scanner| runs(command, scanner))
+    runs_one_of(&program_words(command), &SCANNER_COMMANDS)
 }
 
 /// Whether a command runs one of the known release tools.
 fn runs_a_release_tool(command: &str) -> bool {
-    RELEASE_TOOL_COMMANDS.iter().any(|tool| runs(command, tool))
+    runs_one_of(&program_words(command), &RELEASE_TOOL_COMMANDS)
 }
 
 /// Wrapper words a command may be started THROUGH, which do not change what
@@ -483,16 +490,30 @@ const WRAPPERS: [&str; 18] = [
 /// must be a wrapper, a `VAR=value` assignment or a flag, so a path that
 /// merely NAMES a tool is not that tool running.
 fn runs(command: &str, phrase: &str) -> bool {
-    let words: Vec<String> = command
+    runs_one_of(&program_words(command), std::slice::from_ref(&phrase))
+}
+
+/// The words of `command`, each as the program it names. One command is
+/// split ONCE and asked about every known phrase, instead of being split
+/// again for each of forty (found in review, 2026-12-29). PURE.
+fn program_words(command: &str) -> Vec<String> {
+    command
         .split_whitespace()
         .map(|word| base_name(word).to_lowercase())
-        .collect();
-    let wanted: Vec<String> = phrase.split_whitespace().map(str::to_lowercase).collect();
-    if wanted.is_empty() || words.len() < wanted.len() {
-        return false;
-    }
-    (0..=words.len() - wanted.len()).any(|at| {
-        words[at..at + wanted.len()] == wanted[..] && stands_before_a_program(&words[..at])
+        .collect()
+}
+
+/// Whether the command these `words` are of runs any of `phrases`, each
+/// matched as whole words standing where a program stands. PURE.
+fn runs_one_of(words: &[String], phrases: &[&str]) -> bool {
+    phrases.iter().any(|phrase| {
+        let wanted: Vec<String> = phrase.split_whitespace().map(str::to_lowercase).collect();
+        if wanted.is_empty() || words.len() < wanted.len() {
+            return false;
+        }
+        (0..=words.len() - wanted.len()).any(|at| {
+            words[at..at + wanted.len()] == wanted[..] && stands_before_a_program(&words[..at])
+        })
     })
 }
 
@@ -552,6 +573,143 @@ mod tests {
     );
     rule_of!(detect_reproducible_builds_for, detect_reproducible_builds);
     rule_of!(detect_semantic_versioning_for, detect_semantic_versioning);
+    /// ADR-015 D2: continuous-integration needs BOTH halves — a trigger that
+    /// fires on every change AND a step that runs tests. Either half alone
+    /// says nothing.
+    #[test]
+    fn continuous_integration_needs_the_trigger_and_the_test_command() {
+        let workflow = |triggers: &str, run: &str| {
+            format!("on: {triggers}\njobs:\n  a:\n    steps:\n      - run: {run}\n")
+        };
+        assert!(detect_continuous_integration_for(&facts_with(
+            &[(".github/workflows/ci.yml", &workflow("push", "cargo test"))],
+            &[]
+        ))
+        .is_some());
+        assert_eq!(
+            detect_continuous_integration_for(&facts_with(
+                &[(".github/workflows/ci.yml", &workflow("push", "cargo build"))],
+                &[]
+            )),
+            None,
+            "a workflow on every change that runs no test proves nothing"
+        );
+        assert_eq!(
+            detect_continuous_integration_for(&facts_with(
+                &[(
+                    ".github/workflows/nightly.yml",
+                    &workflow("schedule", "cargo test")
+                )],
+                &[]
+            )),
+            None,
+            "tests run nightly are not tests run on every change"
+        );
+        // A job that IS a call to a reusable workflow of this same repo
+        // counts; a call to a workflow this scan did not read does not.
+        let caller = "on: push\njobs:\n  a:\n    uses: ./.github/workflows/tests.yml\n";
+        assert!(detect_continuous_integration_for(&facts_with(
+            &[
+                (".github/workflows/ci.yml", caller),
+                (
+                    ".github/workflows/tests.yml",
+                    &workflow("workflow_call", "cargo test")
+                ),
+            ],
+            &[]
+        ))
+        .is_some());
+        assert_eq!(
+            detect_continuous_integration_for(&facts_with(
+                &[(".github/workflows/ci.yml", caller)],
+                &[]
+            )),
+            None,
+            "a called workflow nobody read may run anything"
+        );
+    }
+
+    /// ADR-015 D2 (reproducible-builds): the build must fix its timestamps or
+    /// COMPARE two builds. A workflow that does neither is silent.
+    #[test]
+    fn reproducible_builds_needs_the_timestamp_or_the_comparison() {
+        assert_eq!(
+            detect_reproducible_builds_for(&facts_with(
+                &[(
+                    ".github/workflows/ci.yml",
+                    "on: push\njobs:\n  a:\n    steps:\n      - run: cargo build --locked\n"
+                )],
+                &[]
+            )),
+            None,
+            "a locked build is a pinned input, not a reproduced output"
+        );
+        for proof in [
+            "on: push\nenv:\n  SOURCE_DATE_EPOCH: '0'\njobs:\n  a:\n    steps:\n      - run: make\n",
+            "on: push\njobs:\n  a:\n    steps:\n      - run: diffoscope a b\n",
+        ] {
+            assert!(
+                detect_reproducible_builds_for(&facts_with(
+                    &[(".github/workflows/ci.yml", proof)],
+                    &[]
+                ))
+                .is_some(),
+                "{proof}"
+            );
+        }
+    }
+
+    /// ADR-015 D2: a release tool must RUN; a file that merely names one does
+    /// not release anything.
+    #[test]
+    fn a_release_tool_counts_only_where_it_runs() {
+        for releases in [
+            "npx semantic-release",
+            "changeset publish",
+            "release-please",
+        ] {
+            assert!(runs_a_release_tool(releases), "{releases}");
+        }
+        for names_one in [
+            "cat release-please-config.json",
+            "echo semantic-release",
+            "ls changeset",
+        ] {
+            assert!(!runs_a_release_tool(names_one), "{names_one}");
+        }
+    }
+
+    /// ADR-015 D2: with the tags in hand the promise may be a sentence, a
+    /// release tool's own configuration, or the tool running in a workflow —
+    /// and the inference names the file a reader can open (I-SCR-4).
+    #[test]
+    fn the_promise_may_be_written_configured_or_run() {
+        let three = ["v1.0.0", "v1.1.0", "v1.2.0"];
+        let promise = "# estuary\n\nThis project follows Semantic Versioning.\n";
+        for (files, named) in [
+            (vec![("README.md", promise)], "README.md"),
+            (
+                vec![(".releaserc.yaml", "branches: [main]\n")],
+                ".releaserc.yaml",
+            ),
+            (
+                vec![(
+                    ".github/workflows/release.yml",
+                    "on: push\njobs:\n  a:\n    steps:\n      - uses: googleapis/release-please-action@v4\n",
+                )],
+                ".github/workflows/release.yml",
+            ),
+        ] {
+            let signal = detect_semantic_versioning_for(&facts_with(&files, &three))
+                .unwrap_or_else(|| panic!("{named} promises the policy"));
+            assert!(
+                signal.source_url.contains(named),
+                "the evidence names {named}, not {}",
+                signal.source_url
+            );
+        }
+    }
+
     use crate::file_contents::FileContents;
     use std::collections::BTreeMap;
 
@@ -713,8 +871,8 @@ mod tests {
         }
     }
 
-    /// A known command is matched as whole words: the word boundary is what
-    /// keeps `make test-fixtures` from passing as `make test`.
+    /// A known command is matched as whole words, and a target that prepares
+    /// a test run is not one that runs it.
     #[test]
     fn a_known_command_is_matched_as_whole_words() {
         for runs_tests in [
@@ -740,11 +898,18 @@ mod tests {
             assert!(runs_a_test(runs_tests), "{runs_tests}");
         }
         assert!(!runs_a_scanner("rmz -f /opt/hostedtoolcache/CodeQL"));
-        // A target whose NAME begins with `test` is taken at its word: there
-        // is no reading of `make test-fixtures` that tells a reader whether
-        // it runs the suite or builds its inputs, and a repo whose CI runs
-        // `make test-e2e` or `make test-unit` is practising CI (ADR-015 D2).
-        assert!(runs_a_test("make test-fixtures"));
+        // A target that PREPARES a test run does not run it: `make
+        // test-fixtures` builds what the tests read (ADR-015 D2).
+        for prepares in [
+            "make test-fixtures",
+            "make test-data",
+            "make test-deps",
+            "make test-setup",
+            "npm run test-build",
+            "make test-clean",
+        ] {
+            assert!(!runs_a_test(prepares), "{prepares}");
+        }
         for runs_nothing in [
             "cargo build --tests",
             "cp pytest.ini /tmp",

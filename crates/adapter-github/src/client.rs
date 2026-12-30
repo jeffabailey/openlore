@@ -2035,6 +2035,124 @@ mod tests {
         );
     }
 
+    /// ADR-015 D3: a blob counts as read only when GitHub served its whole
+    /// text as text within the per-file limit. Each condition alone is
+    /// enough to leave it unread, and an unread wanted file cuts the scan
+    /// short.
+    #[test]
+    fn each_thing_wrong_with_a_blob_leaves_it_unread() {
+        let asked = [("f0".to_string(), "README.md".to_string())];
+        let answer = |blob: serde_json::Value| {
+            read_contents(
+                &serde_json::json!({ "data": { "repository": { "f0": blob } } }),
+                &asked,
+                false,
+            )
+        };
+        let read = |text: &str| {
+            let mut files = std::collections::BTreeMap::new();
+            files.insert("README.md".to_string(), text.to_string());
+            Ok(ContentsAnswer::Read {
+                files,
+                cut_short: false,
+            })
+        };
+        let unread = Ok(ContentsAnswer::Read {
+            files: std::collections::BTreeMap::new(),
+            cut_short: true,
+        });
+        assert_eq!(
+            answer(serde_json::json!({
+                "text": "# estuary\n", "isTruncated": false, "isBinary": false, "byteSize": 10
+            })),
+            read("# estuary\n"),
+            "a whole small text file is evidence"
+        );
+        for (wrong, blob) in [
+            (
+                "GitHub cut the text short",
+                serde_json::json!({ "text": "# e", "isTruncated": true, "isBinary": false, "byteSize": 3 }),
+            ),
+            (
+                "the file is binary",
+                serde_json::json!({ "text": "# e", "isTruncated": false, "isBinary": true, "byteSize": 3 }),
+            ),
+            (
+                "the file is over the per-file limit",
+                serde_json::json!({ "text": "# e", "isTruncated": false, "isBinary": false, "byteSize": MAX_FILE_BYTES + 1 }),
+            ),
+            (
+                "no text came back at all",
+                serde_json::json!({ "isTruncated": false, "isBinary": false, "byteSize": 3 }),
+            ),
+        ] {
+            assert_eq!(answer(blob), unread, "{wrong}");
+        }
+    }
+
+    /// ADR-015 D3: an answer carrying more text than one read may hold is not
+    /// the answer to this read — the sizes the list gave kept it under the
+    /// ceiling — so none of it is held. At exactly the ceiling it is.
+    #[test]
+    fn an_answer_over_the_total_ceiling_is_not_held() {
+        let blob = |bytes: u64| {
+            serde_json::json!({
+                "text": "x".repeat(10),
+                "isTruncated": false,
+                "isBinary": false,
+                "byteSize": bytes,
+            })
+        };
+        let whole = MAX_TOTAL_BYTES / 10;
+        let asked: Vec<(String, String)> = (0..10)
+            .map(|n| (format!("f{n}"), format!("w{n}.yml")))
+            .collect();
+        let answer = |each: u64| {
+            let mut repository = serde_json::Map::new();
+            for (alias, _) in &asked {
+                repository.insert(alias.clone(), blob(each));
+            }
+            read_contents(
+                &serde_json::json!({ "data": { "repository": repository } }),
+                &asked,
+                false,
+            )
+        };
+        let Ok(ContentsAnswer::Read { files, cut_short }) = answer(whole) else {
+            panic!("an answer of exactly the ceiling is read");
+        };
+        assert_eq!((files.len(), cut_short), (10, false));
+        assert_eq!(
+            answer(whole + 1),
+            Ok(ContentsAnswer::Read {
+                files: std::collections::BTreeMap::new(),
+                cut_short: true,
+            }),
+            "one byte over the ceiling and nothing is held"
+        );
+    }
+
+    /// ADR-015 D3: a workflow is a file in the workflow folder WITH a
+    /// workflow extension. A file in that folder with another extension, and
+    /// a workflow-named file elsewhere, are not asked for as workflows.
+    #[test]
+    fn a_workflow_is_asked_for_by_its_folder_and_its_extension() {
+        let wanted = wanted_paths(
+            &tree_of(&[
+                (".github/workflows/ci.yml", 10),
+                (".github/workflows/README.md", 10),
+                (".github/actions/test/action.yml", 10),
+                ("ci.yml", 10),
+            ])
+            .wanted,
+        );
+        assert_eq!(
+            wanted.asked,
+            vec![".github/workflows/ci.yml".to_string()],
+            "only the workflow in the workflow folder is read"
+        );
+    }
+
     /// ADR-015 D3: GitHub answering nothing about the repo is a read that did
     /// not happen, and a listed file whose blob comes back empty is a read cut
     /// short — the paths were listed at the very version asked for, so the

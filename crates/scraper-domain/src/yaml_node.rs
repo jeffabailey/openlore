@@ -159,6 +159,44 @@ fn resolved_key(key: &str) -> Option<Key> {
 
 #[cfg(test)]
 mod tests {
+    /// ADR-015 D3: a file nested deeper than the reader walks is read as
+    /// nothing at all, so no walk of it can run away.
+    #[test]
+    fn a_file_nested_past_the_limit_is_read_as_nothing() {
+        let deep = |levels: usize| {
+            let mut text = String::from("a: 1\n");
+            for _ in 0..levels {
+                text = format!(
+                    "k:\n{}",
+                    text.lines()
+                        .map(|line| format!("  {line}\n"))
+                        .collect::<String>()
+                );
+            }
+            text
+        };
+        assert!(Node::parse(&deep(MAX_DEPTH - 2)).is_some());
+        assert!(
+            Node::parse(&deep(MAX_DEPTH + 2)).is_none(),
+            "past the limit the file is not read"
+        );
+    }
+
+    /// YAML 1.1 resolves `off:` and `no:` to booleans, the same trap as
+    /// `on:`. A workflow that writes them is read by the name it wrote.
+    #[test]
+    fn a_key_yaml_reads_as_a_boolean_is_found_by_its_name() {
+        let node = Node::parse("on: push\noff: never\nno: nothing\n").expect("a mapping");
+        for key in ["on", "off", "no"] {
+            assert!(node.at(key).is_some(), "{key} was written and must be read");
+        }
+        assert_eq!(node.at("maybe"), None, "a key nobody wrote is not there");
+        // Every spelling YAML reads as `true` names the same entry, so `yes`
+        // finds what `on:` holds. No rule asks for a name a workflow cannot
+        // have, so this costs nothing.
+        assert_eq!(node.at("yes"), node.at("on"));
+    }
+
     use super::*;
 
     /// ADR-015 D3: `on:` is a YAML 1.1 boolean key, and a reader that misses

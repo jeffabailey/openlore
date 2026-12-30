@@ -17,22 +17,37 @@ pub const RELEASES_WANTED: usize = 3;
 /// `v1.0.0-rc.1` is not three numbers, which is the point: a pre-release is
 /// not a release.
 pub fn is_released_version(tag: &str) -> bool {
-    let version = tag.trim().rsplit('@').next().unwrap_or("").trim();
-    let digits = version.strip_prefix(['v', 'V']).unwrap_or(version);
-    let parts: Vec<&str> = digits.split('.').collect();
+    let version = version_of(tag);
+    let parts: Vec<&str> = version.split('.').map(str::trim).collect();
     parts.len() == 3
         && parts
             .iter()
             .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
 }
 
+/// The version `tag` names, without the package it belongs to and without the
+/// `v` a repo may write before it: the ONE spelling two tags of the same
+/// release share (ADR-015 D2). PURE + total.
+fn version_of(tag: &str) -> String {
+    let named = tag.trim().rsplit('@').next().unwrap_or("").trim();
+    named
+        .strip_prefix(['v', 'V'])
+        .unwrap_or(named)
+        .trim()
+        .to_string()
+}
+
 /// Whether the published `tags` are enough to show that releases are versioned
 /// (ADR-015 D2): [`RELEASES_WANTED`] or more distinct released versions.
 pub fn releases_are_versioned(tags: &[String]) -> bool {
-    let mut released: Vec<&str> = tags
+    let mut released: Vec<String> = tags
         .iter()
         .map(|tag| tag.trim())
         .filter(|tag| is_released_version(tag))
+        // `v1.0.0` and `1.0.0` are the same release written twice, and a repo
+        // that tags both has published ONE version, not two (found in review,
+        // 2026-12-29).
+        .map(version_of)
         .collect();
     released.sort_unstable();
     released.dedup();
@@ -41,6 +56,19 @@ pub fn releases_are_versioned(tags: &[String]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// ADR-015 D2: `v1.0.0` and `1.0.0` are one release written twice, so a
+    /// repo that tags both ways has not published three versions.
+    #[test]
+    fn a_release_written_twice_counts_once() {
+        let spelled = ["v1.0.0", "1.0.0", "core@1.0.0", "V1.0.0"].map(String::from);
+        assert!(
+            !releases_are_versioned(&spelled),
+            "four spellings of one release are one release"
+        );
+        let three = ["v1.0.0", "1.1.0", "core@1.2.0"].map(String::from);
+        assert!(releases_are_versioned(&three));
+    }
+
     use super::*;
 
     /// ADR-015 D2: `1.2.3`, `v1.2.3` and `core@1.2.3` are releases; a

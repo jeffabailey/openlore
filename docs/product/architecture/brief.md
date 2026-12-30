@@ -1062,7 +1062,7 @@ production + 1 test-support + 1 xtask = 21 workspace members.**
 - **Binding rules:**
   - The handler takes `RepoPagePorts`: no `App`, no `review_ports` type, no PDS write port (I-BRA-1, I-BRA-5).
   - Inferences are labelled "Nobody has claimed these", name no author, show no confidence, and never merge with claims.
-  - At most 100 public scans an hour and 14 GitHub requests a scan, apart from signed-in allowances. The 300-request floor applies only until GitHub's `reset_at`.
+  - At most 100 public scans an hour and 15 GitHub requests a scan, apart from signed-in allowances. The 300-request floor applies only until GitHub's `reset_at`.
   - A failure is named. It never shows as "not found" or "none inferred".
 - **Driving port and substrate:** `openlore-review-app` over HTTP with `ReviewWorld` and `FakeGithubAccounts`; `tests/acceptance/review_app_repo_page.rs`; `cargo nextest run` in `local-dev`; feature share <= 20 s, no derogation.
 - **Formal verification:** `docs/architecture/models/public_repo_page.qnt` + `.receipts.txt`. Runtime status: `DESIGNED_NOT_BUILT`.

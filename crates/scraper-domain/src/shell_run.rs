@@ -147,6 +147,32 @@ fn is_assignment(word: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// ADR-015 D3: every separator a shell runs commands apart with splits
+    /// them here too — a test command after any of them still runs.
+    #[test]
+    fn each_separator_starts_a_new_command() {
+        for script in [
+            "cargo build && cargo test",
+            "cargo build || cargo test",
+            "cargo build ; cargo test",
+            "cargo build | cargo test",
+            "cargo build\ncargo test",
+            "cargo build \\\n  && cargo test",
+        ] {
+            assert!(
+                commands_of(script)
+                    .iter()
+                    .any(|command| command == "cargo test"),
+                "{script:?}"
+            );
+        }
+        assert_eq!(
+            commands_of("echo cargo test"),
+            Vec::<String>::new(),
+            "what a script PRINTS is not what it runs"
+        );
+    }
+
     use super::*;
 
     /// ADR-015 D3: the shell's own separators end a command — `&&`, `||`, `;`,
