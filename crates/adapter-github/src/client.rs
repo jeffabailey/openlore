@@ -246,21 +246,64 @@ pub fn parse_repo_facts(body: &serde_json::Value) -> scraper_domain::RepoFacts {
 /// GitHub's own documented limit, so a list GitHub serves whole is read whole.
 pub const GIT_TREE_DECODED_LIMIT: usize = 100_000;
 
-/// Parse a `GET /repos/{o}/{r}/git/trees/{ref}?recursive=1` 200 body into
-/// `Some((paths, truncated))`, or `None` when the body carries no `"tree"` array (ADR-093). PURE.
+/// One file the tree lists: the path the repo committed and the size of its
+/// blob. The size is what keeps a contents read inside its limits without
+/// asking for the file first (ADR-015 D3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeFile {
+    pub path: String,
+    pub size: u64,
+}
+
+/// What `GET /repos/{o}/{r}/git/trees/{ref}?recursive=1` listed (ADR-093).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct GitTree {
+    /// Every path listed, in the order GitHub served them.
+    pub paths: Vec<String>,
+    /// Whether the list was cut short by GitHub or by this reader.
+    pub truncated: bool,
+    /// The version this list answered for. Contents are read from exactly
+    /// this version, so the text a rule reads is the text the list named
+    /// (ADR-015 D3).
+    pub sha: Option<String>,
+    /// The wanted files with their sizes, gathered in the SAME pass as the
+    /// paths: choosing what to read must never walk 100,000 paths again
+    /// (found in review, 2026-12-29).
+    pub wanted: Vec<TreeFile>,
+}
+
+/// Parse a `GET /repos/{o}/{r}/git/trees/{ref}?recursive=1` 200 body, or
+/// `None` when the body carries no `"tree"` array (ADR-093). PURE + total.
 ///
 /// `truncated` is true when GitHub cut the list short OR this reader did: a
 /// path neither served nor decoded proves nothing, so a capped read must never
 /// count as complete (ADR-015 D3/D4).
-pub fn parse_git_tree(body: &serde_json::Value) -> Option<(Vec<String>, bool)> {
+pub fn parse_git_tree(body: &serde_json::Value) -> Option<GitTree> {
     let entries = body.get("tree")?.as_array()?;
     let truncated = flag(body, "truncated") || entries.len() > GIT_TREE_DECODED_LIMIT;
-    let paths = entries
-        .iter()
-        .take(GIT_TREE_DECODED_LIMIT)
-        .filter_map(|e| text(e, "path"))
-        .collect();
-    Some((paths, truncated))
+    let mut paths = Vec::with_capacity(entries.len().min(GIT_TREE_DECODED_LIMIT));
+    let mut wanted = Vec::new();
+    for entry in entries.iter().take(GIT_TREE_DECODED_LIMIT) {
+        let Some(path) = text(entry, "path") else {
+            continue;
+        };
+        if scraper_domain::wanted_files::is_a_wanted_file(&path) {
+            wanted.push(TreeFile {
+                size: entry
+                    .get("size")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(0),
+                path: path.clone(),
+            });
+        }
+        paths.push(path);
+    }
+    Some(GitTree {
+        paths,
+        truncated,
+        sha: text(body, "sha"),
+        wanted,
+    })
 }
 
 /// Parse a `GET /repos/{o}/{r}/languages` 200 body (`{"Rust": 12000, ...}`)
@@ -293,100 +336,72 @@ pub struct WantedFiles {
     pub skipped: usize,
 }
 
-/// Workflows one contents read takes, in path order (ADR-015 D3).
-pub const MAX_WORKFLOWS_READ: usize = 16;
+/// Workflows one contents read takes, in path order, and other files it takes,
+/// in the order [`scraper_domain::wanted_files::root_file_rank`] prefers
+/// (ADR-015 D3): at most sixteen of each.
+pub const MAX_FILES_READ: usize = 16;
 
 /// Bytes one file may hold and still be read (ADR-015 D3). A file of EXACTLY
 /// this size is read; only a file OVER a limit is not.
 pub const MAX_FILE_BYTES: u64 = 100_000;
 
-/// Bytes one contents read may hold in total (ADR-015 D3). The production
+/// Bytes one contents read may ask for in total (ADR-015 D3). The production
 /// container is small and two scans run at once, so this ceiling is what keeps
-/// a repo of enormous workflows from being held in memory.
+/// a repo of enormous workflows from being asked for at all: the tree gives
+/// each file's size, so the read stops here and the rest is skipped.
 pub const MAX_TOTAL_BYTES: u64 = 1_000_000;
-
-/// Where GitHub Actions keeps a repo's workflows.
-const WORKFLOW_FOLDER: &str = ".github/workflows/";
-
-/// The root manifests a content rule reads (ADR-015 D3), matched by name
-/// whatever the letter case: a repo may commit `cargo.toml` as readily as
-/// `Cargo.toml`, and the compiler settings decide a rule either way.
-const WANTED_MANIFESTS: [&str; 4] = [
-    "tsconfig.json",
-    "package.json",
-    "cargo.toml",
-    "pyproject.toml",
-];
-
-/// The root documents that may carry a project's SemVer promise (ADR-015 D2),
-/// matched by STEM: these names are written in every case, and with any of the
-/// extensions below or none at all.
-const WANTED_DOCUMENT_STEMS: [&str; 4] = ["readme", "contributing", "architecture", "changelog"];
-
-/// The extensions a root document is written with. The empty one is a file
-/// with no extension at all (`README`).
-const DOCUMENT_EXTENSIONS: [&str; 6] = ["", "md", "markdown", "rst", "adoc", "txt"];
-
-/// A release tool's own configuration: committing it is how a repo says the
-/// tool releases it (ADR-015 D2). Matched by path, whatever the letter case.
-const WANTED_RELEASE_CONFIGS: [&str; 5] = [
-    ".changeset/config.json",
-    "release-please-config.json",
-    ".release-please-manifest.json",
-    ".releaserc",
-    ".releaserc.json",
-];
-
-/// Whether a path is a root file a content rule reads, by the name it was
-/// committed with (ADR-015 D3). PURE.
-fn is_a_wanted_root_file(path: &str) -> bool {
-    let lowercase = path.to_lowercase();
-    if WANTED_RELEASE_CONFIGS.contains(&lowercase.as_str()) {
-        return true;
-    }
-    if path.contains('/') {
-        return false;
-    }
-    if WANTED_MANIFESTS.contains(&lowercase.as_str()) {
-        return true;
-    }
-    let (stem, extension) = lowercase
-        .split_once('.')
-        .map_or((lowercase.as_str(), ""), |(stem, extension)| {
-            (stem, extension)
-        });
-    WANTED_DOCUMENT_STEMS.contains(&stem) && DOCUMENT_EXTENSIONS.contains(&extension)
-}
 
 /// Choose the files to read from the file list GitHub already served
 /// (ADR-015 D3). PURE + total.
 ///
-/// The query is built from paths the TREE lists, never from a guess: a path
+/// The query is built from files the TREE listed, never from a guess: a path
 /// that is not there is not asked for, and a tree that lists none of these
-/// means no request is made at all and nothing is missing.
-pub fn wanted_paths(tree_paths: &[String]) -> WantedFiles {
-    let mut workflows: Vec<&str> = tree_paths
-        .iter()
-        .map(String::as_str)
-        .filter(|path| {
-            let lowercase = path.to_lowercase();
-            lowercase.starts_with(WORKFLOW_FOLDER)
-                && (lowercase.ends_with(".yml") || lowercase.ends_with(".yaml"))
-        })
-        .collect();
-    workflows.sort_unstable();
-    workflows.dedup();
-    let skipped = workflows.len().saturating_sub(MAX_WORKFLOWS_READ);
-    let mut asked: Vec<String> = workflows
-        .into_iter()
-        .take(MAX_WORKFLOWS_READ)
-        .map(str::to_string)
-        .collect();
-    // Asked for exactly as the tree listed them, so the query names the file
-    // the repo really committed.
-    for path in tree_paths {
-        if is_a_wanted_root_file(path) && !asked.contains(path) {
-            asked.push(path.clone());
+/// means no request is made at all and nothing is missing. The limits are
+/// applied here, on sizes the tree already gave, so a file over
+/// [`MAX_FILE_BYTES`] is never asked for and a read never grows past
+/// [`MAX_TOTAL_BYTES`].
+///
+/// Every file the limits leave out is `skipped`: a file nobody asked for is a
+/// file nobody read, which is `ContentsCutShort` like any other.
+pub fn wanted_paths(wanted: &[TreeFile]) -> WantedFiles {
+    let mut workflows: Vec<&TreeFile> = Vec::new();
+    let mut root_files: Vec<&TreeFile> = Vec::new();
+    for file in wanted {
+        if scraper_domain::is_a_workflow_path(&file.path) {
+            workflows.push(file);
+        } else {
+            root_files.push(file);
+        }
+    }
+    workflows.sort_unstable_by(|left, right| left.path.cmp(&right.path));
+    // The plain name a project almost always commits is read first, so a repo
+    // with more wanted files than one read takes is read the same way every
+    // time (ADR-015 D3).
+    root_files.sort_unstable_by_key(|file| {
+        (
+            scraper_domain::wanted_files::root_file_rank(&file.path),
+            file.path.to_lowercase(),
+        )
+    });
+    let mut asked: Vec<String> = Vec::new();
+    let mut skipped = 0;
+    let mut total: u64 = 0;
+    for group in [&workflows, &root_files] {
+        let mut taken = 0;
+        for file in group.iter() {
+            // A file over the per-file limit, one past the count the read
+            // takes, or one that would carry the read past its ceiling, is
+            // left out — and said to be left out.
+            if file.size > MAX_FILE_BYTES
+                || taken == MAX_FILES_READ
+                || total + file.size > MAX_TOTAL_BYTES
+            {
+                skipped += 1;
+                continue;
+            }
+            total += file.size;
+            taken += 1;
+            asked.push(file.path.clone());
         }
     }
     WantedFiles { asked, skipped }
@@ -471,8 +486,8 @@ pub enum ContentsAnswer {
 /// `asked` pairs each alias with the path it stands for. The answer is read
 /// as a whole: a file GitHub marks truncated or binary, or one over
 /// [`MAX_FILE_BYTES`], is not evidence, and an answer whose files hold more
-/// than [`MAX_TOTAL_BYTES`] together is over the read's own ceiling, so none
-/// of it is held. `Err(())` means the repo answered PRIVATE — the caller
+/// together than the read asked for is not the answer to this read, so none of
+/// it is held. `Err(())` means the repo answered PRIVATE — the caller
 /// refuses it as `NotPublic` (I-SCR-2).
 #[allow(clippy::result_unit_err)]
 pub fn read_contents(
@@ -480,7 +495,10 @@ pub fn read_contents(
     asked: &[(String, String)],
     already_cut_short: bool,
 ) -> Result<ContentsAnswer, ()> {
-    let Some(repository) = body.get("data").and_then(|data| data.get("repository")) else {
+    let repository = body.get("data").and_then(|data| data.get("repository"));
+    // `{"data":{"repository":null}}` is GitHub answering nothing about the
+    // repo: nothing was read, and nothing may be concluded (ADR-015 D3).
+    let Some(repository) = repository.filter(|answer| !answer.is_null()) else {
         return Ok(ContentsAnswer::NotRead);
     };
     if flag(repository, "isPrivate") {
@@ -503,8 +521,11 @@ pub fn read_contents(
             cut_short = true;
             continue;
         };
-        // A path the repo does not hold is `null`: not a file left unread.
+        // Every asked path was listed by the tree at the very version asked
+        // for, so a `null` blob is GitHub not answering for a file that is
+        // there: the read is partial, never "the repo does not hold it".
         if blob.is_null() {
+            cut_short = true;
             continue;
         }
         let bytes = blob
@@ -523,8 +544,9 @@ pub fn read_contents(
         }
     }
     if total > MAX_TOTAL_BYTES {
-        // Over the read's ceiling: nothing is held, and the reader is told
-        // that files were left unread (ADR-015 D3).
+        // The sizes the tree gave kept the read inside its ceiling, so a total
+        // over it means the answer was not the files that were asked for:
+        // nothing is held and the reader is told files were left unread.
         return Ok(ContentsAnswer::Read {
             files: std::collections::BTreeMap::new(),
             cut_short: true,
@@ -1799,13 +1821,13 @@ mod tests {
 
     #[test]
     fn expanded_github_parsers_handle_valid_truncated_and_malformed_shapes() {
-        let (paths, truncated) = parse_git_tree(&serde_json::json!({
+        let tree = parse_git_tree(&serde_json::json!({
             "truncated": true,
             "tree": [{"path": "flake.nix"}, {"path": "SECURITY.md"}, {"other": 1}]
         }))
         .expect("valid git tree");
-        assert!(truncated);
-        assert_eq!(paths, vec!["flake.nix", "SECURITY.md"]);
+        assert!(tree.truncated);
+        assert_eq!(tree.paths, vec!["flake.nix", "SECURITY.md"]);
         assert!(parse_git_tree(&serde_json::json!({"full_name": "o/r"})).is_none());
 
         let langs =
@@ -1848,58 +1870,192 @@ mod tests {
                 .collect();
             serde_json::json!({ "tree": tree, "truncated": false })
         };
-        let (paths, truncated) = parse_git_tree(&listing(GIT_TREE_DECODED_LIMIT)).expect("a tree");
-        assert_eq!((paths.len(), truncated), (GIT_TREE_DECODED_LIMIT, false));
-        let (paths, truncated) =
-            parse_git_tree(&listing(GIT_TREE_DECODED_LIMIT + 1)).expect("a tree");
-        assert_eq!((paths.len(), truncated), (GIT_TREE_DECODED_LIMIT, true));
+        let tree = parse_git_tree(&listing(GIT_TREE_DECODED_LIMIT)).expect("a tree");
+        assert_eq!(
+            (tree.paths.len(), tree.truncated),
+            (GIT_TREE_DECODED_LIMIT, false)
+        );
+        let tree = parse_git_tree(&listing(GIT_TREE_DECODED_LIMIT + 1)).expect("a tree");
+        assert_eq!(
+            (tree.paths.len(), tree.truncated),
+            (GIT_TREE_DECODED_LIMIT, true)
+        );
     }
 
     /// ADR-015 D3: only a whole file list WITH counted languages is complete.
+    /// The tree GitHub would serve for `files`, each with the size it gives.
+    fn tree_of(files: &[(&str, u64)]) -> GitTree {
+        let entries: Vec<_> = files
+            .iter()
+            .map(|(path, size)| serde_json::json!({ "path": path, "size": size }))
+            .collect();
+        parse_git_tree(&serde_json::json!({
+            "sha": "9ab0c1d",
+            "truncated": false,
+            "tree": entries,
+        }))
+        .expect("a tree")
+    }
+
     /// ADR-015 D3: the root files a content rule reads are found by the name
     /// the repo committed — whatever its letter case, and with the extensions
-    /// a document is written with, or none at all.
+    /// a document is written with, or none at all. The plain name a project
+    /// almost always commits is asked for first.
     #[test]
     fn the_root_files_are_found_whatever_case_and_extension_they_carry() {
-        let listed: Vec<String> = [
-            ".github/workflows/ci.yml",
-            ".github/workflows/Release.YAML",
-            "readme.rst",
-            "CONTRIBUTING",
-            "Changelog.txt",
-            "ARCHITECTURE.adoc",
-            "cargo.toml",
-            "tsconfig.json",
-            ".changeset/config.json",
-            // Not root files a rule reads.
-            "docs/README.md",
-            "README.png",
-            "src/main.rs",
-            "architecture.drawio",
-        ]
-        .map(String::from)
-        .to_vec();
+        let tree = tree_of(&[
+            (".github/workflows/ci.yml", 400),
+            (".github/workflows/Release.YAML", 400),
+            ("readme.rst", 400),
+            ("CONTRIBUTING", 400),
+            ("Changelog.txt", 400),
+            ("ARCHITECTURE.adoc", 400),
+            ("cargo.toml", 400),
+            ("tsconfig.json", 400),
+            (".changeset/config.json", 400),
+            (".releaserc.yaml", 400),
+            ("release.config.js", 400),
+            // Not files a rule reads.
+            ("docs/README.md", 400),
+            ("README.png", 400),
+            ("src/main.rs", 400),
+            ("architecture.drawio", 400),
+        ]);
 
-        let wanted = wanted_paths(&listed);
+        let wanted = wanted_paths(&tree.wanted);
 
         assert_eq!(
             wanted.asked,
             vec![
                 ".github/workflows/Release.YAML".to_string(),
                 ".github/workflows/ci.yml".to_string(),
-                "readme.rst".to_string(),
-                "CONTRIBUTING".to_string(),
-                "Changelog.txt".to_string(),
-                "ARCHITECTURE.adoc".to_string(),
                 "cargo.toml".to_string(),
                 "tsconfig.json".to_string(),
                 ".changeset/config.json".to_string(),
+                ".releaserc.yaml".to_string(),
+                "release.config.js".to_string(),
+                "ARCHITECTURE.adoc".to_string(),
+                "readme.rst".to_string(),
+                "Changelog.txt".to_string(),
+                "CONTRIBUTING".to_string(),
             ],
-            "the workflows come first, in the path order the count limit is \
-             applied in, then every root file in the order GitHub listed it, \
-             each asked for exactly as it was committed"
+            "the workflows come first in path order, then the root files in \
+             the order a reader would prefer them, each asked for exactly as \
+             it was committed"
         );
         assert_eq!(wanted.skipped, 0);
+        assert_eq!(
+            tree.sha.as_deref(),
+            Some("9ab0c1d"),
+            "the version the list answered for is what the contents are read \
+             from"
+        );
+    }
+
+    /// ADR-015 D3: at most sixteen workflows AND at most sixteen other files.
+    /// What the count leaves out is said to be left out, so the page tells the
+    /// reader the scan did not read everything.
+    #[test]
+    fn at_most_sixteen_of_each_kind_are_asked_for_and_the_rest_are_skipped() {
+        let mut files: Vec<(String, u64)> = Vec::new();
+        for n in 0..20 {
+            files.push((format!(".github/workflows/w{n:02}.yml"), 100));
+        }
+        for stem in ["readme", "contributing", "changelog", "architecture"] {
+            for extension in ["", "md", "markdown", "rst", "adoc", "txt"] {
+                let dot = if extension.is_empty() { "" } else { "." };
+                files.push((format!("{stem}{dot}{extension}"), 100));
+            }
+        }
+        let listed: Vec<(&str, u64)> = files
+            .iter()
+            .map(|(path, size)| (path.as_str(), *size))
+            .collect();
+
+        let wanted = wanted_paths(&tree_of(&listed).wanted);
+
+        let workflows = wanted
+            .asked
+            .iter()
+            .filter(|path| scraper_domain::is_a_workflow_path(path))
+            .count();
+        assert_eq!(
+            (workflows, wanted.asked.len() - workflows),
+            (MAX_FILES_READ, MAX_FILES_READ),
+            "sixteen workflows and sixteen other files"
+        );
+        assert_eq!(
+            wanted.skipped,
+            (20 - MAX_FILES_READ) + (24 - MAX_FILES_READ),
+            "every wanted file the count left out is counted as skipped"
+        );
+        assert!(
+            wanted.asked.contains(&"readme.md".to_string()),
+            "the plain name is among the sixteen that were read"
+        );
+    }
+
+    /// ADR-015 D3: the tree gives each file's size, so a file over the limit
+    /// is not asked for at all, and the read stops at its total ceiling
+    /// instead of holding more than it may.
+    #[test]
+    fn a_file_over_a_limit_is_never_asked_for() {
+        let big = wanted_paths(
+            &tree_of(&[
+                (".github/workflows/huge.yml", MAX_FILE_BYTES + 1),
+                (".github/workflows/ci.yml", MAX_FILE_BYTES),
+            ])
+            .wanted,
+        );
+        assert_eq!(
+            (big.asked.as_slice(), big.skipped),
+            ([".github/workflows/ci.yml".to_string()].as_slice(), 1),
+            "a file of exactly the per-file limit is read; one byte more is \
+             skipped, never asked for"
+        );
+
+        let many: Vec<(String, u64)> = (0..12)
+            .map(|n| (format!(".github/workflows/w{n:02}.yml"), 90_000))
+            .collect();
+        let listed: Vec<(&str, u64)> = many
+            .iter()
+            .map(|(path, size)| (path.as_str(), *size))
+            .collect();
+        let total = wanted_paths(&tree_of(&listed).wanted);
+        assert_eq!(
+            (total.asked.len(), total.skipped),
+            (11, 1),
+            "eleven files of 90,000 bytes fit under the ceiling; the twelfth \
+             would carry the read past it and is skipped"
+        );
+    }
+
+    /// ADR-015 D3: GitHub answering nothing about the repo is a read that did
+    /// not happen, and a listed file whose blob comes back empty is a read cut
+    /// short — the paths were listed at the very version asked for, so the
+    /// file is not absent.
+    #[test]
+    fn an_answer_without_the_repo_read_nothing_and_a_missing_blob_cuts_short() {
+        let asked = [("f0".to_string(), "README.md".to_string())];
+        assert_eq!(
+            read_contents(
+                &serde_json::json!({ "data": { "repository": null } }),
+                &asked,
+                false
+            ),
+            Ok(ContentsAnswer::NotRead)
+        );
+        assert_eq!(
+            read_contents(
+                &serde_json::json!({ "data": { "repository": { "f0": null } } }),
+                &asked,
+                false
+            ),
+            Ok(ContentsAnswer::Read {
+                files: std::collections::BTreeMap::new(),
+                cut_short: true,
+            })
+        );
     }
 
     #[test]

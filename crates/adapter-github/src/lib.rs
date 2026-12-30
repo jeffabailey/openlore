@@ -332,10 +332,21 @@ impl GithubPort for GithubAdapter {
         // is a total answer, never an error.
         let tree_ref = facts.default_branch.as_deref().unwrap_or("HEAD");
         let listing = self.fetch_git_tree(owner, repo, tree_ref).await?;
-        let tree_truncated = listing.as_ref().map(|(_, truncated)| *truncated);
-        if let Some((tree_paths, truncated)) = listing {
-            facts.tree_paths = tree_paths;
-            facts.tree_truncated = truncated;
+        let tree_truncated = listing.as_ref().map(|tree| tree.truncated);
+        // The files to read and the version to read them from both come from
+        // this one answer (ADR-015 D3).
+        let mut wanted = client::WantedFiles::default();
+        let mut contents_ref = tree_ref.to_string();
+        if let Some(tree) = listing {
+            wanted = client::wanted_paths(&tree.wanted);
+            // Read from the exact version the list named, so the text a rule
+            // reads is the text that was listed. Without a `sha` the branch
+            // name is all there is.
+            if let Some(sha) = tree.sha {
+                contents_ref = sha;
+            }
+            facts.tree_paths = tree.paths;
+            facts.tree_truncated = tree.truncated;
         } else {
             facts.cargo_lock_url = self.content_exists(owner, repo, "Cargo.lock").await?;
         }
@@ -349,14 +360,16 @@ impl GithubPort for GithubAdapter {
         // What the wanted files HOLD, in ONE request (ADR-015 D3). The query
         // is built from paths the tree already listed; a tree that lists none
         // of them is asked nothing, and misses nothing.
-        let wanted = client::wanted_paths(&facts.tree_paths);
         let contents = if wanted.asked.is_empty() {
+            // Nothing to ask for. When the limits are what left the list
+            // empty, the scan still read less than the rules wanted, and the
+            // page says so (ADR-015 D3).
             client::ContentsAnswer::Read {
                 files: std::collections::BTreeMap::new(),
-                cut_short: false,
+                cut_short: wanted.skipped > 0,
             }
         } else {
-            self.fetch_file_contents(owner, repo, tree_ref, &wanted, &target)
+            self.fetch_file_contents(owner, repo, &contents_ref, &wanted, &target)
                 .await?
         };
         // The coverage is read from the answer BEFORE the text moves into the
@@ -785,7 +798,7 @@ impl GithubAdapter {
         owner: &str,
         repo: &str,
         git_ref: &str,
-    ) -> Result<Option<(Vec<String>, bool)>, GithubError> {
+    ) -> Result<Option<client::GitTree>, GithubError> {
         let url = format!(
             "{}/repos/{owner}/{repo}/git/trees/{git_ref}?recursive=1",
             self.api_base
@@ -871,7 +884,24 @@ impl GithubAdapter {
         if !response.status().is_success() {
             return Ok(client::ContentsAnswer::NotRead);
         }
-        let Ok(body) = response.json::<serde_json::Value>().await else {
+        // The answer is read through a ceiling: the body is hostile input of
+        // unknown length, the container is small, and a body past this length
+        // is not the answer to a read bounded by MAX_TOTAL_BYTES (ADR-015 D3).
+        let mut body_bytes: Vec<u8> = Vec::new();
+        let mut response = response;
+        loop {
+            match response.chunk().await {
+                Err(_) => return Ok(client::ContentsAnswer::NotRead),
+                Ok(None) => break,
+                Ok(Some(chunk)) => {
+                    if body_bytes.len() + chunk.len() > MAX_CONTENTS_BODY_BYTES {
+                        return Ok(client::ContentsAnswer::NotRead);
+                    }
+                    body_bytes.extend_from_slice(&chunk);
+                }
+            }
+        }
+        let Ok(body) = serde_json::from_slice::<serde_json::Value>(&body_bytes) else {
             return Ok(client::ContentsAnswer::NotRead);
         };
         client::read_contents(&body, &request.aliases, wanted.skipped > 0).map_err(|()| {
@@ -1010,6 +1040,12 @@ fn classify_contributors(
 }
 
 /// The named reason for an empty repository (204) — no contributors yet.
+/// Bytes one contents answer may carry and still be decoded (ADR-015 D3). The
+/// read asks for at most [`client::MAX_TOTAL_BYTES`] of file text; JSON
+/// escaping and the answer's own structure cannot plausibly quadruple that, so
+/// a body past this length is not the answer to this read.
+const MAX_CONTENTS_BODY_BYTES: usize = 4 * 1024 * 1024;
+
 const EMPTY_REPOSITORY: &str = "the repository is empty (no contributors yet)";
 
 /// The named reason for GitHub's "too large to list contributors" 403.
