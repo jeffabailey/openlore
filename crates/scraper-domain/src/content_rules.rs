@@ -343,20 +343,16 @@ fn stated(text: &str) -> String {
         };
         let inside = &from_marker[1..end];
         rest = &from_marker[end + 1..];
-        match marker {
-            // `[what a reader sees](where it goes)`: the words stay, the
-            // address does not.
-            '[' => {
-                if !is_image {
-                    out.push_str(inside);
-                }
-                if let Some(target) = rest.strip_prefix('(') {
-                    rest = target.find(')').map_or("", |end| &target[end + 1..]);
-                }
+        // `[what a reader sees](where it goes)`: the words stay, the address
+        // does not. `<https://…>` and `<img src="…">` are an address and a
+        // tag, never a sentence, so nothing of them stays.
+        if marker == '[' {
+            if !is_image {
+                out.push_str(inside);
             }
-            // `<https://…>` and `<img src="…">`: an address and a tag, never
-            // a sentence.
-            _ => {}
+            if let Some(target) = rest.strip_prefix('(') {
+                rest = target.find(')').map_or("", |end| &target[end + 1..]);
+            }
         }
     }
     out.push_str(rest);
