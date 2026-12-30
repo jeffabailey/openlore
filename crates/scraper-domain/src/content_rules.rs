@@ -679,3 +679,77 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod laws {
+    use super::*;
+    use crate::file_contents::FileContents;
+    use proptest::prelude::*;
+
+    proptest! {
+        /// ADR-015 §7 `pageIsProved`: `NotRead` fires no content rule. Over
+        /// ARBITRARY paths, tags and topics — the facts a path rule reads —
+        /// a scan that read no contents says nothing about what files hold.
+        #[test]
+        fn not_read_fires_no_content_rule(
+            tree_paths in proptest::collection::vec("[A-Za-z0-9_./-]{1,32}", 0..16),
+            tags in proptest::collection::vec("[v0-9A-Za-z.@-]{1,16}", 0..8),
+            topics in proptest::collection::vec("[a-z-]{1,24}", 0..4),
+            branch in proptest::option::of("[a-z]{1,8}"),
+        ) {
+            let facts = RepoFacts {
+                source_url: "https://github.com/acme/widget".to_string(),
+                default_branch: branch,
+                topics,
+                tags,
+                tree_paths,
+                contents: FileContents::NotRead,
+                ..Default::default()
+            };
+            prop_assert_eq!(detect_continuous_integration(&facts), None);
+            prop_assert_eq!(detect_security_supply_chain(&facts), None);
+            prop_assert_eq!(detect_reproducible_builds(&facts), None);
+            prop_assert_eq!(detect_semantic_versioning(&facts), None);
+            prop_assert_eq!(strict_typescript_config(&facts), None);
+        }
+
+        /// ADR-015 §7: the parsers never panic on arbitrary text. A repo may
+        /// commit anything at all, hostile text included, and a file nobody
+        /// can read is silence — never a crash, and never a claim.
+        #[test]
+        fn no_text_a_repo_can_commit_makes_a_parser_panic(text in ".{0,512}") {
+            let _ = crate::workflow::Workflow::parse(&text);
+            let _ = crate::shell_run::commands_of(&text);
+            let _ = crate::tsconfig::is_strict(&text);
+            let _ = crate::tsconfig::without_comments(&text);
+            let _ = crate::version_tag::is_released_version(&text);
+            let _ = crate::version_tag::releases_are_versioned(&[text.clone()]);
+            let _ = crate::yaml_node::Node::parse(&text);
+            // A file that holds the text is read by every content rule, and
+            // none of them may panic on it either.
+            let facts = RepoFacts {
+                source_url: "https://github.com/acme/widget".to_string(),
+                tags: vec![text.clone()],
+                contents: FileContents::Read(std::collections::BTreeMap::from([
+                    (".github/workflows/ci.yml".to_string(), text.clone()),
+                    ("tsconfig.json".to_string(), text.clone()),
+                    ("README.md".to_string(), text.clone()),
+                ])),
+                ..Default::default()
+            };
+            let _ = crate::detect_signals(&facts);
+        }
+
+        /// The same, over text shaped LIKE a workflow: arbitrary bytes rarely
+        /// reach the parser's own structure, and a generator that never
+        /// builds a mapping never tests one.
+        #[test]
+        fn no_workflow_shaped_text_makes_a_parser_panic(
+            trigger in "(on|'on'|\"on\"|true|On)",
+            value in "(push|\\[push, pull_request\\]|\n  push:\n    branches: \\[main\\]|)",
+            body in "(jobs:\n  a:\n    steps:\n      - run: .{0,24}\n|jobs: \\[\\]\n|jobs:\n  a:\n    uses: ./.github/workflows/b.yml\n|)",
+        ) {
+            let _ = crate::workflow::Workflow::parse(&format!("{trigger}: {value}\n{body}"));
+        }
+    }
+}

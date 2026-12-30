@@ -727,13 +727,17 @@ mod tests {
 
     proptest! {
         /// ADR-015 §7 `pageIsProved`: removing evidence never ADDS an
-        /// inference. Universe: an arbitrary subset of a repo's files and
+        /// inference. Universe: an arbitrary subset of a repo's files, the
+        /// CONTENTS of the files that were read, its published TAGS and its
         /// language counts — dropping any of them only ever leaves the same
         /// signals or fewer.
         #[test]
         fn removing_evidence_never_adds_an_inference(
             keep in proptest::collection::vec(any::<bool>(), 12),
             keep_languages in any::<bool>(),
+            keep_files in proptest::collection::vec(any::<bool>(), 4),
+            keep_tags in proptest::collection::vec(any::<bool>(), 3),
+            keep_contents in any::<bool>(),
         ) {
             let every_path = [
                 "Cargo.lock",
@@ -750,17 +754,67 @@ mod tests {
                 "src/main.rs",
             ];
             let languages: &[(&str, u64)] = &[("Rust", 95_000), ("Shell", 5_000)];
-            let whole = facts_with(languages, &every_path);
+            // Every content rule's evidence, so dropping any of it is
+            // observable: a workflow that runs tests and a scanner and fixes
+            // the build output, a strict tsconfig, and a SemVer promise.
+            let every_file: [(&str, &str); 4] = [
+                (
+                    ".github/workflows/ci.yml",
+                    "on: push\nenv:\n  SOURCE_DATE_EPOCH: '0'\njobs:\n  verify:\n    \
+                     steps:\n      - run: cargo test --locked\n      \
+                     - uses: github/codeql-action/analyze@v3\n",
+                ),
+                ("tsconfig.json", "{\"compilerOptions\": {\"strict\": true}}"),
+                (
+                    "README.md",
+                    "# widget\n\nThis project follows Semantic Versioning.\n",
+                ),
+                (".changeset/config.json", "{\"commit\": false}"),
+            ];
+            let every_tag = ["v1.0.0", "v1.1.0", "v1.2.0"];
+            let all_contents = |pairs: Vec<(&str, &str)>| {
+                crate::FileContents::Read(
+                    pairs
+                        .into_iter()
+                        .map(|(path, text)| (path.to_string(), text.to_string()))
+                        .collect(),
+                )
+            };
+            let whole = RepoFacts {
+                tags: every_tag.iter().map(|t| (*t).to_string()).collect(),
+                contents: all_contents(every_file.to_vec()),
+                ..facts_with(languages, &every_path)
+            };
             let fewer_paths: Vec<&str> = every_path
                 .iter()
                 .zip(keep.iter())
                 .filter(|(_, keep)| **keep)
                 .map(|(path, _)| *path)
                 .collect();
-            let fewer = facts_with(
-                if keep_languages { languages } else { &[] },
-                &fewer_paths,
-            );
+            let fewer_files: Vec<(&str, &str)> = every_file
+                .iter()
+                .zip(keep_files.iter())
+                .filter(|(_, keep)| **keep)
+                .map(|(file, _)| *file)
+                .collect();
+            let fewer = RepoFacts {
+                tags: every_tag
+                    .iter()
+                    .zip(keep_tags.iter())
+                    .filter(|(_, keep)| **keep)
+                    .map(|(tag, _)| (*tag).to_string())
+                    .collect(),
+                // Dropping the read itself is the largest removal there is.
+                contents: if keep_contents {
+                    all_contents(fewer_files)
+                } else {
+                    crate::FileContents::NotRead
+                },
+                ..facts_with(
+                    if keep_languages { languages } else { &[] },
+                    &fewer_paths,
+                )
+            };
             let whole_kinds = kinds(&whole);
             for kind in kinds(&fewer) {
                 prop_assert!(
