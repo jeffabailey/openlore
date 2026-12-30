@@ -44,6 +44,10 @@ claim-domain = { path = "../claim-domain" }
 
 [dev-dependencies]
 proptest = { workspace = true }
+# The ADR-015 D7 corpus gate reads the labelled fixtures and drives the real
+# rules over them. Tests are the effect shell; the crate itself stays pure.
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true
