@@ -408,9 +408,16 @@ fn rra_bluesky_accounts() -> Vec<BlueskyAccount> {
 /// The canonical world for this feature: the REAL app against the feature's
 /// GitHub and the shared ATProto network.
 pub fn rra_world() -> ReviewWorld {
+    rra_world_with_settings(|_| {})
+}
+
+/// The same world, its app started with tweaked settings.
+pub fn rra_world_with_settings(tweak: impl FnOnce(&mut super::app::AppSettings)) -> ReviewWorld {
     let github = FakeGithubAccounts::start(rra_github_fixtures());
     let atproto = FakeAtprotoNetwork::start(rra_bluesky_accounts());
-    let app = ReviewApp::start(settings_for(&github, &atproto));
+    let mut settings = settings_for(&github, &atproto);
+    tweak(&mut settings);
+    let app = ReviewApp::start(settings);
     ReviewWorld {
         github,
         atproto,

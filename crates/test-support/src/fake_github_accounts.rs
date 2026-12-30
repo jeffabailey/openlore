@@ -823,6 +823,24 @@ impl FakeGithubAccounts {
             .count()
     }
 
+    /// Set what GitHub shows about an existing repo and who committed to it;
+    /// its files, stars and id stay as they are.
+    pub fn describe_repo(
+        &self,
+        login: &str,
+        name: &str,
+        details: RepoDisplay,
+        contributors: ContributorList,
+    ) {
+        let mut accounts = self.state.accounts.lock().unwrap();
+        let repo = accounts
+            .get_mut(&login.to_ascii_lowercase())
+            .and_then(|account| account.repos.iter_mut().find(|r| r.name == name))
+            .unwrap_or_else(|| panic!("FakeGithubAccounts: unknown repo {login}/{name}"));
+        repo.details = details;
+        repo.contributors = contributors;
+    }
+
     /// Add (or replace by name) a repo — the user pushes new work.
     pub fn put_repo(&self, login: &str, repo: GithubRepo) {
         let mut accounts = self.state.accounts.lock().unwrap();

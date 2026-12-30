@@ -4,7 +4,7 @@
 //! `launch_local_preview` is `#[ignore]`d: `./review-app-preview.sh` runs it
 //! with `--ignored --nocapture`. It starts the hermetic world (fake ATProto
 //! directory + PDS that is also the OAuth server and approves on its own,
-//! fake GitHub, the DEBUG review app on 127.0.0.1 with the development-only
+//! fake GitHub, a fake claim index, the DEBUG review app on 127.0.0.1 with the development-only
 //! `REVIEW_APP_ALLOW_LOOPBACK_HTTP=1`), prints what to do, and blocks until
 //! Ctrl-C or stdin EOF. Nothing reaches the network beyond loopback.
 //!
@@ -29,6 +29,8 @@ use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
 
 use openlore_test_support::fake_github_accounts::SocialAccountEntry;
+use openlore_test_support::{ContributorList, ContributorRow, GithubRepo, RepoDisplay};
+use review_app::claim_index::{FakeIndex, IndexedRow};
 use review_app::repos_and_accounts::*;
 use review_app::*;
 
@@ -64,7 +66,10 @@ impl LocalPreview {
 /// showcases both claims and the live GitHub card:
 /// - Priya & Dmitri: owner-verified claims + full live GitHub profile card.
 /// - Aisha & Sam: third-party (`unverified-by-owner`) claims, no leaked card.
-fn seed_preview_claims(world: &ReviewWorld) {
+///
+/// Every claim is also in the fake claim index, so search and the public repo
+/// pages show it, as they do once the real index has read a published claim.
+fn seed_preview_claims(world: &ReviewWorld, index: &FakeIndex) {
     // Rich public GitHub profile metadata for Priya (bio already holds her DID).
     world.github.set_bio(
         Persona::Priya.github_login(),
@@ -144,17 +149,103 @@ fn seed_preview_claims(world: &ReviewWorld) {
 
     for (persona, suggestion, confidence_bp) in fixtures {
         let claim = self_attested_claim_value(persona.did(), *suggestion, *confidence_bp, &[]);
-        seed_claim_record(&world.atproto, persona.did(), claim, None);
+        let cid = seed_claim_record(&world.atproto, persona.did(), claim, None);
+        index.publish(
+            IndexedRow::by(
+                *persona,
+                &cid,
+                &suggestion.subject(),
+                suggestion.philosophy.slug(),
+            )
+            .confidence(*confidence_bp as f64 / 10_000.0),
+        );
     }
+}
+
+/// The public repo pages worth opening: what each one shows, and its repo.
+const REPO_PAGES: [(&str, &str); 5] = [
+    (
+        "details, inferences, people and claims",
+        "priyaraman/tidepool",
+    ),
+    (
+        "claims, and a contributor list GitHub will not serve",
+        "priyaraman/quill-docs",
+    ),
+    ("no claims and no contributors", "priyaraman/sandbar"),
+    ("nothing inferred: a bare repo", "priyaraman/blank-slate"),
+    ("no such repo", "priyaraman/no-such-repo"),
+];
+
+/// Give the preview's repos what a public repo page shows: a description, a
+/// website, topics, contributors, and a claim nothing on GitHub hints at.
+fn seed_preview_repo_pages(world: &ReviewWorld, index: &FakeIndex) {
+    let priya = Persona::Priya.github_login();
+    world.github.describe_repo(
+        priya,
+        "tidepool",
+        RepoDisplay {
+            description: Some("Local-first tide and current models for small harbors".into()),
+            homepage: Some("https://tidepool.example/docs".into()),
+            topics: ["rust", "oceanography", "simulation", "local-first"]
+                .map(String::from)
+                .to_vec(),
+            license: Some("MIT".into()),
+            forks: 37,
+            private: false,
+        },
+        ContributorList::Rows(vec![
+            ContributorRow::user(priya, 5_310_001, 1_284),
+            ContributorRow::user(Persona::Dmitri.github_login(), 5_310_002, 96),
+            ContributorRow::user("harbor-master", 5_310_010, 41),
+            ContributorRow::user("mlindqvist", 5_310_011, 1),
+            ContributorRow::bot("dependabot[bot]", 5_310_012, 212),
+        ]),
+    );
+    world.github.describe_repo(
+        priya,
+        "quill-docs",
+        RepoDisplay {
+            description: Some("Docs that read well in a terminal".into()),
+            ..RepoDisplay::default()
+        },
+        ContributorList::TooLarge,
+    );
+    world.github.describe_repo(
+        priya,
+        "sandbar",
+        RepoDisplay::default(),
+        ContributorList::Rows(Vec::new()),
+    );
+    world
+        .github
+        .put_repo(priya, GithubRepo::owned("blank-slate"));
+    index.publish(
+        IndexedRow::by(
+            Persona::Dmitri,
+            "bafyreipreviewreproduciblebuilds",
+            "github:priyaraman/tidepool",
+            "reproducible-builds",
+        )
+        .app_signed(),
+    );
 }
 
 /// The one setup the launcher and its smoke test share: the
 /// review-app-repos-and-accounts world (Priya owns 7 public repos and her
 /// fake GitHub bio already carries her DID, so Verify succeeds at once),
-/// pre-seeded claims on every fixture persona's PDS, and the sign-in link.
+/// pre-seeded claims on every fixture persona's PDS and in the claim index,
+/// public repo pages to open, and the sign-in link.
 fn local_preview() -> LocalPreview {
-    let world = rra_world();
-    seed_preview_claims(&world);
+    let index = FakeIndex::start(Vec::new());
+    let index_url = index.url.clone();
+    let world = rra_world_with_settings(|settings| {
+        settings
+            .extra_env
+            .push(("OPENLORE_INDEXER_URL".to_string(), index_url));
+    });
+    seed_preview_claims(&world, &index);
+    seed_preview_repo_pages(&world, &index);
     let sign_in_link_origin = serve_sign_in_link(world.app.origin());
     LocalPreview {
         world,
@@ -206,6 +297,20 @@ fn banner(preview: &LocalPreview) -> String {
             .iter()
             .map(|p| format!("    {}/@{}", preview.origin(), p.handle())),
     );
+    lines.push(String::new());
+    lines.push("  Public repo pages (only the fake GitHub's repos exist here):".into());
+    for (shows, repo) in REPO_PAGES {
+        lines.push(format!("    {}/repo/{repo}", preview.origin()));
+        lines.push(format!("      {shows}"));
+    }
+    lines.push(String::new());
+    lines.push(
+        "  Ways in to a repo page: \"Repos owned\" on Priya's profile, or this search:".into(),
+    );
+    lines.push(format!(
+        "    {}/search?object=memory-safety",
+        preview.origin()
+    ));
     lines.push(String::new());
     lines.push("Press Ctrl-C (or close stdin) to stop the app and every fake server.".into());
     lines.join("\n")
@@ -413,6 +518,87 @@ fn local_preview_seeds_published_claims_for_every_fixture_persona() {
             dmitri_page.shows(expected),
             "expected GitHub profile detail {expected:?} on Dmitri's profile;\n{}",
             dmitri_page.text()
+        );
+    }
+}
+
+/// @driving_port @real-io
+/// Scenario: the local preview shows the public repo page in each of its states
+///   Given the local preview is running and has printed its banner
+///   When a signed-out reader opens each printed repo page
+///   Then tidepool shows its details, inferences, people and claims
+///   And the other pages show the state the banner names
+///   And the profile and the printed search both lead to tidepool's page
+#[test]
+fn local_preview_shows_the_public_repo_page_and_the_ways_in() {
+    let preview = local_preview();
+    let printed = banner(&preview);
+    let mut reader = Browser::new(preview.origin());
+
+    for (repo, status, shown) in [
+        (
+            "priyaraman/tidepool",
+            200,
+            &[
+                "Local-first tide and current models for small harbors",
+                "https://tidepool.example/docs",
+                "oceanography",
+                "MIT",
+                "Inferred from public signals",
+                "1284 commits",
+                "dvolkov",
+                "reproducible-builds",
+            ][..],
+        ),
+        (
+            "priyaraman/quill-docs",
+            200,
+            &[
+                "GitHub does not list contributors for this repo",
+                "documentation-first",
+            ][..],
+        ),
+        (
+            "priyaraman/sandbar",
+            200,
+            &[
+                "No contributors to show",
+                "No published claims about this repo",
+            ][..],
+        ),
+        (
+            "priyaraman/blank-slate",
+            200,
+            &["No philosophies inferred from public signals"][..],
+        ),
+        ("priyaraman/no-such-repo", 404, &["Repo not found"][..]),
+    ] {
+        let address = format!("{}/repo/{repo}", preview.origin());
+        assert!(printed.contains(&address), "{printed}");
+        let page = reader.open(&address).clone();
+        assert_eq!(page.status, status, "{repo}:\n{}", page.text());
+        for phrase in shown {
+            assert!(
+                page.shows(phrase),
+                "{repo} must show {phrase:?}:\n{}",
+                page.text()
+            );
+        }
+    }
+    let printed_pages = printed.matches("/repo/").count();
+    assert_eq!(printed_pages, REPO_PAGES.len(), "{printed}");
+
+    let search = format!("{}/search?object=memory-safety", preview.origin());
+    assert!(printed.contains(&search), "{printed}");
+    let profile = format!("/@{}", Persona::Priya.handle());
+    for way_in in [profile, search] {
+        let page = reader.open(&way_in).clone();
+        assert!(
+            html::links(&page.html)
+                .iter()
+                .any(|(_, href)| href == "/repo/priyaraman/tidepool"),
+            "{way_in} must lead to tidepool's page:\n{}",
+            page.text()
         );
     }
 }

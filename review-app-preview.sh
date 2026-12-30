@@ -4,9 +4,10 @@
 # the FAKE Bluesky / PDS / GitHub network. Nothing leaves this machine.
 #
 # Starts the fake ATProto directory + PDS (also the OAuth server; it approves
-# at once), the fake GitHub accounts and the DEBUG review app on 127.0.0.1,
-# prints the origin and the handle to type at sign-in, then blocks until
-# Ctrl-C (or stdin EOF) and tears everything down.
+# at once), the fake GitHub accounts, a fake claim index and the DEBUG review
+# app on 127.0.0.1. It prints a sign-in link, public profiles and public repo
+# pages to open, then blocks until Ctrl-C (or stdin EOF) and tears everything
+# down.
 #
 # Usage:
 #   ./review-app-preview.sh

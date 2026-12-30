@@ -24,6 +24,7 @@
 
 pub mod app;
 pub mod browser;
+pub mod claim_index;
 pub mod domain;
 pub mod github_oauth;
 pub mod html;

@@ -2,7 +2,7 @@
 //!
 //! Driving port: the REAL `openlore-review-app` over HTTP, `GET
 //! /repo/{owner}/{name}`, opened by a signed-out, JS-less browser.
-//! Driven-external doubles: `FakeGithubAccounts`, and [`FakeIndex`], a claim
+//! Driven-external doubles: `FakeGithubAccounts`, and `FakeIndex`, a claim
 //! index speaking `org.openlore.appview.searchClaims` over HTTP.
 //!
 //! Not tested here, and who owns it:
@@ -17,12 +17,8 @@
 #[path = "support/review_app/mod.rs"]
 mod review_app;
 
-use std::io::{Read, Write};
-use std::net::TcpListener;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
-
 use openlore_test_support::{ContributorList, ContributorRow, GithubRepo, RepoDisplay};
+use review_app::claim_index::{FakeIndex, IndexedRow};
 use review_app::*;
 
 /// The page's own words (ADR-014 D6, D7).
@@ -608,144 +604,6 @@ fn a_signed_in_reader_keeps_her_own_menu() {
 // -----------------------------------------------------------------------------
 // R2: people and published claims
 // -----------------------------------------------------------------------------
-
-/// One published claim as the index serves it.
-#[derive(Clone)]
-struct IndexedRow(serde_json::Value);
-
-impl IndexedRow {
-    fn by(author: Persona, cid: &str, subject: &str, philosophy: &str) -> Self {
-        Self(serde_json::json!({
-            "author_did": author.did(),
-            "cid": cid,
-            "subject": subject,
-            "predicate": "embodiesPhilosophy",
-            "object": format!("org.openlore.philosophy.{philosophy}"),
-            "confidence": 0.85,
-            "composed_at": "2026-10-04T15:02:11Z",
-            "verified_against": author.did(),
-            "evidence": ["https://github.com/priyaraman/tidepool"],
-            "references": [],
-            "provenance": "self-attested"
-        }))
-    }
-
-    /// Signed with the author's OpenLore key: the index then names the author
-    /// by a DID URL, `{did}#org.openlore.application`.
-    fn app_signed(mut self) -> Self {
-        let author = format!(
-            "{}#org.openlore.application",
-            self.0["author_did"].as_str().expect("an author")
-        );
-        self.0["author_did"] = author.clone().into();
-        self.0["verified_against"] = author.into();
-        self.0["provenance"] = "app-signed".into();
-        self
-    }
-
-    fn predicate(mut self, predicate: &str) -> Self {
-        self.0["predicate"] = predicate.into();
-        self
-    }
-
-    fn confidence(mut self, confidence: f64) -> Self {
-        self.0["confidence"] = confidence.into();
-        self
-    }
-
-    /// This claim names another: `counters` or `retracts`.
-    fn that(mut self, ref_type: &str, cid: &str) -> Self {
-        self.0["references"] = serde_json::json!([{"ref_type": ref_type, "cid": cid}]);
-        self
-    }
-}
-
-/// A claim index over HTTP. It answers a subject search with the rows whose
-/// subject matches exactly, letter case included, as the real index does.
-struct FakeIndex {
-    url: String,
-    /// `None` = the index answers `503`.
-    rows: Arc<Mutex<Option<Vec<IndexedRow>>>>,
-}
-
-impl FakeIndex {
-    fn start(rows: Vec<IndexedRow>) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("bind the fake index");
-        let url = format!("http://{}", listener.local_addr().expect("its address"));
-        let rows = Arc::new(Mutex::new(Some(rows)));
-        let served = Arc::clone(&rows);
-        std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                let asked = read_json_body(&mut stream);
-                let (status, body) = match &*served.lock().unwrap() {
-                    None => ("503 Service Unavailable", serde_json::json!({})),
-                    Some(rows) => ("200 OK", search_answer(rows, &asked)),
-                };
-                let body = body.to_string();
-                let _ = write!(
-                    stream,
-                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                );
-            }
-        });
-        Self { url, rows }
-    }
-
-    fn publish(&self, row: IndexedRow) {
-        self.rows
-            .lock()
-            .unwrap()
-            .get_or_insert_with(Vec::new)
-            .push(row);
-    }
-
-    fn go_down(&self) {
-        *self.rows.lock().unwrap() = None;
-    }
-}
-
-fn search_answer(rows: &[IndexedRow], asked: &serde_json::Value) -> serde_json::Value {
-    let results: Vec<&serde_json::Value> = rows
-        .iter()
-        .map(|row| &row.0)
-        .filter(|row| asked["dimension"] == "subject" && row["subject"] == asked["value"])
-        .collect();
-    let authors: std::collections::BTreeSet<&str> = results
-        .iter()
-        .filter_map(|row| row["author_did"].as_str())
-        .collect();
-    serde_json::json!({
-        "results": results,
-        "distinct_author_count": authors.len(),
-        "total_claims": results.len(),
-    })
-}
-
-/// The JSON body of one HTTP request, or `null` when it carries none.
-fn read_json_body(stream: &mut std::net::TcpStream) -> serde_json::Value {
-    let mut raw = Vec::new();
-    let mut chunk = [0u8; 4096];
-    loop {
-        let text = String::from_utf8_lossy(&raw).to_string();
-        if let Some((head, body)) = text.split_once("\r\n\r\n") {
-            let length = head
-                .lines()
-                .filter_map(|line| line.split_once(':'))
-                .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
-                .and_then(|(_, value)| value.trim().parse::<usize>().ok())
-                .unwrap_or(0);
-            if body.len() >= length {
-                return serde_json::from_str(body).unwrap_or(serde_json::Value::Null);
-            }
-        }
-        match stream.read(&mut chunk) {
-            Ok(0) | Err(_) => return serde_json::Value::Null,
-            Ok(n) => raw.extend_from_slice(&chunk[..n]),
-        }
-    }
-}
 
 const TIDEPOOL_SUBJECT: &str = "github:priyaraman/tidepool";
 
