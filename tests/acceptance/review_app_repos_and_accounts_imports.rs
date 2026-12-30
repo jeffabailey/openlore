@@ -724,15 +724,18 @@ fn a_scan_moves_an_imported_repo_that_one_of_her_accounts_now_owns() {
         .into_iter()
         .filter(|r| r.ends_with("/cargo-plugin-demo"))
         .collect();
-    let readme_reads = world
+    // MIGRATED: the harvest reads a repo's FILE LIST now (ADR-015 D3), not its
+    // README, so the file-list read is what says the repo was harvested once.
+    // The obligation — the moved repo is read exactly once — is unchanged.
+    let harvest_reads = world
         .github
         .requests()
         .iter()
-        .filter(|r| r.seq > scan_start && r.path.ends_with("/cargo-plugin-demo/readme"))
+        .filter(|r| r.seq > scan_start && r.path.contains("/cargo-plugin-demo/git/trees/"))
         .count();
     assert!(
-        names_read.len() == 1 && readme_reads == 1,
-        "the moved repo is read exactly once: names {names_read:?}, readme reads {readme_reads}"
+        names_read.len() == 1 && harvest_reads == 1,
+        "the moved repo is read exactly once: names {names_read:?}, file-list reads {harvest_reads}"
     );
     assert!(imported_list(&mut browser).is_empty());
     let page = when_opens_choose_repos(&mut browser).clone();

@@ -481,7 +481,12 @@ fn a_nix_flake_and_a_toolchain_pin_infer_nothing() {
 #[test]
 fn version_tags_and_a_changelog_infer_nothing() {
     let world = ReviewWorld::new();
-    let path = given_github_serves(&world, a_repo("tagged").with_semver_and_changelog());
+    // The shared fixture also declares the topic, which IS an I1 rule; this
+    // scenario is about the tags and the CHANGELOG alone.
+    let path = given_github_serves(
+        &world,
+        a_repo("tagged").with_semver_and_changelog().topics(&[]),
+    );
 
     let page = when_opens(&world, &path);
 

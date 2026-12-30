@@ -301,7 +301,12 @@ fn the_preview_shows_exactly_what_will_be_written_and_writes_nothing() {
         "github:priyaraman/tidepool",
         "embodiesPhilosophy",
         "org.openlore.philosophy.dependency-pinning",
-        "https://github.com/priyaraman/tidepool/blob/master/Cargo.lock",
+        // MIGRATED: the lockfile is read from the repo's file list now that
+        // ADR-015 D2 asks whether it is at the ROOT, and production links a
+        // file it found in that list at `HEAD`. The obligation — the preview
+        // shows the evidence URL that will be written, byte for byte — is
+        // unchanged; only which read answered is.
+        "https://github.com/priyaraman/tidepool/blob/HEAD/Cargo.lock",
         "0.25",
         "2500",
         "self-attested",

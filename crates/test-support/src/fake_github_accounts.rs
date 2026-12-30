@@ -198,35 +198,70 @@ impl GithubRepo {
         self
     }
 
+    /// The language GitHub names first for the repo. ADR-015 D2 reads SHARES,
+    /// not that name, so unless the fixture counts the bytes itself this also
+    /// says the language is 90% of the code — what a repo GitHub labels with
+    /// one language normally looks like.
     pub fn language(mut self, language: &str) -> Self {
         self.language = Some(language.to_string());
+        if self.facts.language_bytes.is_empty() {
+            self.facts.language_bytes = vec![
+                (language.to_string(), 90_000),
+                ("Shell".to_string(), 10_000),
+            ];
+        }
         self
     }
 
     /// `Cargo.lock` committed → dependency-pinning.
     pub fn with_cargo_lock(mut self) -> Self {
         self.facts.cargo_lock = true;
+        // ADR-015 D2: a lockfile counts only at the ROOT, which is a fact
+        // about the file list, so the repo lists one.
+        self.add_files(&["Cargo.lock", "src/lib.rs"]);
         self
     }
 
-    /// semver tags + `CHANGELOG.md` → semantic-versioning.
+    /// A repo that publishes version tags and keeps a CHANGELOG, and whose
+    /// owner declares semantic-versioning as a topic.
+    ///
+    /// ADR-015 D2: the tags and the CHANGELOG earn nothing on their own — they
+    /// do not promise compatibility, and the rule that weighs them is I2's.
+    /// They stay here on purpose, so every scenario that reads this fixture
+    /// says they earn nothing; the declared topic is what shows the philosophy
+    /// in I1.
     pub fn with_semver_and_changelog(mut self) -> Self {
         self.facts.changelog = true;
         self.facts.tags = vec!["v1.0.0".into(), "v1.1.0".into(), "v1.2.0".into()];
+        self.add_topic("semantic-versioning");
         self
     }
 
-    /// substantial README + `docs/` → documentation-first.
+    /// A repo that documents itself: a long README, a `docs/` folder, and a
+    /// specification folder inside it holding Markdown → documentation-first.
+    ///
+    /// ADR-015 D2: the README's size and the `docs/` folder earn nothing — they
+    /// do not show that the contract came before the code. They stay here on
+    /// purpose; `docs/specifications/` is what the rule reads.
     pub fn with_docs(mut self) -> Self {
         self.facts.docs_dir = true;
         self.facts.readme_bytes = Some(12_000);
+        self.add_files(&["README.md", "docs/specifications/0001-wire-format.md"]);
         self
     }
 
-    /// `.github/workflows` + `tests/` → test-driven.
+    /// A repo that runs CI over a tests folder, and whose owner declares
+    /// test-driven as a topic.
+    ///
+    /// ADR-015 D2: the CI folder and the tests folder earn nothing — they show
+    /// that tests exist, not that they came first, and tests in CI mean
+    /// continuous-integration (I2). They stay here on purpose; the declared
+    /// topic is what shows the philosophy in I1.
     pub fn with_ci_and_tests(mut self) -> Self {
         self.facts.ci_workflows = true;
         self.facts.tests_dir = true;
+        self.add_files(&[".github/workflows/ci.yml", "tests/smoke.rs"]);
+        self.add_topic("test-driven");
         self
     }
 
@@ -263,6 +298,26 @@ impl GithubRepo {
     pub fn topics(mut self, topics: &[&str]) -> Self {
         self.details.topics = topics.iter().map(|t| (*t).to_string()).collect();
         self
+    }
+
+    /// Add `paths` to the file list GitHub serves, creating it when the repo
+    /// had none. Additive, so the evidence builders compose in any order;
+    /// [`GithubRepo::files`] still SETS the list exactly, for a scenario that
+    /// is about what the list holds.
+    fn add_files(&mut self, paths: &[&str]) {
+        let list = self.facts.files.get_or_insert_with(FileList::default);
+        for path in paths {
+            if !list.paths.iter().any(|held| held == path) {
+                list.paths.push((*path).to_string());
+            }
+        }
+    }
+
+    /// Declare one more repo topic, keeping the ones already declared.
+    fn add_topic(&mut self, topic: &str) {
+        if !self.details.topics.iter().any(|held| held == topic) {
+            self.details.topics.push(topic.to_string());
+        }
     }
 }
 
