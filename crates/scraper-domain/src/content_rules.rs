@@ -35,7 +35,7 @@ const ROOT_TSCONFIG: &str = "tsconfig.json";
 /// Maven is NOT here: its test phase runs under several goals and is turned
 /// off by a flag, so [`runs_the_maven_test_phase`] owns it alone (ADR-015 D2,
 /// I2b).
-pub const TEST_COMMANDS: [&str; 38] = [
+pub const TEST_COMMANDS: [&str; 39] = [
     "cargo test",
     "cargo nextest",
     "cargo llvm-cov",
@@ -68,6 +68,7 @@ pub const TEST_COMMANDS: [&str; 38] = [
     "make check",
     "jest",
     "vitest",
+    "playwright test",
     "phpunit",
     "cabal test",
     "stack test",
@@ -173,9 +174,6 @@ const DENIALS: [&str; 11] = [
 /// How a project names the policy semantic-versioning asks for.
 const SEMVER_MENTIONS: [&str; 2] = ["semantic versioning", "semver"];
 
-/// How a project SAYS the policy is its own (ADR-015 D2). A link, a badge or
-/// a package name names SemVer without promising anything, so the promise is
-/// a sentence that states the project keeps it (found in review, 2026-12-29).
 /// Words that make a sentence a REPORT, a PLAN or an OPTION rather than the
 /// policy the project keeps today: a policy document that says what people
 /// assume, or what a future major version will do, has not promised it
@@ -189,7 +187,10 @@ const HEDGES: [&str; 13] = [
 /// which states nothing about this project when it opens the line.
 const BARE_POLICY_WORDS: [&str; 4] = ["follow", "adhere", "comply", "respect"];
 
-/// "Respects" says the same as "follows" (ADR-015 D2, I2b).
+/// How a project SAYS the policy is its own (ADR-015 D2). A link, a badge or
+/// a package name names SemVer without promising anything, so the promise is
+/// a sentence that states the project keeps it (found in review, 2026-12-29).
+/// "Respects" says the same as "follows" (I2b).
 const POLICY_WORDS: [&str; 12] = [
     "follows",
     "follow",
@@ -606,11 +607,73 @@ const TEST_SCRIPT_NAMES: [&str; 10] = [
 /// running a suite (found in review, 2026-12-29).
 const PREPARATION_WORDS: [&str; 6] = ["fixture", "data", "deps", "setup", "build", "clean"];
 
-/// Script or target names that RUN tests: `test`, `test:ci`, `test-unit`,
-/// `tests`, and a plain `check` (a named check such as
-/// `check-limited-abi` checks that one thing, which is not the suite).
+/// Runners whose plain `check` runs the suite, by their own convention. For
+/// everyone else it checks types or style (`deno check`, `npm run check`).
+const CHECK_RUNS_THE_TESTS: [&str; 3] = ["make", "gradle", "gradlew"];
+
+/// Package manager commands whose arguments name PACKAGES, so none of them
+/// names a task: `npm install testcafe` runs no tests (ADR-015 D2).
+const PACKAGE_COMMANDS: [&str; 18] = [
+    "install",
+    "i",
+    "ci",
+    "add",
+    "remove",
+    "rm",
+    "uninstall",
+    "update",
+    "upgrade",
+    "up",
+    "require",
+    "link",
+    "dlx",
+    "create",
+    "init",
+    "global",
+    "why",
+    "publish",
+];
+
+/// Options of a runner that take a folder, a module, a profile or a file as
+/// the NEXT word, which names no task: `make -C tests all` works in `tests`.
+const RUNNER_VALUE_OPTIONS: [&str; 20] = [
+    "-c",
+    "-f",
+    "-w",
+    "-p",
+    "-pl",
+    "-rf",
+    "--prefix",
+    "--dir",
+    "--cwd",
+    "--filter",
+    "--workspace",
+    "--directory",
+    "--file",
+    "--projects",
+    "--project",
+    "--project-dir",
+    "--activate-profiles",
+    "--settings",
+    "--scope",
+    "--env",
+];
+
+/// The words after the program at `program` that may name a task or a goal:
+/// no option, and no value of one. PURE.
+fn tasks_after(words: &[String], program: usize) -> impl Iterator<Item = &str> {
+    (program + 1..words.len())
+        .filter(|at| !words[*at].starts_with('-'))
+        .filter(|at| !RUNNER_VALUE_OPTIONS.contains(&words[*at - 1].as_str()))
+        .map(|at| words[at].as_str())
+}
+
+/// Script or target names that RUN tests: `test`, `tests`, `test:ci`,
+/// `test-unit`. A longer word (`testimonials`) is another word.
 fn names_a_test_task(word: &str) -> bool {
-    (word.starts_with("test") || word == "check")
+    word.strip_prefix("test")
+        .map(|rest| rest.strip_prefix('s').unwrap_or(rest))
+        .is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric()))
         && !PREPARATION_WORDS
             .iter()
             .any(|preparation| word.contains(preparation))
@@ -633,15 +696,17 @@ fn runs_a_test(command: &str) -> bool {
 }
 
 /// Whether a command tells the build to skip its tests (ADR-015 D2, I2b):
-/// Maven's `-DskipTests` or `-Dmaven.test.skip`, or Gradle's `-x test`. PURE.
+/// Maven's `-DskipTests` or `-Dmaven.test.skip`, or Gradle's `-x test`.
+/// A flag in quotes is the same flag. PURE.
 fn skips_the_tests(command: &str) -> bool {
     let words = program_words(command);
     words.iter().enumerate().any(|(at, word)| {
+        let word = word.trim_matches(['"', '\'']);
         SKIP_FLAGS.iter().any(|flag| word.starts_with(flag))
-            || (word == "-x"
+            || (matches!(word, "-x" | "--exclude-task")
                 && words
                     .get(at + 1)
-                    .is_some_and(|next| names_a_test_task(next)))
+                    .is_some_and(|next| names_a_test_task(next) || next == "check"))
     })
 }
 
@@ -653,9 +718,7 @@ fn runs_the_maven_test_phase(command: &str) -> bool {
         return false;
     };
     MAVEN.contains(&words[at].as_str())
-        && words[at + 1..]
-            .iter()
-            .any(|goal| MAVEN_TEST_GOALS.contains(&goal.as_str()))
+        && tasks_after(&words, at).any(|goal| MAVEN_TEST_GOALS.contains(&goal))
 }
 
 /// Whether `command` runs a script OF THIS REPO whose whole name says it runs
@@ -703,10 +766,20 @@ fn runs_a_test_task(command: &str) -> bool {
         return false;
     }
     let builds_through_check = matches!(runner, "gradle" | "gradlew");
-    words[program + 1..].iter().any(|word| {
-        !word.starts_with('-')
-            && (names_a_test_task(word) || (builds_through_check && word == "build"))
-    })
+    let checks_the_suite = CHECK_RUNS_THE_TESTS.contains(&runner);
+    if tasks_after(&words, program)
+        .next()
+        .is_some_and(|first| PACKAGE_COMMANDS.contains(&first))
+        && !checks_the_suite
+    {
+        return false;
+    }
+    let runs = tasks_after(&words, program).any(|word| {
+        names_a_test_task(word)
+            || (checks_the_suite && word == "check")
+            || (builds_through_check && word == "build")
+    });
+    runs
 }
 
 /// Whether a command runs one of the known scanners.
@@ -800,6 +873,8 @@ fn is_a_wrapper(word: &str) -> bool {
         || word == "pipefail"
         || word == "python"
         || word == "python3"
+        || word == "bash"
+        || word == "sh"
         || word == "set"
 }
 
@@ -1224,6 +1299,7 @@ mod tests {
             "pnpm bazel test //adev/...",
             "cargo test --locked",
             "CARGO TEST",
+            "npx playwright test",
             "uv run pytest -q",
             "bundle exec rspec spec/",
             "./gradlew test --no-daemon",
@@ -1333,6 +1409,7 @@ mod tests {
             "mvn -B package",
             "mvn install",
             "./mvnw deploy",
+            "mvn -pl core verify",
         ] {
             assert!(runs_a_test(runs_tests), "{runs_tests}");
         }
@@ -1349,8 +1426,55 @@ mod tests {
             "just build",
             "task lint",
             "composer install",
+            // A quoted flag is the same flag, and Gradle has a long form.
+            "mvn install \"-DskipTests\"",
+            "mvn install '-Dmaven.test.skip=true'",
+            "./gradlew build --exclude-task test",
+            // The value of an option names a module, a profile or a file.
+            "mvn compile -pl test",
+            "mvn -P deploy site",
         ] {
             assert!(!runs_a_test(runs_no_tests), "{runs_no_tests}");
+        }
+    }
+
+    /// ADR-015 D2: what a package manager INSTALLS, the folder a runner works
+    /// in and a check that is not the suite run no tests.
+    #[test]
+    fn an_argument_that_starts_with_test_is_not_a_test_task() {
+        for runs_no_tests in [
+            "npm install -g testcafe",
+            "npm i test-utils",
+            "npm install -D @playwright/test@latest",
+            "pnpm add testcontainers",
+            "yarn add --dev test-lib",
+            "yarn global add test-lib",
+            "npm ci --prefix tests",
+            "pnpm --dir test build",
+            "pnpm --filter test-app build",
+            "make -C tests all",
+            "composer require test/lib",
+            // The name goes on: it is another word, not a test task.
+            "npm run testimonials",
+            // Types or style, not the suite.
+            "deno check main.ts",
+            "npm run check",
+            "just check",
+        ] {
+            assert!(!runs_a_test(runs_no_tests), "{runs_no_tests}");
+        }
+        for runs_tests in [
+            "npm --prefix web test",
+            "make -C src test",
+            "pnpm --filter app test",
+            "yarn workspace app test:unit",
+            "make build tests",
+            "make -s test",
+            "make -j4 check",
+            "./gradlew clean check",
+            "npm run test_all",
+        ] {
+            assert!(runs_a_test(runs_tests), "{runs_tests}");
         }
     }
 
@@ -1365,6 +1489,8 @@ mod tests {
             "python runtests.py",
             "./run-tests.sh",
             "ci/test.sh --all",
+            "bash scripts/test.sh",
+            "sh ./runtests",
             "python3 tests.py",
         ] {
             assert!(runs_a_test(runs_tests), "{runs_tests}");
