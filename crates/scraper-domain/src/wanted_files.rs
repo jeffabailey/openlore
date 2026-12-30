@@ -83,6 +83,12 @@ pub fn is_a_wanted_tsconfig(path: &str) -> bool {
         && !is_excluded_place(path)
 }
 
+/// Whether `path` is a wanted `tsconfig` OTHER than the root `tsconfig.json`:
+/// a file that matters only when that one extends it. PURE.
+pub fn is_a_shared_tsconfig(path: &str) -> bool {
+    is_a_wanted_tsconfig(path) && !path.eq_ignore_ascii_case("tsconfig.json")
+}
+
 /// How a wanted root file is preferred when the count limit bites: the plain
 /// name a project almost always commits comes before the odd variant, so the
 /// read is the same every time and is the one most repos need (ADR-015 D3).
@@ -96,7 +102,7 @@ pub fn root_file_rank(path: &str) -> u8 {
     // A `tsconfig` that another file may extend is read LAST, so it never
     // takes the place of another file (ADR-015 D2, I2b). The ROOT
     // `tsconfig.json` is a manifest and keeps its own rank.
-    if !WANTED_MANIFESTS.contains(&lowercase.as_str()) && is_a_wanted_tsconfig(path) {
+    if is_a_shared_tsconfig(path) {
         return 5;
     }
     if WANTED_MANIFESTS.contains(&lowercase.as_str()) {

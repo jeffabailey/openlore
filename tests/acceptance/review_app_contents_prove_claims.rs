@@ -414,8 +414,13 @@ fn a_repo_that_runs_its_own_test_script_shows_continuous_integration() {
         ),
         fires(
             "a Maven goal that runs the test phase",
-            running("runs-a-maven-phase", "mvn -B package"),
+            running("runs-a-maven-phase", "mvn -B package")
+                .files(&["src/main/App.java", "src/test/java/AppTest.java"]),
             "/.github/workflows/ci.yml",
+        ),
+        silent(
+            "a Maven build of a repo that holds no tests",
+            running("builds-without-tests", "mvn -B package"),
         ),
         silent(
             "a script that PREPARES a test run",

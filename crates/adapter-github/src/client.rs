@@ -332,8 +332,12 @@ pub fn parse_languages(body: &serde_json::Value) -> Vec<(String, u64)> {
 pub struct WantedFiles {
     /// The paths to ask for, in path order.
     pub asked: Vec<String>,
-    /// How many wanted paths the count limit left out.
+    /// How many wanted paths the limits left out.
     pub skipped: usize,
+    /// The shared `tsconfig` files the limits left out. Apart from `skipped`,
+    /// because one that no `tsconfig` extends decides nothing, and leaving it
+    /// unread costs the scan nothing (ADR-015 D3).
+    pub skipped_bases: Vec<String>,
 }
 
 /// Workflows one contents read takes, in path order, and other files it takes,
@@ -385,10 +389,22 @@ pub fn wanted_paths(wanted: &[TreeFile]) -> WantedFiles {
     });
     let mut asked: Vec<String> = Vec::new();
     let mut skipped = 0;
+    let mut skipped_bases = Vec::new();
     let mut total: u64 = 0;
     for group in [&workflows, &root_files] {
         let mut taken = 0;
         for file in group.iter() {
+            // A shared `tsconfig` comes last and takes no other file's place:
+            // not one of the count, and not one of the bytes (ADR-015 D2).
+            if scraper_domain::wanted_files::is_a_shared_tsconfig(&file.path) {
+                let fits = file.size <= MAX_FILE_BYTES
+                    && taken < MAX_FILES_READ
+                    && total + file.size <= MAX_TOTAL_BYTES;
+                if !fits {
+                    skipped_bases.push(file.path.clone());
+                    continue;
+                }
+            }
             // A file over the per-file limit, or one past the count the read
             // takes, is left out — and said to be left out.
             if file.size > MAX_FILE_BYTES || taken == MAX_FILES_READ {
@@ -407,9 +423,14 @@ pub fn wanted_paths(wanted: &[TreeFile]) -> WantedFiles {
         return WantedFiles {
             asked: Vec::new(),
             skipped: skipped + asked.len(),
+            skipped_bases,
         };
     }
-    WantedFiles { asked, skipped }
+    WantedFiles {
+        asked,
+        skipped,
+        skipped_bases,
+    }
 }
 
 /// One contents query: the text to send, the variable value of each path, and
@@ -2050,6 +2071,51 @@ mod tests {
              hold (ADR-015 D3): all ten are asked for, and a repo on the line \
              is not left unread"
         );
+    }
+
+    /// ADR-015 D2 I2b: a shared `tsconfig` never costs another file its read,
+    /// by count or by bytes, and is reported apart from the others.
+    #[test]
+    fn a_shared_tsconfig_takes_no_other_files_place() {
+        let workflows: Vec<String> = (0..10)
+            .map(|n| format!(".github/workflows/w{n:02}.yml"))
+            .collect();
+        let mut listed: Vec<(&str, u64)> = workflows
+            .iter()
+            .map(|path| (path.as_str(), 95_000))
+            .collect();
+        listed.push(("tsconfig.a.json", 30_000));
+        listed.push(("tsconfig.b.json", 20_000));
+        listed.push(("tsconfig.c.json", 1));
+        let wanted = wanted_paths(&tree_of(&listed).wanted);
+        assert_eq!(
+            wanted.asked[..10],
+            workflows[..],
+            "every workflow is still read"
+        );
+        assert_eq!(
+            (
+                &wanted.asked[10..],
+                wanted.skipped,
+                wanted.skipped_bases.as_slice()
+            ),
+            (
+                &["tsconfig.a.json".to_string(), "tsconfig.b.json".to_string()][..],
+                0,
+                &["tsconfig.c.json".to_string()][..]
+            ),
+            "the bases that fit exactly are read, and the next one is not"
+        );
+
+        let many: Vec<String> = (0..17).map(|n| format!("tsconfig.{n:02}.json")).collect();
+        let listed: Vec<(&str, u64)> = many.iter().map(|path| (path.as_str(), 10)).collect();
+        let wanted = wanted_paths(&tree_of(&listed).wanted);
+        assert_eq!(
+            (wanted.asked.len(), wanted.skipped, wanted.skipped_bases),
+            (16, 0, vec!["tsconfig.16.json".to_string()])
+        );
+        let big = wanted_paths(&tree_of(&[("tsconfig.base.json", MAX_FILE_BYTES + 1)]).wanted);
+        assert_eq!((big.asked.len(), big.skipped_bases.len()), (0, 1));
     }
 
     /// ADR-015 D3: a blob counts as read only when GitHub served its whole

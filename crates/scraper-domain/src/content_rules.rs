@@ -156,7 +156,14 @@ const PROMISE_STEMS: [&str; 7] = [
 
 /// Words that make a sentence about SemVer a DENIAL (ADR-015 D2: "a sentence
 /// that denies it does not count").
-const DENIALS: [&str; 11] = [
+const DENIALS: [&str; 18] = [
+    "no longer",
+    "stopped",
+    "stop following",
+    "not adhere",
+    "not comply",
+    "not semver",
+    "not semantic",
     "does not",
     "do not",
     "doesn't",
@@ -178,9 +185,26 @@ const SEMVER_MENTIONS: [&str; 2] = ["semantic versioning", "semver"];
 /// policy the project keeps today: a policy document that says what people
 /// assume, or what a future major version will do, has not promised it
 /// (ADR-015 D2, found on the labelled corpus 2026-12-30).
-const HEDGES: [&str; 13] = [
-    "assume", "assumes", "assumed", "assuming", "will", "would", "should", "may", "might",
-    "propose", "proposed", "plan", "plans",
+const HEDGES: [&str; 19] = [
+    "assume",
+    "assumes",
+    "assumed",
+    "assuming",
+    "will",
+    "would",
+    "should",
+    "may",
+    "might",
+    "propose",
+    "proposed",
+    "plan",
+    "plans",
+    "if",
+    "recommend",
+    "recommends",
+    "recommended",
+    "suggest",
+    "encourage",
 ];
 
 /// The policy words whose BARE form is also an instruction (`follow semver`),
@@ -220,17 +244,29 @@ const DIFFOSCOPE: &str = "diffoscope";
 /// `TestRatioOrCiMatrix` is this signal from I2 on: tests in CI show
 /// continuous integration, which is what they show (ADR-015 D2).
 pub fn detect_continuous_integration(facts: &RepoFacts, read: &ReadWorkflows) -> Option<Signal> {
-    let runs_tests = |workflow: &Workflow| workflow.runs_a_command(runs_a_test);
-    let path = read.find(|workflow| {
+    let holds_tests = holds_tests(facts);
+    // Asked ONCE per workflow: many jobs may call the same one, and each file
+    // is up to 100,000 bytes a stranger wrote (found in review, 2026-12-30).
+    let testing: Vec<&str> = read
+        .0
+        .iter()
+        .filter(|(_, workflow)| {
+            workflow.runs_a_command(|command| {
+                runs_a_test(command) && (holds_tests || !only_builds_through_the_tests(command))
+            })
+        })
+        .map(|(path, _)| *path)
+        .collect();
+    let path = read.find_at(|path, workflow| {
         workflow.runs_on_every_change()
-            && (runs_tests(workflow)
+            && (testing.contains(&path)
                 // A job may BE a call to a reusable workflow of this same
                 // repo: the caller carries the trigger, the called file
                 // carries the commands, and both were read (ADR-015 D3). One
                 // level only — a call this scan did not read stays silent.
                 || workflow
                     .calls_in_this_repo()
-                    .any(|called| read.at(called).is_some_and(runs_tests)))
+                    .any(|called| testing.contains(&called)))
     })?;
     Some(Signal {
         kind: SignalKind::TestRatioOrCiMatrix,
@@ -339,9 +375,13 @@ fn semver_promise(facts: &RepoFacts, read: &ReadWorkflows) -> Option<String> {
 /// sentence that DENIES it does not count, so each mention is read in the
 /// sentence it stands in.
 fn promises_semantic_versioning(text: &str) -> bool {
-    blocks(&text.to_lowercase())
-        .iter()
-        .any(|block| stated(block).split(['.', '!', '?', ';']).any(is_a_promise))
+    blocks(&text.to_lowercase()).iter().any(|block| {
+        stated(block)
+            .split_inclusive(['.', '!', '?', ';'])
+            // A question promises nothing, whatever its answer is.
+            .filter(|sentence| !sentence.ends_with('?'))
+            .any(is_a_promise)
+    })
 }
 
 /// Whether one lowercased sentence promises SemVer: it names the policy, says
@@ -352,7 +392,26 @@ fn is_a_promise(sentence: &str) -> bool {
         .any(|mention| sentence.contains(mention))
         && (states_the_policy(sentence) || uses_the_policy(sentence))
         && !DENIALS.iter().any(|denial| sentence.contains(denial))
-        && !words_of(sentence).iter().any(|word| HEDGES.contains(word))
+        && !is_hedged(sentence)
+}
+
+/// Whether a sentence hedges the policy it names: a hedge counts up to the end
+/// of the clause that names it. What comes after ("follows semver, so a minor
+/// release may add features") explains the promise and does not weaken it. PURE.
+fn is_hedged(sentence: &str) -> bool {
+    let named_at = SEMVER_MENTIONS
+        .iter()
+        .filter_map(|mention| sentence.find(mention))
+        .min()
+        .unwrap_or(0);
+    let clause_end = [",", " and ", " but ", " so ", ":"]
+        .iter()
+        .filter_map(|mark| sentence[named_at..].find(mark))
+        .min()
+        .map_or(sentence.len(), |end| named_at + end);
+    words_of(&sentence[..clause_end])
+        .iter()
+        .any(|word| HEDGES.contains(word))
 }
 
 /// Whether a sentence STATES that the project keeps the policy (ADR-015 D2).
@@ -364,9 +423,16 @@ fn is_a_promise(sentence: &str) -> bool {
 /// options promises nothing (found on the labelled corpus, 2026-12-30). An
 /// inflected form (`follows`, `adheres`) states something wherever it stands.
 fn states_the_policy(sentence: &str) -> bool {
-    words_of(sentence).iter().enumerate().any(|(at, word)| {
-        POLICY_WORDS.contains(word) && !(at == 0 && BARE_POLICY_WORDS.contains(word))
-    })
+    let mut words = words_of(sentence)
+        .into_iter()
+        // `1. Please follow semver` is the same instruction.
+        .skip_while(|word| {
+            matches!(*word, "please" | "always") || word.chars().all(|c| c.is_ascii_digit())
+        });
+    let opens_with_one = words
+        .next()
+        .is_some_and(|word| POLICY_WORDS.contains(&word) && !BARE_POLICY_WORDS.contains(&word));
+    opens_with_one || words.any(|word| POLICY_WORDS.contains(&word))
 }
 
 /// The words of a sentence, as whole words.
@@ -521,18 +587,15 @@ impl<'a> ReadWorkflows<'a> {
 
     /// The first workflow `admits`, with the path a reader can open.
     fn find(&self, admits: impl Fn(&Workflow) -> bool) -> Option<&'a str> {
-        self.0
-            .iter()
-            .find(|(_, workflow)| admits(workflow))
-            .map(|(path, _)| *path)
+        self.find_at(|_, workflow| admits(workflow))
     }
 
-    /// The workflow read at `path`, if this scan read one there.
-    fn at(&self, path: &str) -> Option<&Workflow> {
+    /// [`find`](Self::find), for a rule that also asks WHICH workflow it is.
+    fn find_at(&self, admits: impl Fn(&str, &Workflow) -> bool) -> Option<&'a str> {
         self.0
             .iter()
-            .find(|(read, _)| *read == path)
-            .map(|(_, workflow)| workflow)
+            .find(|(path, workflow)| admits(path, workflow))
+            .map(|(path, _)| *path)
     }
 }
 
@@ -548,6 +611,9 @@ const SCRIPT_RUNNERS: [&str; 17] = [
 
 /// Maven, and the wrapper a repo commits beside it (ADR-015 D2, I2b).
 const MAVEN: [&str; 2] = ["mvn", "mvnw"];
+
+/// Gradle, and the wrapper a repo commits beside it.
+const GRADLE: [&str; 2] = ["gradle", "gradlew"];
 
 /// Maven goals that RUN the tests: `test` and `verify` run the test phase,
 /// and `package`, `install` and `deploy` each run every phase before them,
@@ -673,7 +739,8 @@ fn tasks_after(words: &[String], program: usize) -> impl Iterator<Item = &str> {
 fn names_a_test_task(word: &str) -> bool {
     word.strip_prefix("test")
         .map(|rest| rest.strip_prefix('s').unwrap_or(rest))
-        .is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric()))
+        // `test.ts` and `tests.html` are files.
+        .is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric() || c == '.'))
         && !PREPARATION_WORDS
             .iter()
             .any(|preparation| word.contains(preparation))
@@ -695,18 +762,76 @@ fn runs_a_test(command: &str) -> bool {
         || runs_a_test_script(command)
 }
 
-/// Whether a command tells the build to skip its tests (ADR-015 D2, I2b):
-/// Maven's `-DskipTests` or `-Dmaven.test.skip`, or Gradle's `-x test`.
-/// A flag in quotes is the same flag. PURE.
+/// Options that make a test command build, list or explain, and run nothing.
+const RUNS_NOTHING: [&str; 4] = ["--no-run", "--collect-only", "--version", "--help"];
+
+/// Whether a command tells its program to skip the tests (ADR-015 D2, I2b):
+/// Maven's `-DskipTests` or `-Dmaven.test.skip`, or Gradle's `-x test` for the
+/// whole build or one project of it. Each flag is read only for the program
+/// that has it: pytest's `-x` stops at the first failure. A flag in quotes is
+/// the same flag. PURE.
 fn skips_the_tests(command: &str) -> bool {
     let words = program_words(command);
-    words.iter().enumerate().any(|(at, word)| {
-        let word = word.trim_matches(['"', '\'']);
-        SKIP_FLAGS.iter().any(|flag| word.starts_with(flag))
-            || (matches!(word, "-x" | "--exclude-task")
-                && words
-                    .get(at + 1)
-                    .is_some_and(|next| names_a_test_task(next) || next == "check"))
+    if words
+        .iter()
+        .any(|word| RUNS_NOTHING.contains(&word.as_str()))
+    {
+        return true;
+    }
+    let Some(program) = program_at(&words) else {
+        return false;
+    };
+    let unquoted = |word: &str| word.replace(['"', '\''], "");
+    let options = words[program + 1..].iter().map(|word| unquoted(word));
+    if MAVEN.contains(&words[program].as_str()) {
+        return options
+            .into_iter()
+            .any(|word| SKIP_FLAGS.iter().any(|flag| word.starts_with(flag)));
+    }
+    if !GRADLE.contains(&words[program].as_str()) {
+        return false;
+    }
+    let is_the_suite = |task: &str| {
+        let task = task.rsplit(':').next().unwrap_or(task);
+        names_a_test_task(task) || task == "check"
+    };
+    let options: Vec<String> = options.collect();
+    options.iter().enumerate().any(|(at, word)| {
+        let excluded = match word.as_str() {
+            "-x" | "--exclude-task" => options.get(at + 1).map(String::as_str),
+            _ => word.strip_prefix("--exclude-task="),
+        };
+        excluded.is_some_and(is_the_suite)
+    })
+}
+
+/// Whether `command` runs the tests only ON ITS WAY: a Maven or Gradle build
+/// whose tasks do not name them. It proves a test run only in a repo that
+/// holds tests (ADR-015 D2, I2b). PURE.
+fn only_builds_through_the_tests(command: &str) -> bool {
+    let words = program_words(command);
+    program_at(&words).is_some_and(|program| {
+        let runner = words[program].as_str();
+        (MAVEN.contains(&runner) || GRADLE.contains(&runner))
+            && !tasks_after(&words, program)
+                .any(|task| names_a_test_task(task.rsplit(':').next().unwrap_or(task)))
+    })
+}
+
+/// Whether the file list holds a folder of tests: `src/test`, `commonTest`,
+/// `integration-tests`. `latest` is not one. PURE.
+fn holds_tests(facts: &RepoFacts) -> bool {
+    facts.tree_paths.iter().any(|path| {
+        crate::repo_path::directories(path).iter().any(|folder| {
+            let lowercase = folder.to_lowercase();
+            lowercase.starts_with("test")
+                || folder.ends_with("Test")
+                || folder.ends_with("Tests")
+                || lowercase.ends_with("-test")
+                || lowercase.ends_with("-tests")
+                || lowercase.ends_with("_test")
+                || lowercase.ends_with("_tests")
+        })
     })
 }
 
@@ -765,7 +890,7 @@ fn runs_a_test_task(command: &str) -> bool {
     if !SCRIPT_RUNNERS.contains(&runner) {
         return false;
     }
-    let builds_through_check = matches!(runner, "gradle" | "gradlew");
+    let builds_through_check = GRADLE.contains(&runner);
     let checks_the_suite = CHECK_RUNS_THE_TESTS.contains(&runner);
     if tasks_after(&words, program)
         .next()
@@ -1259,6 +1384,10 @@ mod tests {
             "We adhere to semantic versioning for all public APIs.",
             "Releases comply with SemVer 2.0.0.",
             "This library uses semver.",
+            // What follows the promise does not take it back.
+            "This project follows Semantic Versioning and will continue to do so.",
+            "We follow semver, so a minor release may add features.",
+            "We always follow semver.",
         ] {
             assert!(promises_semantic_versioning(promised), "{promised}");
         }
@@ -1276,6 +1405,16 @@ mod tests {
             "[semantic versioning]: https://semver.org",
             // A statement that names no policy of this project at all.
             "Versioning: semver. Dates: ISO 8601.",
+            // It stopped, it asks, or it tells somebody else what to do.
+            "We no longer follow semantic versioning.",
+            "We stopped following semver in 2024.",
+            "This project is not semver compliant.",
+            "### Does this project follow SemVer?\n\nNo.",
+            "We recommend following Semantic Versioning for your plugins.",
+            "If you follow semver, pin the major version.",
+            "1. Follow semantic versioning when choosing the version.",
+            "Please follow semver.",
+            "Always follow semver.",
             "",
         ] {
             assert!(!promises_semantic_versioning(denied), "{denied}");
@@ -1410,6 +1549,9 @@ mod tests {
             "mvn install",
             "./mvnw deploy",
             "mvn -pl core verify",
+            // `-x` is Gradle's word for a skip, and nobody else's.
+            "pytest -x tests",
+            "pytest -x -k foo tests",
         ] {
             assert!(runs_a_test(runs_tests), "{runs_tests}");
         }
@@ -1430,11 +1572,48 @@ mod tests {
             "mvn install \"-DskipTests\"",
             "mvn install '-Dmaven.test.skip=true'",
             "./gradlew build --exclude-task test",
+            "./gradlew build --exclude-task=test",
+            "./gradlew build -x :app:test",
+            "./gradlew build -x ':server:test' -x :client:test",
             // The value of an option names a module, a profile or a file.
             "mvn compile -pl test",
             "mvn -P deploy site",
         ] {
             assert!(!runs_a_test(runs_no_tests), "{runs_no_tests}");
+        }
+    }
+
+    /// ADR-015 D2 I2b: a build that runs the tests on its way proves nothing
+    /// in a repo that holds none; a command that names the tests does.
+    #[test]
+    fn a_build_runs_the_tests_only_where_the_repo_holds_some() {
+        let fires = |command: &str, paths: &[&str]| {
+            let workflow = CI.replace("cargo test --locked", command);
+            let facts = RepoFacts {
+                tree_paths: paths.iter().map(|p| (*p).to_string()).collect(),
+                ..facts_with(&[(".github/workflows/ci.yml", &workflow)], &[])
+            };
+            detect_continuous_integration_for(&facts).is_some()
+        };
+        for build in [
+            "mvn -B package",
+            "mvn verify",
+            "./gradlew build",
+            "gradle check",
+        ] {
+            assert!(!fires(build, &["src/main/java/App.java"]), "{build}");
+            assert!(
+                !fires(build, &["docs/test.md", "src/latest/App.java"]),
+                "{build}"
+            );
+            assert!(
+                fires(build, &["core/src/test/java/AppTest.java"]),
+                "{build}"
+            );
+            assert!(fires(build, &["src/commonTest/kotlin/A.kt"]), "{build}");
+        }
+        for named in ["mvn test", "./gradlew test", "make check", "cargo test"] {
+            assert!(fires(named, &["src/main/java/App.java"]), "{named}");
         }
     }
 
@@ -1456,6 +1635,12 @@ mod tests {
             "composer require test/lib",
             // The name goes on: it is another word, not a test task.
             "npm run testimonials",
+            // A file, not a task; and a command that only builds or lists.
+            "deno run test.ts",
+            "make tests.html",
+            "cargo test --no-run",
+            "pytest --collect-only",
+            "npx jest --version",
             // Types or style, not the suite.
             "deno check main.ts",
             "npm run check",

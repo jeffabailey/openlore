@@ -360,7 +360,7 @@ impl GithubPort for GithubAdapter {
         // What the wanted files HOLD, in ONE request (ADR-015 D3). The query
         // is built from paths the tree already listed; a tree that lists none
         // of them is asked nothing, and misses nothing.
-        let contents = if wanted.asked.is_empty() {
+        let mut contents = if wanted.asked.is_empty() {
             // Nothing to ask for. When the limits are what left the list
             // empty, the scan still read less than the rules wanted, and the
             // page says so (ADR-015 D3).
@@ -372,6 +372,11 @@ impl GithubPort for GithubAdapter {
             self.fetch_file_contents(owner, repo, &contents_ref, &wanted, &target)
                 .await?
         };
+        // A shared `tsconfig` the limits left out is missed only when the root
+        // one inherits from it; any other decides nothing (ADR-015 D3).
+        if let client::ContentsAnswer::Read { files, cut_short } = &mut contents {
+            *cut_short |= scraper_domain::a_skipped_base_decides(files, &wanted.skipped_bases);
+        }
         // The coverage is read from the answer BEFORE the text moves into the
         // facts: the files are the largest thing a scan holds, and the
         // production container is small, so they are moved, never copied.
@@ -1282,6 +1287,7 @@ mod tests {
             let wanted = client::WantedFiles {
                 asked: vec!["README.md".to_string()],
                 skipped,
+                ..Default::default()
             };
             let mut body = br#"{"data":{"repository":{"isPrivate":false,"nameWithOwner":"o/r","f0":{"text":"hi","isTruncated":false,"isBinary":false,"byteSize":2}}}}"#.to_vec();
             body.resize(length, b' ');

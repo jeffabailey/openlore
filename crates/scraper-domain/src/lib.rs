@@ -56,6 +56,7 @@ pub use person_repos::{
 };
 pub use repo_facts::RepoFacts;
 pub use target::normalize_target;
+pub use tsconfig::a_skipped_base_decides;
 pub use wanted_files::is_a_workflow_path;
 pub use workflow::{Workflow, EVERY_CHANGE_TRIGGERS, MAX_COMMAND_BYTES};
 

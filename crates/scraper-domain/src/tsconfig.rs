@@ -12,6 +12,8 @@
 //! compiler's own `strict` out. A base nobody read is [`Strictness::Unknown`],
 //! never a guess.
 
+use std::collections::BTreeMap;
+
 use crate::file_contents::FileContents;
 use crate::yaml_node::Node;
 
@@ -51,6 +53,35 @@ pub enum Strictness {
 pub fn strictness(contents: &FileContents, path: &str) -> Strictness {
     resolve(contents, path, &[], MAX_CHAIN_FILES).0
 }
+
+/// Whether a `tsconfig` the limits left out (`skipped`) could decide the root
+/// one's `strict` (ADR-015 D3): then the scan missed something, and otherwise
+/// it did not. PURE + total.
+///
+/// Asked by supposing each skipped file strict: the answer turns to `On` only
+/// when the root really inherits from one of them.
+pub fn a_skipped_base_decides(files: &BTreeMap<String, String>, skipped: &[String]) -> bool {
+    if skipped.is_empty() {
+        return false;
+    }
+    let supposed = skipped
+        .iter()
+        .map(|path| (path.clone(), STRICT.to_string()));
+    let read = files
+        .iter()
+        .filter(|(path, _)| crate::wanted_files::is_a_wanted_tsconfig(path))
+        .map(|(path, text)| (path.clone(), text.clone()));
+    match strictness(
+        &FileContents::Read(read.chain(supposed).collect()),
+        "tsconfig.json",
+    ) {
+        Strictness::On(path) => skipped.contains(&path),
+        Strictness::Off | Strictness::Unset | Strictness::Unknown => false,
+    }
+}
+
+/// The smallest `tsconfig` that is strict.
+const STRICT: &str = "{\"compilerOptions\": {\"strict\": true}}";
 
 /// `strictness`, threading the files still left to read, so a chain, a list of
 /// bases and a diamond of them all share ONE budget: five files are read per
@@ -244,6 +275,24 @@ mod tests {
     /// runner is strict.
     fn is_strict(text: &str) -> bool {
         super::own_strict(text) == Some(true)
+    }
+
+    /// ADR-015 D3: a base nobody read is missed only when the root inherits
+    /// from it.
+    #[test]
+    fn a_skipped_base_matters_only_when_the_root_inherits_from_it() {
+        let decides = |root: &str, skipped: &[&str]| {
+            let files = BTreeMap::from([("tsconfig.json".to_string(), root.to_string())]);
+            let skipped: Vec<String> = skipped.iter().map(|p| (*p).to_string()).collect();
+            a_skipped_base_decides(&files, &skipped)
+        };
+        let extends = r#"{"extends": "./tsconfig.base.json"}"#;
+        assert!(decides(extends, &["tsconfig.base.json"]));
+        assert!(!decides(extends, &["tsconfig.build.json"]));
+        assert!(!decides(extends, &[]));
+        assert!(!decides("{}", &["tsconfig.base.json"]));
+        let own = r#"{"extends": "./tsconfig.base.json", "compilerOptions": {"strict": true}}"#;
+        assert!(!decides(own, &["tsconfig.base.json"]));
     }
 
     /// The exact text that is left: only comments, tabs and trailing commas
