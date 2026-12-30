@@ -165,7 +165,7 @@ const SEMVER_MENTIONS: [&str; 2] = ["semantic versioning", "semver"];
 /// How a project SAYS the policy is its own (ADR-015 D2). A link, a badge or
 /// a package name names SemVer without promising anything, so the promise is
 /// a sentence that states the project keeps it (found in review, 2026-12-29).
-const POLICY_WORDS: [&str; 12] = [
+const POLICY_WORDS: [&str; 9] = [
     "follows",
     "follow",
     "following",
@@ -175,9 +175,6 @@ const POLICY_WORDS: [&str; 12] = [
     "complies",
     "comply",
     "compliant",
-    "uses",
-    "use",
-    "using",
 ];
 
 /// The environment variable that fixes a build's timestamps
@@ -316,10 +313,38 @@ fn is_a_promise(sentence: &str) -> bool {
     SEMVER_MENTIONS
         .iter()
         .any(|mention| sentence.contains(mention))
-        && sentence
+        && (sentence
             .split(|letter: char| !letter.is_ascii_alphanumeric())
             .any(|word| POLICY_WORDS.contains(&word))
+            || uses_the_policy(sentence))
         && !DENIALS.iter().any(|denial| sentence.contains(denial))
+}
+
+/// Whether a sentence says the project USES the policy. "Use" is an everyday
+/// word, so it counts only right before the policy's name, and not when a
+/// version number or code follows: "we use semver 7" and `use semver::Version`
+/// name the library. PURE.
+fn uses_the_policy(sentence: &str) -> bool {
+    let words: Vec<&str> = sentence.split_whitespace().collect();
+    (0..words.len()).any(|at| {
+        // The policy's name is two words at most, and one more may follow it.
+        let after = words[at + 1..]
+            .iter()
+            .take(3)
+            .copied()
+            .collect::<Vec<_>>()
+            .join(" ");
+        matches!(words[at], "use" | "uses" | "using")
+            && SEMVER_MENTIONS.iter().any(|mention| {
+                after
+                    .trim_start_matches(['*', '_', '`'])
+                    .strip_prefix(mention)
+                    .is_some_and(|rest| {
+                        !rest.starts_with([':', '-', '@', '/'])
+                            && !rest.trim_start().starts_with(|c: char| c.is_ascii_digit())
+                    })
+            })
+    })
 }
 
 /// The paragraphs, headings, list items and table rows of a document, each on
@@ -328,8 +353,18 @@ fn is_a_promise(sentence: &str) -> bool {
 /// entries of a changelog are not one promise (ADR-015 D2). PURE + total.
 fn blocks(text: &str) -> Vec<String> {
     let mut blocks = vec![String::new()];
+    let mut in_code = false;
     for line in text.lines().map(str::trim) {
-        let starts_one = line.starts_with(['#', '|', '`'])
+        // A fenced example shows code; it states nothing about the project.
+        if line.starts_with("```") || line.starts_with("~~~") {
+            in_code = !in_code;
+            blocks.push(String::new());
+            continue;
+        }
+        if in_code {
+            continue;
+        }
+        let starts_one = line.starts_with(['#', '|', '>'])
             || ["- ", "* ", "+ "].iter().any(|mark| line.starts_with(mark))
             || is_a_numbered_item(line);
         // A blank line, a rule or the line under a heading holds no words.
@@ -609,6 +644,9 @@ mod tests {
             "- We follow [Semantic\n  Versioning](https://semver.org)",
             "# Versions\n\nWe follow SemVer (since 1.0)",
             "<b>We follow</b> semver",
+            "This crate uses **semantic versioning**",
+            "We are using semver for all releases",
+            "```\nuse x;\n```\nWe follow semver",
         ] {
             assert!(promises_semantic_versioning(promise), "{promise:?}");
         }
@@ -619,6 +657,12 @@ mod tests {
             "Use yarn\n\nsemver 7",
             "## Use yarn\nsemver 7",
             "| use yarn |\n| semver 7 |",
+            "Dependencies we use\nsemver 7, chalk 5",
+            "```rust\nuse semver::Version;\n```",
+            "Call use semver::Version to parse",
+            "Tools that use tags represented by the semver spec",
+            "~~~\nwe follow semver\n~~~",
+            "We follow the news\n> semver",
             "We follow the news <https://semver.org> daily",
             "We follow ![semver](https://x/semver.svg)",
         ] {
