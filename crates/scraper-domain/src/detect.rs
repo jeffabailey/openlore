@@ -97,16 +97,18 @@ const CONTRACT_MAX_FOLDERS: usize = 2;
 /// the owner's declared topics last. A philosophy appears where its first
 /// signal does.
 pub fn detect_signals(facts: &RepoFacts) -> Vec<Signal> {
+    // Parsed ONCE for the whole scan and read by each content rule.
+    let workflows = crate::content_rules::ReadWorkflows::of(facts);
     let mut signals: Vec<Signal> = [
         detect_memory_safety_language(facts),
         detect_dependency_manifest_pinned(facts),
-        crate::content_rules::detect_semantic_versioning(facts),
+        crate::content_rules::detect_semantic_versioning(facts, &workflows),
         detect_design_documents(facts),
-        crate::content_rules::detect_continuous_integration(facts),
+        crate::content_rules::detect_continuous_integration(facts, &workflows),
         detect_static_type_safety_language(facts),
         detect_infrastructure_as_code(facts),
-        crate::content_rules::detect_reproducible_builds(facts),
-        crate::content_rules::detect_security_supply_chain(facts),
+        crate::content_rules::detect_reproducible_builds(facts, &workflows),
+        crate::content_rules::detect_security_supply_chain(facts, &workflows),
         detect_contract_first_schema(facts),
         detect_bdd_feature_specs(facts),
     ]

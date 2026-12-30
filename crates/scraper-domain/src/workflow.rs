@@ -26,6 +26,11 @@ const MAX_JOBS: usize = 64;
 /// Steps read from one job, on the same terms as [`MAX_JOBS`].
 const MAX_STEPS: usize = 256;
 
+/// Bytes one command may hold and still be read (ADR-015 D3). File text is
+/// hostile input: a `run:` block, or an `env:` value expanded into one, can be
+/// as long as the repo likes, and a command past this length is ignored.
+pub const MAX_COMMAND_BYTES: usize = 10_000;
+
 /// One workflow, holding only what a run of it would do.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Workflow {
@@ -101,6 +106,9 @@ impl Workflow {
                 for command in &mut step.commands {
                     *command = expanded(command, &step_scope);
                 }
+                // An expansion that grew past its limit leaves nothing, and
+                // a command nobody can read is not a command.
+                step.commands.retain(|command| !command.is_empty());
             }
         }
     }
@@ -300,27 +308,62 @@ fn env_entries(env: Option<&Node>) -> Vec<(String, String)> {
 /// `command` with every `${{ env.NAME }}` the file itself sets replaced by its
 /// value, and the whitespace that leaves behind collapsed. PURE.
 fn expanded(command: &str, scope: &[(String, String)]) -> String {
-    let mut out = command.to_string();
     // The innermost scope wins: a job's or a step's `env:` overrides the
     // workflow's, so each name is resolved to the LAST value set for it.
-    let mut resolved: Vec<(String, String)> = Vec::new();
+    let mut resolved: Vec<(&str, &str)> = Vec::new();
     for (name, value) in scope {
-        match resolved.iter_mut().find(|(seen, _)| seen == name) {
-            Some(entry) => entry.1 = value.clone(),
-            None => resolved.push((name.clone(), value.clone())),
+        match resolved.iter_mut().find(|(seen, _)| *seen == name) {
+            Some(entry) => entry.1 = value,
+            None => resolved.push((name, value)),
         }
     }
-    for (name, value) in &resolved {
-        for spelling in [
-            format!("${{{{ env.{name} }}}}"),
-            format!("${{{{env.{name}}}}}"),
-        ] {
-            if out.contains(&spelling) {
-                out = out.replace(&spelling, value);
-            }
+    let mut out = String::with_capacity(command.len());
+    let mut rest = command;
+    // ONE pass, left to right: what a value puts into the command is never
+    // scanned again, so `A: ${{ env.B }}` chained thirty deep cannot double
+    // the command thirty times (found in review, 2026-12-29).
+    while let Some(at) = rest.find("${{") {
+        let (before, from_marker) = rest.split_at(at);
+        out.push_str(before);
+        let Some(end) = from_marker.find("}}") else {
+            // An unterminated marker is text; nothing else can be expanded.
+            out.push_str(from_marker);
+            return collapsed(out);
+        };
+        let (marker, after) = from_marker.split_at(end + "}}".len());
+        let name = marker
+            .trim_start_matches("${{")
+            .trim_end_matches("}}")
+            .trim()
+            .strip_prefix("env.")
+            .map(str::trim);
+        match name.and_then(|name| {
+            resolved
+                .iter()
+                .find(|(set, _)| set.eq_ignore_ascii_case(name))
+        }) {
+            // A name the file does not set is left exactly as it stands.
+            None => out.push_str(marker),
+            Some((_, value)) => out.push_str(value),
         }
+        if out.len() > MAX_COMMAND_BYTES {
+            // A command this long is nothing a reader can audit and nothing a
+            // rule should spend its time on (ADR-015 D3).
+            return String::new();
+        }
+        rest = after;
     }
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
+    out.push_str(rest);
+    collapsed(out)
+}
+
+/// `text` with its whitespace collapsed, or nothing at all when it has grown
+/// past what a command may be (ADR-015 D3).
+fn collapsed(text: String) -> String {
+    if text.len() > MAX_COMMAND_BYTES {
+        return String::new();
+    }
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(test)]
@@ -413,6 +456,57 @@ mod tests {
             ],
             "the job's own value wins over the workflow's, and an unknown \
              name is left alone"
+        );
+    }
+
+    /// ADR-015 D3: a chain of names is substituted in ONE pass, so what a
+    /// value puts into the command is never expanded again. Thirty names
+    /// chained, each written with the one before it: a reader of the file
+    /// sees `${{ env.B }}` in A's value, and so must the rule.
+    #[test]
+    fn a_chain_of_thirty_names_is_substituted_once_and_does_not_double() {
+        let mut env = String::new();
+        for n in 0..30 {
+            env.push_str(&format!("  N{n}: 'x ${{{{ env.N{} }}}}'\n", n + 1));
+        }
+        let workflow = Workflow::parse(&format!(
+            "on: push\nenv:\n{env}jobs:\n  a:\n    steps:\n      \
+             - run: ${{{{ env.N0 }}}} test\n"
+        ))
+        .expect("a workflow");
+        let command = workflow
+            .steps()
+            .flat_map(|step| step.commands.clone())
+            .next()
+            .expect("the step runs one command");
+        assert_eq!(
+            command, "x ${{ env.N1 }} test",
+            "N0's value is put in once; the marker inside it is left as the \
+             file wrote it"
+        );
+    }
+
+    /// ADR-015 D3: a command that grows past what a command may be is ignored
+    /// — a 99 KB value referenced a thousand times is not a command a rule
+    /// spends its time on, and nothing it holds becomes evidence.
+    #[test]
+    fn a_command_grown_past_its_limit_is_ignored() {
+        let value = "cargo test ".repeat(9_100);
+        assert!(value.len() > 99_000, "the fixture must be large");
+        let references = "${{ env.BIG }} ".repeat(1_000);
+        let workflow = Workflow::parse(&format!(
+            "on: push\nenv:\n  BIG: '{value}'\njobs:\n  a:\n    steps:\n      \
+             - run: {references}\n"
+        ))
+        .expect("a workflow");
+        assert_eq!(
+            workflow
+                .steps()
+                .flat_map(|step| step.commands.clone())
+                .collect::<Vec<_>>(),
+            Vec::<String>::new(),
+            "the grown command is dropped, so no rule reads the test command \
+             it would have held"
         );
     }
 

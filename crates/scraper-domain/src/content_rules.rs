@@ -18,10 +18,8 @@ use ports::{Signal, SignalKind};
 use crate::repo_facts::RepoFacts;
 use crate::tsconfig;
 use crate::version_tag;
+use crate::wanted_files::RELEASE_TOOL_CONFIGS;
 use crate::workflow::Workflow;
-
-/// Where GitHub Actions keeps the workflows a repo runs.
-const WORKFLOW_FOLDER: &str = ".github/workflows/";
 
 /// The root file whose compiler settings decide whether TypeScript counts
 /// (ADR-015 D2). A package's own `tsconfig` configures that package.
@@ -140,19 +138,6 @@ const RELEASE_TOOL_COMMANDS: [&str; 4] = [
     "changeset version",
 ];
 
-/// A release tool's own configuration file: committing it is how a repo says
-/// the tool releases it (ADR-015 D2).
-const RELEASE_TOOL_CONFIGS: [&str; 8] = [
-    ".changeset/config.json",
-    "release-please-config.json",
-    ".release-please-manifest.json",
-    ".releaserc",
-    ".releaserc.json",
-    ".releaserc.yaml",
-    ".releaserc.yml",
-    "release.config.js",
-];
-
 /// The root documents a project states its versioning policy in, in the order
 /// a reader would look (ADR-015 D2).
 const PROMISE_STEMS: [&str; 3] = ["readme", "contributing", "changelog"];
@@ -186,22 +171,18 @@ const DIFFOSCOPE: &str = "diffoscope";
 ///
 /// `TestRatioOrCiMatrix` is this signal from I2 on: tests in CI show
 /// continuous integration, which is what they show (ADR-015 D2).
-pub fn detect_continuous_integration(facts: &RepoFacts) -> Option<Signal> {
-    let read: Vec<(&str, Workflow)> = workflows(facts).collect();
+pub fn detect_continuous_integration(facts: &RepoFacts, read: &ReadWorkflows) -> Option<Signal> {
     let runs_tests = |workflow: &Workflow| workflow.runs_a_command(runs_a_test);
-    let (path, _) = read.iter().find(|(_, workflow)| {
+    let path = read.find(|workflow| {
         workflow.runs_on_every_change()
             && (runs_tests(workflow)
                 // A job may BE a call to a reusable workflow of this same
                 // repo: the caller carries the trigger, the called file
                 // carries the commands, and both were read (ADR-015 D3). One
                 // level only — a call this scan did not read stays silent.
-                || workflow.calls_in_this_repo().any(|called| {
-                    read.iter()
-                        .any(|(path, called_workflow)| {
-                            *path == called && runs_tests(called_workflow)
-                        })
-                }))
+                || workflow
+                    .calls_in_this_repo()
+                    .any(|called| read.at(called).is_some_and(runs_tests)))
     })?;
     Some(Signal {
         kind: SignalKind::TestRatioOrCiMatrix,
@@ -213,8 +194,8 @@ pub fn detect_continuous_integration(facts: &RepoFacts) -> Option<Signal> {
 /// devsecops (ADR-015 D2, I2): a workflow STEP runs a known scanner. From I2 a
 /// workflow merely NAMED for a scanner proves nothing — a file name is not a
 /// check in the pipeline.
-pub fn detect_security_supply_chain(facts: &RepoFacts) -> Option<Signal> {
-    let (path, _) = workflows(facts).find(|(_, workflow)| {
+pub fn detect_security_supply_chain(facts: &RepoFacts, read: &ReadWorkflows) -> Option<Signal> {
+    let path = read.find(|workflow| {
         workflow.uses_an_action(|action| SCANNER_ACTIONS.contains(&action))
             || workflow.runs_a_command(runs_a_scanner)
     })?;
@@ -228,8 +209,8 @@ pub fn detect_security_supply_chain(facts: &RepoFacts) -> Option<Signal> {
 /// reproducible-builds (ADR-015 D2, I2): a workflow sets `SOURCE_DATE_EPOCH`
 /// or runs `diffoscope`. A Nix flake fixes the inputs, not the output, and a
 /// comment fixes nothing.
-pub fn detect_reproducible_builds(facts: &RepoFacts) -> Option<Signal> {
-    let (path, _) = workflows(facts).find(|(_, workflow)| {
+pub fn detect_reproducible_builds(facts: &RepoFacts, read: &ReadWorkflows) -> Option<Signal> {
+    let path = read.find(|workflow| {
         workflow.sets_env(SOURCE_DATE_EPOCH)
             || workflow.runs_a_command(|command| runs(command, DIFFOSCOPE))
     })?;
@@ -245,11 +226,11 @@ pub fn detect_reproducible_builds(facts: &RepoFacts) -> Option<Signal> {
 /// follows SemVer, or a release tool that applies it. Either half alone
 /// promises nothing — `v3.12.1` tags are just numbers, and a promise with one
 /// release is a plan.
-pub fn detect_semantic_versioning(facts: &RepoFacts) -> Option<Signal> {
+pub fn detect_semantic_versioning(facts: &RepoFacts, read: &ReadWorkflows) -> Option<Signal> {
     if !version_tag::releases_are_versioned(&facts.tags) {
         return None;
     }
-    let path = semver_promise(facts)?;
+    let path = semver_promise(facts, read)?;
     Some(Signal {
         kind: SignalKind::SemverAndChangelog,
         value: format!("version tags and a stated SemVer policy ({path})"),
@@ -268,7 +249,7 @@ pub fn strict_typescript_config(facts: &RepoFacts) -> Option<&'static str> {
 
 /// The file that carries the repo's SemVer promise: a root document that says
 /// so, a release tool's configuration, or a workflow step that runs one.
-fn semver_promise(facts: &RepoFacts) -> Option<String> {
+fn semver_promise(facts: &RepoFacts, read: &ReadWorkflows) -> Option<String> {
     for stem in PROMISE_STEMS {
         let promised = facts
             .contents
@@ -291,7 +272,7 @@ fn semver_promise(facts: &RepoFacts) -> Option<String> {
     {
         return Some(path.to_string());
     }
-    let (path, _) = workflows(facts).find(|(_, workflow)| {
+    let path = read.find(|workflow| {
         workflow.uses_an_action(|action| RELEASE_TOOL_ACTIONS.contains(&action))
             || workflow.runs_a_command(runs_a_release_tool)
     })?;
@@ -312,21 +293,45 @@ fn promises_semantic_versioning(text: &str) -> bool {
         .any(|sentence| !DENIALS.iter().any(|denial| sentence.contains(denial)))
 }
 
-/// The workflows whose contents were READ, in path order, each parsed as a
-/// runner reads it. A workflow that was not read is not here, and a file that
-/// is not a workflow does not become one (ADR-015 D2, Silence).
-fn workflows(facts: &RepoFacts) -> impl Iterator<Item = (&str, Workflow)> {
-    facts
-        .contents
-        .paths()
-        .filter(|path| {
-            path.starts_with(WORKFLOW_FOLDER)
-                && matches!(crate::repo_path::extension(path).as_str(), "yml" | "yaml")
-        })
-        .filter_map(|path| {
-            let text = facts.contents.text_at(path)?;
-            Some((path, Workflow::parse(text)?))
-        })
+/// The workflows of one repo, parsed ONCE and read by every rule that needs
+/// them (ADR-015 D3). Parsing is the most expensive thing a scan does to a
+/// file, and four rules ask the same question of the same files; the scan
+/// pays for it once (found in review, 2026-12-29).
+pub struct ReadWorkflows<'a>(Vec<(&'a str, Workflow)>);
+
+impl<'a> ReadWorkflows<'a> {
+    /// Parse the workflows whose contents were READ, in path order, each as a
+    /// runner reads it. A workflow that was not read is not here, and a file
+    /// that is not a workflow does not become one (ADR-015 D2, Silence).
+    pub fn of(facts: &'a RepoFacts) -> ReadWorkflows<'a> {
+        ReadWorkflows(
+            facts
+                .contents
+                .paths()
+                .filter(|path| crate::is_a_workflow_path(path))
+                .filter_map(|path| {
+                    let text = facts.contents.text_at(path)?;
+                    Some((path, Workflow::parse(text)?))
+                })
+                .collect(),
+        )
+    }
+
+    /// The first workflow `admits`, with the path a reader can open.
+    fn find(&self, admits: impl Fn(&Workflow) -> bool) -> Option<&'a str> {
+        self.0
+            .iter()
+            .find(|(_, workflow)| admits(workflow))
+            .map(|(path, _)| *path)
+    }
+
+    /// The workflow read at `path`, if this scan read one there.
+    fn at(&self, path: &str) -> Option<&Workflow> {
+        self.0
+            .iter()
+            .find(|(read, _)| *read == path)
+            .map(|(_, workflow)| workflow)
+    }
 }
 
 /// Package runners and build tools that run a repo's OWN named script or
@@ -448,9 +453,31 @@ fn is_a_wrapper(word: &str) -> bool {
         || word == "set"
 }
 
+/// Call a rule in a test with the workflows of the same facts, so a test
+/// reads exactly what a scan reads.
+#[cfg(test)]
+macro_rules! rule_of {
+    ($in_test:ident, $rule:ident) => {
+        fn $in_test(facts: &RepoFacts) -> Option<Signal> {
+            super::$rule(facts, &ReadWorkflows::of(facts))
+        }
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    rule_of!(
+        detect_continuous_integration_for,
+        detect_continuous_integration
+    );
+    rule_of!(
+        detect_security_supply_chain_for,
+        detect_security_supply_chain
+    );
+    rule_of!(detect_reproducible_builds_for, detect_reproducible_builds);
+    rule_of!(detect_semantic_versioning_for, detect_semantic_versioning);
     use crate::file_contents::FileContents;
     use std::collections::BTreeMap;
 
@@ -484,10 +511,10 @@ mod tests {
             contents: FileContents::NotRead,
             ..Default::default()
         };
-        assert_eq!(detect_continuous_integration(&unread), None);
-        assert_eq!(detect_security_supply_chain(&unread), None);
-        assert_eq!(detect_reproducible_builds(&unread), None);
-        assert_eq!(detect_semantic_versioning(&unread), None);
+        assert_eq!(detect_continuous_integration_for(&unread), None);
+        assert_eq!(detect_security_supply_chain_for(&unread), None);
+        assert_eq!(detect_reproducible_builds_for(&unread), None);
+        assert_eq!(detect_semantic_versioning_for(&unread), None);
         assert_eq!(strict_typescript_config(&unread), None);
     }
 
@@ -496,7 +523,7 @@ mod tests {
     #[test]
     fn continuous_integration_names_the_workflow_that_runs_the_tests() {
         let facts = facts_with(&[(".github/workflows/ci.yml", CI)], &[]);
-        let signal = detect_continuous_integration(&facts).expect("the rule fires");
+        let signal = detect_continuous_integration_for(&facts).expect("the rule fires");
         assert_eq!(signal.kind, SignalKind::TestRatioOrCiMatrix);
         assert_eq!(
             signal.source_url,
@@ -506,7 +533,7 @@ mod tests {
         // A file outside the workflow folder is not a workflow, whatever it
         // holds.
         let elsewhere = facts_with(&[("ci.yml", CI)], &[]);
-        assert_eq!(detect_continuous_integration(&elsewhere), None);
+        assert_eq!(detect_continuous_integration_for(&elsewhere), None);
     }
 
     /// ADR-015 D2: devsecops reads what a step RUNS. The I1 rule — a workflow
@@ -522,7 +549,7 @@ mod tests {
             )],
             &[],
         );
-        assert_eq!(detect_security_supply_chain(&named_only), None);
+        assert_eq!(detect_security_supply_chain_for(&named_only), None);
         for runs in [
             "      - uses: github/codeql-action/analyze@v3\n",
             "      - uses: aquasecurity/trivy-action@18f2510ee396bbf400402947b394f2dd8c586769\n",
@@ -535,7 +562,7 @@ mod tests {
                 )],
                 &[],
             );
-            let signal = detect_security_supply_chain(&facts)
+            let signal = detect_security_supply_chain_for(&facts)
                 .unwrap_or_else(|| panic!("{runs} is a scanner step"));
             assert!(signal
                 .source_url
@@ -551,19 +578,19 @@ mod tests {
             "# estuary\n\nThis project follows [Semantic Versioning](https://semver.org).\n";
         let three = ["v1.0.0", "v1.1.0", "v1.2.0"];
         let both = facts_with(&[("README.md", promise)], &three);
-        let signal = detect_semantic_versioning(&both).expect("the rule fires");
+        let signal = detect_semantic_versioning_for(&both).expect("the rule fires");
         assert!(signal.source_url.ends_with("/README.md"), "{signal:?}");
         // Tags alone, promise alone, and a denial.
         assert_eq!(
-            detect_semantic_versioning(&facts_with(&[("README.md", "# estuary\n")], &three)),
+            detect_semantic_versioning_for(&facts_with(&[("README.md", "# estuary\n")], &three)),
             None
         );
         assert_eq!(
-            detect_semantic_versioning(&facts_with(&[("README.md", promise)], &["v1.0.0"])),
+            detect_semantic_versioning_for(&facts_with(&[("README.md", promise)], &["v1.0.0"])),
             None
         );
         assert_eq!(
-            detect_semantic_versioning(&facts_with(
+            detect_semantic_versioning_for(&facts_with(
                 &[(
                     "README.md",
                     "# estuary\n\nThis project does not follow semver: releases are dated.\n"
@@ -577,7 +604,7 @@ mod tests {
             &[(".changeset/config.json", "{\n  \"commit\": false\n}\n")],
             &three,
         );
-        assert!(detect_semantic_versioning(&tooled)
+        assert!(detect_semantic_versioning_for(&tooled)
             .is_some_and(|signal| signal.source_url.ends_with("/.changeset/config.json")));
     }
 
@@ -683,6 +710,17 @@ mod tests {
 #[cfg(test)]
 mod laws {
     use super::*;
+
+    rule_of!(
+        detect_continuous_integration_for,
+        detect_continuous_integration
+    );
+    rule_of!(
+        detect_security_supply_chain_for,
+        detect_security_supply_chain
+    );
+    rule_of!(detect_reproducible_builds_for, detect_reproducible_builds);
+    rule_of!(detect_semantic_versioning_for, detect_semantic_versioning);
     use crate::file_contents::FileContents;
     use proptest::prelude::*;
 
@@ -706,10 +744,10 @@ mod laws {
                 contents: FileContents::NotRead,
                 ..Default::default()
             };
-            prop_assert_eq!(detect_continuous_integration(&facts), None);
-            prop_assert_eq!(detect_security_supply_chain(&facts), None);
-            prop_assert_eq!(detect_reproducible_builds(&facts), None);
-            prop_assert_eq!(detect_semantic_versioning(&facts), None);
+            prop_assert_eq!(detect_continuous_integration_for(&facts), None);
+            prop_assert_eq!(detect_security_supply_chain_for(&facts), None);
+            prop_assert_eq!(detect_reproducible_builds_for(&facts), None);
+            prop_assert_eq!(detect_semantic_versioning_for(&facts), None);
             prop_assert_eq!(strict_typescript_config(&facts), None);
         }
 

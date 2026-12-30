@@ -35,13 +35,14 @@ mod shell_run;
 mod target;
 mod tsconfig;
 mod version_tag;
+pub mod wanted_files;
 mod workflow;
 mod yaml_node;
 
 #[cfg(test)]
 mod proptest_strategies;
 
-pub use content_rules::{SCANNER_ACTIONS, SCANNER_COMMANDS, TEST_COMMANDS};
+pub use content_rules::{ReadWorkflows, SCANNER_ACTIONS, SCANNER_COMMANDS, TEST_COMMANDS};
 pub use derive::derive_candidates;
 pub use detect::{detect_signals, MEMORY_SAFE_LANGUAGES, STATIC_TYPE_SAFE_LANGUAGES};
 pub use file_contents::FileContents;
@@ -55,7 +56,8 @@ pub use person_repos::{
 };
 pub use repo_facts::RepoFacts;
 pub use target::normalize_target;
-pub use workflow::{Workflow, EVERY_CHANGE_TRIGGERS};
+pub use wanted_files::is_a_workflow_path;
+pub use workflow::{Workflow, EVERY_CHANGE_TRIGGERS, MAX_COMMAND_BYTES};
 
 // Re-export the shared value types so consumers can reach the whole derivation
 // vocabulary through `scraper_domain::` without also importing `ports::`.
