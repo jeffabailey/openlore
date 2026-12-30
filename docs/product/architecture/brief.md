@@ -1067,10 +1067,10 @@ production + 1 test-support + 1 xtask = 21 workspace members.**
 - **Driving port and substrate:** `openlore-review-app` over HTTP with `ReviewWorld` and `FakeGithubAccounts`; `tests/acceptance/review_app_repo_page.rs`; `cargo nextest run` in `local-dev`; feature share <= 20 s, no derogation.
 - **Formal verification:** `docs/architecture/models/public_repo_page.qnt` + `.receipts.txt`. Runtime status: `DESIGNED_NOT_BUILT`.
 
-### philosophy-inference (DESIGN 2026-12-29, ADR-015 proposed)
+### philosophy-inference (DESIGN 2026-12-29, ADR-015 accepted)
 
 - **What:** detection rules fire only when the evidence meets the philosophy's seeded definition. Typed Rust rules; no rules engine.
-- **Ordered value slices:** `I1` no unsupported claims; `I2` claims proved by file contents, through one GraphQL read; `I3` AI suggestions for owners (needs a decision).
+- **Ordered value slices:** `S0` short names in search; `I1` no unsupported claims; `I2` claims proved by file contents, through one GraphQL read; `I3` AI suggestions for owners (needs a decision).
 - **Binding rules:** evidence that was not read says nothing; only a complete scan withdraws pending suggestions; no model output on a public page; the labelled corpus gates every rule change.
 - **Formal verification:** `docs/architecture/models/philosophy_inference.qnt` + `.receipts.txt`. Runtime status: `DESIGNED_NOT_BUILT`.
 
@@ -1591,5 +1591,5 @@ C4Container
   `docs/product/architecture/ADR-013.md` (`run.sh` launches `openlore-review-app` local preview; `viewer-domain` deprecated)
 - Public repo page `GET /repo/{owner}/{name}` (DESIGN, accepted 2026-12-28):
   `docs/product/architecture/ADR-014.md` (extends ADR-011 and ADR-093; preserves `I-BRA-1` and `I-BRA-5`)
-- Evidence-based philosophy inference (DESIGN, proposed 2026-12-29):
+- Evidence-based philosophy inference (DESIGN, accepted 2026-12-29):
   `docs/product/architecture/ADR-015.md` (changes the rules of ADR-093 and the mapping of ADR-018)
