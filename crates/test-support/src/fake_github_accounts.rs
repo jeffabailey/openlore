@@ -66,14 +66,18 @@ pub enum GraphqlTrouble {
     /// `200` carrying `data` AND `errors`: some fields resolved, the rest came
     /// back `null` with an error beside them.
     PartialErrors,
+    /// `200` carrying `{"data": {"repository": null}}` and NO errors at all —
+    /// an answer that tells nothing and admits nothing.
+    NullRepository,
 }
 
 impl GraphqlTrouble {
-    pub const ALL: [GraphqlTrouble; 4] = [
+    pub const ALL: [GraphqlTrouble; 5] = [
         GraphqlTrouble::Unavailable,
         GraphqlTrouble::RateLimited,
         GraphqlTrouble::Malformed,
         GraphqlTrouble::PartialErrors,
+        GraphqlTrouble::NullRepository,
     ];
 }
 
@@ -801,9 +805,49 @@ struct GhState {
     /// The file paths each GraphQL request asked for, resolved out of the
     /// query exactly as GitHub resolves them (variables included).
     graphql_paths: Mutex<Vec<String>>,
+    /// ADR-015 D3: the tree answer names the exact version it listed. Each
+    /// repo (`owner/name` lowercase) has a current tree sha, and every version
+    /// ever served stays readable by its own sha, as git keeps a commit.
+    tree_sha: Mutex<BTreeMap<String, String>>,
+    snapshots: Mutex<BTreeMap<String, BTreeMap<String, GithubRepo>>>,
+    /// A commit that lands the moment the tree answer has been served
+    /// (`owner/name` lowercase → the repo as it is after that commit).
+    commit_after_tree: Mutex<BTreeMap<String, GithubRepo>>,
+    /// The next tree sha the fake hands out.
+    next_sha: AtomicU64,
 }
 
 impl GhState {
+    /// Keep this version of the repo readable by its own sha, and make it the
+    /// version the tree answer names from now on (ADR-015 D3).
+    fn record_version(&self, login: &str, repo: &GithubRepo) {
+        let key = format!("{login}/{}", repo.name).to_ascii_lowercase();
+        let sha = format!("{:040x}", self.next_sha.fetch_add(1, Ordering::SeqCst));
+        self.snapshots
+            .lock()
+            .unwrap()
+            .entry(key.clone())
+            .or_default()
+            .insert(sha.clone(), repo.clone());
+        self.tree_sha.lock().unwrap().insert(key, sha);
+    }
+
+    /// The repo as the version `git_ref` names holds it: the current one for
+    /// `HEAD` or the current sha, an older one for the sha the tree named, and
+    /// nothing at all for a ref GitHub knows nothing about.
+    fn version_at(&self, full_name: &str, git_ref: &str, current: &GithubRepo) -> Option<GithubRepo> {
+        let key = full_name.to_ascii_lowercase();
+        let now = self.tree_sha.lock().unwrap().get(&key).cloned();
+        if git_ref.eq_ignore_ascii_case("HEAD") || Some(git_ref.to_string()) == now {
+            return Some(current.clone());
+        }
+        self.snapshots
+            .lock()
+            .unwrap()
+            .get(&key)
+            .and_then(|versions| versions.get(git_ref).cloned())
+    }
+
     /// Give every repo with id `0` a fresh numeric id.
     fn assign_repo_ids(&self, account: &mut GithubAccount) {
         for repo in &mut account.repos {
@@ -844,10 +888,14 @@ impl FakeGithubAccounts {
         state.remaining.store(4_990, Ordering::SeqCst);
         state.reset_in.store(3_600, Ordering::SeqCst);
         state.next_repo_id.store(900_000_001, Ordering::SeqCst);
+        state.next_sha.store(0x7a1e_0001, Ordering::SeqCst);
         *state.accounts.lock().unwrap() = accounts
             .into_iter()
             .map(|mut a| {
                 state.assign_repo_ids(&mut a);
+                for repo in &a.repos {
+                    state.record_version(&a.login, repo);
+                }
                 (a.login.to_ascii_lowercase(), a)
             })
             .collect();
@@ -1064,6 +1112,7 @@ impl FakeGithubAccounts {
 
     /// Add (or replace by name) a repo — the user pushes new work.
     pub fn put_repo(&self, login: &str, repo: GithubRepo) {
+        self.state.record_version(login, &repo);
         let mut accounts = self.state.accounts.lock().unwrap();
         let account = accounts
             .get_mut(&login.to_ascii_lowercase())
@@ -1418,6 +1467,28 @@ impl FakeGithubAccounts {
             .insert(format!("{owner}/{name}").to_ascii_lowercase());
     }
 
+    /// ADR-015 D3: the commit that lands the instant GitHub has answered the
+    /// file list — the repo as it is afterwards. The version the tree named
+    /// stays readable by its sha, as git keeps a commit.
+    pub fn commit_after_tree_read(&self, login: &str, repo: GithubRepo) {
+        let key = format!("{login}/{}", repo.name).to_ascii_lowercase();
+        self.state
+            .commit_after_tree
+            .lock()
+            .unwrap()
+            .insert(key, repo);
+    }
+
+    /// The sha the tree answer names for a repo right now.
+    pub fn tree_sha_of(&self, login: &str, name: &str) -> Option<String> {
+        self.state
+            .tree_sha
+            .lock()
+            .unwrap()
+            .get(&format!("{login}/{name}").to_ascii_lowercase())
+            .cloned()
+    }
+
     /// The `query` text of every GraphQL request the app made, in order.
     pub fn graphql_queries(&self) -> Vec<String> {
         self.state.graphql_queries.lock().unwrap().clone()
@@ -1670,6 +1741,13 @@ async fn graphql(state: &GhState, req: HttpRequest) -> HttpResponse {
                 ],
             )
         }
+        Some(GraphqlTrouble::NullRepository) => {
+            return json_with_headers(
+                200,
+                &serde_json::json!({"data": {"repository": serde_json::Value::Null}}),
+                &headers,
+            )
+        }
         Some(GraphqlTrouble::Malformed) => {
             return hyper::Response::builder()
                 .status(200)
@@ -1717,11 +1795,16 @@ async fn graphql(state: &GhState, req: HttpRequest) -> HttpResponse {
     let full_name = format!("{}/{}", account.login, repo.name).to_ascii_lowercase();
     let private =
         repo.details.private || state.graphql_private.lock().unwrap().contains(&full_name);
+    // ADR-015 D3: the contents belong to the version the query names. A ref
+    // GitHub knows nothing about holds no file at all.
+    let version = state.version_at(&full_name, &asked.git_ref, repo);
     let listed = |path: &str| {
-        repo.facts
-            .files
-            .as_ref()
-            .is_some_and(|list| list.paths.iter().any(|held| held == path))
+        version.as_ref().is_some_and(|v| {
+            v.facts
+                .files
+                .as_ref()
+                .is_some_and(|list| list.paths.iter().any(|held| held == path))
+        })
     };
     let partial = matches!(
         *state.graphql_trouble.lock().unwrap(),
@@ -1744,7 +1827,10 @@ async fn graphql(state: &GhState, req: HttpRequest) -> HttpResponse {
             }));
             continue;
         }
-        let blob = match repo.facts.file_contents.get(path) {
+        let blob = match version
+            .as_ref()
+            .and_then(|v| v.facts.file_contents.get(path))
+        {
             Some(blob) => Some(blob.clone()),
             // Every path GitHub listed exists, so it answers for it: a file
             // nobody gave contents to is simply empty.
@@ -1785,6 +1871,9 @@ async fn graphql(state: &GhState, req: HttpRequest) -> HttpResponse {
 struct GraphqlAsk {
     owner: String,
     name: String,
+    /// The version the query reads from: the sha the tree named, `HEAD`, or
+    /// anything else GitHub may not know (ADR-015 D3).
+    git_ref: String,
     files: Vec<(String, String)>,
 }
 
@@ -1899,6 +1988,7 @@ fn parse_graphql(query: &str, variables: &serde_json::Value) -> Result<GraphqlAs
     // `repository(owner: …, name: …)`
     let mut owner = None;
     let mut name = None;
+    let mut git_ref: Option<String> = None;
     let mut files: Vec<(String, String)> = Vec::new();
     for (i, token) in tokens.iter().enumerate() {
         let Token::Name(word) = token else { continue };
@@ -1936,16 +2026,28 @@ fn parse_graphql(query: &str, variables: &serde_json::Value) -> Result<GraphqlAs
                 _ => "object".to_string(),
             };
             let expression = argument("expression")
+                .or_else(|| argument("oid"))
                 .ok_or_else(|| "Parse error: object without an expression".to_string())?;
-            let path = expression
-                .split_once(':')
-                .map(|(_, path)| path.to_string())
-                .unwrap_or(expression);
-            files.push((alias, path));
+            match expression.split_once(':') {
+                // `<ref>:<path>` is a blob; the ref is the version read.
+                Some((git, path)) => {
+                    git_ref.get_or_insert_with(|| git.to_string());
+                    files.push((alias, path.to_string()));
+                }
+                // `<ref>` alone is the commit the `file(path:)` form reads.
+                None => {
+                    git_ref.get_or_insert(expression);
+                }
+            }
         }
     }
     match (owner, name) {
-        (Some(owner), Some(name)) => Ok(GraphqlAsk { owner, name, files }),
+        (Some(owner), Some(name)) => Ok(GraphqlAsk {
+            owner,
+            name,
+            git_ref: git_ref.unwrap_or_else(|| "HEAD".to_string()),
+            files,
+        }),
         _ => Err("Parse error: the query names no repository".to_string()),
     }
 }
@@ -2038,6 +2140,7 @@ fn route(state: &GhState, req: HttpRequest) -> HttpResponse {
     }
 
     let segments: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    let mut pending_commit: Option<(String, GithubRepo)> = None;
     let accounts = state.accounts.lock().unwrap();
     let not_found =
         || json_with_headers(404, &serde_json::json!({"message": "Not Found"}), &headers);
@@ -2332,8 +2435,34 @@ fn route(state: &GhState, req: HttpRequest) -> HttpResponse {
                 };
                 return json_with_headers(status, &body, &headers);
             }
-            let (body, status) = repo_endpoint(account, repo, rest);
-            json_with_headers(status, &body, &headers)
+            let (mut body, status) = repo_endpoint(account, repo, rest);
+            if matches!(rest, ["git", "trees", _]) {
+                // The tree answer NAMES the version it listed (ADR-015 D3).
+                if let (Some(fields), Some(sha)) = (
+                    body.as_object_mut(),
+                    state.tree_sha.lock().unwrap().get(&full_name).cloned(),
+                ) {
+                    fields.insert("sha".to_string(), serde_json::json!(sha));
+                }
+                // A commit that lands the instant the list was served: the
+                // version just named stays readable by its sha.
+                let landed = state.commit_after_tree.lock().unwrap().remove(&full_name);
+                if let Some(next) = landed {
+                    pending_commit = Some((account.login.clone(), next));
+                }
+            }
+            let answer = json_with_headers(status, &body, &headers);
+            drop(accounts);
+            if let Some((login, next)) = pending_commit {
+                state.record_version(&login, &next);
+                let mut accounts = state.accounts.lock().unwrap();
+                if let Some(account) = accounts.get_mut(&login.to_ascii_lowercase()) {
+                    account.repos.retain(|r| r.name != next.name);
+                    account.repos.push(next);
+                    state.assign_repo_ids(account);
+                }
+            }
+            answer
         }
         _ => not_found(),
     }
@@ -2514,10 +2643,20 @@ fn repo_endpoint(a: &GithubAccount, r: &GithubRepo, rest: &[&str]) -> (serde_jso
                 serde_json::json!({
                     "sha": "fakegithubaccounts",
                     "truncated": list.cut_short,
+                    // GitHub gives each blob's size, which is how a reader
+                    // knows a file is over a limit before asking for it
+                    // (ADR-015 D3).
                     "tree": list
                         .paths
                         .iter()
-                        .map(|path| serde_json::json!({"path": path, "type": "blob"}))
+                        .map(|path| {
+                            let size = r
+                                .facts
+                                .file_contents
+                                .get(path)
+                                .map_or(0, |blob| blob.text.len());
+                            serde_json::json!({"path": path, "type": "blob", "size": size})
+                        })
                         .collect::<Vec<_>>(),
                 }),
                 200,

@@ -664,6 +664,40 @@ fn semantic_versioning_needs_both_the_tags_and_a_kept_promise() {
                 .tags(&["v1.0.0"])
                 .file("README.md", &readme),
         ),
+        // ADR-015 D2: the promise is the repo SAYING it follows SemVer
+        // ("follows", "adheres to", "complies with", "uses"); a bare link, a
+        // badge and a package name say nothing about this project's policy.
+        silent(
+            "a link to semver.org and nothing more",
+            a_repo("linked").tags(three).file(
+                "README.md",
+                "# estuary\n\nSee also <https://semver.org> and the Rust book.\n",
+            ),
+        ),
+        silent(
+            "a version badge",
+            a_repo("badged").tags(three).file(
+                "README.md",
+                "# estuary\n\n![latest SemVer tag](https://img.shields.io/github/v/tag/\
+                 priyaraman/badged?sort=semver&label=latest%20SemVer)\n",
+            ),
+        ),
+        silent(
+            "a CHANGELOG line naming the semver package",
+            a_repo("depends-on-semver").tags(three).file(
+                "CHANGELOG.md",
+                "# Changes\n\n## 1.2.0\n\n- bump semver from 7.5.4 to 7.6.0\n",
+            ),
+        ),
+        fires(
+            "a README that adheres to it",
+            a_repo("adhering").tags(three).file(
+                "README.md",
+                "# estuary\n\nThis project adheres to \
+                 [Semantic Versioning](https://semver.org).\n",
+            ),
+            "/README.md",
+        ),
         silent(
             "a promise that denies it",
             a_repo("denied").tags(three).file(
@@ -695,8 +729,9 @@ fn semantic_versioning_needs_both_the_tags_and_a_kept_promise() {
          WHY: it needs three or more VERSION tags (`1.2.3`, `v1.2.3` or \
          `core@1.2.3`; a pre-release does not count) AND one of a SemVer \
          promise in the root README, CONTRIBUTING or CHANGELOG — a sentence \
-         that denies it does not count — or release-please, semantic-release \
-         or changesets; either half alone promises nothing (ADR-015 D2), and \
+         that denies it, a bare link, a badge or a package name does not \
+         count — or release-please, semantic-release or changesets; either \
+         half alone promises nothing (ADR-015 D2), and \
          the inference names the file a reader can audit (I-SCR-4).\n\
          HOW: weigh the tags and the written promise together.\n{}",
         failures.len(),
@@ -893,17 +928,24 @@ fn a_repo_private_at_the_first_read_is_never_asked_for_contents() {
 ///   Then the lockfile still shows dependency-pinning
 ///   And continuous-integration is not inferred
 ///   And the page says some files could not be read
-///   And the second visit asks GitHub again: that scan is not remembered
+///   And the second visit asks GitHub nothing: the answer is held briefly
 ///   Examples: it fails | it is rate limited | it answers nonsense |
-///     it answers with errors beside the data
+///     it answers with errors beside the data | it answers a null repository
 /// ```
 ///
 /// ADR-015 D3: with no token or a failed request, content rules are silent,
-/// PATH rules still work, the coverage is `ContentsNotRead`, the page says so,
-/// and that scan is not cached. "An answer with errors for some files counts
-/// as a failed read."
+/// PATH rules still work, the coverage is `ContentsNotRead` and the page says
+/// so. "That scan is held for 5 minutes only: long enough that a GraphQL
+/// outage cannot use up the hourly public scans, short enough that the page
+/// recovers soon." An answer with errors for some files, and an answer whose
+/// repository is `null` with no errors at all, both count as a failed read.
+/// That the hold EXPIRES after five minutes is a unit test's to pin: no clock
+/// seam reaches a reader's browser.
 #[test]
-fn contents_that_could_not_be_read_are_said_so_and_never_remembered() {
+fn contents_that_could_not_be_read_are_said_so_and_soon_read_again() {
+    // Every trouble is checked, so one run names all of them instead of
+    // hiding the rest behind the first.
+    let mut failures: Vec<String> = Vec::new();
     for trouble in GraphqlTrouble::ALL {
         let world = ReviewWorld::new();
         let path = given_github_serves(
@@ -918,40 +960,51 @@ fn contents_that_could_not_be_read_are_said_so_and_never_remembered() {
         let asked = github_reads(&world);
         let second = when_opens(&world, &path);
 
-        for page in [&first, &second] {
-            assert_eq!(page.status, 200, "{trouble:?}: {}", page.text());
-            then_shows(
-                page,
-                "dependency-pinning",
-                "a path rule reads the file LIST, which came back whole",
-            );
-            then_does_not_show(
-                page,
-                "continuous-integration",
-                "the workflow's contents were never read, and a rule that \
-                 cannot read its evidence says nothing",
-            );
-            assert!(
-                page.shows(CONTENTS_NOT_READ),
-                "WHAT: {} did not say that some files could not be read \
-                 ({trouble:?}).\n\
-                 WHY: the reader must know the page is partial, or silence \
-                 reads as proof of absence (ADR-015 D3).\n\
-                 HOW: show the notice whenever the coverage is \
-                 ContentsNotRead.\n{}",
-                page.url,
-                page.text()
-            );
+        for (visit, page) in [("first", &first), ("second", &second)] {
+            if page.status != 200 {
+                failures.push(format!("{trouble:?} ({visit}): served {}", page.status));
+                continue;
+            }
+            let seen = inferred(page);
+            if !seen.contains("dependency-pinning") {
+                failures.push(format!(
+                    "{trouble:?} ({visit}): lost the path rule; inferred: {seen}"
+                ));
+            }
+            if seen.contains("continuous-integration") {
+                failures.push(format!(
+                    "{trouble:?} ({visit}): inferred continuous-integration from contents it \
+                     never read"
+                ));
+            }
+            if !page.shows(CONTENTS_NOT_READ) {
+                failures.push(format!(
+                    "{trouble:?} ({visit}): no notice that the files could not be read:\n{}",
+                    page.text()
+                ));
+            }
         }
-        assert!(
-            github_reads(&world) > asked,
-            "WHAT: the second visit was served from the remembered scan \
-             ({trouble:?}).\n\
-             WHY: a scan that could not read the contents is NOT cached — the \
-             next view must try again (ADR-015 D3).\n\
-             HOW: cache a scan only when its contents were read."
-        );
+        if github_reads(&world) != asked {
+            failures.push(format!(
+                "{trouble:?}: the second view asked GitHub again at once ({} more requests)",
+                github_reads(&world) - asked
+            ));
+        }
     }
+    assert!(
+        failures.is_empty(),
+        "WHAT: {} things went wrong when the contents could not be read.\n\
+         WHY: with a failed read the content rules are silent, the PATH rules \
+         still work, the page says some files could not be read, and the scan \
+         is held for five minutes — long enough that a GraphQL outage cannot \
+         use up the hourly public scans (ADR-015 D3). An answer with errors \
+         beside the data, and an answer whose repository is null with no \
+         errors at all, are both failed reads.\n\
+         HOW: report ContentsNotRead for every one of these answers, and hold \
+         that scan briefly.\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }
 
 /// ```gherkin
@@ -1149,7 +1202,7 @@ fn a_repo_with_more_workflows_than_the_limit_reads_only_the_first_sixteen() {
 ///     contents
 ///   When a visitor opens its page, and another visitor follows
 ///   Then the page says some files could not be read, and nothing else
-///   And the second visit asks GitHub again: that scan is not remembered
+///   And the second visit asks GitHub nothing: the answer is held briefly
 /// ```
 ///
 /// ADR-015 D3: "When more than one applies, the scan has the first of:
@@ -1202,12 +1255,14 @@ fn a_part_listed_repo_whose_contents_failed_names_the_contents() {
             page.text()
         );
     }
-    assert!(
-        github_reads(&world) > asked,
-        "WHAT: the second visit was served from the remembered scan.\n\
-         WHY: a scan whose contents were not read is never cached, whatever \
-         else was partial about it (ADR-015 D3).\n\
-         HOW: cache a scan only when its contents were read."
+    assert_eq!(
+        github_reads(&world),
+        asked,
+        "WHAT: the second visit asked GitHub again at once.\n\
+         WHY: a scan whose contents could not be read is held for five \
+         minutes, whatever else was partial about it (ADR-015 D3).\n\
+         HOW: hold the partial scan briefly instead of re-reading on every \
+         view."
     );
 }
 
@@ -1476,4 +1531,227 @@ fn a_repo_holding_none_of_the_wanted_files_is_asked_for_no_contents() {
             page.text()
         );
     }
+}
+
+// =============================================================================
+// D3: file text is hostile input, and a repo cannot make a scan expensive
+// =============================================================================
+
+/// ```gherkin
+/// Scenario: A workflow whose values double thirty times costs nothing
+///   Given a repo's workflow chains thirty env values, each twice the one
+///     before, and runs the last one
+///   When a visitor opens its page
+///   Then the page is served at once, continuous-integration is not inferred,
+///     and the lockfile still shows dependency-pinning
+/// ```
+///
+/// ADR-015 D3: "File text is hostile input. `${{ env.X }}` is replaced once,
+/// never inside a replaced value, and a command that grows past 10,000 bytes
+/// is ignored." Replacing inside replaced values would expand this file to a
+/// gigabyte of text and take the page down with it.
+#[test]
+fn a_workflow_whose_values_double_thirty_times_costs_a_reader_nothing() {
+    let world = ReviewWorld::new();
+    let mut env = String::from("env:\n  A00: cargo test --locked\n");
+    for n in 1..=30 {
+        env.push_str(&format!(
+            "  A{n:02}: ${{{{ env.A{:02} }}}}${{{{ env.A{:02} }}}}\n",
+            n - 1,
+            n - 1
+        ));
+    }
+    let path = given_github_serves(
+        &world,
+        a_repo("doubling")
+            .files(&["Cargo.lock", "src/main.rs"])
+            .file(
+                ".github/workflows/ci.yml",
+                &format!(
+                    "name: ci\non:\n  push:\n{env}jobs:\n  verify:\n    \
+                     runs-on: ubuntu-latest\n    steps:\n      \
+                     - run: ${{{{ env.A30 }}}}\n"
+                ),
+            ),
+    );
+
+    let started = std::time::Instant::now();
+    let page = when_opens(&world, &path);
+    let took = started.elapsed();
+
+    assert_eq!(page.status, 200, "{}", page.text());
+    then_shows(
+        &page,
+        "dependency-pinning",
+        "the root lockfile is path evidence, which hostile file text cannot touch",
+    );
+    then_does_not_show(
+        &page,
+        "continuous-integration",
+        "the step runs a value that is replaced ONCE, and what comes out is \
+         another placeholder, not a test command",
+    );
+    assert!(
+        took < std::time::Duration::from_secs(5),
+        "WHAT: the page took {took:?} to answer for a repo whose workflow \
+         doubles a value thirty times.\n\
+         WHY: `${{ env.X }}` is replaced once, never inside a replaced value, \
+         so a chain like this costs a reader nothing (ADR-015 D3).\n\
+         HOW: replace once, and ignore a command over 10,000 bytes."
+    );
+}
+
+/// ```gherkin
+/// Scenario: Three hundred spellings of README cannot buy a longer read
+///   Given a repo holds three hundred letter-case spellings of the files the
+///     contents read wants
+///   When a visitor opens its page
+///   Then at most sixteen workflows and sixteen other files were asked for
+///   And the page says some files are too large to read, and still works
+/// ```
+///
+/// ADR-015 D3: "the first 16 workflows in path order and the first 16 other
+/// files". A repo that commits `README.md`, `ReadMe.md`, `README.MD` and so on
+/// must not be able to make one scan read three hundred files.
+#[test]
+fn three_hundred_spellings_of_the_wanted_files_are_not_all_asked_for() {
+    let world = ReviewWorld::new();
+    // One letter-case spelling per index, over the four wanted root documents.
+    let spelling = |base: &str, index: usize| -> String {
+        base.chars()
+            .enumerate()
+            .map(|(position, letter)| {
+                if index >> (position % 8) & 1 == 1 {
+                    letter.to_ascii_uppercase()
+                } else {
+                    letter
+                }
+            })
+            .collect()
+    };
+    let mut repo = a_repo("many-spellings").files(&["Cargo.lock", "src/main.rs"]);
+    let mut asked_for = 0;
+    for base in ["readme.md", "contributing.md", "changelog.md", "architecture.md"] {
+        for index in 0..75 {
+            repo = repo.file(&spelling(base, index), "# a document\n");
+            asked_for += 1;
+        }
+    }
+    assert_eq!(asked_for, 300, "the repo must hold three hundred of them");
+    let path = given_github_serves(&world, repo);
+    let before = world.github.graphql_paths().len();
+
+    let page = when_opens(&world, &path);
+
+    assert_eq!(page.status, 200, "{}", page.text());
+    then_shows(
+        &page,
+        "dependency-pinning",
+        "the root lockfile is path evidence, whatever the other files are called",
+    );
+    let asked = &world.github.graphql_paths()[before..];
+    assert!(
+        asked.len() <= 32,
+        "WHAT: one scan asked for {} files.\n\
+         WHY: a contents read takes the first 16 workflows and the first 16 \
+         other files; a repo cannot buy a longer read by committing three \
+         hundred spellings of README (ADR-015 D3).\n\
+         HOW: take the first 16 of each kind, in path order.\nAsked:\n{asked:?}",
+        asked.len()
+    );
+    assert!(
+        page.shows(CONTENTS_CUT_SHORT),
+        "WHAT: {} left most of its wanted files unread and did not say so.\n\
+         WHY: files past the count limit are wanted files left unread, which \
+         is ContentsCutShort (ADR-015 D3).\n\
+         HOW: report the coverage when the count limit bites.\n{}",
+        page.url,
+        page.text()
+    );
+}
+
+/// ```gherkin
+/// Scenario: A file the list says is too large is never asked for
+///   Given a repo's workflow is 150,000 bytes and its README is small
+///   When a visitor opens its page
+///   Then the contents read asked for the README and not for the workflow
+/// ```
+///
+/// ADR-015 D3: "The tree gives each file's size, so a file over a limit is not
+/// asked for." Asking anyway spends the 1,000,000-byte budget on a file whose
+/// rules must stay silent regardless.
+#[test]
+fn a_file_the_list_says_is_too_large_is_never_asked_for() {
+    let world = ReviewWorld::new();
+    let workflow = ".github/workflows/ci.yml";
+    let path = given_github_serves(
+        &world,
+        a_repo("weighed")
+            .files(&["src/main.rs"])
+            .file(workflow, &workflow_of_exactly(150_000))
+            .file("README.md", "# weighed\n\nA small document.\n"),
+    );
+    let before = world.github.graphql_paths().len();
+
+    let page = when_opens(&world, &path);
+
+    assert_eq!(page.status, 200, "{}", page.text());
+    let asked = &world.github.graphql_paths()[before..];
+    assert!(
+        asked.iter().any(|path| path == "README.md"),
+        "the scenario needs the small file to be read: asked {asked:?}"
+    );
+    assert!(
+        !asked.iter().any(|path| path == workflow),
+        "WHAT: the scan asked for a file the file list already said is \
+         150,000 bytes.\n\
+         WHY: the tree gives each file's size, so a file over the 100,000-byte \
+         limit is not asked for — its rules stay silent either way, and the \
+         bytes are not spent (ADR-015 D3).\n\
+         HOW: read each blob's size from the tree and skip the oversized \
+         ones.\nAsked:\n{asked:?}"
+    );
+    assert!(
+        page.shows(CONTENTS_CUT_SHORT),
+        "a file left unread for its size is still ContentsCutShort:\n{}",
+        page.text()
+    );
+}
+
+/// ```gherkin
+/// Scenario: The contents are read from the version the file list named
+///   Given a repo's workflow runs tests
+///   And a commit deletes that workflow the instant GitHub has listed the files
+///   When a visitor opens its page
+///   Then continuous-integration is still inferred
+/// ```
+///
+/// ADR-015 D3: "Contents are read from the exact version that the tree answer
+/// names (its `sha`), so a commit between the two reads cannot make a file
+/// look deleted." A read at `HEAD` would find the workflow gone and infer
+/// nothing from a repo that does run its tests.
+#[test]
+fn the_contents_are_read_from_the_version_the_file_list_named() {
+    let world = ReviewWorld::new();
+    let path = given_github_serves(
+        &world,
+        a_repo("mid-commit")
+            .files(&["src/main.rs"])
+            .file(".github/workflows/ci.yml", CI_WORKFLOW),
+    );
+    // The commit lands the instant the file list has been served: the version
+    // the list named stays readable by its sha, as git keeps a commit.
+    world
+        .github
+        .commit_after_tree_read(OWNER, a_repo("mid-commit").files(&["src/main.rs"]));
+
+    let page = when_opens(&world, &path);
+
+    assert_eq!(page.status, 200, "{}", page.text());
+    then_shows(
+        &page,
+        "continuous-integration",
+        "the file list named the version that holds the workflow, and the \
+         contents are read from that version, not from whatever landed since",
+    );
 }

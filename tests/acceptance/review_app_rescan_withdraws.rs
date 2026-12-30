@@ -482,3 +482,71 @@ fn a_rescan_whose_files_were_too_large_to_read_withdraws_nothing() {
         priya.page.text()
     );
 }
+
+/// ```gherkin
+/// Scenario: A commit between the two reads withdraws nothing
+///   Given Priya has beacon's continuous-integration waiting, from a workflow
+///     that runs tests
+///   When a commit deletes that workflow the instant GitHub has listed the
+///     files, and she scans again
+///   Then the suggestion is still waiting, and nothing was withdrawn
+/// ```
+///
+/// evidence-based-philosophy-inference, slice I2. ADR-015 D3: "Contents are
+/// read from the exact version that the tree answer names (its `sha`), so a
+/// commit between the two reads cannot make a file look deleted." Read at
+/// `HEAD` instead, this scan would find the workflow gone and take a true
+/// suggestion out of her queue.
+#[test]
+fn a_commit_between_the_two_reads_withdraws_nothing() {
+    let world = ReviewWorld::new();
+    let with_a_workflow = || {
+        GithubRepo::owned("beacon")
+            .stars(20)
+            .files(&["src/main.rs"])
+            .file(
+                ".github/workflows/ci.yml",
+                "name: ci\non:\n  push:\njobs:\n  verify:\n    runs-on: ubuntu-latest\n    \
+                 steps:\n      - run: cargo test --locked\n",
+            )
+    };
+    world.github.put_repo("priyaraman", with_a_workflow());
+    let mut priya = given_github_verified(&world, Persona::Priya);
+    assert_eq!(when_scan_finishes(&mut priya), "completed");
+    let waiting: Vec<String> = pending_on_queue(&mut priya);
+    assert!(
+        waiting.iter().any(|p| p.contains("continuous-integration")),
+        "WHAT: a repo whose workflow runs tests on every push left no \
+         continuous-integration suggestion in her queue.\n\
+         WHY: that is the I2 rule this scenario rests on (ADR-015 D2).\n\
+         HOW: fire continuous-integration for a workflow that runs tests.\n\
+         Queue:\n{waiting:?}"
+    );
+
+    // The workflow is deleted the instant GitHub has listed the files.
+    world
+        .github
+        .commit_after_tree_read("priyaraman", GithubRepo::owned("beacon").stars(20).files(&["src/main.rs"]));
+    let status = when_scan_finishes(&mut priya);
+
+    assert_eq!(status, "completed", "{}", priya.page.text());
+    assert!(
+        pending_on_queue(&mut priya)
+            .iter()
+            .any(|p| p.contains("continuous-integration")),
+        "WHAT: a commit that landed between the file list and the contents \
+         read withdrew a true suggestion.\n\
+         WHY: the contents are read from the exact version the file list named, \
+         so a later commit cannot make a file look deleted (ADR-015 D3/D4).\n\
+         HOW: read the contents at the tree's sha.\nQueue:\n{}",
+        priya.page.text()
+    );
+    assert!(
+        !priya.page.text().contains("withdrawn"),
+        "WHAT: the summary counted a withdrawal that did not happen.\n\
+         WHY: the evidence is still there, in the version that was read \
+         (ADR-015 D3/D4).\n\
+         HOW: count nothing when nothing was withdrawn.\nQueue:\n{}",
+        priya.page.text()
+    );
+}
