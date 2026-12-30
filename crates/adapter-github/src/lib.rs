@@ -1039,13 +1039,13 @@ fn classify_contributors(
     }
 }
 
-/// The named reason for an empty repository (204) — no contributors yet.
 /// Bytes one contents answer may carry and still be decoded (ADR-015 D3). The
 /// read asks for at most [`client::MAX_TOTAL_BYTES`] of file text; JSON
 /// escaping and the answer's own structure cannot plausibly quadruple that, so
 /// a body past this length is not the answer to this read.
 const MAX_CONTENTS_BODY_BYTES: usize = 4 * 1024 * 1024;
 
+/// The named reason for an empty repository (204) — no contributors yet.
 const EMPTY_REPOSITORY: &str = "the repository is empty (no contributors yet)";
 
 /// The named reason for GitHub's "too large to list contributors" 403.

@@ -144,7 +144,7 @@ const PROMISE_STEMS: [&str; 3] = ["readme", "contributing", "changelog"];
 
 /// Words that make a sentence about SemVer a DENIAL (ADR-015 D2: "a sentence
 /// that denies it does not count").
-const DENIALS: [&str; 8] = [
+const DENIALS: [&str; 11] = [
     "does not",
     "do not",
     "doesn't",
@@ -153,6 +153,10 @@ const DENIALS: [&str; 8] = [
     "no semver",
     "instead of",
     "rather than",
+    // The library of that name, not the policy.
+    "semver crate",
+    "semver package",
+    "semver library",
 ];
 
 /// How a project names the policy semantic-versioning asks for.

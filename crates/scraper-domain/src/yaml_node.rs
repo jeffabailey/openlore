@@ -70,11 +70,30 @@ impl Key {
 /// not follow it, and a bounded walk cannot be made to recurse for ever.
 const MAX_DEPTH: usize = 24;
 
+/// Text and values one document may hold AFTER its aliases are replayed
+/// (ADR-015 D3): a file is at most 100,000 bytes, so a document past these
+/// grew by repeating itself.
+const MAX_DOCUMENT_TEXT_BYTES: usize = 400_000;
+const MAX_DOCUMENT_NODES: usize = 100_000;
+
+/// The parser's own limits, set for a small file from a stranger. Its defaults
+/// admit 64 MiB of text and 50,000 aliases.
+fn parser_limits() -> serde_saphyr::Options {
+    let mut options = serde_saphyr::Options::default();
+    options.alias_limits.max_total_replayed_events = MAX_DOCUMENT_NODES;
+    if let Some(budget) = options.budget.as_mut() {
+        budget.max_aliases = 100;
+        budget.max_nodes = MAX_DOCUMENT_NODES;
+        budget.max_total_scalar_bytes = MAX_DOCUMENT_TEXT_BYTES;
+    }
+    options
+}
+
 impl Node {
     /// Parse `text` as YAML (JSON is YAML), or `None` when it is not a
     /// document this reader can hold. PURE + total: no panic on any input.
     pub fn parse(text: &str) -> Option<Node> {
-        serde_saphyr::from_str::<Node>(text)
+        serde_saphyr::from_str_with_options::<Node>(text, parser_limits())
             .ok()
             .filter(Node::bounded)
     }
@@ -265,5 +284,27 @@ mod tests {
             assert!(!Node::Text(runs.to_string()).is_literal_false(), "{runs}");
         }
         assert!(!Node::Bool(true).is_literal_false());
+    }
+
+    /// ADR-015 D3: a file that repeats one long text through aliases, flat or
+    /// nested, is refused instead of held; a few ordinary aliases still read.
+    #[test]
+    fn a_document_that_grows_by_aliases_is_refused() {
+        let long = "x".repeat(50_000);
+        let flat = format!("a: &a {long}\nb: [{}]\n", vec!["*a"; 90].join(", "));
+        assert!(Node::parse(&flat).is_none(), "4.5 MB from 50 KB");
+        let ten = |name: &str| vec![format!("*{name}"); 10].join(", ");
+        let nested = format!(
+            "a: &a {long}\nb: &b [{}]\nc: &c [{}]\nd: &d [{}]\ne: [{}]\n",
+            ten("a"),
+            ten("b"),
+            ten("c"),
+            ten("d")
+        );
+        let started = std::time::Instant::now();
+        assert!(Node::parse(&nested).is_none(), "500 MB from 50 KB");
+        assert!(started.elapsed().as_secs() < 2, "{:?}", started.elapsed());
+        let ordinary = Node::parse("a: &a {x: 1}\nb: *a\nc: *a\n").expect("a document");
+        assert_eq!(ordinary.at("b"), ordinary.at("a"));
     }
 }

@@ -15,8 +15,8 @@ pub const WORKFLOW_FOLDER: &str = ".github/workflows/";
 /// Whether `path` is a workflow GitHub Actions would run. The ONE test of the
 /// folder and the extension, for the shell and the rules alike.
 pub fn is_a_workflow_path(path: &str) -> bool {
-    path.to_lowercase().starts_with(WORKFLOW_FOLDER)
-        && matches!(extension(path).as_str(), "yml" | "yaml")
+    // The folder is case-sensitive: GitHub runs no other spelling of it.
+    path.starts_with(WORKFLOW_FOLDER) && matches!(extension(path).as_str(), "yml" | "yaml")
 }
 
 /// The root manifests a content rule reads, matched by name whatever the
@@ -102,18 +102,15 @@ pub fn is_a_wanted_file(path: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// ADR-015 D3: a workflow is one by its folder and its extension, in any
-    /// letter case — and nothing else is.
+    /// ADR-015 D3: a workflow is one by its folder, spelled as GitHub spells it,
+    /// and its extension in any letter case — and nothing else is.
     #[test]
     fn a_workflow_is_its_folder_and_its_extension() {
-        for workflow in [
-            ".github/workflows/ci.yml",
-            ".github/workflows/Release.YAML",
-            ".GitHub/Workflows/ci.yaml",
-        ] {
+        for workflow in [".github/workflows/ci.yml", ".github/workflows/Release.YAML"] {
             assert!(is_a_workflow_path(workflow), "{workflow}");
         }
         for other in [
+            ".GitHub/Workflows/ci.yaml",
             ".github/workflows/README.md",
             ".github/actions/test/action.yml",
             "ci.yml",

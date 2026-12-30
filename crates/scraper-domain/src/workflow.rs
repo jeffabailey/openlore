@@ -31,6 +31,10 @@ const MAX_STEPS: usize = 256;
 /// as long as the repo likes, and a command past this length is ignored.
 pub const MAX_COMMAND_BYTES: usize = 10_000;
 
+/// Bytes the `${{ env.X }}` replacements of ONE workflow may add in total
+/// (ADR-015 D3): as much again as the largest file that is read.
+const MAX_EXPANSION_BYTES: usize = 100_000;
+
 /// One workflow, holding only what a run of it would do.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Workflow {
@@ -95,16 +99,23 @@ impl Workflow {
     /// own `env:` says, and that is written in the same file: reading it is
     /// not a guess. A name the file does not set is left as it stands, so
     /// nothing is invented.
+    ///
+    /// What the replacements ADD is bounded for the whole file, not only for
+    /// one command: thousands of short steps that each name one long value
+    /// would otherwise hold hundreds of times the text the repo wrote (found
+    /// in review, 2026-12-30). Past the bound a command stays as written.
     fn expand_env(&mut self) {
-        let workflow_env = self.env.clone();
+        let mut may_add = MAX_EXPANSION_BYTES;
         for job in &mut self.jobs {
-            let mut scope = workflow_env.clone();
-            scope.extend(job.env.iter().cloned());
             for step in &mut job.steps {
-                let mut step_scope = scope.clone();
-                step_scope.extend(step.env.iter().cloned());
+                let scopes = [&step.env[..], &job.env[..], &self.env[..]];
                 for command in &mut step.commands {
-                    *command = expanded(command, &step_scope);
+                    let replaced = expanded(command, &scopes);
+                    let added = replaced.len().saturating_sub(command.len());
+                    if added <= may_add {
+                        may_add -= added;
+                        *command = replaced;
+                    }
                 }
                 // An expansion that grew past its limit leaves nothing, and
                 // a command nobody can read is not a command.
@@ -307,16 +318,7 @@ fn env_entries(env: Option<&Node>) -> Vec<(String, String)> {
 
 /// `command` with every `${{ env.NAME }}` the file itself sets replaced by its
 /// value, and the whitespace that leaves behind collapsed. PURE.
-fn expanded(command: &str, scope: &[(String, String)]) -> String {
-    // The innermost scope wins: a job's or a step's `env:` overrides the
-    // workflow's, so each name is resolved to the LAST value set for it.
-    let mut resolved: Vec<(&str, &str)> = Vec::new();
-    for (name, value) in scope {
-        match resolved.iter_mut().find(|(seen, _)| *seen == name) {
-            Some(entry) => entry.1 = value,
-            None => resolved.push((name, value)),
-        }
-    }
+fn expanded(command: &str, scopes: &[&[(String, String)]]) -> String {
     let mut out = String::with_capacity(command.len());
     let mut rest = command;
     // ONE pass, left to right: what a value puts into the command is never
@@ -337,10 +339,14 @@ fn expanded(command: &str, scope: &[(String, String)]) -> String {
             .trim()
             .strip_prefix("env.")
             .map(str::trim);
+        // The scopes come innermost first: a step's or a job's `env:` wins
+        // over the workflow's.
         match name.and_then(|name| {
-            resolved
-                .iter()
-                .find(|(set, _)| set.eq_ignore_ascii_case(name))
+            scopes.iter().find_map(|scope| {
+                scope
+                    .iter()
+                    .rfind(|(set, _)| set.eq_ignore_ascii_case(name))
+            })
         }) {
             // A name the file does not set is left exactly as it stands.
             None => out.push_str(marker),
@@ -508,6 +514,57 @@ mod tests {
             "the grown command is dropped, so no rule reads the test command \
              it would have held"
         );
+    }
+
+    /// ADR-015 D3: many commands that each stay under the command limit still
+    /// may not hold more than the file's own text and one bounded addition.
+    #[test]
+    fn many_commands_naming_one_long_value_stay_bounded_together() {
+        let value = "x".repeat(9_000);
+        let step = "      - run: ${{ env.B }} cargo test\n";
+        let text = format!(
+            "on: push\nenv:\n  B: '{value}'\njobs:\n{}",
+            (0..12)
+                .map(|n| format!("  j{n}:\n    steps:\n{}", step.repeat(200)))
+                .collect::<String>()
+        );
+        let workflow = Workflow::parse(&text).expect("a workflow");
+        let held: usize = workflow
+            .steps()
+            .flat_map(|step| step.commands.iter().map(String::len))
+            .sum();
+        assert!(
+            held <= text.len() + MAX_EXPANSION_BYTES,
+            "{} bytes of text became {held} bytes of commands",
+            text.len()
+        );
+        let first = workflow.steps().next().expect("a step");
+        assert_eq!(first.commands, vec![format!("{value} cargo test")]);
+        assert_eq!(
+            workflow.steps().last().expect("a step").commands,
+            vec!["${{ env.B }} cargo test"],
+            "past the bound a command stays as the file wrote it"
+        );
+    }
+
+    /// ADR-015 D3: thousands of names beside thousands of steps cost a lookup
+    /// only where a command names one.
+    #[test]
+    fn thousands_of_names_and_steps_are_read_quickly() {
+        let names: String = (0..3_000).map(|n| format!("  N{n}: a\n")).collect();
+        let jobs: String = (0..8)
+            .map(|n| {
+                format!(
+                    "  j{n}:\n    steps:\n{}",
+                    "      - run: make x\n".repeat(250)
+                )
+            })
+            .collect();
+        let started = std::time::Instant::now();
+        let workflow =
+            Workflow::parse(&format!("on: push\nenv:\n{names}jobs:\n{jobs}")).expect("a workflow");
+        assert_eq!(workflow.steps().count(), 2_000);
+        assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
     }
 
     /// ADR-015 D2 (reproducible-builds): a variable is set at the workflow's,
