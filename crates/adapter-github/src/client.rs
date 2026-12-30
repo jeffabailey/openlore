@@ -2033,6 +2033,23 @@ mod tests {
             "twelve files of 90,000 bytes are more together than one read may \
              hold, so the request is not made and none of them is read"
         );
+
+        // EXACTLY the ceiling is still read: only a read OVER it is refused.
+        let exact: Vec<(String, u64)> = (0..10)
+            .map(|n| (format!(".github/workflows/w{n:02}.yml"), MAX_FILE_BYTES))
+            .collect();
+        let listed: Vec<(&str, u64)> = exact
+            .iter()
+            .map(|(path, size)| (path.as_str(), *size))
+            .collect();
+        let at_the_ceiling = wanted_paths(&tree_of(&listed).wanted);
+        assert_eq!(
+            (at_the_ceiling.asked.len(), at_the_ceiling.skipped),
+            (10, 0),
+            "ten files of 100,000 bytes are exactly the 1,000,000 one read may \
+             hold (ADR-015 D3): all ten are asked for, and a repo on the line \
+             is not left unread"
+        );
     }
 
     /// ADR-015 D3: a blob counts as read only when GitHub served its whole
@@ -2129,6 +2146,29 @@ mod tests {
                 cut_short: true,
             }),
             "one byte over the ceiling and nothing is held"
+        );
+
+        // The ceiling is the SUM of the files, not the largest of them: every
+        // file here is inside the per-file limit, and together they are over.
+        let many: Vec<(String, String)> = (0..11)
+            .map(|n| (format!("f{n}"), format!("w{n:02}.yml")))
+            .collect();
+        let mut repository = serde_json::Map::new();
+        for (alias, _) in &many {
+            repository.insert(alias.clone(), blob(MAX_FILE_BYTES));
+        }
+        assert_eq!(
+            read_contents(
+                &serde_json::json!({ "data": { "repository": repository } }),
+                &many,
+                false,
+            ),
+            Ok(ContentsAnswer::Read {
+                files: std::collections::BTreeMap::new(),
+                cut_short: true,
+            }),
+            "eleven files of 100,000 bytes are 1,100,000 together: each is \
+             inside the per-file limit, their TOTAL is not, and nothing is held"
         );
     }
 

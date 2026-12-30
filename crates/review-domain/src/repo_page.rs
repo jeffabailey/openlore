@@ -1110,6 +1110,12 @@ mod tests {
             .held_for
             .expect("a scan that read no contents is still held");
         assert_eq!(held_for, UNREAD_CONTENTS_SCAN_LIFETIME_SECS);
+        assert_eq!(
+            held_for, 300,
+            "five MINUTES, which is 5 * 60 seconds: a reader who comes back \
+             after five minutes gets a fresh read, and the hold is not some \
+             other arithmetic on 5 and 60"
+        );
         assert!(
             held_for < PUBLIC_SCAN_LIFETIME_SECS,
             "and for less time than a scan that read everything"
