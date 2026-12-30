@@ -1520,7 +1520,7 @@ checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 
 [[package]]
 name = "cli"
-version = "0.6.4"
+version = "0.7.0"
 dependencies = [
  "adapter-atproto-did",
  "adapter-atproto-pds",
