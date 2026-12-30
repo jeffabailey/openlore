@@ -359,19 +359,18 @@ impl GithubPort for GithubAdapter {
             self.fetch_file_contents(owner, repo, tree_ref, &wanted, &target)
                 .await?
         };
-        facts.contents = match &contents {
+        // The coverage is read from the answer BEFORE the text moves into the
+        // facts: the files are the largest thing a scan holds, and the
+        // production container is small, so they are moved, never copied.
+        let coverage =
+            client::harvest_coverage(tree_truncated, !facts.language_bytes.is_empty(), &contents);
+        facts.contents = match contents {
             client::ContentsAnswer::NotRead => scraper_domain::FileContents::NotRead,
-            client::ContentsAnswer::Read { files, .. } => {
-                scraper_domain::FileContents::Read(files.clone())
-            }
+            client::ContentsAnswer::Read { files, .. } => scraper_domain::FileContents::Read(files),
         };
         Ok(Harvest {
             signals: scraper_domain::detect_signals(&facts),
-            coverage: client::harvest_coverage(
-                tree_truncated,
-                !facts.language_bytes.is_empty(),
-                &contents,
-            ),
+            coverage,
         })
     }
 
