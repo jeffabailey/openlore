@@ -337,13 +337,21 @@ fn a_rescan_that_could_not_read_the_contents_withdraws_nothing() {
         "the scenario needs her suggestion waiting"
     );
 
-    world
-        .github
-        .put_repo("priyaraman", tidepool_without_a_lockfile());
+    // The README is a file the scan wants to read (ADR-015 D3): without one,
+    // no contents are asked for and nothing can fail to be read.
+    world.github.put_repo(
+        "priyaraman",
+        tidepool_without_a_lockfile().files(&["README.md", "src/main.rs"]),
+    );
     world
         .github
         .set_graphql_trouble(Some(GraphqlTrouble::Unavailable));
+    let reads_before = world.github.graphql_queries().len();
     let status = when_scan_finishes(&mut priya);
+    assert!(
+        world.github.graphql_queries().len() > reads_before,
+        "the scenario needs a contents read that fails"
+    );
 
     assert_eq!(status, "completed", "{}", priya.page.text());
     assert!(
@@ -394,7 +402,7 @@ fn a_rescan_that_is_partial_twice_over_withdraws_nothing() {
             .stars(120)
             .language_bytes(&[("Rust", 60_000), ("C", 40_000)])
             .topics(&["test-driven"])
-            .files_cut_short(&["src/main.rs"]),
+            .files_cut_short(&["README.md", "src/main.rs"]),
     );
     world
         .github
