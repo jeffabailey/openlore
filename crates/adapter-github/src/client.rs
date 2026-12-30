@@ -279,6 +279,229 @@ pub fn parse_languages(body: &serde_json::Value) -> Vec<(String, u64)> {
     pairs
 }
 
+/// The files one contents read asks GitHub for (ADR-015 D3): the workflows,
+/// and the root files whose contents a rule reads.
+///
+/// `skipped` is how many WANTED files the limits left out: workflow
+/// seventeen onwards. A file nobody asked for is a file nobody read, which is
+/// `ContentsCutShort` like any other (ADR-015 D3).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct WantedFiles {
+    /// The paths to ask for, in path order.
+    pub asked: Vec<String>,
+    /// How many wanted paths the count limit left out.
+    pub skipped: usize,
+}
+
+/// Workflows one contents read takes, in path order (ADR-015 D3).
+pub const MAX_WORKFLOWS_READ: usize = 16;
+
+/// Bytes one file may hold and still be read (ADR-015 D3). A file of EXACTLY
+/// this size is read; only a file OVER a limit is not.
+pub const MAX_FILE_BYTES: u64 = 100_000;
+
+/// Bytes one contents read may hold in total (ADR-015 D3). The production
+/// container is small and two scans run at once, so this ceiling is what keeps
+/// a repo of enormous workflows from being held in memory.
+pub const MAX_TOTAL_BYTES: u64 = 1_000_000;
+
+/// Where GitHub Actions keeps a repo's workflows.
+const WORKFLOW_FOLDER: &str = ".github/workflows/";
+
+/// The root files a content rule reads (ADR-015 D3), beside the workflows: the
+/// manifests, the documents that may carry a SemVer promise, and a release
+/// tool's own configuration.
+const WANTED_ROOT_FILES: [&str; 17] = [
+    "tsconfig.json",
+    "package.json",
+    "Cargo.toml",
+    "pyproject.toml",
+    "README.md",
+    "README",
+    "README.rst",
+    "CONTRIBUTING.md",
+    "CONTRIBUTING",
+    "ARCHITECTURE.md",
+    "CHANGELOG.md",
+    "CHANGELOG",
+    ".changeset/config.json",
+    "release-please-config.json",
+    ".release-please-manifest.json",
+    ".releaserc",
+    ".releaserc.json",
+];
+
+/// Choose the files to read from the file list GitHub already served
+/// (ADR-015 D3). PURE + total.
+///
+/// The query is built from paths the TREE lists, never from a guess: a path
+/// that is not there is not asked for, and a tree that lists none of these
+/// means no request is made at all and nothing is missing.
+pub fn wanted_paths(tree_paths: &[String]) -> WantedFiles {
+    let mut workflows: Vec<&str> = tree_paths
+        .iter()
+        .map(String::as_str)
+        .filter(|path| {
+            path.starts_with(WORKFLOW_FOLDER) && (path.ends_with(".yml") || path.ends_with(".yaml"))
+        })
+        .collect();
+    workflows.sort_unstable();
+    workflows.dedup();
+    let skipped = workflows.len().saturating_sub(MAX_WORKFLOWS_READ);
+    let mut asked: Vec<String> = workflows
+        .into_iter()
+        .take(MAX_WORKFLOWS_READ)
+        .map(str::to_string)
+        .collect();
+    for wanted in WANTED_ROOT_FILES {
+        if tree_paths.iter().any(|path| path == wanted) {
+            asked.push(wanted.to_string());
+        }
+    }
+    WantedFiles { asked, skipped }
+}
+
+/// One contents query: the text to send, the variable value of each path, and
+/// the alias each path was asked under.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ContentsQuery {
+    pub query: String,
+    /// `<ref>:<path>` for each wanted path, in the order the query names them.
+    pub expressions: Vec<String>,
+    /// `(alias, path)` for each wanted path, so the answer can be read back.
+    pub aliases: Vec<(String, String)>,
+}
+
+/// Build the ONE contents query (ADR-015 D3). PURE + total.
+///
+/// Every path is a VARIABLE (`$p0`, `$p1`, …), never joined into the query
+/// text: a workflow named `a " } evil.yml` is a path like any other, and a
+/// query built by joining would end its own string on that quote and be
+/// refused by GitHub as a parse error.
+pub fn contents_query(git_ref: &str, paths: &[String]) -> ContentsQuery {
+    let mut declarations = String::from("$owner: String!, $name: String!");
+    let mut fields = String::new();
+    let mut expressions = Vec::with_capacity(paths.len());
+    let mut aliases = Vec::with_capacity(paths.len());
+    for (index, path) in paths.iter().enumerate() {
+        let alias = format!("f{index}");
+        declarations.push_str(&format!(", $p{index}: String!"));
+        fields.push_str(&format!(
+            "    {alias}: object(expression: $p{index}) {{ ... on Blob {{ text isTruncated isBinary byteSize }} }}\n"
+        ));
+        expressions.push(format!("{git_ref}:{path}"));
+        aliases.push((alias, path.clone()));
+    }
+    ContentsQuery {
+        query: format!(
+            "query({declarations}) {{\n  repository(owner: $owner, name: $name) {{\n    \
+             isPrivate\n    nameWithOwner\n{fields}  }}\n}}\n"
+        ),
+        expressions,
+        aliases,
+    }
+}
+
+/// The variables one contents query travels with. PURE.
+pub fn contents_variables(owner: &str, repo: &str, expressions: &[String]) -> serde_json::Value {
+    let mut variables = serde_json::Map::new();
+    variables.insert("owner".to_string(), serde_json::json!(owner));
+    variables.insert("name".to_string(), serde_json::json!(repo));
+    for (index, expression) in expressions.iter().enumerate() {
+        variables.insert(format!("p{index}"), serde_json::json!(expression));
+    }
+    serde_json::Value::Object(variables)
+}
+
+/// Parse `GET /repos/{o}/{r}/tags` into the tag names it lists (ADR-015 D2).
+/// PURE + total: a body that is not an array of named tags lists nothing.
+pub fn parse_tags(body: &serde_json::Value) -> Vec<String> {
+    body.as_array()
+        .map(|rows| rows.iter().filter_map(|row| text(row, "name")).collect())
+        .unwrap_or_default()
+}
+
+/// What the one contents read answered (ADR-015 D3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ContentsAnswer {
+    /// Nothing was read: no token, or the request failed. An answer carrying
+    /// errors beside its data counts as a failed read.
+    NotRead,
+    /// The text of each file that was read, and whether a wanted file was
+    /// left unread.
+    Read {
+        files: std::collections::BTreeMap<String, String>,
+        cut_short: bool,
+    },
+}
+
+/// Read one GraphQL contents answer (ADR-015 D3). PURE + total.
+///
+/// `asked` pairs each alias with the path it stands for. The answer is read
+/// as a whole: a file GitHub marks truncated or binary, or one over
+/// [`MAX_FILE_BYTES`], is not evidence, and an answer whose files hold more
+/// than [`MAX_TOTAL_BYTES`] together is over the read's own ceiling, so none
+/// of it is held. `Err(())` means the repo answered PRIVATE — the caller
+/// refuses it as `NotPublic` (I-SCR-2).
+#[allow(clippy::result_unit_err)]
+pub fn read_contents(
+    body: &serde_json::Value,
+    asked: &[(String, String)],
+    already_cut_short: bool,
+) -> Result<ContentsAnswer, ()> {
+    let Some(repository) = body.get("data").and_then(|data| data.get("repository")) else {
+        return Ok(ContentsAnswer::NotRead);
+    };
+    if flag(repository, "isPrivate") {
+        return Err(());
+    }
+    // An answer with errors for some files is a failed read (ADR-015 D3).
+    if body
+        .get("errors")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|errors| !errors.is_empty())
+    {
+        return Ok(ContentsAnswer::NotRead);
+    }
+    let mut files = std::collections::BTreeMap::new();
+    let mut cut_short = already_cut_short;
+    let mut total: u64 = 0;
+    for (alias, path) in asked {
+        let Some(blob) = repository.get(alias) else {
+            // GitHub answered nothing under this alias: the read is partial.
+            cut_short = true;
+            continue;
+        };
+        // A path the repo does not hold is `null`: not a file left unread.
+        if blob.is_null() {
+            continue;
+        }
+        let bytes = blob
+            .get("byteSize")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0);
+        let text = blob.get("text").and_then(serde_json::Value::as_str);
+        let readable =
+            !flag(blob, "isTruncated") && !flag(blob, "isBinary") && bytes <= MAX_FILE_BYTES;
+        match text.filter(|text| readable && text.len() as u64 <= MAX_FILE_BYTES) {
+            None => cut_short = true,
+            Some(text) => {
+                total += bytes.max(text.len() as u64);
+                files.insert(path.clone(), text.to_string());
+            }
+        }
+    }
+    if total > MAX_TOTAL_BYTES {
+        // Over the read's ceiling: nothing is held, and the reader is told
+        // that files were left unread (ADR-015 D3).
+        return Ok(ContentsAnswer::Read {
+            files: std::collections::BTreeMap::new(),
+            cut_short: true,
+        });
+    }
+    Ok(ContentsAnswer::Read { files, cut_short })
+}
+
 /// How completely a harvest read its evidence (ADR-015 D3). PURE.
 ///
 /// `tree_truncated` is `None` when GitHub listed no files. A read is complete
@@ -288,13 +511,32 @@ pub fn parse_languages(body: &serde_json::Value) -> Vec<(String, u64)> {
 pub fn harvest_coverage(
     tree_truncated: Option<bool>,
     languages_counted: bool,
+    contents: &ContentsAnswer,
 ) -> ports::HarvestCoverage {
     use ports::HarvestCoverage;
-    match (tree_truncated, languages_counted) {
-        (None, _) => HarvestCoverage::FileListUnavailable,
-        (Some(true), _) => HarvestCoverage::FileListCutShort,
-        (Some(false), false) => HarvestCoverage::LanguagesNotCounted,
-        (Some(false), true) => HarvestCoverage::Complete,
+    // ADR-015 D3: "When more than one applies, the scan has the first of:
+    // ContentsNotRead, FileListUnavailable, FileListCutShort,
+    // ContentsCutShort, LanguagesNotCounted." One scan, one coverage, so one
+    // notice — the reader is told the largest thing that is wrong, once.
+    let contents_cut_short = matches!(
+        contents,
+        ContentsAnswer::Read {
+            cut_short: true,
+            ..
+        }
+    );
+    match (
+        contents,
+        tree_truncated,
+        contents_cut_short,
+        languages_counted,
+    ) {
+        (ContentsAnswer::NotRead, _, _, _) => HarvestCoverage::ContentsNotRead,
+        (_, None, _, _) => HarvestCoverage::FileListUnavailable,
+        (_, Some(true), _, _) => HarvestCoverage::FileListCutShort,
+        (_, Some(false), true, _) => HarvestCoverage::ContentsCutShort,
+        (_, Some(false), false, false) => HarvestCoverage::LanguagesNotCounted,
+        (_, Some(false), false, true) => HarvestCoverage::Complete,
     }
 }
 
@@ -1594,7 +1836,14 @@ mod tests {
             (None, false, HarvestCoverage::FileListUnavailable),
         ] {
             assert_eq!(
-                harvest_coverage(tree_truncated, languages_counted),
+                harvest_coverage(
+                    tree_truncated,
+                    languages_counted,
+                    &ContentsAnswer::Read {
+                        files: std::collections::BTreeMap::new(),
+                        cut_short: false,
+                    },
+                ),
                 expected,
                 "{tree_truncated:?} {languages_counted}"
             );

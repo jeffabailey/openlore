@@ -153,8 +153,12 @@ pub enum HarvestCoverage {
     /// code, or GitHub has not counted it yet. The two look the same.
     LanguagesNotCounted,
     /// The file CONTENTS could not be read (no token, or the read failed).
-    /// Reached only from I2, where content rules exist.
     ContentsNotRead,
+    /// A wanted file was left unread: too large, binary, or past the count or
+    /// total limit of the contents read (ADR-015 D3). The evidence may be in
+    /// the part that was not read, so this withdraws nothing — and the next
+    /// answer is the same, so it IS remembered.
+    ContentsCutShort,
 }
 
 impl HarvestCoverage {

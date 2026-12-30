@@ -265,6 +265,17 @@ pub fn details_outcome(error: &GithubError) -> DetailsOutcome {
 pub const FILE_LIST_CUT_SHORT_NOTICE: &str =
     "GitHub lists only part of this repo's files, so some philosophies may be missing.";
 
+/// What the page says when the file CONTENTS could not be read at all — no
+/// token, or the one request failed (ADR-015 D3). Without it, silence reads as
+/// proof that the repo has nothing to show.
+pub const CONTENTS_NOT_READ_NOTICE: &str =
+    "Some files could not be read, so some philosophies may be missing.";
+
+/// What the page says when a wanted file was left unread because it is too
+/// large, binary, or past a limit of the contents read (ADR-015 D3).
+pub const CONTENTS_CUT_SHORT_NOTICE: &str =
+    "Some files are too large to read, so some philosophies may be missing.";
+
 /// The notice a harvest's coverage owes a reader, if any (ADR-015 D3). PURE.
 ///
 /// A complete read has nothing to say, and a repo GitHub lists no files for
@@ -272,12 +283,49 @@ pub const FILE_LIST_CUT_SHORT_NOTICE: &str =
 /// shown. `ContentsNotRead` is reachable only from I2, which adds its own
 /// notice with the content read it describes.
 pub fn scan_notice(coverage: HarvestCoverage) -> Option<&'static str> {
+    scan_disclosure(coverage).notice
+}
+
+/// What a coverage owes the page and the cache (ADR-015 D3's coverage table).
+///
+/// One owner for the whole row, because the two answers are decided by the
+/// same fact and must never disagree: a scan the reader is warned about
+/// because nothing could be read is also the scan that must NOT be remembered,
+/// while one whose answer will be identical next time is remembered with its
+/// warning.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScanDisclosure {
+    /// The notice the reader is owed, if any.
+    pub notice: Option<&'static str>,
+    /// Whether the next view may be served from this scan instead of asking
+    /// GitHub again.
+    pub rememberable: bool,
+}
+
+/// The row ADR-015 D3's coverage table gives `coverage`. PURE + total.
+pub fn scan_disclosure(coverage: HarvestCoverage) -> ScanDisclosure {
     match coverage {
-        HarvestCoverage::FileListCutShort => Some(FILE_LIST_CUT_SHORT_NOTICE),
         HarvestCoverage::Complete
         | HarvestCoverage::FileListUnavailable
-        | HarvestCoverage::LanguagesNotCounted
-        | HarvestCoverage::ContentsNotRead => None,
+        | HarvestCoverage::LanguagesNotCounted => ScanDisclosure {
+            notice: None,
+            rememberable: true,
+        },
+        HarvestCoverage::FileListCutShort => ScanDisclosure {
+            notice: Some(FILE_LIST_CUT_SHORT_NOTICE),
+            rememberable: true,
+        },
+        // The next view must try again: a token may arrive, and GitHub may
+        // answer (ADR-015 D3).
+        HarvestCoverage::ContentsNotRead => ScanDisclosure {
+            notice: Some(CONTENTS_NOT_READ_NOTICE),
+            rememberable: false,
+        },
+        // A file too large to read is too large next time too.
+        HarvestCoverage::ContentsCutShort => ScanDisclosure {
+            notice: Some(CONTENTS_CUT_SHORT_NOTICE),
+            rememberable: true,
+        },
     }
 }
 

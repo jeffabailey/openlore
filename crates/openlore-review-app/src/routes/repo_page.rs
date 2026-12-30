@@ -18,8 +18,8 @@ use ports::{
 };
 use review_domain::repo_page::{
     claims_about, contributors_from, contributors_outcome, details_outcome, inferred_from,
-    repo_card, repo_named_by, scan_key, scan_notice, CompleteScan, Contributors, DetailsOutcome,
-    Inferred, RepoClaims, RepoPageState, ScanRefusal,
+    repo_card, repo_named_by, scan_disclosure, scan_key, CompleteScan, Contributors,
+    DetailsOutcome, Inferred, RepoClaims, RepoPageState, ScanDisclosure, ScanRefusal,
 };
 use review_domain::views::{self, NavChrome, RepoPageView};
 use scraper_domain::{derive_candidates, SignalPredicateMapping};
@@ -73,17 +73,34 @@ async fn inferred_within(
     subject: &str,
     mapping: &SignalPredicateMapping,
     harvest: impl Future<Output = Result<Harvest, GithubError>>,
-) -> (Inferred, Option<&'static str>) {
+) -> HarvestRead {
     match tokio::time::timeout(limit, harvest).await {
-        Ok(Ok(harvest)) => (
+        Ok(Ok(harvest)) => HarvestRead::Read(
             inferred_from(&derive_candidates(subject, &harvest.signals, mapping)),
             // What the reader is owed about how completely the files were
-            // read (ADR-015 D3). A harvest that did not come back says so
-            // itself, and carries no notice.
-            scan_notice(harvest.coverage),
+            // read, and whether this scan may be remembered (ADR-015 D3).
+            scan_disclosure(harvest.coverage),
         ),
-        Ok(Err(_)) | Err(_) => (Inferred::Unavailable, None),
+        // GitHub says the repo is not public: a read of its contents answered
+        // `isPrivate`, so the page shows the same nothing as for a repo that
+        // is not there (I-SCR-2, ADR-015 D3).
+        Ok(Err(GithubError::NotPublic { .. })) => HarvestRead::Gone,
+        Ok(Err(_)) | Err(_) => HarvestRead::Read(
+            Inferred::Unavailable,
+            ScanDisclosure {
+                notice: None,
+                rememberable: false,
+            },
+        ),
     }
+}
+
+/// What the harvest told the page: what it inferred and how completely it
+/// read, or that GitHub serves no public repo there at all.
+#[derive(Debug, PartialEq, Eq)]
+enum HarvestRead {
+    Read(Inferred, ScanDisclosure),
+    Gone,
 }
 
 /// Who GitHub listed within `limit`. GitHub's own refusal to list them is
@@ -206,7 +223,7 @@ async fn scan(
     // independent of each other, so a visitor waits for the slowest, not
     // for their sum (ADR-014 D4). Each carries its own step limit.
     let subject = format!("github:{full_name}");
-    let ((inferred, scan_notice), contributors, claims) = tokio::join!(
+    let (harvest, contributors, claims) = tokio::join!(
         inferred_within(
             step_limit,
             &subject,
@@ -219,11 +236,17 @@ async fn scan(
         ),
         published_claims_of(step_limit, ports.index, &full_name),
     );
-    let card = repo_card(&profile, inferred, scan_notice, contributors);
-    // Only a finished scan is held; a scan that did not finish is read
-    // again on the next visit (ADR-014 D5).
-    if let Some(complete) = CompleteScan::of(card.clone()) {
-        ports.scans.store(scan_key(owner, name), complete);
+    let HarvestRead::Read(inferred, disclosure) = harvest else {
+        return not_found(nav);
+    };
+    let card = repo_card(&profile, inferred, disclosure.notice, contributors);
+    // Only a finished scan is held, and only one whose next answer would be
+    // the same: a scan that could not read the file contents must try again
+    // on the next visit (ADR-014 D5, ADR-015 D3).
+    if disclosure.rememberable {
+        if let Some(complete) = CompleteScan::of(card.clone()) {
+            ports.scans.store(scan_key(owner, name), complete);
+        }
     }
     found(requested, card, &claims, nav)
 }
@@ -284,6 +307,18 @@ fn not_found(nav: NavChrome<'_>) -> Reply {
 mod tests {
     use super::*;
     use ports::{HarvestCoverage, Signal};
+
+    /// A harvest that did not come back: no inference, no notice, and never
+    /// remembered (ADR-014 D4/D6).
+    fn unfinished() -> HarvestRead {
+        HarvestRead::Read(
+            Inferred::Unavailable,
+            ScanDisclosure {
+                notice: None,
+                rememberable: false,
+            },
+        )
+    }
 
     fn mapping() -> SignalPredicateMapping {
         scraper_domain::load_mapping(scraper_domain::EMBEDDED_MAPPING_YAML)
@@ -375,7 +410,7 @@ mod tests {
             slow,
         )
         .await;
-        assert_eq!(outran, (Inferred::Unavailable, None));
+        assert_eq!(outran, unfinished());
 
         let failed = inferred_within(
             SCAN_STEP_LIMIT,
@@ -384,21 +419,45 @@ mod tests {
             async { Err(GithubError::Network("connection refused".to_string())) },
         )
         .await;
-        assert_eq!(failed, (Inferred::Unavailable, None));
+        assert_eq!(failed, unfinished());
+        // ADR-015 D3 / I-SCR-2: a harvest that answered PRIVATE is not an
+        // unfinished scan — the page shows the same nothing as for a repo
+        // that is not there.
+        assert_eq!(
+            inferred_within(
+                SCAN_STEP_LIMIT,
+                "github:priyaraman/sealed",
+                &mapping(),
+                async {
+                    Err(GithubError::NotPublic {
+                        target: "priyaraman/sealed".to_string(),
+                    })
+                }
+            )
+            .await,
+            HarvestRead::Gone
+        );
     }
 
     /// A harvest that answers within the limit yields exactly what its
     /// signals gave; one that answers nothing yields a finished, empty scan.
     #[tokio::test]
     async fn a_harvest_within_the_limit_yields_what_its_signals_gave() {
-        let (scanned, notice) = inferred_within(
+        let HarvestRead::Read(scanned, disclosure) = inferred_within(
             SCAN_STEP_LIMIT,
             "github:priyaraman/tidepool",
             &mapping(),
             async { Ok(complete_harvest(vec![cargo_lock_signal()])) },
         )
-        .await;
-        assert_eq!(notice, None, "a complete read owes the reader no notice");
+        .await
+        else {
+            panic!("a harvest inside its limit answered");
+        };
+        assert_eq!(
+            disclosure.notice, None,
+            "a complete read owes the reader no notice"
+        );
+        assert!(disclosure.rememberable, "a complete scan is remembered");
         let Inferred::Scanned(philosophies) = scanned else {
             panic!("a harvest inside its limit finished");
         };
@@ -417,25 +476,39 @@ mod tests {
                 async { Ok(complete_harvest(Vec::new())) }
             )
             .await,
-            (Inferred::Scanned(Vec::new()), None)
-        );
-        // ADR-015 D3: a file list GitHub cut short still infers what it read,
-        // and the page says that some philosophies may be missing.
-        assert_eq!(
-            inferred_within(
-                SCAN_STEP_LIMIT,
-                "github:priyaraman/leviathan",
-                &mapping(),
-                async {
-                    Ok(Harvest {
-                        signals: vec![cargo_lock_signal()],
-                        coverage: HarvestCoverage::FileListCutShort,
-                    })
+            HarvestRead::Read(
+                Inferred::Scanned(Vec::new()),
+                ScanDisclosure {
+                    notice: None,
+                    rememberable: true,
                 }
             )
-            .await
-            .1,
-            Some(review_domain::repo_page::FILE_LIST_CUT_SHORT_NOTICE)
+        );
+        // ADR-015 D3: a file list GitHub cut short still infers what it read,
+        // the page says that some philosophies may be missing, and the scan
+        // IS remembered — GitHub gives the same answer next time.
+        let cut_short = inferred_within(
+            SCAN_STEP_LIMIT,
+            "github:priyaraman/leviathan",
+            &mapping(),
+            async {
+                Ok(Harvest {
+                    signals: vec![cargo_lock_signal()],
+                    coverage: HarvestCoverage::FileListCutShort,
+                })
+            },
+        )
+        .await;
+        let HarvestRead::Read(Inferred::Scanned(read), disclosure) = cut_short else {
+            panic!("a cut-short list still infers what it read");
+        };
+        assert_eq!(read.len(), 1, "the lockfile it DID list still counts");
+        assert_eq!(
+            disclosure,
+            ScanDisclosure {
+                notice: Some(review_domain::repo_page::FILE_LIST_CUT_SHORT_NOTICE),
+                rememberable: true,
+            }
         );
     }
 

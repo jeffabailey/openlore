@@ -342,9 +342,36 @@ impl GithubPort for GithubAdapter {
         // How much of the code each language is (ADR-015 D2, Share). An empty
         // answer leaves every share rule silent.
         facts.language_bytes = self.fetch_languages(owner, repo).await?;
+        // The versions the repo published: half of what semantic-versioning
+        // asks for, and read from THIS harvest, never assumed from an earlier
+        // one (ADR-015 D2).
+        facts.tags = self.fetch_tags(owner, repo).await?;
+        // What the wanted files HOLD, in ONE request (ADR-015 D3). The query
+        // is built from paths the tree already listed; a tree that lists none
+        // of them is asked nothing, and misses nothing.
+        let wanted = client::wanted_paths(&facts.tree_paths);
+        let contents = if wanted.asked.is_empty() {
+            client::ContentsAnswer::Read {
+                files: std::collections::BTreeMap::new(),
+                cut_short: false,
+            }
+        } else {
+            self.fetch_file_contents(owner, repo, tree_ref, &wanted, &target)
+                .await?
+        };
+        facts.contents = match &contents {
+            client::ContentsAnswer::NotRead => scraper_domain::FileContents::NotRead,
+            client::ContentsAnswer::Read { files, .. } => {
+                scraper_domain::FileContents::Read(files.clone())
+            }
+        };
         Ok(Harvest {
             signals: scraper_domain::detect_signals(&facts),
-            coverage: client::harvest_coverage(tree_truncated, !facts.language_bytes.is_empty()),
+            coverage: client::harvest_coverage(
+                tree_truncated,
+                !facts.language_bytes.is_empty(),
+                &contents,
+            ),
         })
     }
 
@@ -778,6 +805,81 @@ impl GithubAdapter {
         }
         let target = format!("{owner}/{repo}");
         Err(classify_refusal(response, &target).await)
+    }
+
+    /// Fetch `/repos/{o}/{r}/tags?per_page=100` — the version tags the repo
+    /// published (ADR-015 D2). 404 returns `Ok(Vec::new())`: a repo with no
+    /// tags is a valid public repo, and an empty list is silence.
+    async fn fetch_tags(&self, owner: &str, repo: &str) -> Result<Vec<String>, GithubError> {
+        let url = format!("{}/repos/{owner}/{repo}/tags?per_page=100", self.api_base);
+        let response = self.send_get(&url).await?;
+        let status = response.status();
+        if status.is_success() {
+            let body = response
+                .json::<serde_json::Value>()
+                .await
+                .map_err(|e| GithubError::ApiShape(format!("tags body was not JSON: {e}")))?;
+            return Ok(client::parse_tags(&body));
+        }
+        if status == reqwest::StatusCode::NOT_FOUND {
+            return Ok(Vec::new());
+        }
+        let target = format!("{owner}/{repo}");
+        Err(classify_refusal(response, &target).await)
+    }
+
+    /// The ONE contents read of a scan (ADR-015 D3): `POST {base}/graphql`
+    /// asking for `isPrivate` and the text of every wanted path.
+    ///
+    /// Owner, name and every path travel as GraphQL VARIABLES, so a file whose
+    /// name carries a quote or a brace cannot rewrite the query. GraphQL has
+    /// its OWN hourly budget, so this answer's rate headers are deliberately
+    /// NOT observed: they must never overwrite the REST budget that gates
+    /// public scans (ADR-015 D3).
+    ///
+    /// A failure of any kind — no token, a refusal, a body that is not the
+    /// documented answer, or an answer carrying errors — is `NotRead`, never an
+    /// error: the path rules still hold and the content rules stay silent. A
+    /// PRIVATE answer is the one refusal (I-SCR-2).
+    async fn fetch_file_contents(
+        &self,
+        owner: &str,
+        repo: &str,
+        git_ref: &str,
+        wanted: &client::WantedFiles,
+        target: &str,
+    ) -> Result<client::ContentsAnswer, GithubError> {
+        let Some(authorization) = self.auth.authorization_header() else {
+            // GraphQL needs a token; without one the request is never made.
+            return Ok(client::ContentsAnswer::NotRead);
+        };
+        let request = client::contents_query(git_ref, &wanted.asked);
+        let client = client::build_client()
+            .map_err(|e| GithubError::Network(format!("could not build HTTP client: {e}")))?;
+        let answer = client
+            .post(format!("{}/graphql", self.api_base))
+            .header(reqwest::header::AUTHORIZATION, authorization)
+            .json(&serde_json::json!({
+                "query": request.query,
+                "variables": client::contents_variables(owner, repo, &request.expressions),
+            }))
+            .send()
+            .await;
+        // The token never reaches a log: only the answer is read.
+        let Ok(response) = answer else {
+            return Ok(client::ContentsAnswer::NotRead);
+        };
+        if !response.status().is_success() {
+            return Ok(client::ContentsAnswer::NotRead);
+        }
+        let Ok(body) = response.json::<serde_json::Value>().await else {
+            return Ok(client::ContentsAnswer::NotRead);
+        };
+        client::read_contents(&body, &request.aliases, wanted.skipped > 0).map_err(|()| {
+            GithubError::NotPublic {
+                target: target.to_string(),
+            }
+        })
     }
 
     /// Fetch `/repos/{o}/{r}/languages`. 404 returns `Ok(Vec::new())`.
