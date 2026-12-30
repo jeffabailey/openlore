@@ -1,0 +1,205 @@
+{
+ "full_name": "nestjs/swagger",
+ "set": "held-out-3",
+ "fetched": "2026-12-30",
+ "default_branch": "master",
+ "language": "TypeScript",
+ "languages": {
+  "TypeScript": 1595605,
+  "CSS": 398
+ },
+ "topics": [
+  "hacktoberfest",
+  "javascript",
+  "nest",
+  "nestjs",
+  "nodejs",
+  "swagger",
+  "typescript"
+ ],
+ "tags": [
+  "12.2.0",
+  "12.1.3",
+  "12.1.2",
+  "12.1.1",
+  "12.1.0",
+  "12.0.5",
+  "12.0.4",
+  "12.0.3",
+  "12.0.2",
+  "12.0.1",
+  "12.0.0",
+  "11.4.8",
+  "11.4.7",
+  "11.4.6",
+  "11.4.5",
+  "11.4.4",
+  "11.4.3",
+  "11.4.2",
+  "11.4.1",
+  "11.4.0",
+  "11.3.2",
+  "11.3.1",
+  "11.3.0",
+  "11.2.7",
+  "11.2.6",
+  "11.2.5",
+  "11.2.4",
+  "11.2.3",
+  "11.2.2",
+  "11.2.1"
+ ],
+ "readme_bytes": 3178,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 518,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".circleci",
+  ".github",
+  "e2e",
+  "lib",
+  "test"
+ ],
+ "tree_paths": [
+  ".circleci",
+  ".circleci/config.yml",
+  ".commitlintrc.json",
+  ".github",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/Bug_report.yml",
+  ".github/ISSUE_TEMPLATE/Feature_request.yml",
+  ".github/ISSUE_TEMPLATE/Regression.yml",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/PULL_REQUEST_TEMPLATE.md",
+  ".github/lock.yml",
+  ".github/release.yml",
+  ".gitignore",
+  ".oxlintrc.json",
+  ".prettierrc",
+  ".release-it.json",
+  "CONTRIBUTING.md",
+  "LICENSE",
+  "README.md",
+  "SECURITY.md",
+  "e2e",
+  "e2e/swagger-module-default-response.e2e-spec.ts",
+  "e2e/swagger-module-duplicate-routes.e2e-spec.ts",
+  "e2e/swagger-module-dynamic-defaults.e2e-spec.ts",
+  "e2e/swagger-module-enum-query.e2e-spec.ts",
+  "e2e/swagger-module-global-metadata.e2e-spec.ts",
+  "e2e/swagger-module-links.e2e-spec.ts",
+  "e2e/swagger-module-non-standard-methods.e2e-spec.ts",
+  "e2e/swagger-module-query-method.e2e-spec.ts",
+  "e2e/swagger-module-shared-schemas.e2e-spec.ts",
+  "e2e/swagger-module-stock-files.e2e-spec.ts",
+  "e2e/swagger-module-webhooks.e2e-spec.ts",
+  "lib",
+  "lib/extra/swagger-shim.ts",
+  "lib/interfaces/swagger-custom-options.interface.ts",
+  "lib/interfaces/swagger-document-options.interface.ts",
+  "lib/interfaces/swagger-ui-init-options.interface.ts",
+  "lib/interfaces/swagger-ui-options.interface.ts",
+  "lib/services/standard-schema-openapi.converter.ts",
+  "lib/services/swagger-types-mapper.ts",
+  "lib/swagger-explorer.ts",
+  "lib/swagger-module.ts",
+  "lib/swagger-scanner.ts",
+  "lib/swagger-transformer.ts",
+  "lib/swagger-ui",
+  "lib/swagger-ui/constants.ts",
+  "lib/swagger-ui/helpers.ts",
+  "lib/swagger-ui/index.ts",
+  "lib/swagger-ui/swagger-ui.ts",
+  "lib/types/swagger-enum.type.ts",
+  "nest-cli.json",
+  "package-lock.json",
+  "package.json",
+  "renovate.json",
+  "test",
+  "test/explorer/swagger-explorer.spec.ts",
+  "test/plugin/fixtures/esm-export-alias/tsconfig.json",
+  "test/plugin/fixtures/esm-packages/tsconfig.json",
+  "test/plugin/fixtures/exports-map-package/tsconfig.json",
+  "test/plugin/fixtures/pnpm-packages/tsconfig.json",
+  "test/plugin/fixtures/project-references/app/tsconfig.json",
+  "test/plugin/fixtures/project-references/libs/shared/tsconfig.json",
+  "test/plugin/fixtures/project/tsconfig.json",
+  "test/plugin/fixtures/readonly-export-list/tsconfig.json",
+  "test/plugin/fixtures/readonly-outdir/tsconfig.json",
+  "test/plugin/fixtures/readonly-prefix-unary/tsconfig.json",
+  "test/plugin/fixtures/readonly-same-file/tsconfig.json",
+  "test/plugin/fixtures/workspace-package/tsconfig.json",
+  "test/services/standard-schema-openapi.converter.spec.ts",
+  "test/services/swagger-types-mapper.spec.ts",
+  "test/swagger-ui",
+  "test/swagger-ui/helpers.spec.ts",
+  "test/swagger-ui/swagger-ui.spec.ts",
+  "tsconfig.build.json",
+  "tsconfig.json",
+  "vitest.config.mts",
+  "vitest.e2e.config.mts"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "TypeScript is 100.0% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "tsconfig.json turns off noImplicitAny and strictNullChecks"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "package-lock.json at the root"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "Three-part tags and a rule for commit messages with breaking changes; no statement about the numbers"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "unclear",
+   "why": ".circleci/config.yml rejects hidden payloads and editor auto-run files; there is no scanner for code or dependencies"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "The OpenAPI document is generated from the code, so the code comes first"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": ".circleci/config.yml runs the unit and e2e tests; there are no GitHub workflows"
+  }
+ },
+ "contents_fetched": "2026-12-30",
+ "contents": {
+  "CONTRIBUTING.md": "",
+  "README.md": "",
+  "package.json": "{\n  \"name\": \"@nestjs/swagger\",\n  \"version\": \"12.2.0\",\n  \"description\": \"OpenAPI for NestJS: generate the API document from controllers and decorators, serve Swagger UI, and derive request types with mapped types.\",\n  \"keywords\": [\n    \"nestjs\",\n    \"nest\",\n    \"openapi\",\n    \"swagger\",\n    \"swagger-ui\",\n    \"api-documentation\",\n    \"rest-api\"\n  ],\n  \"author\": \"Kamil Mysliwiec\",\n  \"license\": \"MIT\",\n  \"repository\": \"https://github.com/nestjs/swagger\",\n  \"type\": \"module\",\n  \"main\": \"dist/index.js\",\n  \"types\": \"dist/index.d.ts\",\n  \"files\": [\n    \"dist\"\n  ],\n  \"exports\": {\n    \".\": {\n      \"types\": \"./dist/index.d.ts\",\n      \"import\": \"./dist/index.js\",\n      \"require\": \"./dist/index.js\",\n      \"default\": \"./dist/index.js\"\n    },\n    \"./plugin\": {\n      \"types\": \"./dist/plugin/index.d.ts\",\n      \"import\": \"./dist/plugin/index.js\",\n      \"require\": \"./dist/plugin/index.js\",\n      \"default\": \"./dist/plugin/index.js\"\n    },\n    \"./package.json\": \"./package.json\"\n  },\n  \"engines\": {\n    \"node\": \"^20.19.0 || >=22.12.0\"\n  },\n  \"scripts\": {\n    \"build\": \"tsc -p tsconfig.build.json\",\n    \"format\": \"prettier \\\"lib/**/*.ts\\\" --write\",\n    \"lint\": \"oxlint lib/\",\n    \"prepublish:next\": \"npm run build\",\n    \"publish:next\": \"npm publish --access public --tag next\",\n    \"prepublish:npm\": \"npm run build\",\n    \"publish:npm\": \"npm publish --access public\",\n    \"prepare\": \"npm run build\",\n    \"test\": \"vitest run\",\n    \"test:dev\": \"vitest\",\n    \"test:e2e\": \"vitest run --config vitest.e2e.config.mts\",\n    \"prerelease\": \"npm run build\",\n    \"release\": \"release-it\",\n    \"---manual-tests---\": \"\",\n    \"start\": \"nest start\",\n    \"start:dev\": \"nest start --watch\",\n    \"start:debug\": \"nest start --watch --debug\"\n  },\n  \"dependencies\": {\n    \"@microsoft/tsdoc\": \"0.17.1\",\n    \"@nestjs/mapped-types\": \"12.0.1\",\n    \"@standard-schema/spec\": \"1.1.0\",\n    \"es-toolkit\": \"1.53.2\",\n    \"js-yaml\": \"5.5.1\",\n    \"path-to-regexp\": \"8.4.2\",\n    \"swagger-ui-dist\": \"5.36.0\"\n  },\n  \"devDependencies\": {\n    \"@apidevtools/swagger-parser\": \"13.1.1\",\n    \"@commitlint/cli\": \"21.3.0\",\n    \"@commitlint/config-angular\": \"21.3.0\",\n    \"@fastify/compress\": \"^9.0.0\",\n    \"@fastify/static\": \"10.1.12\",\n    \"@nestjs/common\": \"^12.0.0\",\n    \"@nestjs/core\": \"^12.0.0\",\n    \"@nestjs/platform-express\": \"^12.0.0\",\n    \"@nestjs/platform-fastify\": \"^12.0.0\",\n    \"@types/js-yaml\": \"4.0.9\",\n    \"@types/node\": \"26.6.12\",\n    \"@valibot/to-json-schema\": \"1.8.1\",\n    \"class-transformer\": \"0.5.1\",\n    \"class-validator\": \"0.15.1\",\n    \"express\": \"5.3.0\",\n    \"fastify\": \"5.12.10\",\n    \"husky\": \"9.1.7\",\n    \"lerna-changelog\": \"2.2.0\",\n    \"lint-staged\": \"17.7.1\",\n    \"openapi-types\": \"13.1.1\",\n    \"oxlint\": \"^1.59.0\",\n    \"prettier\": \"3.10.3\",\n    \"prettier-v2\": \"npm:prettier@2.8.8\",\n    \"reflect-metadata\": \"0.2.2\",\n    \"release-it\": \"21.3.0\",\n    \"rxjs\": \"7.8.2\",\n    \"supertest\": \"7.3.2\",\n    \"typescript\": \"6.0.3\",\n    \"vite\": \"^8.0.8\",\n    \"valibot\": \"1.6.0\",\n    \"vitest\": \"5.1.2\",\n    \"zod\": \"4.6.7\",\n    \"zod-openapi\": \"6.0.3\"\n  },\n  \"peerDependencies\": {\n    \"@fastify/static\": \"^8.0.0 || ^9.0.0 || ^10.0.0\",\n    \"@nestjs/common\": \"^12.0.0\",\n    \"@nestjs/core\": \"^12.0.0\",\n    \"class-transformer\": \"*\",\n    \"class-validator\": \"*\",\n    \"reflect-metadata\": \"^0.1.12 || ^0.2.0\",\n    \"typescript\": \"^5.5.0 || ^6.0.0 || ^7.0.0\"\n  },\n  \"peerDependenciesMeta\": {\n    \"@fastify/static\": {\n      \"optional\": true\n    },\n    \"class-transformer\": {\n      \"optional\": true\n    },\n    \"class-validator\": {\n      \"optional\": true\n    },\n    \"typescript\": {\n      \"optional\": true\n    }\n  },\n  \"lint-staged\": {\n    \"*.ts\": [\n      \"prettier --write\",\n      \"git add -f\"\n    ]\n  },\n  \"husky\": {\n    \"hooks\": {\n      \"pre-commit\": \"lint-staged\",\n      \"commit-msg\": \"commitlint -c .commitlintrc.json -E HUSKY_GIT_PARAMS\"\n    }\n  },\n  \"changelog\": {\n    \"labels\": {\n      \"feature\": \"Features\",\n      \"bug\": \"Bug fixes\",\n      \"enhancement\": \"Enhancements\",\n      \"docs\": \"Docs\",\n      \"dependencies\": \"Dependencies\",\n      \"type: code style\": \"Code style tweaks\",\n      \"breaking change\": \"Breaking changes\"\n    }\n  }\n}\n",
+  "tsconfig.build.json": "{\n  \"extends\": \"./tsconfig.json\",\n  \"compilerOptions\": {\n    \"module\": \"nodenext\",\n    \"moduleResolution\": \"nodenext\",\n    \"esModuleInterop\": true,\n    \"allowSyntheticDefaultImports\": true,\n    \"declaration\": true,\n    \"noImplicitAny\": false,\n    \"removeComments\": true,\n    \"noLib\": false,\n    \"emitDecoratorMetadata\": true,\n    \"experimentalDecorators\": true,\n    \"target\": \"ES2021\",\n    \"lib\": [\"ES2021\"],\n    \"sourceMap\": false,\n    \"outDir\": \"./dist\",\n    \"rootDir\": \"./lib\",\n    \"skipLibCheck\": true,\n    \"strictNullChecks\": false,\n    \"types\": [\"node\"]\n  },\n  \"include\": [\n    \"lib/**/*\"\n  ],\n  \"exclude\": [\"node_modules\", \"test\", \"dist\", \"**/*spec.ts\", \"e2e\"]\n}\n",
+  "tsconfig.json": "{\n  \"compilerOptions\": {\n    \"module\": \"nodenext\",\n    \"moduleResolution\": \"nodenext\",\n    \"declaration\": true,\n    \"noImplicitAny\": false,\n    \"removeComments\": true,\n    \"noLib\": false,\n    \"emitDecoratorMetadata\": true,\n    \"experimentalDecorators\": true,\n    \"target\": \"ES2021\",\n    \"sourceMap\": false,\n    \"outDir\": \"./dist\",\n    \"skipLibCheck\": true,\n    \"strictNullChecks\": false,\n    \"types\": [\"vitest/globals\"]\n  },\n  \"include\": [\n    \"lib/**/*\",\n    \"test/**/*\",\n    \"e2e/**/*\"\n  ],\n  \"exclude\": [\n    \"node_modules\",\n  ]\n}\n"
+ },
+ "contents_skipped": []
+}

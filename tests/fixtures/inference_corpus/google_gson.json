@@ -1,0 +1,169 @@
+{
+ "full_name": "google/gson",
+ "set": "held-out-3",
+ "fetched": "2026-12-30",
+ "default_branch": "main",
+ "language": "Java",
+ "languages": {
+  "Java": 2145418
+ },
+ "topics": [],
+ "tags": [
+  "gson-parent-2.15.0",
+  "gson-parent-2.14.0",
+  "gson-parent-2.13.2",
+  "gson-parent-2.13.2-rc1",
+  "gson-parent-2.13.1",
+  "gson-parent-2.13.0",
+  "gson-parent-2.12.1",
+  "gson-parent-2.12.0",
+  "gson-parent-2.11.0",
+  "gson-parent-2.10.1",
+  "gson-parent-2.10",
+  "gson-parent-2.9.1",
+  "gson-parent-2.9.0",
+  "gson-parent-2.8.9",
+  "gson-parent-2.8.8",
+  "gson-parent-2.8.7",
+  "gson-parent-2.8.6",
+  "gson-parent-2.8.5",
+  "gson-parent-2.8.4",
+  "gson-parent-2.8.3",
+  "gson-parent-2.8.2",
+  "gson-parent-2.8.1",
+  "gson-parent-2.8.0",
+  "gson-parent-2.7",
+  "gson-parent-2.6.2",
+  "gson-parent-2.6.1",
+  "gson-parent-2.6",
+  "gson-parent-2.5",
+  "gson-parent-2.4",
+  "gson-2.4"
+ ],
+ "readme_bytes": 6863,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 442,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  ".mvn",
+  "extras",
+  "gson",
+  "metrics",
+  "proto",
+  "test-graal-native-image",
+  "test-jpms",
+  "test-shrinker"
+ ],
+ "tree_paths": [
+  ".git-blame-ignore-revs",
+  ".github",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/bug_report.md",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/ISSUE_TEMPLATE/feature_request.md",
+  ".github/dependabot.yml",
+  ".github/pull_request_template.md",
+  ".github/workflows",
+  ".github/workflows/build.yml",
+  ".github/workflows/check-android-compatibility.yml",
+  ".github/workflows/check-api-compatibility.yml",
+  ".github/workflows/cifuzz.yml",
+  ".github/workflows/codeql-analysis.yml",
+  ".github/workflows/scorecard.yml",
+  ".gitignore",
+  ".mvn",
+  "CHANGELOG.md",
+  "GsonDesignDocument.md",
+  "LICENSE",
+  "README.md",
+  "ReleaseProcess.md",
+  "Troubleshooting.md",
+  "UserGuide.md",
+  "extras",
+  "extras/src/test",
+  "gson",
+  "gson/src/test",
+  "gson/src/test/java/com/google/gson/functional/SecurityTest.java",
+  "metrics",
+  "pom.xml",
+  "proto",
+  "proto/src/test",
+  "proto/src/test/protobuf/annotations.proto",
+  "proto/src/test/protobuf/bag.proto",
+  "proto/src/test/protobuf/json_test.proto",
+  "proto/src/test/protobuf/json_test_proto2.proto",
+  "test-graal-native-image",
+  "test-graal-native-image/src/test",
+  "test-jpms",
+  "test-jpms/src/test",
+  "test-shrinker",
+  "test-shrinker/src/test"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Java is 100.0% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "supported",
+   "why": "Java is 100.0% of the code, a statically typed language"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "GsonDesignDocument.md explains choices that were already made"
+  },
+  "dependency-pinning": {
+   "verdict": "unclear",
+   "why": "pom.xml uses exact versions, but there is no lock or hash file"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "ReleaseProcess.md only says to try to follow Semantic Versioning"
+  },
+  "reproducible-builds": {
+   "verdict": "supported",
+   "why": "build.yml builds twice and compares the artifacts in the job \"Verify reproducible build\""
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "supported",
+   "why": "codeql-analysis.yml and cifuzz.yml run on pull_request"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "The .proto files are test data"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "build.yml runs mvn verify on push and pull_request"
+  }
+ },
+ "contents_fetched": "2026-12-30",
+ "contents": {
+  ".github/workflows/build.yml": "name: Build\n\non:\n  push:\n    branches-ignore:\n      # Ignore Dependabot branches because it will also open a pull request, which would cause the\n      # workflow to redundantly run twice\n      - dependabot/**\n  pull_request:\n\npermissions:\n  contents: read #  to fetch code (actions/checkout)\n\nenv:\n  # Common Maven arguments\n  MAVEN_ARGS: --show-version --batch-mode --no-transfer-progress\n\njobs:\n  build:\n    name: \"Build on JDK ${{ matrix.java }} (${{ matrix.java-package }})\"\n    strategy:\n      matrix:\n        java: [ 17, 21, 25 ]\n        java-package: [ jdk ]\n        include:\n          # Custom JDK 11 configuration because some of the plugins and test dependencies don't support it anymore,\n          # but it is important to still test with a JDK version without Record classes\n          - java: 11\n            java-package: jdk\n            # Disable Enforcer check which (intentionally) prevents using JDK 11 for building\n            # Exclude 'test-graal-native-image' module because JUnit 6 requires >= Java 17\n            # Exclude 'proto' module because protobuf-maven-plugin requires >= Java 17\n            extra-mvn-args: -Denforcer.fail=false --projects '!test-graal-native-image,!proto'\n          # Additional build with JDK 25 and jmod files, to run ProGuard-related tests on JDK 25 as well\n          # Not needed for older JDK versions tested here, they include jmod files by default\n          # See also https://github.com/Guardsquare/proguard/issues/473\n          # TODO: Remove this and the `java-package` config once ProGuard does not require jmod files anymore\n          - java: 25\n            java-package: jdk+jmods\n    runs-on: ubuntu-latest\n\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n        with:\n          persist-credentials: false\n      - name: \"Set up JDK ${{ matrix.java }}\"\n        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0\n        with:\n          distribution: 'temurin'\n          java-version: ${{ matrix.java }}\n          java-package: ${{ matrix.java-package }}\n          cache: 'maven'\n      - name: Build with Maven\n        # This also runs javadoc:jar to detect any issues with the Javadoc generated during release\n        run: mvn verify javadoc:jar ${{ matrix.extra-mvn-args || '' }}\n\n  # Build a subset of the Gson API, see also https://github.com/google/gson/pull/2946\n  build-gson-subset:\n    name: Build Gson subset\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Set up JDK\n        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0\n        with:\n          distribution: 'temurin'\n          java-version: 21\n          cache: 'maven'\n      - name: Build with Maven\n        run: mvn clean test --projects gson --activate-profiles gson-subset\n\n  native-image-test:\n    name: \"GraalVM Native Image test (JDK ${{ matrix.java }})\"\n    strategy:\n      matrix:\n        java: [ 21, 25 ]\n    runs-on: ubuntu-latest\n\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n        with:\n          persist-credentials: false\n      - name: \"Set up GraalVM\"\n        uses: graalvm/setup-graalvm@d6eca2595046623d69d636041513c80abf745406  # v1.6.9\n        with:\n          java-version: ${{ matrix.java }}\n          distribution: 'graalvm'\n          # According to documentation in graalvm/setup-graalvm this is used to avoid rate-limiting issues\n          github-token: ${{ secrets.GITHUB_TOKEN }}\n          cache: 'maven'\n      - name: Build and run tests\n        # Only run tests in `test-graal-native-image` (and implicitly build and run tests in `gson`),\n        # everything else is covered already by regular build job above\n        run: mvn test --activate-profiles native-image-test --projects test-graal-native-image --also-make ${{ matrix.extra-mvn-args || '' }}\n\n  verify-reproducible-build:\n    name: \"Verify reproducible build\"\n    runs-on: ubuntu-latest\n\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Set up JDK\n        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0\n        with:\n          distribution: 'temurin'\n          java-version: 17\n          cache: 'maven'\n\n      - name: \"Verify no plugin issues\"\n        run: mvn artifact:check-buildplan --projects '!metrics,!test-graal-native-image,!test-jpms,!test-shrinker'\n\n      - name: \"Verify reproducible build\"\n        # See https://maven.apache.org/guides/mini/guide-reproducible-builds.html#how-to-test-my-maven-build-reproducibility\n        run: |\n          mvn clean install -Dmaven.test.skip --projects '!metrics,!test-graal-native-image,!test-jpms,!test-shrinker'\n          mvn clean verify artifact:compare -Dmaven.test.skip --projects '!metrics,!test-graal-native-image,!test-jpms,!test-shrinker'\n",
+  ".github/workflows/check-android-compatibility.yml": "# For security reasons this is a separate GitHub workflow, see https://github.com/google/gson/issues/2429#issuecomment-1622522842\n# Once https://github.com/mojohaus/animal-sniffer/issues/252 or https://github.com/mojohaus/animal-sniffer/pull/253\n# are resolved, can consider adjusting pom.xml to include this as part of normal Maven build\n\nname: Check Android compatibility\n\non:\n  push:\n    branches-ignore:\n      # Ignore Dependabot branches because it will also open a pull request, which would cause the\n      # workflow to redundantly run twice\n      - dependabot/**\n  pull_request:\n\npermissions:\n  contents: read #  to fetch code (actions/checkout)\n\nenv:\n  # Common Maven arguments\n  MAVEN_ARGS: --show-version --batch-mode --no-transfer-progress\n\njobs:\n  check-android-compatibility:\n    runs-on: ubuntu-latest\n\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n        with:\n          persist-credentials: false\n\n      - name: Set up JDK\n        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0\n        with:\n          distribution: 'temurin'\n          java-version: '17'\n          cache: 'maven'\n\n      - name: Check Android compatibility\n        run: |\n          mvn compile animal-sniffer:check@check-android-compatibility -Dmaven.test.skip --projects '!metrics,!proto,!test-graal-native-image,!test-jpms,!test-shrinker'\n",
+  ".github/workflows/check-api-compatibility.yml": "# This workflow makes sure that a pull request does not make any incompatible changes\n# to the public API of Gson\nname: Check API compatibility\n\non: pull_request\npermissions:\n  contents: read #  to fetch code (actions/checkout)\n\nenv:\n  # Common Maven arguments\n  MAVEN_ARGS: --show-version --batch-mode --no-transfer-progress\n\njobs:\n  check-api-compatibility:\n    runs-on: ubuntu-latest\n\n    # This setup tries to determine API incompatibility only for the changes introduced by the\n    # pull request. It does this by first checking out the 'old' version and installing it into\n    # the local Maven repository before then using japicmp and Roseau to compare it to the current\n    # changes.\n    #\n    # Alternatively it would also be possible to compare against the last release version instead.\n    #\n    # Both approaches have their advantages and disadvantages, see description of\n    # https://github.com/google/gson/pull/2692 for details.\n\n    steps:\n      - name: Check out old version\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n        with:\n          ref: ${{ github.event.pull_request.base.sha }}\n          path: 'gson-old'\n          persist-credentials: false\n\n      - name: Set up JDK\n        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0\n        with:\n          distribution: 'temurin'\n          # roseau-maven-plugin requires at least Java 25\n          java-version: '25'\n          cache: 'maven'\n\n      - name: Build old version\n        run: |\n          cd gson-old\n          # Set dummy version\n          mvn org.codehaus.mojo:versions-maven-plugin:2.16.2:set \"-DnewVersion=0.0.0-OLD\"\n          # Install artifacts with dummy version in local repository; used later by Maven plugins for comparison\n          mvn install -Dmaven.test.skip --projects '!metrics,!test-graal-native-image,!test-jpms,!test-shrinker'\n\n      - name: Check out new version\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n        with:\n          persist-credentials: false\n\n      - name: Check API compatibility\n        id: check-compatibility\n        run: |\n          mvn package japicmp:cmp roseau:check --fail-at-end -Dmaven.test.skip --projects '!extras,!metrics,!test-graal-native-image,!test-jpms,!test-shrinker'\n\n      - name: Upload API differences artifacts\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2\n        # Run on workflow success (in that case differences report might include added methods and classes)\n        # or when API compatibility check failed\n        if: success() || ( failure() && steps.check-compatibility.outcome == 'failure' )\n        with:\n          name: api-differences\n          path: |\n            **/japicmp/default-cli.html\n            **/japicmp/default-cli.diff\n            **/roseau/report.html\n            **/roseau/report.csv\n          # Plugins should always have created report files (though they might be empty)\n          if-no-files-found: error\n",
+  ".github/workflows/cifuzz.yml": "name: CIFuzz\non: [pull_request]\npermissions: {}\n\njobs:\n  Fuzzing:\n    runs-on: ubuntu-latest\n    permissions:\n      security-events: write\n    steps:\n    - name: Build Fuzzers\n      id: build\n      # Cannot be pinned to commit because there are no releases, see https://github.com/google/oss-fuzz/issues/6836\n      uses: google/oss-fuzz/infra/cifuzz/actions/build_fuzzers@master\n      with:\n        oss-fuzz-project-name: 'gson'\n        dry-run: false\n        language: jvm\n    - name: Run Fuzzers\n      # Cannot be pinned to commit because there are no releases, see https://github.com/google/oss-fuzz/issues/6836\n      uses: google/oss-fuzz/infra/cifuzz/actions/run_fuzzers@master\n      with:\n        oss-fuzz-project-name: 'gson'\n        fuzz-seconds: 600\n        dry-run: false\n        output-sarif: true\n    - name: Upload Crash\n      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1\n      if: failure() && steps.build.outcome == 'success'\n      with:\n        name: artifacts\n        path: ./out/artifacts\n    - name: Upload Sarif\n      if: always() && steps.build.outcome == 'success'\n      uses: github/codeql-action/upload-sarif@8aad20d150bbac5944a9f9d289da16a4b0d87c1e  # v4.36.2\n      with:\n        # Path to SARIF file relative to the root of the repository\n        sarif_file: cifuzz-sarif/results.sarif\n        checkout_path: cifuzz-sarif\n",
+  ".github/workflows/codeql-analysis.yml": "# Based on default config generated by GitHub, see also https://github.com/github/codeql-action\n\nname: \"CodeQL\"\n\non:\n  push:\n    branches: [ main ]\n  pull_request:\n    branches: [ main ]\n  schedule:\n    # Run every Monday at 16:10\n    - cron: '10 16 * * 1'\n\npermissions:\n  contents: read #  to fetch code (actions/checkout)\n\nenv:\n  # Common Maven arguments\n  MAVEN_ARGS: --show-version --batch-mode --no-transfer-progress\n\njobs:\n  analyze:\n    name: Analyze (${{ matrix.language }})\n    runs-on: ubuntu-latest\n    permissions:\n      security-events: write\n\n    strategy:\n      fail-fast: false\n      matrix:\n        include:\n        - language: java\n          build-mode: manual\n        # GitHub Actions\n        - language: actions\n          build-mode: none\n\n    steps:\n    - name: Checkout repository\n      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n      with:\n        persist-credentials: false\n\n    - name: Set up JDK\n      if: ${{ matrix.language == 'java' }}\n      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0\n      with:\n        distribution: 'temurin'\n        java-version: '17'\n        cache: 'maven'\n\n    # Initializes the CodeQL tools for scanning\n    - name: Initialize CodeQL\n      uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066  # v4.39.3\n      with:\n        languages: ${{ matrix.language }}\n        build-mode: ${{ matrix.build-mode }}\n        # Run all security queries and maintainability and reliability queries\n        queries: +security-and-quality\n\n    # Only compile main sources, but ignore test sources because findings for them might not\n    # be that relevant (though GitHub security view also allows filtering by source type)\n    # Can replace this with github/codeql-action/autobuild action to run complete build\n    - name: Compile sources (Java)\n      if: ${{ matrix.language == 'java' }}\n      run: |\n        mvn compile\n\n    - name: Perform CodeQL Analysis\n      uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066  # v4.39.3\n      with:\n        category: \"/language:${{ matrix.language }}\"\n",
+  ".github/workflows/scorecard.yml": "# This workflow uses actions that are not certified by GitHub. They are provided\n# by a third-party and are governed by separate terms of service, privacy\n# policy, and support documentation.\n\nname: Scorecard supply-chain security\non:\n  # For Branch-Protection check. Only the default branch is supported. See\n  # https://github.com/ossf/scorecard/blob/main/docs/checks.md#branch-protection\n  branch_protection_rule:\n  # To guarantee Maintained check is occasionally updated. See\n  # https://github.com/ossf/scorecard/blob/main/docs/checks.md#maintained\n  schedule:\n    - cron: '18 22 * * 3'\n  push:\n    branches: [ \"main\" ]\n\n# Declare default permissions as read only.\npermissions: read-all\n\njobs:\n  analysis:\n    name: Scorecard analysis\n    runs-on: ubuntu-latest\n    # `publish_results: true` only works when run from the default branch. conditional can be removed if disabled.\n    if: github.event.repository.default_branch == github.ref_name || github.event_name == 'pull_request'\n    permissions:\n      # Needed to upload the results to code-scanning dashboard.\n      security-events: write\n      # Needed to publish results and get a badge (see publish_results below).\n      id-token: write\n      # Uncomment the permissions below if installing in a private repository.\n      # contents: read\n      # actions: read\n\n    steps:\n      - name: \"Checkout code\"\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n\n      - name: \"Run analysis\"\n        uses: ossf/scorecard-action@fa7117db83c52d787ae5a89f350999701505d78e # v2.5.0\n        with:\n          results_file: results.sarif\n          results_format: sarif\n          # (Optional) \"write\" PAT token. Uncomment the `repo_token` line below if:\n          # - you want to enable the Branch-Protection check on a *public* repository, or\n          # - you are installing Scorecard on a *private* repository\n          # To create the PAT, follow the steps in https://github.com/ossf/scorecard-action?tab=readme-ov-file#authentication-with-fine-grained-pat-optional.\n          # repo_token: ${{ secrets.SCORECARD_TOKEN }}\n\n          # Public repositories:\n          #   - Publish results to OpenSSF REST API for easy access by consumers\n          #   - Allows the repository to include the Scorecard badge.\n          #   - See https://github.com/ossf/scorecard-action#publishing-results.\n          # For private repositories:\n          #   - `publish_results` will always be set to `false`, regardless\n          #     of the value entered here.\n          publish_results: true\n\n          # (Optional) Uncomment file_mode if you have a .gitattributes with files marked export-ignore\n          # file_mode: git\n\n      # Upload the results as artifacts (optional). Commenting out will disable uploads of run results in SARIF\n      # format to the repository Actions tab.\n      - name: \"Upload artifact\"\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: SARIF file\n          path: results.sarif\n          retention-days: 5\n\n      # Upload the results to GitHub's code scanning dashboard (optional).\n      # Commenting out will disable upload of results to your repo's Code Scanning dashboard\n      - name: \"Upload to code-scanning\"\n        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3\n        with:\n          sarif_file: results.sarif\n",
+  "CHANGELOG.md": "",
+  "README.md": ""
+ },
+ "contents_skipped": []
+}

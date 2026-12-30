@@ -5,6 +5,7 @@ Recorded facts for 100 public GitHub repos, each with labels for 12 philosophies
 - `tuning` (58 repos): use these to write and adjust rules.
 - `held-out` (18 repos): do not use these to adjust rules.
 - `held-out-2` (24 repos): added later, labelled without sight of the rules. Do not use these to adjust rules.
+- `held-out-3` (20 repos): added for I2b, labelled from the repos' files. The labeller had read ADR-015 D2 and some earlier labels, but not the rules' code or results. One repo was replaced after its files were seen, because it was picked as a repo without tests in CI and has them. Do not use these to adjust rules.
 
 The `held-out-2` repos were chosen by name, language, size and stars, before their contents were read. They cover active and archived repos, documents, infrastructure and six repos with fewer than 500 stars.
 
@@ -69,3 +70,5 @@ Choices that apply to every repo:
 - dependency-pinning: a root lockfile counts even if it covers only tools.
 - semantic-versioning: three-part tags with no written promise are `unclear`. A documented different scheme is `wrong`.
 - devsecops: a check of workflow files only (zizmor), a scorecard or a fuzz job alone is `unclear`.
+
+From I2b on, all sets also record the shared `tsconfig` files (at the root or one folder deep) and the root RELEASE, RELEASES, RELEASING and VERSIONING documents.

@@ -1,0 +1,96 @@
+{
+ "full_name": "karpathy/nanoGPT",
+ "set": "held-out-3",
+ "fetched": "2026-12-30",
+ "default_branch": "master",
+ "language": "Python",
+ "languages": {
+  "Python": 51670
+ },
+ "topics": [],
+ "tags": [],
+ "readme_bytes": 13850,
+ "community": {
+  "security_url": null,
+  "contributing_url": false
+ },
+ "tree_truncated": false,
+ "tree_total": 32,
+ "tree_dropped": {},
+ "tree_dirs": [
+  "assets",
+  "config",
+  "data"
+ ],
+ "tree_paths": [
+  ".gitattributes",
+  ".gitignore",
+  "LICENSE",
+  "README.md",
+  "assets",
+  "bench.py",
+  "config",
+  "configurator.py",
+  "data",
+  "model.py",
+  "sample.py",
+  "scaling_laws.ipynb",
+  "train.py",
+  "transformer_sizing.ipynb"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Python is 100.0% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "Python is 100.0% of the code, dynamically typed"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": "No lockfile and no list of versions"
+  },
+  "semantic-versioning": {
+   "verdict": "wrong",
+   "why": "No version tags"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "wrong",
+   "why": "No workflows and no tests in the repo"
+  }
+ },
+ "contents_fetched": "2026-12-30",
+ "contents": {
+  "README.md": ""
+ },
+ "contents_skipped": []
+}

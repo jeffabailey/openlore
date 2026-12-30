@@ -1,0 +1,149 @@
+{
+ "full_name": "tailwindlabs/heroicons",
+ "set": "held-out-3",
+ "fetched": "2026-12-30",
+ "default_branch": "master",
+ "language": "JavaScript",
+ "languages": {
+  "JavaScript": 16426
+ },
+ "topics": [],
+ "tags": [
+  "v2.2.0",
+  "v2.1.5",
+  "v2.1.4",
+  "v2.1.3",
+  "v2.1.2",
+  "v2.1.1",
+  "v2.1.0",
+  "v2.0.18",
+  "v2.0.17",
+  "v2.0.16",
+  "v2.0.15",
+  "v2.0.14",
+  "v2.0.13",
+  "v2.0.12",
+  "v2.0.11",
+  "v2.0.10",
+  "v2.0.9",
+  "v2.0.8",
+  "v2.0.7",
+  "v2.0.6",
+  "v2.0.5",
+  "v2.0.4",
+  "v2.0.3",
+  "v2.0.2",
+  "v2.0.1",
+  "v2.0.0",
+  "v1.0.6",
+  "v1.0.5",
+  "v1.0.4",
+  "v1.0.3"
+ ],
+ "readme_bytes": 4167,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 2643,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "optimized",
+  "react",
+  "scripts",
+  "src",
+  "vue"
+ ],
+ "tree_paths": [
+  ".github",
+  ".github/CONTRIBUTING.md",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/logo-dark.svg",
+  ".github/logo-light.svg",
+  ".github/outline-preview.svg",
+  ".github/solid-preview.svg",
+  ".github/workflows",
+  ".github/workflows/CI.yml",
+  ".github/workflows/prepare-release.yml",
+  ".github/workflows/release.yml",
+  ".gitignore",
+  "CHANGELOG.md",
+  "LICENSE",
+  "README.md",
+  "optimized",
+  "package-lock.json",
+  "package.json",
+  "prettier.config.js",
+  "react",
+  "scripts",
+  "src",
+  "svgo.16.solid.mjs",
+  "svgo.20.solid.mjs",
+  "svgo.24.outline.mjs",
+  "svgo.24.solid.mjs",
+  "vue"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "JavaScript is 100.0% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "JavaScript is 100.0% of the code, dynamically typed"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "package-lock.json at the root"
+  },
+  "semantic-versioning": {
+   "verdict": "supported",
+   "why": "CHANGELOG.md states that the project adheres to Semantic Versioning"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "wrong",
+   "why": "CI.yml only installs and builds; the repo has no tests"
+  }
+ },
+ "contents_fetched": "2026-12-30",
+ "contents": {
+  ".github/workflows/CI.yml": "name: CI\n\non:\n  push:\n    branches: [master]\n  pull_request:\n    branches: [master]\n\npermissions:\n  contents: read\n\nenv:\n  CI: true\n\njobs:\n  build:\n    runs-on: ubuntu-latest\n\n    strategy:\n      matrix:\n        node-version: [18]\n\n    steps:\n      - uses: actions/checkout@v3\n\n      - name: Use Node.js ${{ matrix.node-version }}\n        uses: actions/setup-node@v3\n        with:\n          node-version: ${{ matrix.node-version }}\n          registry-url: 'https://registry.npmjs.org'\n\n      - name: Use cached node_modules\n        uses: actions/cache@v3\n        with:\n          path: node_modules\n          key: ${{ runner.os }}-${{ matrix.node-version }}-node_modules-${{ hashFiles('**/package-lock.json') }}\n\n      - name: Install dependencies\n        run: npm install\n\n      - name: Build\n        run: npm run build\n",
+  ".github/workflows/prepare-release.yml": "name: Prepare Release\n\non:\n  workflow_dispatch:\n  push:\n    tags:\n      - 'v*'\n\nenv:\n  CI: true\n\npermissions:\n  contents: read\n\njobs:\n  build:\n    permissions:\n      contents: write # for softprops/action-gh-release to create GitHub release\n\n    runs-on: ubuntu-latest\n\n    strategy:\n      matrix:\n        node-version: [18]\n\n    steps:\n      - uses: actions/checkout@v3\n\n      - run: git fetch --tags -f\n\n      - name: Resolve version\n        id: vars\n        run: |\n          echo \"TAG_NAME=$(git describe --tags --abbrev=0)\" >> $GITHUB_ENV\n\n      - name: Get release notes\n        run: |\n          RELEASE_NOTES=$(npm run release-notes --silent)\n          echo \"RELEASE_NOTES<<EOF\" >> $GITHUB_ENV\n          echo \"$RELEASE_NOTES\" >> $GITHUB_ENV\n          echo \"EOF\" >> $GITHUB_ENV\n\n      - name: Use Node.js ${{ matrix.node-version }}\n        uses: actions/setup-node@v3\n        with:\n          node-version: ${{ matrix.node-version }}\n          registry-url: 'https://registry.npmjs.org'\n\n      - name: Release\n        uses: softprops/action-gh-release@v1\n        with:\n          draft: true\n          tag_name: ${{ env.TAG_NAME }}\n          body: |\n            ${{ env.RELEASE_NOTES }}\n",
+  ".github/workflows/release.yml": "name: Release\n\non:\n  push:\n    branches: [master]\n  release:\n    types: [published]\n\npermissions:\n  contents: read\n  id-token: write\n\nenv:\n  CI: true\n\njobs:\n  build:\n    runs-on: ubuntu-latest\n\n    strategy:\n      matrix:\n        node-version: [24]\n\n    steps:\n      - uses: actions/checkout@v3\n\n      - name: Use Node.js ${{ matrix.node-version }}\n        uses: actions/setup-node@v3\n        with:\n          node-version: ${{ matrix.node-version }}\n          registry-url: 'https://registry.npmjs.org'\n\n      - name: Use cached node_modules\n        id: cache\n        uses: actions/cache@v3\n        with:\n          path: node_modules\n          key: nodeModules-${{ hashFiles('**/package-lock.json') }}-${{ matrix.node-version }}\n          restore-keys: |\n            nodeModules-\n\n      - name: Install dependencies\n        if: steps.cache.outputs.cache-hit != 'true'\n        run: npm install\n\n      - name: Resolve release metadata\n        run: |\n          if [ \"${{ github.event_name }}\" = \"release\" ]; then\n            echo \"RELEASE_KIND=release\" >> $GITHUB_ENV\n            echo \"RELEASE_CHANNEL=$(npm run release-channel --silent)\" >> $GITHUB_ENV\n          else\n            echo \"RELEASE_KIND=insiders\" >> $GITHUB_ENV\n            echo \"INSIDERS_VERSION=0.0.0-insiders.$(git rev-parse --short HEAD)\" >> $GITHUB_ENV\n            echo \"RELEASE_CHANNEL=insiders\" >> $GITHUB_ENV\n          fi\n\n      - name: Version `heroicons` based on commit\n        if: env.RELEASE_KIND == 'insiders'\n        run: npm version \"$INSIDERS_VERSION\" --force --no-git-tag-version\n\n      - name: Version `@heroicons/react` based on commit\n        if: env.RELEASE_KIND == 'insiders'\n        run: npm version \"$INSIDERS_VERSION\" --force --no-git-tag-version --prefix react\n\n      - name: Version `@heroicons/vue` based on commit\n        if: env.RELEASE_KIND == 'insiders'\n        run: npm version \"$INSIDERS_VERSION\" --force --no-git-tag-version --prefix vue\n\n      - name: Publish `heroicons`\n        run: npm publish --provenance --tag \"$RELEASE_CHANNEL\"\n\n      - name: Publish `@heroicons/react`\n        run: npm publish ./react --provenance --tag \"$RELEASE_CHANNEL\"\n\n      - name: Publish `@heroicons/vue`\n        run: npm publish ./vue --provenance --tag \"$RELEASE_CHANNEL\"\n",
+  "CHANGELOG.md": "The format is based on [Keep a Changelog](https://keepachangelog.com/),\nand this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).\n",
+  "README.md": "",
+  "package.json": "{\n  \"name\": \"heroicons\",\n  \"license\": \"MIT\",\n  \"version\": \"2.2.0\",\n  \"description\": \"A set of free MIT-licensed high-quality SVG icons for UI development.\",\n  \"keywords\": [\n    \"icons\",\n    \"svg\",\n    \"tailwindcss\"\n  ],\n  \"repository\": {\n    \"type\": \"git\",\n    \"url\": \"git+https://github.com/tailwindlabs/heroicons.git\"\n  },\n  \"files\": [\n    \"16/\",\n    \"20/\",\n    \"24/\",\n    \"README.md\",\n    \"LICENSE\"\n  ],\n  \"scripts\": {\n    \"prepublishOnly\": \"npm run build\",\n    \"lint\": \"node ./scripts/verify-names.js\",\n    \"prebuild\": \"rimraf ./{16,20,24} ./{vue,react}/{16,20,24} ./optimized/{16,20,24}\",\n    \"build\": \"npm run build-24-outline && npm run build-20-solid && npm run build-24-solid && npm run build-16-solid && npm run build-react && npm run build-vue\",\n    \"build-react\": \"node ./scripts/build.js react\",\n    \"build-vue\": \"node ./scripts/build.js vue\",\n    \"build-24-outline\": \"rimraf ./24/outline ./optimized/24/outline && svgo --config=svgo.24.outline.mjs -f ./src/24/outline -o ./optimized/24/outline --pretty --indent=2 && mkdir -p ./24 && cp -R ./optimized/24/outline ./24/outline\",\n    \"build-16-solid\": \"rimraf ./16/solid ./optimized/16/solid && svgo --config=svgo.16.solid.mjs -f ./src/16/solid -o ./optimized/16/solid --pretty --indent=2 && mkdir -p ./16 && cp -R ./optimized/16/solid ./16/solid\",\n    \"build-20-solid\": \"rimraf ./20/solid ./optimized/20/solid && svgo --config=svgo.20.solid.mjs -f ./src/20/solid -o ./optimized/20/solid --pretty --indent=2 && mkdir -p ./20 && cp -R ./optimized/20/solid ./20/solid\",\n    \"build-24-solid\": \"rimraf ./24/solid ./optimized/24/solid && svgo --config=svgo.24.solid.mjs -f ./src/24/solid -o ./optimized/24/solid --pretty --indent=2 && mkdir -p ./24 && cp -R ./optimized/24/solid ./24/solid\",\n    \"release-channel\": \"node ./scripts/release-channel.js\",\n    \"release-notes\": \"node ./scripts/release-notes.js\"\n  },\n  \"devDependencies\": {\n    \"@babel/core\": \"^7.27.3\",\n    \"@babel/plugin-transform-react-jsx\": \"^7.27.1\",\n    \"@svgr/core\": \"^5.5.0\",\n    \"@vue/compiler-dom\": \"^3.0.5\",\n    \"camelcase\": \"^6.0.0\",\n    \"prettier\": \"^2.8.7\",\n    \"rimraf\": \"^3.0.2\",\n    \"svgo\": \"^3.0.2\"\n  }\n}\n"
+ },
+ "contents_skipped": []
+}

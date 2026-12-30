@@ -1,0 +1,161 @@
+{
+ "full_name": "simonw/sqlite-utils",
+ "set": "held-out-3",
+ "fetched": "2026-12-30",
+ "default_branch": "main",
+ "language": "Python",
+ "languages": {
+  "Python": 1135812,
+  "C": 1547,
+  "Just": 955
+ },
+ "topics": [
+  "cli",
+  "click",
+  "datasette",
+  "datasette-io",
+  "datasette-tool",
+  "python",
+  "sqlite",
+  "sqlite-database"
+ ],
+ "tags": [
+  "4.4",
+  "4.3",
+  "4.2.2",
+  "4.2.1",
+  "4.2",
+  "4.1.1",
+  "4.1",
+  "4.0",
+  "4.0rc4",
+  "4.0rc3",
+  "4.0rc2",
+  "4.0rc1",
+  "4.0a1",
+  "4.0a0",
+  "3.39.1",
+  "3.39",
+  "3.38",
+  "3.38a0",
+  "3.37",
+  "3.36",
+  "3.35.2",
+  "3.35.1",
+  "3.35",
+  "3.34",
+  "3.33",
+  "3.32.1",
+  "3.32",
+  "3.31",
+  "3.30",
+  "3.29"
+ ],
+ "readme_bytes": 5499,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 123,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "docs",
+  "sqlite_utils",
+  "tests"
+ ],
+ "tree_paths": [
+  ".github",
+  ".github/FUNDING.yml",
+  ".github/actions",
+  ".github/actions/setup-sqlite-version",
+  ".github/actions/setup-sqlite-version/action.yml",
+  ".github/actions/setup-sqlite-version/setup-sqlite-version.sh",
+  ".github/workflows",
+  ".github/workflows/codeql-analysis.yml",
+  ".github/workflows/documentation-links.yml",
+  ".github/workflows/publish.yml",
+  ".github/workflows/spellcheck.yml",
+  ".github/workflows/test-coverage.yml",
+  ".github/workflows/test-sqlite-support.yml",
+  ".github/workflows/test.yml",
+  ".gitignore",
+  ".readthedocs.yaml",
+  "Justfile",
+  "LICENSE",
+  "MANIFEST.in",
+  "README.md",
+  "codecov.yml",
+  "docs",
+  "docs/changelog.rst",
+  "mypy.ini",
+  "pyproject.toml",
+  "sqlite_utils",
+  "sqlite_utils/py.typed",
+  "tests"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Python is 99.8% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "Python is 99.8% of the code; mypy.ini allows untyped functions"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": ".gitignore excludes uv.lock"
+  },
+  "semantic-versioning": {
+   "verdict": "supported",
+   "why": "docs/contributing.rst: \"sqlite-utils follows Semantic Versioning\""
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "supported",
+   "why": "codeql-analysis.yml runs on push and each week"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "test.yml runs pytest on push and pull_request"
+  }
+ },
+ "contents_fetched": "2026-12-30",
+ "contents": {
+  ".github/workflows/codeql-analysis.yml": "name: \"CodeQL\"\n\non:\n  push:\n    branches: [main]\n  schedule:\n    - cron: '0 4 * * 5'\n\njobs:\n  analyze:\n    name: Analyze\n    runs-on: ubuntu-latest\n\n    strategy:\n      fail-fast: false\n      matrix:\n        # Override automatic language detection by changing the below list\n        # Supported options are ['csharp', 'cpp', 'go', 'java', 'javascript', 'python']\n        language: ['python']\n        # Learn more...\n        # https://docs.github.com/en/github/finding-security-vulnerabilities-and-errors-in-your-code/configuring-code-scanning#overriding-automatic-language-detection\n\n    steps:\n    - name: Checkout repository\n      uses: actions/checkout@v2\n      with:\n        # We must fetch at least the immediate parents so that if this is\n        # a pull request then we can checkout the head.\n        fetch-depth: 2\n\n    # If this run was triggered by a pull request event, then checkout\n    # the head of the pull request instead of the merge commit.\n    - run: git checkout HEAD^2\n      if: ${{ github.event_name == 'pull_request' }}\n\n    # Initializes the CodeQL tools for scanning.\n    - name: Initialize CodeQL\n      uses: github/codeql-action/init@v1\n      with:\n        languages: ${{ matrix.language }}\n        # If you wish to specify custom queries, you can do so here or in a config file.\n        # By default, queries listed here will override any specified in a config file. \n        # Prefix the list here with \"+\" to use these queries and those in the config file.\n        # queries: ./path/to/local/query, your-org/your-repo/queries@main\n\n    # Autobuild attempts to build any compiled languages  (C/C++, C#, or Java).\n    # If this step fails, then you should remove it and run the build manually (see below)\n    - name: Autobuild\n      uses: github/codeql-action/autobuild@v1\n\n    # ℹ️ Command-line programs to run using the OS shell.\n    # 📚 https://git.io/JvXDl\n\n    # ✏️ If the Autobuild fails above, remove it and uncomment the following three lines\n    #    and modify them (or add more) to build your code if your project\n    #    uses a compiled language\n\n    #- run: |\n    #   make bootstrap\n    #   make release\n\n    - name: Perform CodeQL Analysis\n      uses: github/codeql-action/analyze@v1\n",
+  ".github/workflows/documentation-links.yml": "name: Read the Docs Pull Request Preview\non:\n  pull_request_target:\n    types:\n      - opened\n\npermissions:\n  pull-requests: write\n\njobs:\n  documentation-links:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: readthedocs/actions/preview@v1\n        with:\n          project-slug: \"sqlite-utils\"\n",
+  ".github/workflows/publish.yml": "name: Publish Python Package\n\non:\n  release:\n    types: [created]\n\njobs:\n  test:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        python-version: [\"3.11\", \"3.12\", \"3.13\", \"3.14\", \"3.15\"]\n        os: [ubuntu-latest, windows-latest, macos-latest]\n    steps:\n    - uses: actions/checkout@v7\n    - name: Set up Python ${{ matrix.python-version }}\n      uses: actions/setup-python@v6\n      with:\n        python-version: ${{ matrix.python-version }}\n        cache: pip\n        cache-dependency-path: pyproject.toml\n    - name: Install dependencies\n      run: |\n        pip install . --group dev\n    - name: Run tests\n      run: |\n        pytest\n  deploy:\n    runs-on: ubuntu-latest\n    needs: [test]\n    steps:\n    - uses: actions/checkout@v7\n    - name: Set up Python\n      uses: actions/setup-python@v6\n      with:\n        python-version: '3.14'\n        cache: pip\n        cache-dependency-path: pyproject.toml\n    - name: Install dependencies\n      run: |\n        pip install build twine\n    - name: Publish\n      env:\n        TWINE_USERNAME: __token__\n        TWINE_PASSWORD: ${{ secrets.PYPI_TOKEN }}\n      run: |\n        python -m build\n        twine upload dist/*\n",
+  ".github/workflows/spellcheck.yml": "name: Check spelling in documentation\n\non: [push, pull_request]\n\njobs:\n  spellcheck:\n    runs-on: ubuntu-latest\n    steps:\n    - uses: actions/checkout@v4\n    - name: Set up Python\n      uses: actions/setup-python@v5\n      with:\n        python-version: \"3.12\"\n        cache: pip\n        cache-dependency-path: pyproject.toml\n    - name: Install dependencies\n      run: |\n        pip install . --group docs\n    - name: Check spelling\n      run: |\n        codespell docs/*.rst --ignore-words docs/codespell-ignore-words.txt\n        codespell sqlite_utils --ignore-words docs/codespell-ignore-words.txt\n",
+  ".github/workflows/test-coverage.yml": "name: Calculate test coverage\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n    branches:\n      - main\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n    - name: Check out repo\n      uses: actions/checkout@v7\n    - name: Set up Python\n      uses: actions/setup-python@v6\n      with:\n        python-version: \"3.11\"\n        cache: pip\n        cache-dependency-path: pyproject.toml\n    - name: Install SpatiaLite\n      # apt-get on some runners intermittently skips the Ubuntu archive\n      run: |\n        for attempt in 1 2 3; do\n          sudo apt-get update && sudo apt-get install -y libsqlite3-mod-spatialite && exit 0\n          echo \"Attempt $attempt to install SpatiaLite failed\"\n          sleep 10\n        done\n        exit 1\n    - name: Install Python dependencies\n      run: |\n        python -m pip install --upgrade pip\n        python -m pip install . --group dev\n        python -m pip install pytest-cov\n    - name: Run tests\n      run: |-\n        ls -lah\n        pytest --cov=sqlite_utils --cov-report xml:coverage.xml --cov-report term\n        ls -lah\n    - name: Upload coverage report\n      uses: codecov/codecov-action@v1\n      with:\n        token: ${{ secrets.CODECOV_TOKEN }}\n        file: coverage.xml\n",
+  ".github/workflows/test-sqlite-support.yml": "name: Test SQLite versions\n\non: [push, pull_request]\n\npermissions:\n  contents: read\n\njobs:\n  test:\n    runs-on: ${{ matrix.platform }}\n    strategy:\n      # Run every SQLite version even if one fails, but still fail the workflow\n      fail-fast: false\n      matrix:\n        platform: [ubuntu-latest]\n        python-version: [\"3.11\"]\n        # Python 3.11+ needs SQLite 3.25+ for window functions, so older\n        # versions cannot be loaded. The pre-UPSERT code path for SQLite\n        # before 3.24 is still tested everywhere using use_old_upsert=True\n        sqlite-version: [\n          \"3.46\",\n          \"3.25.3\", # 2018-11-05, UPSERT but requires a conflict target\n        ]\n    steps:\n    - uses: actions/checkout@v7\n    - name: Set up Python ${{ matrix.python-version }}\n      uses: actions/setup-python@v6\n      with:\n        python-version: ${{ matrix.python-version }}\n        allow-prereleases: true\n        cache: pip\n        cache-dependency-path: pyproject.toml\n    - name: Set up SQLite ${{ matrix.sqlite-version }}\n      uses: ./.github/actions/setup-sqlite-version\n      with:\n        version: ${{ matrix.sqlite-version }}\n        cflags: \"-DSQLITE_ENABLE_DESERIALIZE -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_FTS4 -DSQLITE_ENABLE_FTS3_PARENTHESIS -DSQLITE_ENABLE_RTREE -DSQLITE_ENABLE_JSON1\"\n    - run: python3 -c \"import sqlite3; print(sqlite3.sqlite_version)\"\n    - name: Install dependencies\n      run: |\n        pip install . --group dev\n        pip freeze\n    - name: Run tests\n      run: |\n        python -m pytest\n",
+  ".github/workflows/test.yml": "name: Test\n\non: [push, pull_request]\n\nenv:\n  FORCE_COLOR: 1\n\njobs:\n  test:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        python-version: [\"3.11\", \"3.12\", \"3.13\", \"3.14\", \"3.15\"]\n        numpy: [0, 1]\n        os: [ubuntu-latest, macos-latest, windows-latest]\n    steps:\n    - uses: actions/checkout@v7\n    - name: Set up Python ${{ matrix.python-version }}\n      uses: actions/setup-python@v7\n      with:\n        python-version: ${{ matrix.python-version }}\n        cache: pip\n        cache-dependency-path: pyproject.toml\n        check-latest: true\n    - name: Install dependencies\n      run: |\n        pip install . --group dev\n    - name: Optionally install numpy\n      if: matrix.numpy == 1\n      run: pip install numpy\n    - name: Install SpatiaLite\n      # Only on the oldest and newest Python, since apt-get on some runners\n      # intermittently skips the Ubuntu archive - retry when that happens\n      if: >-\n        matrix.os == 'ubuntu-latest'\n        && (matrix.python-version == '3.11' || matrix.python-version == '3.15')\n      run: |\n        for attempt in 1 2 3; do\n          sudo apt-get update && sudo apt-get install -y libsqlite3-mod-spatialite && exit 0\n          echo \"Attempt $attempt to install SpatiaLite failed\"\n          sleep 10\n        done\n        exit 1\n    - name: Build extension for --load-extension test\n      if: matrix.os == 'ubuntu-latest'\n      run: |-\n        (cd tests && gcc ext.c -fPIC -shared -o ext.so && ls -lah)\n    - name: Run tests\n      run: |\n        pytest -v\n    - name: Run autocommit tests just on 3.14/Ubuntu\n      if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14'\n      run: pytest --sqlite-autocommit\n    - name: run mypy\n      run: mypy sqlite_utils tests\n    - name: run pyright regression checks\n      if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14'\n      run: pyright sqlite_utils tests\n    - name: run flake8\n      run: flake8\n    - name: run ty\n      if: matrix.os != 'windows-latest' && matrix.python-version == '3.14'\n      run: |\n        pip install uv\n        uv run ty check sqlite_utils\n    - name: Check no accidental dev= dependencies needed\n      if: matrix.os == 'ubuntu-latest'\n      run: |\n        pip install uv\n        uv run --no-default-groups sqlite-utils --help\n    - name: Check formatting\n      run: black . --check\n    - name: Check if cog needs to be run\n      run: |\n        cog --check --diff README.md docs/*.rst\n",
+  "README.md": "",
+  "pyproject.toml": "[project]\nname = \"sqlite-utils\"\nversion = \"4.4\"\ndescription = \"CLI tool and Python library for manipulating SQLite databases\"\nreadme = { file = \"README.md\", content-type = \"text/markdown\" }\nauthors = [\n    { name = \"Simon Willison\" },\n]\nlicense = \"Apache-2.0\"\nrequires-python = \">=3.11\"\nclassifiers = [\n    \"Development Status :: 5 - Production/Stable\",\n    \"Intended Audience :: Developers\",\n    \"Intended Audience :: End Users/Desktop\",\n    \"Intended Audience :: Science/Research\",\n    \"Programming Language :: Python :: 3.11\",\n    \"Programming Language :: Python :: 3.12\",\n    \"Programming Language :: Python :: 3.13\",\n    \"Programming Language :: Python :: 3.14\",\n    \"Programming Language :: Python :: 3.15\",\n    \"Topic :: Database\",\n]\n\ndependencies = [\n    \"click>=8.3.1\",\n    \"click-default-group>=1.2.3\",\n    \"pluggy\",\n    \"python-dateutil\",\n    \"sqlite-fts4\",\n    \"tabulate\",\n    \"pip\",\n]\n\n[dependency-groups]\ndev = [\n    \"black>=26.3.1\",\n    \"click>=8.4.2\",\n    \"cogapp\",\n    \"hypothesis\",\n    \"pytest\",\n    # mypy\n    \"data-science-types\",\n    \"mypy\",\n    \"types-click\",\n    \"types-pluggy\",\n    \"types-python-dateutil\",\n    \"types-tabulate\",\n    # flake8\n    \"flake8\",\n    \"flake8-pyproject\",\n    \"pyright>=1.1.411\",\n    \"ty>=0.0.37\",\n    # For stable cog:\n    \"tabulate>=0.10.0\",\n]\ndocs = [\n    \"codespell\",\n    \"furo\",\n    \"pygments-csv-lexer\",\n    \"sphinx-autobuild\",\n    \"sphinx-copybutton\",\n]\n\n[project.urls]\nHomepage = \"https://github.com/simonw/sqlite-utils\"\nDocumentation = \"https://sqlite-utils.datasette.io/en/stable/\"\nChangelog = \"https://sqlite-utils.datasette.io/en/stable/changelog.html\"\nIssues = \"https://github.com/simonw/sqlite-utils/issues\"\nCI = \"https://github.com/simonw/sqlite-utils/actions\"\n\n[project.scripts]\nsqlite-utils = \"sqlite_utils.cli:cli\"\n\n[build-system]\n# setuptools 77+ is needed for the PEP 639 license = \"Apache-2.0\" expression\nrequires = [\"setuptools>=77\"]\nbuild-backend = \"setuptools.build_meta\"\n\n[tool.flake8]\nmax-line-length = 160\n# Black compatibility, E203 whitespace before ':':\nextend-ignore = [\"E203\"]\nextend-exclude = [\n    \".venv\",\n    \".claude\",\n    \"build\",\n    \"dist\",\n    \"docs\",\n    \"sqlite_utils.egg-info\",\n]\n\n[tool.setuptools.package-data]\nsqlite_utils = [\"py.typed\"]\n"
+ },
+ "contents_skipped": []
+}

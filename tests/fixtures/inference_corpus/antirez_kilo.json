@@ -1,0 +1,85 @@
+{
+ "full_name": "antirez/kilo",
+ "set": "held-out-3",
+ "fetched": "2026-12-30",
+ "default_branch": "master",
+ "language": "C",
+ "languages": {
+  "C": 41602,
+  "Makefile": 91
+ },
+ "topics": [],
+ "tags": [],
+ "readme_bytes": 828,
+ "community": {
+  "security_url": null,
+  "contributing_url": false
+ },
+ "tree_truncated": false,
+ "tree_total": 6,
+ "tree_dropped": {},
+ "tree_dirs": [],
+ "tree_paths": [
+  ".gitignore",
+  "LICENSE",
+  "Makefile",
+  "README.md",
+  "TODO",
+  "kilo.c"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "C is 99.8% of the code; no static protection against memory errors"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "C is 99.8% of the code, with weak static checks"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": "No dependencies and no lockfile"
+  },
+  "semantic-versioning": {
+   "verdict": "wrong",
+   "why": "No version tags"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "wrong",
+   "why": "No workflows and no tests in the repo"
+  }
+ },
+ "contents_fetched": "2026-12-30",
+ "contents": {
+  "README.md": ""
+ },
+ "contents_skipped": []
+}

@@ -1,0 +1,164 @@
+{
+ "full_name": "tonsky/FiraCode",
+ "set": "held-out-3",
+ "fetched": "2026-12-30",
+ "default_branch": "master",
+ "language": "Clojure",
+ "languages": {
+  "Clojure": 25197,
+  "Shell": 11906,
+  "Python": 10682,
+  "HTML": 4103,
+  "CSS": 1366,
+  "PureBasic": 596,
+  "Dockerfile": 587,
+  "Makefile": 123
+ },
+ "topics": [
+  "font",
+  "ligatures",
+  "programming-ligatures"
+ ],
+ "tags": [
+  "6.2",
+  "6.1",
+  "6",
+  "5.2",
+  "5.1",
+  "5",
+  "4",
+  "3.1",
+  "3",
+  "2",
+  "1.207",
+  "1.206",
+  "1.205",
+  "1.204",
+  "1.203",
+  "1.202",
+  "1.201",
+  "1.200",
+  "1.102",
+  "1.101",
+  "1.100",
+  "1.000",
+  "0.6",
+  "0.5",
+  "0.4",
+  "0.3",
+  "0.2.1",
+  "0.2",
+  "0.1"
+ ],
+ "readme_bytes": 13471,
+ "community": {
+  "security_url": null,
+  "contributing_url": false
+ },
+ "tree_truncated": false,
+ "tree_total": 238,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "classes",
+  "clojure",
+  "distr",
+  "docs",
+  "extras",
+  "features",
+  "googlefonts-qa",
+  "script"
+ ],
+ "tree_paths": [
+  ".github",
+  ".github/dependabot.yml",
+  ".github/workflows",
+  ".github/workflows/build.yml",
+  ".github/workflows/docker.yml",
+  ".gitignore",
+  "AUTHORS",
+  "CHANGELOG.md",
+  "Dockerfile",
+  "FiraCode.glyphs",
+  "LEEME.md",
+  "LEIAME.md",
+  "LICENSE",
+  "Makefile",
+  "README.md",
+  "README_CN.md",
+  "README_JA.md",
+  "classes",
+  "clojure",
+  "deps.edn",
+  "distr",
+  "docs",
+  "extras",
+  "features",
+  "googlefonts-qa",
+  "googlefonts-qa/scripts/requirements.txt",
+  "package.json",
+  "requirements.txt",
+  "script"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "A font with build scripts in Clojure, Shell and Python; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "The build scripts are in Clojure, Shell and Python, which have no static types"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "unclear",
+   "why": "requirements.txt uses exact versions without hashes; the system packages are not fixed"
+  },
+  "semantic-versioning": {
+   "verdict": "wrong",
+   "why": "Two-part version tags, for example 6.2"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "Dockerfile packages the build tools"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "wrong",
+   "why": "build.yml and docker.yml only build; no workflow runs script/check or any test"
+  }
+ },
+ "contents_fetched": "2026-12-30",
+ "contents": {
+  ".github/workflows/build.yml": "on:\n  push:\n    branches:\n      - '**'\n    tags:\n      - '[0-9]+.[0-9]+'\n    paths:\n      - '.github/workflows/**'\n      - 'FiraCode.glyphs'\n      - 'requirements.txt'\n      - 'script/**'\n\njobs:\n  build:\n    permissions:\n      contents: write\n    runs-on: ubuntu-latest\n    steps:\n    - uses: actions/checkout@v7\n    - name: Install Dependencies\n      run: ./script/bootstrap_linux.sh\n    - if: startsWith(github.ref, 'refs/tags/')\n      run: python3 ./script/update_version.py\n    - run: ./script/build.sh\n    - run: echo \"hash=$(git rev-parse --short $GITHUB_SHA)\" >> $GITHUB_ENV\n    - uses: actions/upload-artifact@v7\n      with:\n        name: Fira_Code_${{ env.hash }}\n        path: distr\n    - if: startsWith(github.ref, 'refs/tags/')\n      env:\n        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n        GITHUB_REPOSITORY: ${{ github.repository }}\n      run: python3 ./script/release.py\n",
+  ".github/workflows/docker.yml": "on:\n  push:\n    branches:\n      - '**'\n    paths:\n      - '.github/workflows/docker.yml'\n      - 'Dockerfile'\n      - 'requirements.txt'\n      - 'script/bootstrap_linux.sh'\n\njobs:\n  docker:\n    runs-on: ubuntu-latest\n    steps:\n    - uses: actions/checkout@v7\n    - uses: docker/setup-qemu-action@v4\n    - uses: docker/setup-buildx-action@v4\n    - if: github.ref == 'refs/heads/master'\n      uses: docker/login-action@v4\n      with:\n        username: ${{ secrets.DOCKERHUB_USERNAME }}\n        password: ${{ secrets.DOCKERHUB_TOKEN }}\n    - uses: docker/build-push-action@v7\n      with:\n        context: .\n        platforms: linux/amd64,linux/arm64\n        push: ${{ github.ref == 'refs/heads/master' }}\n        tags: tonsky/firacode:latest\n",
+  "CHANGELOG.md": "",
+  "README.md": "",
+  "README_CN.md": "",
+  "README_JA.md": "",
+  "package.json": "{\n  \"name\": \"firacode\",\n  \"version\": \"6.2.0\",\n  \"description\": \"Fira Code: monospaced font with programming ligatures\",\n  \"main\": \"distr/fira_code.css\",\n  \"keywords\": [\n    \"font\",\n    \"Mozilla Fira Type Family\",\n    \"Fira\",\n    \"FiraMono\"\n  ],\n  \"repository\": {\n    \"type\": \"git\",\n    \"url\": \"https://github.com/tonsky/FiraCode.git\"\n  },\n  \"author\": \"Nikita Prokopov <niki@tonsky.me>\",\n  \"license\": \"OFL-1.1\",\n  \"bugs\": {\n    \"url\": \"https://github.com/tonsky/FiraCode/issues\"\n  },\n  \"homepage\": \"https://github.com/tonsky/FiraCode#readme\",\n  \"files\": [\n    \"distr\"\n  ]\n}\n\n"
+ },
+ "contents_skipped": []
+}

@@ -1,0 +1,107 @@
+{
+ "full_name": "henkelmax/peek",
+ "set": "held-out-3",
+ "fetched": "2026-12-30",
+ "default_branch": "master",
+ "language": "Java",
+ "languages": {
+  "Java": 138900
+ },
+ "topics": [
+  "fabirc",
+  "fabric-mod",
+  "minecraft",
+  "minecraft-mod"
+ ],
+ "tags": [],
+ "readme_bytes": 1306,
+ "community": {
+  "security_url": null,
+  "contributing_url": false
+ },
+ "tree_truncated": false,
+ "tree_total": 139,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "assets",
+  "gradle",
+  "src"
+ ],
+ "tree_paths": [
+  ".github",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/bug_report.yml",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/ISSUE_TEMPLATE/translation.yml",
+  ".github/pull_request_template.md",
+  ".gitignore",
+  "assets",
+  "build.gradle",
+  "changelog.md",
+  "gradle",
+  "gradle.properties",
+  "gradle/wrapper/gradle-wrapper.properties",
+  "gradlew",
+  "gradlew.bat",
+  "readme.md",
+  "settings.gradle",
+  "src"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Java is 100.0% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "supported",
+   "why": "Java is 100.0% of the code, a statically typed language"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "unclear",
+   "why": "gradle.properties uses exact versions, but there is no lock or hash file"
+  },
+  "semantic-versioning": {
+   "verdict": "wrong",
+   "why": "No version tags; gradle.properties has 1.6.2+26.4.1, with no rule for the numbers"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "wrong",
+   "why": "No workflows and no tests in the repo"
+  }
+ },
+ "contents_fetched": "2026-12-30",
+ "contents": {
+  "changelog.md": "",
+  "readme.md": ""
+ },
+ "contents_skipped": []
+}

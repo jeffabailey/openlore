@@ -1,0 +1,173 @@
+{
+ "full_name": "apache/commons-lang",
+ "set": "held-out-3",
+ "fetched": "2026-12-30",
+ "default_branch": "master",
+ "language": "Java",
+ "languages": {
+  "Java": 10206026,
+  "HTML": 157636,
+  "Shell": 157
+ },
+ "topics": [
+  "commons"
+ ],
+ "tags": [
+  "rel/commons-lang-3.22.0",
+  "rel/commons-lang-3.21.0",
+  "rel/commons-lang-3.20.0",
+  "rel/commons-lang-3.19.0",
+  "rel/commons-lang-3.18.0",
+  "rel/commons-lang-3.17.0",
+  "rel/commons-lang-3.16.0",
+  "rel/commons-lang-3.15.0",
+  "rel/commons-lang-3.14.0",
+  "rel/commons-lang-3.13.0",
+  "rel/commons-lang-3.12.0",
+  "rel/commons-lang-3.11",
+  "rel/commons-lang-3.10",
+  "commons-lang-3.22.0-RC1",
+  "commons-lang-3.21.0-RC2",
+  "commons-lang-3.21.0-RC1",
+  "commons-lang-3.20.0-RC2",
+  "commons-lang-3.20.0-RC1",
+  "commons-lang-3.19.0-RC1",
+  "commons-lang-3.18.0-RC2",
+  "commons-lang-3.18.0-RC1",
+  "commons-lang-3.17.0-RC1",
+  "commons-lang-3.16.0-RC1",
+  "commons-lang-3.15.0-RC2",
+  "commons-lang-3.15.0-RC1",
+  "commons-lang-3.14.0-RC1",
+  "commons-lang-3.13.0-RC1",
+  "commons-lang-3.12.0-RC1",
+  "commons-lang-3.11-RC2",
+  "commons-lang-3.11-RC1"
+ ],
+ "readme_bytes": 7237,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 829,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "src"
+ ],
+ "tree_paths": [
+  ".asf.yaml",
+  ".gitattributes",
+  ".github",
+  ".github/GH-ROBOTS.txt",
+  ".github/dependabot.yml",
+  ".github/pull_request_template.md",
+  ".github/workflows",
+  ".github/workflows/codeql-analysis.yml",
+  ".github/workflows/dependency-review.yml",
+  ".github/workflows/maven.yml",
+  ".github/workflows/scorecards-analysis.yml",
+  ".gitignore",
+  "AGENTS.md",
+  "CODE_OF_CONDUCT.md",
+  "CONTRIBUTING.md",
+  "LICENSE.txt",
+  "NOTICE.txt",
+  "README.md",
+  "RELEASE-NOTES.txt",
+  "SECURITY.md",
+  "pom.xml",
+  "src",
+  "src/changes",
+  "src/changes/changes.xml",
+  "src/site/resources/release-notes/RELEASE-NOTES-1.0.1.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-1.0.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-2.0.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-2.1.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-2.2.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-2.3.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-2.4.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-2.5.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-2.6.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-3.0.1.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-3.0.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-3.1.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-3.10.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-3.2.1.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-3.2.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-3.3.1.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-3.3.2.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-3.3.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-3.4.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-3.5.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-3.6.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-3.7.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-3.8.1.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-3.8.txt",
+  "src/site/resources/release-notes/RELEASE-NOTES-3.9.txt",
+  "src/site/xdoc/security.xml",
+  "src/test",
+  "src/test/java/org/apache/commons/lang3/test"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Java is 98.5% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "supported",
+   "why": "Java is 98.5% of the code, a statically typed language"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "unclear",
+   "why": "pom.xml uses exact versions, but there is no lock or hash file"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "Three-part versions and a japicmp check against the last release; no statement found in the repo"
+  },
+  "reproducible-builds": {
+   "verdict": "unclear",
+   "why": "pom.xml sets project.build.outputTimestamp; no workflow compares two builds"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "supported",
+   "why": "codeql-analysis.yml and dependency-review.yml run on pull_request"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "maven.yml runs the default Maven goal, which contains verify and so the tests, on push and pull_request"
+  }
+ },
+ "contents_fetched": "2026-12-30",
+ "contents": {
+  ".github/workflows/codeql-analysis.yml": "# Licensed to the Apache Software Foundation (ASF) under one or more\n# contributor license agreements.  See the NOTICE file distributed with\n# this work for additional information regarding copyright ownership.\n# The ASF licenses this file to You under the Apache License, Version 2.0\n# (the \"License\"); you may not use this file except in compliance with\n# the License.  You may obtain a copy of the License at\n#\n#      https://www.apache.org/licenses/LICENSE-2.0\n#\n# Unless required by applicable law or agreed to in writing, software\n# distributed under the License is distributed on an \"AS IS\" BASIS,\n# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n# See the License for the specific language governing permissions and\n# limitations under the License.\n\nname: \"CodeQL\"\n\non:\n  push:\n    branches: [ master ]\n  pull_request:\n    # The branches below must be a subset of the branches above\n    branches: [ master ]\n\npermissions:\n  contents: read\n\njobs:\n  analyze:\n    name: Analyze\n    runs-on: ubuntu-latest\n    permissions:\n      actions: read\n      contents: read\n      security-events: write\n\n    strategy:\n      max-parallel: 20\n      fail-fast: false\n      matrix:\n        language: [ 'java', 'javascript' ]\n        # CodeQL supports [ 'cpp', 'csharp', 'go', 'java', 'javascript', 'python', 'ruby' ]\n        # Learn more about CodeQL language support at https://git.io/codeql-language-support\n\n    steps:\n    - name: Checkout repository\n      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      with:\n        persist-credentials: false\n    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0\n      with:\n        path: ~/.m2/repository\n        key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}\n        restore-keys: |\n          ${{ runner.os }}-maven-\n\n    # Initializes the CodeQL tools for scanning.\n    - name: Initialize CodeQL\n      uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7\n      with:\n        languages: ${{ matrix.language }}\n        # If you wish to specify custom queries, you can do so here or in a config file.\n        # By default, queries listed here will override any specified in a config file.\n        # Prefix the list here with \"+\" to use these queries and those in the config file.\n        # queries: ./path/to/local/query, your-org/your-repo/queries@main\n\n    # Autobuild attempts to build any compiled languages  (C/C++, C#, or Java).\n    # If this step fails, then you should remove it and run the build manually (see below)\n    - name: Autobuild\n      uses: github/codeql-action/autobuild@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7\n\n    # ℹ️ Command-line programs to run using the OS shell.\n    # 📚 https://git.io/JvXDl\n\n    # ✏️ If the Autobuild fails above, remove it and uncomment the following three lines\n    #    and modify them (or add more) to build your code if your project\n    #    uses a compiled language\n\n    #- run: |\n    #   make bootstrap\n    #   make release\n\n    - name: Perform CodeQL Analysis\n      uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7\n",
+  ".github/workflows/dependency-review.yml": "# Licensed to the Apache Software Foundation (ASF) under one\n# or more contributor license agreements.  See the NOTICE file\n# distributed with this work for additional information\n# regarding copyright ownership.  The ASF licenses this file\n# to you under the Apache License, Version 2.0 (the\n# \"License\"); you may not use this file except in compliance\n# with the License.  You may obtain a copy of the License at\n#\n#    https://www.apache.org/licenses/LICENSE-2.0\n#\n# Unless required by applicable law or agreed to in writing,\n# software distributed under the License is distributed on an\n# \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY\n# KIND, either express or implied.  See the License for the\n# specific language governing permissions and limitations\n# under the License.\n\nname: 'Dependency Review'\non: [pull_request]\n\npermissions:\n  contents: read\n\njobs:\n  dependency-review:\n    runs-on: ubuntu-latest\n    steps:\n      - name: 'Checkout Repository'\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: 'Dependency Review PR'\n        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1\n",
+  ".github/workflows/maven.yml": "# Licensed to the Apache Software Foundation (ASF) under one or more\n# contributor license agreements.  See the NOTICE file distributed with\n# this work for additional information regarding copyright ownership.\n# The ASF licenses this file to You under the Apache License, Version 2.0\n# (the \"License\"); you may not use this file except in compliance with\n# the License.  You may obtain a copy of the License at\n#\n#      https://www.apache.org/licenses/LICENSE-2.0\n#\n# Unless required by applicable law or agreed to in writing, software\n# distributed under the License is distributed on an \"AS IS\" BASIS,\n# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n# See the License for the specific language governing permissions and\n# limitations under the License.\n\nname: Java CI\n\non:\n  push:\n    branches:\n      - 'master'\n  pull_request: {}\n\npermissions:\n  contents: read\n\njobs:\n  build:\n\n    runs-on: ${{ matrix.os }}\n    continue-on-error: ${{ matrix.experimental }}\n    strategy:\n      max-parallel: 20\n      matrix:\n        os: [ubuntu-latest, windows-latest, macos-latest]\n        java: [ 8, 11, 17, 21, 25, 27 ]\n        experimental: [false]\n        include:\n          - java: 28-ea\n            experimental: true\n            os: ubuntu-latest\n\n    steps:\n    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      with:\n        persist-credentials: false\n    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0\n      with:\n        path: ~/.m2/repository\n        key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}\n        restore-keys: |\n          ${{ runner.os }}-maven-\n    - name: Set up JDK ${{ matrix.java }}\n      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0\n      with:\n        distribution: ${{ runner.os == 'macOS' && matrix.java == '8' && 'zulu' || 'temurin' }}\n        java-version: ${{ matrix.java }}\n    - name: Build with Maven\n      run: mvn --errors --show-version --batch-mode --no-transfer-progress -Ddoclint=all\n",
+  ".github/workflows/scorecards-analysis.yml": "# Licensed to the Apache Software Foundation (ASF) under one or more\n# contributor license agreements. See the NOTICE file distributed with\n# this work for additional information regarding copyright ownership.\n# The ASF licenses this file to You under the Apache license, Version 2.0\n# (the \"License\"); you may not use this file except in compliance with\n# the License. You may obtain a copy of the License at\n#\n#      https://www.apache.org/licenses/LICENSE-2.0\n#\n# Unless required by applicable law or agreed to in writing, software\n# distributed under the License is distributed on an \"AS IS\" BASIS,\n# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n# See the license for the specific language governing permissions and\n# limitations under the license.\n\nname: \"Scorecards supply-chain security\"\n\non:\n  branch_protection_rule:\n  push:\n    branches: [ \"master\" ]\n\npermissions: read-all\n\njobs:\n\n  analysis:\n\n    name: \"Scorecards analysis\"\n    runs-on: ubuntu-latest\n    permissions:\n      # Needed to upload the results to the code-scanning dashboard.\n      security-events: write\n      actions: read\n      id-token: write # This is required for requesting the JWT\n      contents: read  # This is required for actions/checkout\n\n    steps:\n\n      - name: \"Checkout code\"\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n\n      - name: \"Run analysis\"\n        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0\n        with:\n          results_file: results.sarif\n          results_format: sarif\n          # A read-only PAT token, which is sufficient for the action to function.\n          # The relevant discussion: https://github.com/ossf/scorecard-action/issues/188\n          repo_token: ${{ secrets.GITHUB_TOKEN }}\n          # Publish the results for public repositories to enable scorecard badges.\n          # For more details: https://github.com/ossf/scorecard-action#publishing-results\n          publish_results: true\n\n      - name: \"Upload artifact\"\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: SARIF file\n          path: results.sarif\n          retention-days: 5\n\n      - name: \"Upload to code-scanning\"\n        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7\n        with:\n          sarif_file: results.sarif\n",
+  "CONTRIBUTING.md": "",
+  "README.md": ""
+ },
+ "contents_skipped": []
+}
