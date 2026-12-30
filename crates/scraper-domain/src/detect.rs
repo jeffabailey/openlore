@@ -28,6 +28,7 @@
 use ports::{Signal, SignalKind};
 
 use crate::repo_facts::RepoFacts;
+use crate::repo_path::{directories, extension, file_name, file_stem, is_excluded_place};
 
 /// Statically typed languages for `StaticTypeSafetyLanguage` (ADR-015 D2).
 /// Stored LOWERCASE so the match against GitHub's language names is
@@ -64,36 +65,6 @@ const ROOT_LOCKFILES: [&str; 15] = [
     "mix.lock",
     "pubspec.lock",
     "Package.resolved",
-];
-
-/// Folders whose files do not count as a repo's own evidence (ADR-015 D2,
-/// Place). Matched against each DIRECTORY segment of a path, lowercased.
-const EXCLUDED_PLACES: [&str; 25] = [
-    "test",
-    "tests",
-    "testing",
-    "testdata",
-    "fixture",
-    "fixtures",
-    "example",
-    "examples",
-    "sample",
-    "samples",
-    "bench",
-    "benches",
-    "benchmark",
-    "benchmarks",
-    "demo",
-    "demos",
-    "doc",
-    "docs",
-    "vendor",
-    "vendored",
-    "third_party",
-    ".devcontainer",
-    "__tests__",
-    "e2e",
-    "node_modules",
 ];
 
 /// Folders of documents agreed before the code (ADR-015 D2). `spec/` is
@@ -172,41 +143,6 @@ fn find_tree_path(facts: &RepoFacts, predicate: impl Fn(&str) -> bool) -> Option
         .iter()
         .map(String::as_str)
         .find(|p| predicate(p))
-}
-
-/// The file name of a path (its last segment).
-fn file_name(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
-}
-
-/// The file name without its extension, lowercased.
-fn file_stem(path: &str) -> String {
-    let name = file_name(path);
-    name.rsplit_once('.')
-        .map_or(name, |(stem, _)| stem)
-        .to_lowercase()
-}
-
-/// The file extension of a path, lowercased (empty when it has none).
-fn extension(path: &str) -> String {
-    file_name(path)
-        .rsplit_once('.')
-        .map_or(String::new(), |(_, ext)| ext.to_lowercase())
-}
-
-/// The directory segments of a path, outermost first.
-fn directories(path: &str) -> Vec<&str> {
-    let mut segments: Vec<&str> = path.split('/').collect();
-    segments.pop();
-    segments
-}
-
-/// Whether a path sits in a place whose files are not the repo's own evidence
-/// (ADR-015 D2, Place). PURE.
-fn is_excluded_place(path: &str) -> bool {
-    directories(path)
-        .iter()
-        .any(|segment| EXCLUDED_PLACES.contains(&segment.to_lowercase().as_str()))
 }
 
 /// A path that counts: it is listed, and it is not in an excluded place.

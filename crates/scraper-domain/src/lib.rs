@@ -28,6 +28,7 @@ mod mapping;
 mod people;
 mod person_repos;
 mod repo_facts;
+mod repo_path;
 mod target;
 
 #[cfg(test)]
