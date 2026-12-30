@@ -392,8 +392,8 @@ fn a_test_command_nobody_runs_proves_no_continuous_integration() {
 #[test]
 fn a_repo_that_runs_its_own_test_script_shows_continuous_integration() {
     let world = ReviewWorld::new();
-    let running = |name: &str, command: &str| {
-        a_repo(name).files(&["src/main.rs"]).file(
+    let running_in = |files: &[&str], name: &str, command: &str| {
+        a_repo(name).files(files).file(
             ".github/workflows/ci.yml",
             &format!(
                 "name: ci\non:\n  push:\njobs:\n  verify:\n    \
@@ -401,6 +401,7 @@ fn a_repo_that_runs_its_own_test_script_shows_continuous_integration() {
             ),
         )
     };
+    let running = |name: &str, command: &str| running_in(&["src/main.rs"], name, command);
     let rows = vec![
         fires(
             "the repo's own test script",
@@ -414,8 +415,11 @@ fn a_repo_that_runs_its_own_test_script_shows_continuous_integration() {
         ),
         fires(
             "a Maven goal that runs the test phase",
-            running("runs-a-maven-phase", "mvn -B package")
-                .files(&["src/main/App.java", "src/test/java/AppTest.java"]),
+            running_in(
+                &["src/main/App.java", "src/test/java/AppTest.java"],
+                "runs-a-maven-phase",
+                "mvn -B package",
+            ),
             "/.github/workflows/ci.yml",
         ),
         silent(
