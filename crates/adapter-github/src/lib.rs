@@ -1241,6 +1241,71 @@ fn refuse(
 mod tests {
     use super::*;
 
+    /// A local GitHub that answers every request with `status` and `body`,
+    /// after it has read the whole request.
+    fn answering(status: u16, body: Vec<u8>) -> String {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let base = format!("http://{}", listener.local_addr().expect("addr"));
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+                let (mut line, mut length) = (String::new(), 0_u64);
+                while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
+                    if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
+                        length = value.trim().parse().unwrap_or(0);
+                    }
+                    line.clear();
+                }
+                let _ = std::io::copy(&mut reader.take(length), &mut std::io::sink());
+                let head = format!(
+                    "HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(&body);
+            }
+        });
+        base
+    }
+
+    /// ADR-015 D3: the contents answer is read through a ceiling. An answer of
+    /// exactly 4 MiB is read; one byte more is "not read", which claims and
+    /// withdraws nothing.
+    #[tokio::test]
+    async fn a_contents_answer_past_four_mebibytes_is_not_read() {
+        let wanted = client::WantedFiles {
+            asked: vec!["README.md".to_string()],
+            skipped: 0,
+        };
+        for (length, is_read) in [(4_194_304, true), (4_194_305, false)] {
+            let mut body = br#"{"data":{"repository":{"isPrivate":false,"nameWithOwner":"o/r","f0":{"text":"hi","isTruncated":false,"isBinary":false,"byteSize":2}}}}"#.to_vec();
+            body.resize(length, b' ');
+            let answer = GithubAdapter::with_token(answering(200, body), "t")
+                .fetch_file_contents("o", "r", "HEAD", &wanted, "o/r")
+                .await
+                .expect("a public answer");
+            assert_eq!(
+                matches!(answer, client::ContentsAnswer::Read { .. }),
+                is_read,
+                "an answer of {length} bytes"
+            );
+        }
+    }
+
+    /// ADR-015 D2: a repo GitHub lists no tags for has none, and any other
+    /// refusal is an error, never "no tags".
+    #[tokio::test]
+    async fn only_a_missing_tag_list_is_an_empty_one() {
+        let tags = |status| async move {
+            GithubAdapter::for_api_base(answering(status, b"{}".to_vec()))
+                .fetch_tags("o", "r")
+                .await
+        };
+        assert_eq!(tags(404).await, Ok(Vec::new()));
+        assert!(tags(500).await.is_err());
+    }
+
     /// `for_api_base` strips trailing slashes so path joins do not
     /// double-slash (mirrors the PDS adapter's `normalize_endpoint`).
     #[test]
