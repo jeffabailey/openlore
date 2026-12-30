@@ -158,6 +158,24 @@ const DENIALS: [&str; 8] = [
 /// How a project names the policy semantic-versioning asks for.
 const SEMVER_MENTIONS: [&str; 2] = ["semantic versioning", "semver"];
 
+/// How a project SAYS the policy is its own (ADR-015 D2). A link, a badge or
+/// a package name names SemVer without promising anything, so the promise is
+/// a sentence that states the project keeps it (found in review, 2026-12-29).
+const POLICY_WORDS: [&str; 12] = [
+    "follows",
+    "follow",
+    "following",
+    "adheres",
+    "adhere",
+    "adhering",
+    "complies",
+    "comply",
+    "compliant",
+    "uses",
+    "use",
+    "using",
+];
+
 /// The environment variable that fixes a build's timestamps
 /// (ADR-015 D2, reproducible-builds).
 const SOURCE_DATE_EPOCH: &str = "SOURCE_DATE_EPOCH";
@@ -283,14 +301,70 @@ fn semver_promise(facts: &RepoFacts, read: &ReadWorkflows) -> Option<String> {
 /// sentence that DENIES it does not count, so each mention is read in the
 /// sentence it stands in.
 fn promises_semantic_versioning(text: &str) -> bool {
-    text.to_lowercase()
-        .split(['.', '!', '?', '\n'])
+    stated(&text.to_lowercase())
+        .split(['.', '!', '?', '\n', ';'])
         .filter(|sentence| {
             SEMVER_MENTIONS
                 .iter()
                 .any(|mention| sentence.contains(mention))
         })
+        .filter(|sentence| {
+            sentence
+                .split(|letter: char| !letter.is_ascii_alphanumeric())
+                .any(|word| POLICY_WORDS.contains(&word))
+        })
         .any(|sentence| !DENIALS.iter().any(|denial| sentence.contains(denial)))
+}
+
+/// `text` with what it SHOWS a reader and nothing a reader only follows: the
+/// address of a link, a badge, an autolink and a tag are dropped, while the
+/// words a link is written around stay (ADR-015 D2). PURE + total.
+fn stated(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(['[', '<', '(']) {
+        let (before, from_marker) = rest.split_at(at);
+        out.push_str(before);
+        let marker = from_marker.as_bytes()[0] as char;
+        // A badge is an image: it is a picture of a word, not a sentence.
+        let is_image = marker == '[' && before.ends_with('!');
+        if is_image {
+            out.pop();
+        }
+        let closing = match marker {
+            '[' => ']',
+            '<' => '>',
+            _ => ')',
+        };
+        let Some(end) = from_marker.find(closing) else {
+            // Nothing closes it: the rest is ordinary text.
+            out.push_str(from_marker);
+            return out;
+        };
+        let inside = &from_marker[1..end];
+        rest = &from_marker[end + 1..];
+        match marker {
+            // `[what a reader sees](where it goes)`: the words stay, the
+            // address does not.
+            '[' => {
+                if !is_image {
+                    out.push_str(inside);
+                }
+                if let Some(target) = rest.strip_prefix('(') {
+                    rest = target.find(')').map_or("", |end| &target[end + 1..]);
+                }
+            }
+            // `<https://…>` and `<img src="…">`: an address and a tag, never
+            // a sentence.
+            _ => {}
+        }
+    }
+    out.push_str(rest);
+    // A bare address is read by nobody as a promise either.
+    out.split_whitespace()
+        .filter(|word| !word.contains("://") && !word.starts_with("www."))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The workflows of one repo, parsed ONCE and read by every rule that needs
@@ -613,9 +687,9 @@ mod tests {
     fn a_sentence_that_denies_semver_is_not_a_promise() {
         for promised in [
             "This project follows [Semantic Versioning](https://semver.org).",
-            "Releases are SemVer.\n",
             "We adhere to semantic versioning for all public APIs.",
-            "Versioning: semver. Dates: ISO 8601.",
+            "Releases comply with SemVer 2.0.0.",
+            "This library uses semver.",
         ] {
             assert!(promises_semantic_versioning(promised), "{promised}");
         }
@@ -624,6 +698,15 @@ mod tests {
             "We don't use semantic versioning; we ship weekly.",
             "Dates instead of semver.",
             "A changelog, but no versions at all.",
+            // ADR-015 D2: a reader is told where to read ABOUT SemVer, shown
+            // a picture of the word, or told which package was bumped —
+            // none of which says what this project's own policy is.
+            "See also <https://semver.org> and the Rust book.",
+            "![latest SemVer tag](https://img.shields.io/github/v/tag/x?sort=semver)",
+            "- bump semver from 7.5.4 to 7.6.0",
+            "[semantic versioning]: https://semver.org",
+            // A statement that names no policy of this project at all.
+            "Versioning: semver. Dates: ISO 8601.",
             "",
         ] {
             assert!(!promises_semantic_versioning(denied), "{denied}");
