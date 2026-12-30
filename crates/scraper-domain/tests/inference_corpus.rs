@@ -8,7 +8,8 @@
 //! The corpus is `tests/fixtures/inference_corpus/*.json`: the public answers
 //! GitHub gave for each repo, with one label per philosophy. `tuning` (58
 //! repos) is what the rules were adjusted against; `held-out` (18 repos) was
-//! kept apart. **No label is ever edited to make this test pass** — a wrong
+//! kept apart for I1, and `held-out-2` (24 repos) for I2 — labelled before
+//! the content rules ran and never read while a rule could still change. **No label is ever edited to make this test pass** — a wrong
 //! inference is a rule to fix or a finding to report.
 //!
 //! This is the effect shell of the pure core: reading the fixture files is
@@ -289,24 +290,38 @@ fn the_tuning_set_has_no_inference_its_labels_call_wrong() {
     gate("tuning");
 }
 
-/// ADR-015 D7: the 18 repos kept apart from the rules.
+/// ADR-015 D7: the 18 repos kept apart from the rules. The set has now been
+/// seen, so this is a regression check, not a measurement of accuracy.
 #[test]
 fn the_held_out_set_has_no_inference_its_labels_call_wrong() {
     gate("held-out");
 }
 
+/// ADR-015 D7: 24 further repos, labelled before the I2 rules ran and never
+/// read while a rule could still change — the measurement the first held-out
+/// set can no longer give (§3: "A new measurement needs new repos").
+#[test]
+fn the_second_held_out_set_has_no_inference_its_labels_call_wrong() {
+    gate("held-out-2");
+}
+
 /// Every declared topic is an inference too (ADR-015 D2, last row), so the
 /// corpus measures them with the rest: this pins that a repo whose topics
 /// name a seeded philosophy really does reach the gate above, and that the
-/// corpus is the two sets ADR-015 D7 names.
+/// corpus is the three sets ADR-015 D7 names.
 #[test]
-fn the_corpus_covers_both_sets_and_the_topics_they_declare() {
+fn the_corpus_covers_every_set_and_the_topics_they_declare() {
     let corpus = corpus();
     let tuning = corpus.iter().filter(|r| r.set == "tuning").count();
     let held_out = corpus.iter().filter(|r| r.set == "held-out").count();
-    assert_eq!((tuning, held_out), (58, 18), "the two sets of ADR-015 D7");
+    let held_out_2 = corpus.iter().filter(|r| r.set == "held-out-2").count();
+    assert_eq!(
+        (tuning, held_out, held_out_2),
+        (58, 18, 24),
+        "the three sets of ADR-015 D7"
+    );
     assert!(
-        held_out >= 15,
+        held_out + held_out_2 >= 15,
         "ADR-015 D7 keeps at least 15 repos apart from the rules"
     );
     let declared: usize = corpus
