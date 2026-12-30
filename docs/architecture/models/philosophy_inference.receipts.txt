@@ -1,0 +1,24 @@
+Model: docs/architecture/models/philosophy_inference.qnt (ADR-015)
+SHA256: 4506197d78f26b32e1e6f507a2f6c18284cd2b29ac9b3a8234c9d88bdd577677
+Date: 2026-12-29
+Checker: quint 0.32.0, Apalache through `quint verify`
+Host: Lima VM local-dev, through ~/Shell/infrastructure/local-dev/vm-run docs/architecture/models
+
+1. quint typecheck                                                                    exit 0
+2. quint run --max-samples=5000 --max-steps=12 --invariant=allSafe                    exit 0, seed 0xcea3e7ff78c76bb8
+3. quint verify --max-steps=5 --invariant=allSafe                                     exit 0, no violation (2944 ms)
+4. Reachability witnesses (run, one invariant each; exit 1 = reachable)
+   contentInferenceIsImpossible          exit 1  seed 0xe3cccf9d88000271
+   withdrawalIsImpossible                exit 1  seed 0x5bc5e51f3b99055f
+   modelSuggestionPublishedIsImpossible  exit 1  seed 0xd759265603b13286
+5. Mutants (run, one edit each; exit 1 = killed), 7 of 7 killed
+   M1 infer from contents that were not read       pageIsProved                   seed 0x85885214723c01e0
+   M2 put model suggestions on the public page     pageHasNoModelOutput           seed 0xa64af1daa39e4ccb
+   M3 publish a model suggestion with no owner     onlyTheOwnerPublishes          seed 0xed2db58b91261346
+   M4 withdraw published or declined items         decisionsSurviveScans          seed 0xa548743db5b5ff00
+   M5 withdraw after a partial read                partialReadWithdrawsNothing    seed 0x61408c8778288397
+   M6 never withdraw                               completeScanLeavesNoStaleRule  seed 0xf0c7429cd7dd998d
+   M7 accept a model answer without a quote        modelNeedsAQuote               seed 0x8811ee9878cd1187
+
+Limits: one repo, one owner, three philosophies. The verify bound is 5 steps.
+The model assumes that a rule's evidence proves its philosophy. The labelled corpus tests that, not the model.
