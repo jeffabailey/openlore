@@ -100,7 +100,10 @@ fn resolve(
 /// `None` when it writes none. PURE + total.
 fn own_strict(text: &str) -> Option<bool> {
     let document = Node::parse(&without_comments(text))?;
-    match document.at("compilerOptions").and_then(|it| it.at("strict")) {
+    match document
+        .at("compilerOptions")
+        .and_then(|it| it.at("strict"))
+    {
         Some(Node::Bool(value)) => Some(*value),
         // The WORD `"true"` is not the setting, and neither is a number.
         _ => None,
@@ -464,7 +467,10 @@ mod tests {
         // every one of them was read.
         let mut chain: Vec<(String, String)> = vec![(ROOT.to_string(), extends("\"./t1.json\""))];
         for step in 1..5 {
-            chain.push((format!("t{step}.json"), extends(&format!("\"./t{}.json\"", step + 1))));
+            chain.push((
+                format!("t{step}.json"),
+                extends(&format!("\"./t{}.json\"", step + 1)),
+            ));
         }
         chain.push(("t5.json".to_string(), sets("true")));
         let listed: Vec<(&str, &str)> = chain
@@ -486,10 +492,13 @@ mod tests {
         // `references` names projects built beside this one, not a base.
         assert_eq!(
             strictness(
-                &read(&[(
-                    ROOT,
-                    "{ \"references\": [{ \"path\": \"./tsconfig.strict.json\" }] }"
-                ), ("tsconfig.strict.json", &sets("true"))]),
+                &read(&[
+                    (
+                        ROOT,
+                        "{ \"references\": [{ \"path\": \"./tsconfig.strict.json\" }] }"
+                    ),
+                    ("tsconfig.strict.json", &sets("true"))
+                ]),
                 ROOT
             ),
             Strictness::Unset

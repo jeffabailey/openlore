@@ -181,19 +181,8 @@ const SEMVER_MENTIONS: [&str; 2] = ["semantic versioning", "semver"];
 /// assume, or what a future major version will do, has not promised it
 /// (ADR-015 D2, found on the labelled corpus 2026-12-30).
 const HEDGES: [&str; 13] = [
-    "assume",
-    "assumes",
-    "assumed",
-    "assuming",
-    "will",
-    "would",
-    "should",
-    "may",
-    "might",
-    "propose",
-    "proposed",
-    "plan",
-    "plans",
+    "assume", "assumes", "assumed", "assuming", "will", "would", "should", "may", "might",
+    "propose", "proposed", "plan", "plans",
 ];
 
 /// The policy words whose BARE form is also an instruction (`follow semver`),
@@ -374,10 +363,9 @@ fn is_a_promise(sentence: &str) -> bool {
 /// options promises nothing (found on the labelled corpus, 2026-12-30). An
 /// inflected form (`follows`, `adheres`) states something wherever it stands.
 fn states_the_policy(sentence: &str) -> bool {
-    words_of(sentence)
-        .iter()
-        .enumerate()
-        .any(|(at, word)| POLICY_WORDS.contains(word) && !(at == 0 && BARE_POLICY_WORDS.contains(word)))
+    words_of(sentence).iter().enumerate().any(|(at, word)| {
+        POLICY_WORDS.contains(word) && !(at == 0 && BARE_POLICY_WORDS.contains(word))
+    })
 }
 
 /// The words of a sentence, as whole words.
@@ -650,7 +638,10 @@ fn skips_the_tests(command: &str) -> bool {
     let words = program_words(command);
     words.iter().enumerate().any(|(at, word)| {
         SKIP_FLAGS.iter().any(|flag| word.starts_with(flag))
-            || (word == "-x" && words.get(at + 1).is_some_and(|next| names_a_test_task(next)))
+            || (word == "-x"
+                && words
+                    .get(at + 1)
+                    .is_some_and(|next| names_a_test_task(next)))
     })
 }
 
@@ -1152,7 +1143,10 @@ mod tests {
         let three = ["v1.0.0", "v1.1.0", "v1.2.0"];
         for named in ["VERSIONING.md", "RELEASING.md", "RELEASE.md", "RELEASES"] {
             let facts = facts_with(
-                &[(named, "# Versioning\n\nThis project respects Semantic Versioning.\n")],
+                &[(
+                    named,
+                    "# Versioning\n\nThis project respects Semantic Versioning.\n",
+                )],
                 &three,
             );
             let signal = detect_semantic_versioning_for(&facts)
