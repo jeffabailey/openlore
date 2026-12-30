@@ -178,6 +178,22 @@ fn resolved_key(key: &str) -> Option<Key> {
 
 #[cfg(test)]
 mod tests {
+    /// ADR-015 D3: exactly [`MAX_DEPTH`] levels are read and one more is not,
+    /// for lists and mappings alike.
+    #[test]
+    fn the_depth_limit_is_exact_for_lists_and_mappings() {
+        let list = |levels: usize| format!("{}1{}", "[".repeat(levels), "]".repeat(levels));
+        let map = |levels: usize| format!("{}1{}", "{a: ".repeat(levels), "}".repeat(levels));
+        for nested in [list(MAX_DEPTH), map(MAX_DEPTH)] {
+            assert!(Node::parse(&nested).is_some(), "{nested}");
+        }
+        for nested in [list(MAX_DEPTH + 1), map(MAX_DEPTH + 1)] {
+            assert!(Node::parse(&nested).is_none(), "{nested}");
+        }
+        // One deep branch beside a shallow one is still too deep.
+        assert!(Node::parse(&format!("[1, {}]", list(MAX_DEPTH))).is_none());
+    }
+
     /// ADR-015 D3: a file nested deeper than the reader walks is read as
     /// nothing at all, so no walk of it can run away.
     #[test]

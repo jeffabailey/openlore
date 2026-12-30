@@ -98,6 +98,22 @@ pub fn without_comments(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// The exact text that is left: only comments, tabs and trailing commas
+    /// outside a string go.
+    #[test]
+    fn only_comments_tabs_and_trailing_commas_go() {
+        for (text, left) in [
+            ("[1,\t2, ]", "[1, 2 ]"),
+            ("{\"a\": \"/* b */,\t}\"}", "{\"a\": \"/* b */,\t}\"}"),
+            ("1 /* a * b / c */ 2", "1   2"),
+            ("1 /* a\nb */ 2", "1 \n  2"),
+            ("1 / 2", "1 / 2"),
+            ("1 // a\n2", "1 \n2"),
+        ] {
+            assert_eq!(without_comments(text), left, "{text:?}");
+        }
+    }
+
     /// ADR-015 D2: the setting is read from the JSON a compiler reads — a
     /// block comment is not a setting, and the word inside a string is text.
     #[test]

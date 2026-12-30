@@ -305,19 +305,55 @@ fn semver_promise(facts: &RepoFacts, read: &ReadWorkflows) -> Option<String> {
 /// sentence that DENIES it does not count, so each mention is read in the
 /// sentence it stands in.
 fn promises_semantic_versioning(text: &str) -> bool {
-    stated(&text.to_lowercase())
-        .split(['.', '!', '?', '\n', ';'])
-        .filter(|sentence| {
-            SEMVER_MENTIONS
-                .iter()
-                .any(|mention| sentence.contains(mention))
-        })
-        .filter(|sentence| {
-            sentence
-                .split(|letter: char| !letter.is_ascii_alphanumeric())
-                .any(|word| POLICY_WORDS.contains(&word))
-        })
-        .any(|sentence| !DENIALS.iter().any(|denial| sentence.contains(denial)))
+    blocks(&text.to_lowercase())
+        .iter()
+        .any(|block| stated(block).split(['.', '!', '?', ';']).any(is_a_promise))
+}
+
+/// Whether one lowercased sentence promises SemVer: it names the policy, says
+/// that the project keeps it, and does not deny it (ADR-015 D2). PURE.
+fn is_a_promise(sentence: &str) -> bool {
+    SEMVER_MENTIONS
+        .iter()
+        .any(|mention| sentence.contains(mention))
+        && sentence
+            .split(|letter: char| !letter.is_ascii_alphanumeric())
+            .any(|word| POLICY_WORDS.contains(&word))
+        && !DENIALS.iter().any(|denial| sentence.contains(denial))
+}
+
+/// The paragraphs, headings, list items and table rows of a document, each on
+/// its own. A sentence may wrap over the lines of one of them and never runs
+/// from one into the next, so "use the new parser" and "bump semver" in two
+/// entries of a changelog are not one promise (ADR-015 D2). PURE + total.
+fn blocks(text: &str) -> Vec<String> {
+    let mut blocks = vec![String::new()];
+    for line in text.lines().map(str::trim) {
+        let starts_one = line.starts_with(['#', '|', '`'])
+            || ["- ", "* ", "+ "].iter().any(|mark| line.starts_with(mark))
+            || is_a_numbered_item(line);
+        // A blank line, a rule or the line under a heading holds no words.
+        let holds_words = line.contains(|c: char| c.is_alphanumeric());
+        if starts_one || !holds_words {
+            blocks.push(String::new());
+        }
+        if holds_words {
+            if let Some(block) = blocks.last_mut() {
+                block.push_str(line);
+                block.push(' ');
+            }
+        }
+        if line.starts_with('#') {
+            blocks.push(String::new());
+        }
+    }
+    blocks
+}
+
+/// Whether a line opens an item of a numbered list (`1. ` or `1) `).
+fn is_a_numbered_item(line: &str) -> bool {
+    let after = line.trim_start_matches(|c: char| c.is_ascii_digit());
+    after.len() < line.len() && (after.starts_with(". ") || after.starts_with(") "))
 }
 
 /// `text` with what it SHOWS a reader and nothing a reader only follows: the
@@ -562,6 +598,33 @@ macro_rules! rule_of {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ADR-015 D2: a promise is one sentence. Two entries of a list, a heading
+    /// and the text under it, or two paragraphs are not one sentence, while a
+    /// sentence that the author wrapped over two lines still is.
+    #[test]
+    fn a_promise_is_one_sentence_however_the_lines_break() {
+        for promise in [
+            "This project adheres to\nSemantic Versioning",
+            "- We follow [Semantic\n  Versioning](https://semver.org)",
+            "# Versions\n\nWe follow SemVer (since 1.0)",
+            "<b>We follow</b> semver",
+        ] {
+            assert!(promises_semantic_versioning(promise), "{promise:?}");
+        }
+        for no_promise in [
+            "- use the new parser\n- bump semver to 7",
+            "* follow redirects\n* semver 7",
+            "1. use yarn\n2. semver 7",
+            "Use yarn\n\nsemver 7",
+            "## Use yarn\nsemver 7",
+            "| use yarn |\n| semver 7 |",
+            "We follow the news <https://semver.org> daily",
+            "We follow ![semver](https://x/semver.svg)",
+        ] {
+            assert!(!promises_semantic_versioning(no_promise), "{no_promise:?}");
+        }
+    }
 
     rule_of!(
         detect_continuous_integration_for,

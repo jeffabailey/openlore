@@ -147,6 +147,23 @@ fn is_assignment(word: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// ADR-015 D3: a comment ends at its line, a `#` inside a word is not one,
+    /// and a trailing `\\` with nothing after it continues nothing.
+    #[test]
+    fn a_comment_ends_with_its_line_and_starts_only_a_word() {
+        assert_eq!(
+            commands_of("make a # cargo test\ncargo doc"),
+            ["make a", "cargo doc"]
+        );
+        assert_eq!(commands_of("make build#1 all"), ["make build#1 all"]);
+        assert_eq!(commands_of("make \\\n  all"), ["make all"]);
+        assert_eq!(
+            commands_of("make 'a\\' ; cargo doc"),
+            ["make 'a\\'", "cargo doc"]
+        );
+        assert_eq!(commands_of("make \"a\\\" ; b\""), ["make \"a\\\" ; b\""]);
+    }
+
     /// ADR-015 D3: every separator a shell runs commands apart with splits
     /// them here too — a test command after any of them still runs.
     #[test]
