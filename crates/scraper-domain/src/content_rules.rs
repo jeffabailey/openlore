@@ -187,8 +187,21 @@ const DIFFOSCOPE: &str = "diffoscope";
 /// `TestRatioOrCiMatrix` is this signal from I2 on: tests in CI show
 /// continuous integration, which is what they show (ADR-015 D2).
 pub fn detect_continuous_integration(facts: &RepoFacts) -> Option<Signal> {
-    let (path, _) = workflows(facts).find(|(_, workflow)| {
-        workflow.runs_on_every_change() && workflow.runs_a_command(runs_a_test)
+    let read: Vec<(&str, Workflow)> = workflows(facts).collect();
+    let runs_tests = |workflow: &Workflow| workflow.runs_a_command(runs_a_test);
+    let (path, _) = read.iter().find(|(_, workflow)| {
+        workflow.runs_on_every_change()
+            && (runs_tests(workflow)
+                // A job may BE a call to a reusable workflow of this same
+                // repo: the caller carries the trigger, the called file
+                // carries the commands, and both were read (ADR-015 D3). One
+                // level only — a call this scan did not read stays silent.
+                || workflow.calls_in_this_repo().any(|called| {
+                    read.iter()
+                        .any(|(path, called_workflow)| {
+                            *path == called && runs_tests(called_workflow)
+                        })
+                }))
     })?;
     Some(Signal {
         kind: SignalKind::TestRatioOrCiMatrix,
@@ -316,9 +329,49 @@ fn workflows(facts: &RepoFacts) -> impl Iterator<Item = (&str, Workflow)> {
         })
 }
 
-/// Whether a command runs one of the known test commands.
+/// Package runners and build tools that run a repo's OWN named script or
+/// target (ADR-015 D2). What they run is the name that follows them, so
+/// `pnpm test:ci`, `npm run test-ci` and `make test-e2e` run tests while
+/// `npm run validate` and `make ci` may run anything and stay silent.
+const SCRIPT_RUNNERS: [&str; 10] = [
+    "npm", "pnpm", "yarn", "bun", "deno", "turbo", "nx", "make", "gradle", "gradlew",
+];
+
+/// Script or target names that RUN tests: `test`, `test:ci`, `test-unit`,
+/// `tests`, and a plain `check` (a named check such as
+/// `check-limited-abi` checks that one thing, which is not the suite).
+fn names_a_test_task(word: &str) -> bool {
+    word.starts_with("test") || word == "check"
+}
+
+/// Whether a command runs one of the known test commands, or a runner's own
+/// test script or target.
 fn runs_a_test(command: &str) -> bool {
-    TEST_COMMANDS.iter().any(|test| runs(command, test))
+    TEST_COMMANDS.iter().any(|test| runs(command, test)) || runs_a_test_task(command)
+}
+
+/// Whether `command` is a known runner running a task that names tests
+/// (ADR-015 D2). PURE.
+///
+/// Gradle's `build` counts too, and only Gradle's: its `build` task depends on
+/// `check`, which runs the test tasks. Nobody else's `build` does.
+fn runs_a_test_task(command: &str) -> bool {
+    let words: Vec<String> = command
+        .split_whitespace()
+        .map(|word| base_name(word).to_lowercase())
+        .collect();
+    let Some(program) = (0..words.len()).find(|at| !stands_before_a_program(&words[..=*at])) else {
+        return false;
+    };
+    let runner = words[program].as_str();
+    if !SCRIPT_RUNNERS.contains(&runner) {
+        return false;
+    }
+    let builds_through_check = matches!(runner, "gradle" | "gradlew");
+    words[program + 1..].iter().any(|word| {
+        !word.starts_with('-')
+            && (names_a_test_task(word) || (builds_through_check && word == "build"))
+    })
 }
 
 /// Whether a command runs one of the known scanners.
@@ -360,8 +413,20 @@ fn runs(command: &str, phrase: &str) -> bool {
         return false;
     }
     (0..=words.len() - wanted.len()).any(|at| {
-        words[at..at + wanted.len()] == wanted[..]
-            && words[..at].iter().all(|word| is_a_wrapper(word))
+        words[at..at + wanted.len()] == wanted[..] && stands_before_a_program(&words[..at])
+    })
+}
+
+/// Whether every word of `before` may stand between the shell and the program
+/// it runs: a wrapper, an assignment, a flag, or the VALUE a long option takes
+/// (`uv run --group dev tox run`).
+fn stands_before_a_program(before: &[String]) -> bool {
+    before.iter().enumerate().all(|(at, word)| {
+        is_a_wrapper(word)
+            || at
+                .checked_sub(1)
+                .and_then(|previous| before.get(previous))
+                .is_some_and(|previous| previous.starts_with("--"))
     })
 }
 
@@ -543,18 +608,34 @@ mod tests {
     #[test]
     fn a_known_command_is_matched_as_whole_words() {
         for runs_tests in [
+            "pnpm test:ci",
+            "npm run test-ci",
+            "pnpm run test-unit",
+            "pnpm -r test",
+            "turbo run test",
+            "make test-e2e",
+            "make check",
+            "./gradlew build",
+            "./gradlew check --no-daemon",
+            "pnpm bazel test //adev/...",
             "cargo test --locked",
             "CARGO TEST",
             "uv run pytest -q",
             "bundle exec rspec spec/",
             "./gradlew test --no-daemon",
             "nix develop -c cargo nextest run",
+            // A long option's value stands between the shell and the program.
+            "uv run --locked --no-default-groups --group dev tox run",
         ] {
             assert!(runs_a_test(runs_tests), "{runs_tests}");
         }
         assert!(!runs_a_scanner("rmz -f /opt/hostedtoolcache/CodeQL"));
+        // A target whose NAME begins with `test` is taken at its word: there
+        // is no reading of `make test-fixtures` that tells a reader whether
+        // it runs the suite or builds its inputs, and a repo whose CI runs
+        // `make test-e2e` or `make test-unit` is practising CI (ADR-015 D2).
+        assert!(runs_a_test("make test-fixtures"));
         for runs_nothing in [
-            "make test-fixtures",
             "cargo build --tests",
             "cp pytest.ini /tmp",
             "ls",
@@ -562,6 +643,15 @@ mod tests {
             // A path that NAMES a tool is not that tool running (found on the
             // labelled corpus 2026-12-29).
             "rm -rf /opt/hostedtoolcache/go/test",
+            // A repo's own script may run anything (ADR-015 §8: own scripts
+            // are MISSED, which costs a philosophy, not a false claim).
+            "npm run validate",
+            "make ci",
+            "bash scripts/ci.sh",
+            "uv run --no-sync bash scripts/test-cov.sh",
+            "make check-limited-abi",
+            "npm install",
+            "pnpm i --frozen-lockfile",
         ] {
             assert!(!runs_a_test(runs_nothing), "{runs_nothing}");
         }

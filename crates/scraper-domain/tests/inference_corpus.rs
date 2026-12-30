@@ -151,13 +151,16 @@ fn corpus() -> Vec<CorpusRepo> {
 }
 
 /// What one set's run found, per philosophy.
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Default, Clone)]
 struct Tally {
     supported: usize,
     unclear: usize,
     unlabelled: usize,
     wrong: usize,
-    missed: usize,
+    /// The repos whose labels support this philosophy and whose evidence no
+    /// rule read: reported, never failed (ADR-015 D7). Named, because a count
+    /// alone cannot be acted on.
+    missed: Vec<String>,
 }
 
 /// One inference the labels call wrong: the repo, the philosophy, and the
@@ -197,7 +200,11 @@ fn measure(set: &str) -> (BTreeMap<String, Tally>, Vec<WrongInference>) {
         // failed (ADR-015 D7).
         for (philosophy, label) in &repo.labels {
             if label.verdict == "supported" && !inferred.contains(philosophy) {
-                tally.entry(philosophy.clone()).or_default().missed += 1;
+                tally
+                    .entry(philosophy.clone())
+                    .or_default()
+                    .missed
+                    .push(repo.full_name.clone());
             }
         }
     }
@@ -215,16 +222,33 @@ fn report(set: &str, tally: &BTreeMap<String, Tally>) -> String {
         total.unclear += t.unclear;
         total.unlabelled += t.unlabelled;
         total.wrong += t.wrong;
-        total.missed += t.missed;
+        total.missed.extend(t.missed.iter().cloned());
         lines.push(format!(
             "{set}: {philosophy:<32} {:>9} {:>7} {:>10} {:>5} {:>6}",
-            t.supported, t.unclear, t.unlabelled, t.wrong, t.missed
+            t.supported,
+            t.unclear,
+            t.unlabelled,
+            t.wrong,
+            t.missed.len()
         ));
     }
     lines.push(format!(
         "{set}: {:<32} {:>9} {:>7} {:>10} {:>5} {:>6}",
-        "TOTAL", total.supported, total.unclear, total.unlabelled, total.wrong, total.missed
+        "TOTAL",
+        total.supported,
+        total.unclear,
+        total.unlabelled,
+        total.wrong,
+        total.missed.len()
     ));
+    for (philosophy, t) in tally {
+        if !t.missed.is_empty() {
+            lines.push(format!(
+                "{set}: missed {philosophy}: {}",
+                t.missed.join(", ")
+            ));
+        }
+    }
     lines.join("\n")
 }
 

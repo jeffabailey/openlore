@@ -32,8 +32,8 @@ pub struct Workflow {
     /// The events it runs on, lowercased, as the file wrote them — a word, a
     /// list or the keys of a mapping are the same triggers.
     pub triggers: Vec<String>,
-    /// The environment variables the workflow itself sets.
-    pub env: Vec<String>,
+    /// The environment variables the workflow itself sets, with their values.
+    pub env: Vec<(String, String)>,
     /// Its jobs that are NOT skipped.
     pub jobs: Vec<Job>,
 }
@@ -41,8 +41,12 @@ pub struct Workflow {
 /// One job that runs, holding only the steps that run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Job {
-    pub env: Vec<String>,
+    pub env: Vec<(String, String)>,
     pub steps: Vec<Step>,
+    /// The workflow this job IS, when it calls a reusable one
+    /// (`jobs.<id>.uses: ./.github/workflows/x.yml`). A job like this has no
+    /// steps of its own: what it runs is written in the called file.
+    pub calls: Option<String>,
 }
 
 /// One step that runs: the action it uses, and the commands it starts.
@@ -53,7 +57,7 @@ pub struct Step {
     /// What its `run:` script really executes
     /// ([`shell_run::commands_of`]) — comments and echoed text are gone.
     pub commands: Vec<String>,
-    pub env: Vec<String>,
+    pub env: Vec<(String, String)>,
 }
 
 impl Workflow {
@@ -70,11 +74,35 @@ impl Workflow {
         if triggers.is_empty() && jobs.is_empty() {
             return None;
         }
-        Some(Workflow {
+        let mut workflow = Workflow {
             triggers,
-            env: env_names(document.at("env")),
+            env: env_entries(document.at("env")),
             jobs,
-        })
+        };
+        workflow.expand_env();
+        Some(workflow)
+    }
+
+    /// Replace every `${{ env.NAME }}` in a command with the value the file
+    /// ITSELF sets for it, innermost scope first (ADR-015 D3).
+    ///
+    /// A workflow that writes `run: ${{ env.CARGO }} test` runs whatever its
+    /// own `env:` says, and that is written in the same file: reading it is
+    /// not a guess. A name the file does not set is left as it stands, so
+    /// nothing is invented.
+    fn expand_env(&mut self) {
+        let workflow_env = self.env.clone();
+        for job in &mut self.jobs {
+            let mut scope = workflow_env.clone();
+            scope.extend(job.env.iter().cloned());
+            for step in &mut job.steps {
+                let mut step_scope = scope.clone();
+                step_scope.extend(step.env.iter().cloned());
+                for command in &mut step.commands {
+                    *command = expanded(command, &step_scope);
+                }
+            }
+        }
     }
 
     /// Whether the workflow runs on every change — `push`, `pull_request` or
@@ -94,7 +122,8 @@ impl Workflow {
     /// in the workflow's, a job's or a step's `env:`, or by a command that
     /// assigns or exports it (ADR-015 D2, reproducible-builds).
     pub fn sets_env(&self, name: &str) -> bool {
-        let named = |keys: &[String]| keys.iter().any(|key| key.eq_ignore_ascii_case(name));
+        let named =
+            |set: &[(String, String)]| set.iter().any(|(key, _)| key.eq_ignore_ascii_case(name));
         named(&self.env)
             || self.jobs.iter().any(|job| named(&job.env))
             || self.steps().any(|step| {
@@ -111,6 +140,17 @@ impl Workflow {
         self.steps()
             .flat_map(|step| step.commands.iter())
             .any(|command| admits(command))
+    }
+
+    /// The workflows this one CALLS that live in the same repo, as the
+    /// repo-relative paths they were written with (ADR-015 D3). A call to
+    /// another repo's workflow names a file this scan never read, so it is not
+    /// here: what it runs is unknown, and unknown stays silent.
+    pub fn calls_in_this_repo(&self) -> impl Iterator<Item = &str> {
+        self.jobs
+            .iter()
+            .filter_map(|job| job.calls.as_deref())
+            .filter_map(called_in_this_repo)
     }
 
     /// Whether any step that runs `uses:` an action `admits` accepts, by the
@@ -177,8 +217,14 @@ fn jobs_of(jobs: &Node) -> Vec<Job> {
         .take(MAX_JOBS)
         .filter(|job| !is_skipped(job))
         .map(|job| Job {
-            env: env_names(job.at("env")),
+            env: env_entries(job.at("env")),
             steps: steps_of(job.at("steps")),
+            calls: job
+                .at("uses")
+                .and_then(Node::as_text)
+                .map(str::trim)
+                .filter(|uses| !uses.is_empty())
+                .map(str::to_string),
         })
         .collect()
 }
@@ -205,9 +251,26 @@ fn steps_of(steps: Option<&Node>) -> Vec<Step> {
                 .and_then(Node::as_text)
                 .map(shell_run::commands_of)
                 .unwrap_or_default(),
-            env: env_names(step.at("env")),
+            env: env_entries(step.at("env")),
         })
         .collect()
+}
+
+/// The repo-relative path a `uses:` names, when it names a workflow of THIS
+/// repo (ADR-015 D3). PURE.
+///
+/// `./.github/workflows/x.yml` is this repo's. So is one written with a single
+/// leading segment, which is how an expression that stands for this repo is
+/// recorded. `owner/repo/.github/workflows/x.yml@ref` is ANOTHER repo's file,
+/// which this scan never read: two segments stand before `.github`, and what
+/// it runs is unknown.
+fn called_in_this_repo(uses: &str) -> Option<&str> {
+    let reference = uses.split('@').next().unwrap_or(uses).trim();
+    let path = reference
+        .strip_prefix("./")
+        .or_else(|| reference.split_once('/').map(|(_, rest)| rest))
+        .unwrap_or(reference);
+    path.starts_with(".github/workflows/").then_some(path)
 }
 
 /// Whether a job or step is one `if: false` skips (ADR-015 D3).
@@ -215,9 +278,49 @@ fn is_skipped(node: &Node) -> bool {
     node.at("if").is_some_and(Node::is_literal_false)
 }
 
-/// The environment variable names an `env:` mapping sets.
-fn env_names(env: Option<&Node>) -> Vec<String> {
-    env.map(Node::keys).unwrap_or_default()
+/// The environment variables an `env:` mapping sets, with the text of each
+/// value (a value that is not a scalar reads as empty).
+fn env_entries(env: Option<&Node>) -> Vec<(String, String)> {
+    let Some(env) = env else {
+        return Vec::new();
+    };
+    env.keys()
+        .into_iter()
+        .map(|key| {
+            let value = env
+                .at(&key)
+                .and_then(Node::as_text)
+                .unwrap_or_default()
+                .to_string();
+            (key, value)
+        })
+        .collect()
+}
+
+/// `command` with every `${{ env.NAME }}` the file itself sets replaced by its
+/// value, and the whitespace that leaves behind collapsed. PURE.
+fn expanded(command: &str, scope: &[(String, String)]) -> String {
+    let mut out = command.to_string();
+    // The innermost scope wins: a job's or a step's `env:` overrides the
+    // workflow's, so each name is resolved to the LAST value set for it.
+    let mut resolved: Vec<(String, String)> = Vec::new();
+    for (name, value) in scope {
+        match resolved.iter_mut().find(|(seen, _)| seen == name) {
+            Some(entry) => entry.1 = value.clone(),
+            None => resolved.push((name.clone(), value.clone())),
+        }
+    }
+    for (name, value) in &resolved {
+        for spelling in [
+            format!("${{{{ env.{name} }}}}"),
+            format!("${{{{env.{name}}}}}"),
+        ] {
+            if out.contains(&spelling) {
+                out = out.replace(&spelling, value);
+            }
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(test)]
@@ -287,6 +390,32 @@ mod tests {
         assert_eq!(conditional.steps().count(), 1);
     }
 
+    /// ADR-015 D3: a command written with the file's OWN variable runs what
+    /// the file says it runs — reading it is not a guess — and a name the
+    /// file does not set is left exactly as it stands.
+    #[test]
+    fn a_command_written_with_the_files_own_variable_is_read_as_it_runs() {
+        let workflow = Workflow::parse(
+            "on: push\nenv:\n  CARGO: cargo\njobs:\n  test:\n    env:\n      \
+             CARGO: cross\n    steps:\n      - run: ${{ env.CARGO }} test --verbose\n      \
+             - run: ${{ env.UNKNOWN }} test\n",
+        )
+        .expect("a workflow");
+        let commands: Vec<String> = workflow
+            .steps()
+            .flat_map(|step| step.commands.clone())
+            .collect();
+        assert_eq!(
+            commands,
+            vec![
+                "cross test --verbose".to_string(),
+                "${{ env.UNKNOWN }} test".to_string(),
+            ],
+            "the job's own value wins over the workflow's, and an unknown \
+             name is left alone"
+        );
+    }
+
     /// ADR-015 D2 (reproducible-builds): a variable is set at the workflow's,
     /// the job's or the step's level, or by the command itself — and a
     /// workflow that only mentions it in a comment sets nothing.
@@ -319,6 +448,25 @@ mod tests {
         )
         .expect("a workflow");
         assert!(!in_a_shell_comment.sets_env("SOURCE_DATE_EPOCH"));
+    }
+
+    /// ADR-015 D3: a job may BE a call to a reusable workflow. One in the
+    /// SAME repo is a file this scan read; one in another repo is not, and
+    /// what it runs is unknown.
+    #[test]
+    fn a_job_that_calls_a_reusable_workflow_names_the_file_it_calls() {
+        let caller = Workflow::parse(
+            "on:\n  pull_request:\njobs:\n  unit:\n    uses: ./.github/workflows/test.yml\n  \
+             shared:\n    uses: other/repo/.github/workflows/test.yml@v1\n  skipped:\n    \
+             if: false\n    uses: ./.github/workflows/never.yml\n",
+        )
+        .expect("a workflow");
+        assert_eq!(
+            caller.calls_in_this_repo().collect::<Vec<_>>(),
+            vec![".github/workflows/test.yml"],
+            "only a call this scan could have read counts, and a skipped job \
+             calls nothing"
+        );
     }
 
     /// ADR-015 D2: a SHA-pinned action is the same action, pinned, and a
