@@ -389,13 +389,9 @@ pub fn wanted_paths(wanted: &[TreeFile]) -> WantedFiles {
     for group in [&workflows, &root_files] {
         let mut taken = 0;
         for file in group.iter() {
-            // A file over the per-file limit, one past the count the read
-            // takes, or one that would carry the read past its ceiling, is
-            // left out — and said to be left out.
-            if file.size > MAX_FILE_BYTES
-                || taken == MAX_FILES_READ
-                || total + file.size > MAX_TOTAL_BYTES
-            {
+            // A file over the per-file limit, or one past the count the read
+            // takes, is left out — and said to be left out.
+            if file.size > MAX_FILE_BYTES || taken == MAX_FILES_READ {
                 skipped += 1;
                 continue;
             }
@@ -403,6 +399,15 @@ pub fn wanted_paths(wanted: &[TreeFile]) -> WantedFiles {
             taken += 1;
             asked.push(file.path.clone());
         }
+    }
+    if total > MAX_TOTAL_BYTES {
+        // Together these files are more than one read may hold, and the read
+        // is one request: it is not made, and every file it would have asked
+        // for is a file nobody read (ADR-015 D3).
+        return WantedFiles {
+            asked: Vec::new(),
+            skipped: skipped + asked.len(),
+        };
     }
     WantedFiles { asked, skipped }
 }
@@ -2024,9 +2029,9 @@ mod tests {
         let total = wanted_paths(&tree_of(&listed).wanted);
         assert_eq!(
             (total.asked.len(), total.skipped),
-            (11, 1),
-            "eleven files of 90,000 bytes fit under the ceiling; the twelfth \
-             would carry the read past it and is skipped"
+            (0, 12),
+            "twelve files of 90,000 bytes are more together than one read may \
+             hold, so the request is not made and none of them is read"
         );
     }
 
