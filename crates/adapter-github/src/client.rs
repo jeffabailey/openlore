@@ -287,7 +287,9 @@ pub fn parse_git_tree(body: &serde_json::Value) -> Option<GitTree> {
         let Some(path) = text(entry, "path") else {
             continue;
         };
-        if scraper_domain::wanted_files::is_a_wanted_file(&path) {
+        // A folder and a submodule are listed too, and hold no text to read.
+        let is_a_file = text(entry, "type").is_none_or(|kind| kind == "blob");
+        if is_a_file && scraper_domain::wanted_files::is_a_wanted_file(&path) {
             wanted.push(TreeFile {
                 size: entry
                     .get("size")
@@ -2071,6 +2073,24 @@ mod tests {
              hold (ADR-015 D3): all ten are asked for, and a repo on the line \
              is not left unread"
         );
+    }
+
+    /// ADR-015 D3: only a FILE is asked for. A folder named `release` or a
+    /// submodule named `versioning` holds no text, and asking for one would make a
+    /// whole scan look cut short (found live on 2026-12-30).
+    #[test]
+    fn a_folder_or_a_submodule_with_a_wanted_name_is_not_asked_for() {
+        let tree = parse_git_tree(&serde_json::json!({
+            "tree": [
+                { "path": "release", "type": "tree" },
+                { "path": "versioning", "type": "commit" },
+                { "path": "tsconfig.json", "type": "tree" },
+                { "path": "RELEASING", "type": "blob", "size": 20 },
+            ],
+        }))
+        .expect("a tree");
+        assert_eq!(wanted_paths(&tree.wanted).asked, ["RELEASING"]);
+        assert_eq!(tree.paths.len(), 4, "every path is still listed");
     }
 
     /// ADR-015 D2 I2b: a shared `tsconfig` never costs another file its read,
