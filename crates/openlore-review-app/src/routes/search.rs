@@ -6,7 +6,7 @@
 
 use hyper::StatusCode;
 use ports::SearchDimension;
-use review_domain::network_claim::{network_claim_row, NetworkClaimRow};
+use review_domain::network_claim::{network_claim_row, searched_philosophy, NetworkClaimRow};
 use review_domain::views::{self, NavChrome, NavSection, SearchPageView, SearchStatus};
 
 use crate::http::{App, PageRequest, Reply};
@@ -58,12 +58,16 @@ pub(crate) async fn search(app: &App, request: &PageRequest) -> Reply {
             ),
         );
     };
-    let dimension = match dim_name {
-        "subject" => SearchDimension::Subject,
-        "contributor" => SearchDimension::Contributor,
-        _ => SearchDimension::Object,
+    // The philosophy dimension resolves a short name or alias to the one
+    // object id its claims are stored under (ADR-015 D6); every other
+    // dimension is searched exactly as typed. The box keeps `trimmed`
+    // either way: a person reads back what they typed.
+    let (dimension, searched) = match dim_name {
+        "subject" => (SearchDimension::Subject, trimmed.to_string()),
+        "contributor" => (SearchDimension::Contributor, trimmed.to_string()),
+        _ => (SearchDimension::Object, searched_philosophy(trimmed)),
     };
-    match client.search(dimension, trimmed, None).await {
+    match client.search(dimension, &searched, None).await {
         Ok(raw) => {
             let rows: Vec<NetworkClaimRow> = raw.results.iter().map(network_claim_row).collect();
             Reply::page(
