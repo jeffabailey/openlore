@@ -216,7 +216,8 @@
  "contents": {
   "CONTRIBUTING.md": "",
   "Changelog": "- Add CBCS encryption for H264, HEVC, AV1 & VP9 in MP4 muxer\n- Add support to ISO/IEC 23001-7 (Common Encryption) versioning: v1, v3 and allow_saiz_version option to mov muxer\n",
-  "README.md": ""
+  "README.md": "",
+  "RELEASE": ""
  },
  "contents_skipped": []
 }

@@ -278,7 +278,8 @@
   ".github/workflows/zizmor-analysis.yaml": "name: GitHub Actions Security Analysis\n\non:\n  push:\n    branches:\n      - main\n      - 'releases/**'\n    paths:\n      - '.github/**'\n  pull_request:\n    paths:\n      - '.github/**'\n\npermissions: {}\n\njobs:\n  zizmor:\n    name: Run Zizmor\n    runs-on: ubuntu-latest\n    permissions:\n      security-events: write\n    steps:\n      - name: Checkout repository\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Run Zizmor\n        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2\n",
   "CHANGELOG.md": "\nThis project adheres to [Semantic Versioning](http://semver.org).\n",
   "CONTRIBUTING.md": "",
-  "README.md": ""
+  "README.md": "",
+  "RELEASING.md": ""
  },
  "contents_skipped": [
   "CHANGELOG.old.md"

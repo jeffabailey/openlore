@@ -410,6 +410,7 @@
   "README.md": ""
  },
  "contents_skipped": [
-  ".github/workflows/ci.generated.yml"
+  ".github/workflows/ci.generated.yml",
+  "Releases.md"
  ]
 }

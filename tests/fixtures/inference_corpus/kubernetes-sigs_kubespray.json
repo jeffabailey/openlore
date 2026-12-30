@@ -287,7 +287,8 @@
   ".github/workflows/upgrade-patch-versions.yml": "on:\n  workflow_call:\n    inputs:\n      branch:\n        description: Which branch to update with new patch versions\n        default: master\n        required: true\n        type: string\n\njobs:\n  update-patch-versions:\n    runs-on: ubuntu-latest\n    steps:\n    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n      with:\n        ref: ${{ inputs.branch }}\n    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0\n      with:\n        python-version: '3.13'\n        cache: 'pip'\n    - run: pip install scripts/component_hash_update pre-commit\n    - run: update-hashes -e gvisor_containerd_shim_binary -e gvisor_runsc_binary\n      env:\n        API_KEY: ${{ secrets.GITHUB_TOKEN }}\n    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n      with:\n        key: pre-commit-hook-propagate\n        path: |\n          ~/.cache/pre-commit\n    - run: pre-commit run --all-files propagate-ansible-variables\n      continue-on-error: true\n    - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03\n      with:\n        commit-message: Patch versions updates\n        title: Patch versions updates - ${{ inputs.branch }}\n        labels: bot\n        branch: component_hash_update/${{ inputs.branch }}\n        sign-commits: true\n        body: |\n          /kind feature\n\n          ```release-note\n          NONE\n          ```\n",
   "CHANGELOG.md": "",
   "CONTRIBUTING.md": "",
-  "README.md": ""
+  "README.md": "",
+  "RELEASE.md": "* There is no unstable releases and no APIs, thus Kubespray doesn't follow\n  [semver](https://semver.org/). Every version describes only a stable release.\n  Breaking changes, if any introduced by changed defaults or non-contrib ansible roles'"
  },
  "contents_skipped": []
 }
