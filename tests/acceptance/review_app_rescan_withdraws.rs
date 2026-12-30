@@ -524,9 +524,12 @@ fn a_commit_between_the_two_reads_withdraws_nothing() {
     );
 
     // The workflow is deleted the instant GitHub has listed the files.
-    world
-        .github
-        .commit_after_tree_read("priyaraman", GithubRepo::owned("beacon").stars(20).files(&["src/main.rs"]));
+    world.github.commit_after_tree_read(
+        "priyaraman",
+        GithubRepo::owned("beacon")
+            .stars(20)
+            .files(&["src/main.rs"]),
+    );
     let status = when_scan_finishes(&mut priya);
 
     assert_eq!(status, "completed", "{}", priya.page.text());

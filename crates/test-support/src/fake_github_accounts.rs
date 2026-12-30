@@ -835,7 +835,12 @@ impl GhState {
     /// The repo as the version `git_ref` names holds it: the current one for
     /// `HEAD` or the current sha, an older one for the sha the tree named, and
     /// nothing at all for a ref GitHub knows nothing about.
-    fn version_at(&self, full_name: &str, git_ref: &str, current: &GithubRepo) -> Option<GithubRepo> {
+    fn version_at(
+        &self,
+        full_name: &str,
+        git_ref: &str,
+        current: &GithubRepo,
+    ) -> Option<GithubRepo> {
         let key = full_name.to_ascii_lowercase();
         let now = self.tree_sha.lock().unwrap().get(&key).cloned();
         if git_ref.eq_ignore_ascii_case("HEAD") || Some(git_ref.to_string()) == now {

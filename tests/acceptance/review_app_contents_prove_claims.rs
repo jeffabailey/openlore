@@ -1631,7 +1631,12 @@ fn three_hundred_spellings_of_the_wanted_files_are_not_all_asked_for() {
     };
     let mut repo = a_repo("many-spellings").files(&["Cargo.lock", "src/main.rs"]);
     let mut asked_for = 0;
-    for base in ["readme.md", "contributing.md", "changelog.md", "architecture.md"] {
+    for base in [
+        "readme.md",
+        "contributing.md",
+        "changelog.md",
+        "architecture.md",
+    ] {
         for index in 0..75 {
             repo = repo.file(&spelling(base, index), "# a document\n");
             asked_for += 1;
