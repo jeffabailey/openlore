@@ -562,12 +562,16 @@ impl ScanStatus {
 
 /// What one scan found, counted over the keys that scan derived (DWD-11):
 /// how many became new pending suggestions, and how many were already
-/// published (or retracted) or declined.
+/// published (or retracted) or declined — plus how many waiting suggestions
+/// it took out of the queue because nothing supports them any more
+/// (ADR-015 D4). The withdrawn count is what the store really removed, never
+/// what a decision hoped to remove.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ScanCounts {
     pub new: usize,
     pub already_published: usize,
     pub declined_hidden: usize,
+    pub withdrawn: usize,
 }
 
 /// A scan run as the owner sees it: how it stands, when a paused run may
@@ -1077,6 +1081,24 @@ pub trait ReviewStateWrite: Send + Sync {
         repo_id: u64,
         suggestions: &[Suggestion],
     ) -> Result<(), ReviewStoreError>;
+
+    /// Take the owner's WAITING suggestions `keys` about `source_repo` out
+    /// of the queue, because the repo was read whole and no rule supports
+    /// them any anymore (ADR-015 D4). Returns how many actually left.
+    ///
+    /// Scoped to ONE owner and ONE source repo: another owner's queue, and
+    /// another repo of this owner's, are out of reach of the statement. In
+    /// one transaction each removal happens only while the row is still
+    /// `pending`, so a key the owner published or declined while the scan ran
+    /// is left exactly as she left it, whichever commits first. A withdrawn
+    /// key is forgotten rather than remembered: should its evidence come
+    /// back, a later scan offers it again.
+    fn withdraw_pending(
+        &self,
+        owner_did: &str,
+        source_repo: &str,
+        keys: &[SuggestionKey],
+    ) -> Result<usize, ReviewStoreError>;
 
     /// Move `key` from `from` to `to`; `false` when it was not in `from`.
     /// `tally` is added only when it moved.

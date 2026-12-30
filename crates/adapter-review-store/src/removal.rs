@@ -4,7 +4,9 @@
 //! and its `pending` suggestions, in ONE transaction;
 //! removing an import deletes its `imported_repos` row and its `pending`
 //! suggestions the same way (US-RRA-009).
-//! The `DELETE` on `suggestions` names `state = 'pending'`: declined,
+//! It also owns the withdrawal of ADR-015 D4, for the same reason: it is the
+//! one module where a `pending` suggestion of one owner leaves the queue.
+//! Every `DELETE` on `suggestions` names `state = 'pending'`: declined,
 //! published and retracted keys stay (BR-1, BR-2). The only `DELETE` outside
 //! purge and expiry (check-arch `review_store_owner_scoped_sql`).
 
@@ -35,6 +37,42 @@ pub(crate) const DELETE_IMPORT: &str = "DELETE FROM imported_repos
 const DELETE_ACCOUNT_PENDING: &str = "DELETE FROM suggestions
     WHERE owner_did = ? AND state = 'pending' AND source_kind = 'account'
       AND source_account_id = ?";
+
+/// ADR-015 D4: take ONE waiting suggestion of ONE repo of ONE owner out of
+/// the queue. `state = 'pending'` is re-checked in the statement itself, so
+/// a key the owner published or declined while the scan ran is left as she
+/// left it, whichever commits first; `source_repo` keeps every other repo of
+/// hers, and `owner_did` every other owner, out of reach.
+const WITHDRAW_PENDING: &str = "DELETE FROM suggestions
+    WHERE owner_did = ? AND source_repo = ? AND subject = ? AND predicate = ? AND object = ?
+      AND state = 'pending'";
+
+/// Take the owner's waiting suggestions `keys` about `source_repo` out of
+/// the queue, in the CALLER's transaction, and answer how many actually
+/// left: a key she published or declined while the scan ran was not waiting
+/// any more, and is not counted (ADR-015 D4).
+pub(crate) fn withdraw_pending_rows(
+    conn: &Connection,
+    owner_did: &str,
+    source_repo: &str,
+    keys: &[review_ports::SuggestionKey],
+) -> Result<usize, StoreError> {
+    keys.iter().try_fold(0, |withdrawn, key| {
+        let removed = conn
+            .execute(
+                WITHDRAW_PENDING,
+                params![
+                    owner_did,
+                    source_repo,
+                    key.subject,
+                    key.predicate,
+                    key.object
+                ],
+            )
+            .map_err(db_error)?;
+        Ok(withdrawn + removed)
+    })
+}
 
 /// The owner's import as removal names it: as seen when added, and how
 /// long ago that was.

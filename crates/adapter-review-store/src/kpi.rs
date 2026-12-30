@@ -236,6 +236,7 @@ mod tests {
                 ScanStatus::Completed,
                 None,
                 ScanCounts {
+                    withdrawn: 0,
                     new: 0,
                     already_published: 0,
                     declined_hidden: 0,

@@ -246,6 +246,20 @@ impl ReviewStateWrite for ReviewStore {
         .map_err(port_error)
     }
 
+    fn withdraw_pending(
+        &self,
+        owner_did: &str,
+        source_repo: &str,
+        keys: &[SuggestionKey],
+    ) -> Result<usize, ReviewStoreError> {
+        self.with_connection(|conn| {
+            in_transaction(conn, |conn| {
+                crate::removal::withdraw_pending_rows(conn, owner_did, source_repo, keys)
+            })
+        })
+        .map_err(port_error)
+    }
+
     fn add_pending_from_import(
         &self,
         owner_did: &str,

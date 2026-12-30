@@ -9,7 +9,7 @@
 //! them one by one.
 
 /// The schema version this build reads and writes.
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 
 /// The oldest version this build migrates forward (ADR-088 §1); every
 /// version from here to [`SCHEMA_VERSION`] takes the steps it still owes.
@@ -236,6 +236,18 @@ const V2_TO_V3: [&str; 4] = [
     ADD_ACCOUNT_OAUTH_PROVEN_AT,
 ];
 
+/// ADR-015 D4: how many waiting suggestions a scan took out of the queue.
+/// Added by the chain, as every added column is — a fresh file runs the
+/// whole chain after the create statements. The default of 0 backfills every
+/// run a v3 build wrote, so an older row reads as the scan it was: one that
+/// withdrew nothing.
+const ADD_SCAN_RUN_WITHDRAWN: &str =
+    "ALTER TABLE scan_runs ADD COLUMN withdrawn_count INTEGER DEFAULT 0";
+
+/// The v3 → v4 step (ADR-015 D4), in order: expand-only, so every row a v3
+/// build wrote is read whole by this build.
+const V3_TO_V4: [&str; 1] = [ADD_SCAN_RUN_WITHDRAWN];
+
 /// One step of the migration chain: the DDL that takes a file from the
 /// version it is recorded at to the next one this build knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -244,6 +256,8 @@ pub enum MigrationStep {
     V1ToV2,
     /// ADR-004 §1: the session's authority and the GitHub connection.
     V2ToV3,
+    /// ADR-015 D4: what a complete scan withdrew.
+    V3ToV4,
 }
 
 impl MigrationStep {
@@ -252,6 +266,7 @@ impl MigrationStep {
         match self {
             Self::V1ToV2 => &V1_TO_V2,
             Self::V2ToV3 => &V2_TO_V3,
+            Self::V3ToV4 => &V3_TO_V4,
         }
     }
 }
@@ -259,8 +274,11 @@ impl MigrationStep {
 /// Every step this build knows, oldest first: `CHAIN[i]` takes a file
 /// recorded at version `V1 + i` to `V1 + i + 1`. Adding a version is one
 /// entry here, never a new verdict case.
-pub(crate) const CHAIN: [MigrationStep; (SCHEMA_VERSION - V1) as usize] =
-    [MigrationStep::V1ToV2, MigrationStep::V2ToV3];
+pub(crate) const CHAIN: [MigrationStep; (SCHEMA_VERSION - V1) as usize] = [
+    MigrationStep::V1ToV2,
+    MigrationStep::V2ToV3,
+    MigrationStep::V3ToV4,
+];
 
 /// What the recorded schema version means for this build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -323,17 +341,27 @@ mod tests {
         assert_eq!(
             schema_verdict(Some(1)),
             SchemaVerdict::Migrate {
-                steps: &[MigrationStep::V1ToV2, MigrationStep::V2ToV3]
+                steps: &[
+                    MigrationStep::V1ToV2,
+                    MigrationStep::V2ToV3,
+                    MigrationStep::V3ToV4
+                ]
             }
         );
         assert_eq!(
             schema_verdict(Some(2)),
             SchemaVerdict::Migrate {
-                steps: &[MigrationStep::V2ToV3]
+                steps: &[MigrationStep::V2ToV3, MigrationStep::V3ToV4]
             }
         );
-        assert_eq!(schema_verdict(Some(3)), SchemaVerdict::Current);
-        assert_eq!(schema_verdict(Some(4)), SchemaVerdict::TooNew { found: 4 });
+        assert_eq!(
+            schema_verdict(Some(3)),
+            SchemaVerdict::Migrate {
+                steps: &[MigrationStep::V3ToV4]
+            }
+        );
+        assert_eq!(schema_verdict(Some(4)), SchemaVerdict::Current);
+        assert_eq!(schema_verdict(Some(5)), SchemaVerdict::TooNew { found: 5 });
         assert_eq!(schema_verdict(None), SchemaVerdict::Fresh);
     }
 }

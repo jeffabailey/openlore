@@ -23,7 +23,7 @@ use review_domain::budget::{auto_resume_wait, github_budget_allows, ScanAdmissio
 use review_domain::kpi::{utc_day, KpiEvent};
 use review_domain::lifecycle::suggestion_from_candidate;
 use review_domain::ownership::{prove_ownership_from_sources, OwnershipRefusal, VerifiedOwnership};
-use review_domain::reconcile::{add_counts, reconcile};
+use review_domain::reconcile::{add_counts, reconcile, Withdrawal};
 use review_domain::repo_scope::{
     carried_repo, eligible_count, listing_with_reads, named_skips, resume_plan,
     resumes_frozen_plan, scan_intent, standing_after_check, unlisted_ticks, AccountCheck, BioCheck,
@@ -808,7 +808,16 @@ async fn scan_repo(
         .map_err(interrupted)?
         .into_iter()
         .collect();
-    let reconciled = reconcile(&existing, derived);
+    // ADR-015 D3/D4: only a repo read WHOLE may lose a waiting suggestion;
+    // every other coverage leaves the queue exactly as it was.
+    let withdrawal = if harvest.coverage.is_complete() {
+        Withdrawal::AfterCompleteScan {
+            subject: subject.clone(),
+        }
+    } else {
+        Withdrawal::Nothing
+    };
+    let reconciled = reconcile(&existing, derived, &withdrawal);
     let stored = match source {
         PlanSource::Account(account_id) => app.review_write.add_pending_from_listed_source(
             owner_did,
@@ -824,7 +833,20 @@ async fn scan_repo(
                 .add_pending_from_import(owner_did, repo_id, &reconciled.new)
         }
     };
-    stored.map(|()| reconciled.counts()).map_err(interrupted)
+    stored.map_err(interrupted)?;
+    // What the store really removed is what the summary counts: a key the
+    // owner settled while the scan ran was not waiting any more (ADR-015 D4).
+    let withdrawn = if reconciled.withdrawn.is_empty() {
+        0
+    } else {
+        app.review_write
+            .withdraw_pending(owner_did, &repo.full_name, &reconciled.withdrawn)
+            .map_err(interrupted)?
+    };
+    Ok(ScanCounts {
+        withdrawn,
+        ..reconciled.counts()
+    })
 }
 
 /// A GitHub failure mid-scan: rate limits pause, anything else interrupts.

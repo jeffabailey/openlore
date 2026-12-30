@@ -322,10 +322,14 @@ fn summary_after(head: String, counts: ScanCounts) -> String {
         .then(|| format!("{} already published", counts.already_published));
     let declined = (counts.declined_hidden > 0)
         .then(|| format!("{} declined (hidden)", counts.declined_hidden));
+    // ADR-015 D4: what a complete scan took out of the queue, named only
+    // when it took something. A scan that withdrew nothing says nothing.
+    let withdrawn = (counts.withdrawn > 0).then(|| format!("{} withdrawn", counts.withdrawn));
     [head, new]
         .into_iter()
         .chain(published)
         .chain(declined)
+        .chain(withdrawn)
         .collect::<Vec<_>>()
         .join(" · ")
 }
@@ -864,7 +868,12 @@ mod tests {
         fn a_scan_summary_names_exactly_that_scans_counts(
             new in 0usize..20, already_published in 0usize..20, declined_hidden in 0usize..20,
         ) {
-            let summary = scan_summary(ScanCounts { new, already_published, declined_hidden });
+            let summary = scan_summary(ScanCounts {
+                new,
+                already_published,
+                declined_hidden,
+                withdrawn: 0,
+            });
             prop_assert!(summary.starts_with("Ownership re-checked ✓ · "), "{}", summary);
             let new_part = format!(" · {new} new suggestion");
             prop_assert!(summary.contains(&new_part), "{}", summary);

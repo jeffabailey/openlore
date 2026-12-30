@@ -383,13 +383,17 @@ fn a_reconcile_counts_what_it_adds_and_what_it_found_settled() {
         new: vec![suggestion()],
         already_published: 2,
         declined_hidden: 3,
+        // ADR-015 D4: what the store removed is what the summary counts, so
+        // a reconcile's own count of withdrawals is zero.
+        withdrawn: Vec::new(),
     };
     assert_eq!(
         reconciled.counts(),
         ScanCounts {
             new: 1,
             already_published: 2,
-            declined_hidden: 3
+            declined_hidden: 3,
+            withdrawn: 0,
         }
     );
 }

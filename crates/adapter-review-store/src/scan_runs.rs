@@ -16,7 +16,7 @@ const START_SCAN: &str = "INSERT INTO scan_runs
 
 const FINISH_SCAN: &str = "UPDATE scan_runs
     SET status = ?, resume_after = to_timestamp(?), finished_at = now(),
-        new_count = ?, published_count = ?, declined_count = ?
+        new_count = ?, published_count = ?, declined_count = ?, withdrawn_count = ?
     WHERE owner_did = ? AND run_id = ?";
 
 // ADR-088 §6: the frozen plan, one row per repo, written before the first read.
@@ -82,6 +82,7 @@ const INTERRUPT_OWNERS_RUNNING_SCANS: &str = "UPDATE scan_runs
 // The two plan counts are read apart: a run with no plan row at all has no
 // count of repos read to report, which is not the same as having read none.
 const LATEST_SCAN: &str = "SELECT status, resume_after, new_count, published_count, declined_count,
+        withdrawn_count,
         (SELECT count(*) FROM scan_run_repos AS planned
          WHERE planned.owner_did = scan_runs.owner_did AND planned.run_id = scan_runs.run_id),
         (SELECT count(*) FROM scan_run_repos AS planned
@@ -204,6 +205,7 @@ impl ScanRunPort for ReviewStore {
                         stored_count(counts.new),
                         stored_count(counts.already_published),
                         stored_count(counts.declined_hidden),
+                        stored_count(counts.withdrawn),
                         owner_did,
                         run_id
                     ],
@@ -355,8 +357,11 @@ impl ScanRunPort for ReviewStore {
                         new: read_count(row.get(2)?),
                         already_published: read_count(row.get(3)?),
                         declined_hidden: read_count(row.get(4)?),
+                        // A run a v3 build wrote has no count of its own:
+                        // it withdrew nothing (ADR-015 D4).
+                        withdrawn: read_count(row.get::<_, Option<i32>>(5)?.unwrap_or_default()),
                     },
-                    repos_read_of(row.get::<_, i64>(5)?, row.get::<_, i64>(6)?),
+                    repos_read_of(row.get::<_, i64>(6)?, row.get::<_, i64>(7)?),
                 ))
             })
             .optional()
@@ -496,16 +501,18 @@ mod tests {
     }
 
     fn counts() -> impl Strategy<Value = ScanCounts> {
-        (0usize..50, 0usize..50, 0usize..50).prop_map(
-            |(new, already_published, declined_hidden)| ScanCounts {
+        (0usize..50, 0usize..50, 0usize..50, 0usize..50).prop_map(
+            |(new, already_published, declined_hidden, withdrawn)| ScanCounts {
                 new,
                 already_published,
                 declined_hidden,
+                withdrawn,
             },
         )
     }
 
     const NONE_FOUND: ScanCounts = ScanCounts {
+        withdrawn: 0,
         new: 0,
         already_published: 0,
         declined_hidden: 0,

@@ -145,7 +145,15 @@ fn sut_reconcile(existing: &[(Key, State)], derived: &[Key]) -> Reconciled {
             why: Vec::new(),
         })
         .collect();
-    let out = review_domain::reconcile::reconcile(&existing, derived);
+    // MIGRATED (ADR-015 D4): reconcile now also decides what a complete
+    // scan takes back. This model checks what a scan ADDS, so it passes the
+    // withdrawal that takes nothing back; `review_app_rescan_withdraws.rs`
+    // and the reconcile properties own the withdrawal itself.
+    let out = review_domain::reconcile::reconcile(
+        &existing,
+        derived,
+        &review_domain::reconcile::Withdrawal::Nothing,
+    );
     Reconciled {
         new: out
             .new

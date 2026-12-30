@@ -5,7 +5,8 @@
 //! Universe: every table of the file, dumped whole, plus the backups beside
 //! it. The update keeps every v1 row, copies each link to `github_accounts`,
 //! backfills each suggestion's source (NULL account for a DID without a
-//! link), records version 2 and leaves one dated v1 copy; a second start is
+//! link), records this build's version and leaves one dated v1 copy; a
+//! second start is
 //! a no-op; a start cut off before COMMIT leaves v1 and the next start
 //! migrates cleanly without touching the first copy.
 
@@ -214,7 +215,8 @@ fn backups(dir: &Path) -> Vec<String> {
     names
 }
 
-/// The v1 rows of the v1 tables, with v2's added suggestion columns dropped.
+/// The v1 rows of the v1 tables, with every column added since v1 dropped:
+/// expand-only means a later build adds columns, and the v1 values stand.
 fn v1_rows(path: &Path) -> Vec<(String, Vec<String>)> {
     let conn = Connection::open(path).expect("open");
     V1_TABLES
@@ -225,7 +227,9 @@ fn v1_rows(path: &Path) -> Vec<(String, Vec<String>)> {
                 "suggestions" => "SELECT * EXCLUDE (source_kind, source_account_id, \
                                   source_repo_id, outside_default) FROM suggestions"
                     .to_string(),
-                "scan_runs" => "SELECT * EXCLUDE (summary) FROM scan_runs".to_string(),
+                "scan_runs" => {
+                    "SELECT * EXCLUDE (summary, withdrawn_count) FROM scan_runs".to_string()
+                }
                 other => format!("SELECT * FROM {other}"),
             };
             (t.to_string(), query_strings(&conn, &sql))
@@ -254,7 +258,7 @@ fn the_update_keeps_every_row_copies_links_and_backfills_sources() {
     assert_eq!(v1_rows(&path), before, "every v1 row kept as it was");
     assert_eq!(
         single(&path, "SELECT max(version) FROM schema_version"),
-        ["BigInt(3)"]
+        ["BigInt(4)"]
     );
     for table in V2_TABLES {
         single(&path, &format!("SELECT count(*) FROM {table}"));
@@ -365,7 +369,7 @@ fn a_start_cut_off_before_commit_leaves_v1_and_the_next_start_migrates() {
     drop(store);
     assert_eq!(
         single(&path, "SELECT max(version) FROM schema_version"),
-        ["BigInt(3)"]
+        ["BigInt(4)"]
     );
     assert_eq!(
         backups(dir.path()),

@@ -624,6 +624,7 @@ fn run(status: ScanStatus) -> ScanRun {
             new: 3,
             already_published: 0,
             declined_hidden: 0,
+            withdrawn: 0,
         },
         repos_read: Some(5),
     }
