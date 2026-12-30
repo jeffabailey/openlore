@@ -116,6 +116,11 @@ path = "../../tests/acceptance/review_app_evidence_based_inference.rs"
 harness = true
 
 [[test]]
+name = "review_app_contents_prove_claims"
+path = "../../tests/acceptance/review_app_contents_prove_claims.rs"
+harness = true
+
+[[test]]
 name = "review_app_rescan_withdraws"
 path = "../../tests/acceptance/review_app_rescan_withdraws.rs"
 harness = true

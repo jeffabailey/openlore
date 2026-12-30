@@ -15,7 +15,7 @@
 #[path = "support/review_app/mod.rs"]
 mod review_app;
 
-use openlore_test_support::GithubRepo;
+use openlore_test_support::{GithubRepo, GraphqlTrouble};
 use review_app::*;
 
 /// Tidepool as GitHub serves it while its root lockfile is committed: a
@@ -310,6 +310,167 @@ fn a_rescan_over_a_repo_with_no_file_list_withdraws_nothing() {
         "WHAT: the summary counted a withdrawal.\n\
          WHY: nothing was withdrawn (ADR-015 D4).\n\
          HOW: count withdrawals only when there are some.\n{}",
+        priya.page.text()
+    );
+}
+
+/// ```gherkin
+/// Scenario: A rescan whose file contents could not be read withdraws nothing
+///   Given Priya has tidepool's dependency-pinning waiting
+///   When the lockfile is deleted, GitHub cannot serve the file contents, and
+///     she scans again
+///   Then her suggestion is still waiting, and nothing was withdrawn
+/// ```
+///
+/// evidence-based-philosophy-inference, slice I2. ADR-015 D3/D4:
+/// `ContentsNotRead` is the model's `Partial` like every coverage but
+/// `Complete`, so a scan that could not read the contents withdraws nothing —
+/// even the suggestions that rest on paths it DID read.
+#[test]
+fn a_rescan_that_could_not_read_the_contents_withdraws_nothing() {
+    let world = ReviewWorld::new();
+    given_the_repos_as_they_were(&world);
+    let mut priya = given_pending_suggestions(&world, Persona::Priya);
+    let waiting = priya::TIDEPOOL_DEPENDENCY_PINNING.phrase();
+    assert!(
+        pending_on_queue(&mut priya).contains(&waiting),
+        "the scenario needs her suggestion waiting"
+    );
+
+    world
+        .github
+        .put_repo("priyaraman", tidepool_without_a_lockfile());
+    world
+        .github
+        .set_graphql_trouble(Some(GraphqlTrouble::Unavailable));
+    let status = when_scan_finishes(&mut priya);
+
+    assert_eq!(status, "completed", "{}", priya.page.text());
+    assert!(
+        pending_on_queue(&mut priya).contains(&waiting),
+        "WHAT: a scan that could not read the file contents withdrew a \
+         suggestion.\n\
+         WHY: ContentsNotRead is Partial like every coverage but Complete, and \
+         a partial scan withdraws nothing (ADR-015 D3/D4).\n\
+         HOW: withdraw only after a COMPLETE scan.\nQueue:\n{}",
+        priya.page.text()
+    );
+    assert!(
+        !priya.page.text().contains("withdrawn"),
+        "WHAT: the summary counted a withdrawal that did not happen.\n\
+         WHY: any coverage but Complete withdraws nothing (ADR-015 D4).\n\
+         HOW: count nothing for a partial scan.\nQueue:\n{}",
+        priya.page.text()
+    );
+}
+
+/// ```gherkin
+/// Scenario: A cut-short file list AND unread contents withdraw nothing
+///   Given Priya has tidepool's dependency-pinning waiting
+///   When the lockfile is deleted, GitHub lists only part of the files AND
+///     cannot serve their contents, and she scans again
+///   Then her suggestion is still waiting, and nothing was withdrawn
+/// ```
+///
+/// evidence-based-philosophy-inference, slice I2. ADR-015 D3/D4: two partial
+/// coverages at once are still partial. Which NOTICE the page shows when both
+/// apply is pinned by `review_app_contents_prove_claims.rs`; here the law is
+/// that neither coverage, nor the two together, takes anything out of a queue.
+#[test]
+fn a_rescan_that_is_partial_twice_over_withdraws_nothing() {
+    let world = ReviewWorld::new();
+    given_the_repos_as_they_were(&world);
+    let mut priya = given_pending_suggestions(&world, Persona::Priya);
+    let waiting = priya::TIDEPOOL_DEPENDENCY_PINNING.phrase();
+    assert!(
+        pending_on_queue(&mut priya).contains(&waiting),
+        "the scenario needs her suggestion waiting"
+    );
+
+    world.github.put_repo(
+        "priyaraman",
+        GithubRepo::owned("tidepool")
+            .language("Rust")
+            .stars(120)
+            .language_bytes(&[("Rust", 60_000), ("C", 40_000)])
+            .topics(&["test-driven"])
+            .files_cut_short(&["src/main.rs"]),
+    );
+    world
+        .github
+        .set_graphql_trouble(Some(GraphqlTrouble::PartialErrors));
+    let status = when_scan_finishes(&mut priya);
+
+    assert_eq!(status, "completed", "{}", priya.page.text());
+    assert!(
+        pending_on_queue(&mut priya).contains(&waiting),
+        "WHAT: a scan that was partial twice over withdrew a suggestion.\n\
+         WHY: a cut-short list and unread contents are each Partial, and \
+         nothing about holding both makes a scan complete (ADR-015 D3/D4).\n\
+         HOW: withdraw only after a COMPLETE scan.\nQueue:\n{}",
+        priya.page.text()
+    );
+    assert!(
+        !priya.page.text().contains("withdrawn"),
+        "WHAT: the summary counted a withdrawal that did not happen.\n\
+         WHY: any coverage but Complete withdraws nothing (ADR-015 D4).\n\
+         HOW: count nothing for a partial scan.\nQueue:\n{}",
+        priya.page.text()
+    );
+}
+
+/// ```gherkin
+/// Scenario: A rescan whose workflow grew too large to read withdraws nothing
+///   Given Priya has tidepool's dependency-pinning waiting
+///   When the lockfile is deleted, its workflow grows past the size a contents
+///     read takes, and she scans again
+///   Then her suggestion is still waiting, and nothing was withdrawn
+/// ```
+///
+/// evidence-based-philosophy-inference, slice I2. ADR-015 D3/D4:
+/// `ContentsCutShort` withdraws nothing, "the evidence may be in the part that
+/// was not read". Evidence that was not read must never delete a suggestion —
+/// a file the scan could not open is not a file that says no.
+#[test]
+fn a_rescan_whose_files_were_too_large_to_read_withdraws_nothing() {
+    let world = ReviewWorld::new();
+    given_the_repos_as_they_were(&world);
+    let mut priya = given_pending_suggestions(&world, Persona::Priya);
+    let waiting = priya::TIDEPOOL_DEPENDENCY_PINNING.phrase();
+    assert!(
+        pending_on_queue(&mut priya).contains(&waiting),
+        "the scenario needs her suggestion waiting"
+    );
+
+    let mut workflow = "name: ci\non:\n  push:\njobs:\n  verify:\n    \
+                        runs-on: ubuntu-latest\n    steps:\n      \
+                        - run: cargo test --locked\n"
+        .to_string();
+    while workflow.len() < 101_000 {
+        workflow.push_str("# padding that pushes this workflow past the limit\n");
+    }
+    world.github.put_repo(
+        "priyaraman",
+        tidepool_without_a_lockfile().file(".github/workflows/ci.yml", &workflow),
+    );
+    let status = when_scan_finishes(&mut priya);
+
+    assert_eq!(status, "completed", "{}", priya.page.text());
+    assert!(
+        pending_on_queue(&mut priya).contains(&waiting),
+        "WHAT: a scan that could not read a file because it was too large \
+         withdrew a suggestion.\n\
+         WHY: ContentsCutShort withdraws nothing — the evidence may be in the \
+         part that was not read, and a file the scan could not open never says \
+         no (ADR-015 D3/D4).\n\
+         HOW: withdraw only after a COMPLETE scan.\nQueue:\n{}",
+        priya.page.text()
+    );
+    assert!(
+        !priya.page.text().contains("withdrawn"),
+        "WHAT: the summary counted a withdrawal that did not happen.\n\
+         WHY: any coverage but Complete withdraws nothing (ADR-015 D4).\n\
+         HOW: count nothing for a partial scan.\nQueue:\n{}",
         priya.page.text()
     );
 }

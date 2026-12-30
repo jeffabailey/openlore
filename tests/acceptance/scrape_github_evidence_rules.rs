@@ -8,7 +8,7 @@
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicUsize, Ordering},
     Arc,
 };
 use std::thread;
@@ -22,6 +22,9 @@ use support::*;
 struct PublicGithub {
     base_url: String,
     stop: Arc<AtomicBool>,
+    /// Requests whose method is not GET — the contents read of ADR-015 D3 is
+    /// a POST, so a scrape that made one is visible here.
+    non_get: Arc<AtomicUsize>,
 }
 
 impl PublicGithub {
@@ -31,6 +34,8 @@ impl PublicGithub {
         listener.set_nonblocking(true).expect("nonblocking");
         let stop = Arc::new(AtomicBool::new(false));
         let stop_bg = Arc::clone(&stop);
+        let non_get = Arc::new(AtomicUsize::new(0));
+        let non_get_bg = Arc::clone(&non_get);
         thread::spawn(move || {
             while !stop_bg.load(Ordering::Relaxed) {
                 match listener.accept() {
@@ -39,12 +44,13 @@ impl PublicGithub {
                         let mut buf = [0u8; 4096];
                         let n = stream.read(&mut buf).unwrap_or(0);
                         let req = String::from_utf8_lossy(&buf[..n]);
-                        let path = req
-                            .lines()
-                            .next()
-                            .and_then(|l| l.split_whitespace().nth(1))
-                            .unwrap_or("/")
-                            .to_string();
+                        let start = req.lines().next().unwrap_or_default().to_string();
+                        let mut words = start.split_whitespace();
+                        let method = words.next().unwrap_or("GET").to_string();
+                        let path = words.next().unwrap_or("/").to_string();
+                        if method != "GET" {
+                            non_get_bg.fetch_add(1, Ordering::Relaxed);
+                        }
                         let (status, body) = route(&path);
                         let resp = format!(
                             "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -62,7 +68,13 @@ impl PublicGithub {
         Self {
             base_url: format!("http://{addr}"),
             stop,
+            non_get,
         }
+    }
+
+    /// How many requests arrived with a method other than GET.
+    fn non_get_requests(&self) -> usize {
+        self.non_get.load(Ordering::Relaxed)
     }
 }
 
@@ -116,6 +128,7 @@ fn route(path: &str) -> (&'static str, String) {
             "sha": "proved", "truncated": false,
             "tree": [
                 {"path": "Cargo.lock", "type": "blob"},
+                {"path": ".github/workflows/ci.yml", "type": "blob"},
                 {"path": "flake.nix", "type": "blob"},
                 {"path": "flake.lock", "type": "blob"},
                 {"path": "openapi.yaml", "type": "blob"},
@@ -241,6 +254,69 @@ fn scrape_github_proposes_each_philosophy_its_evidence_supports() {
          has no I1 rule (ADR-015 D2).\n\
          HOW: refuse the flake pair.\nstdout:\n{}",
         outcome.stdout
+    );
+    assert_no_claim_persisted(&env);
+}
+
+/// ```gherkin
+/// Scenario: Without a token the CLI reads no file contents and says so by
+///   staying silent
+///   Given acme/proved's workflow runs `cargo test` on every push
+///   When someone with no token runs `openlore scrape github acme/proved`
+///   Then it exits 0, proposes what the paths prove, proposes no
+///     continuous-integration, and never asks GitHub's GraphQL endpoint
+/// ```
+///
+/// evidence-based-philosophy-inference, slice I2. ADR-015 D3: with no token
+/// (the CLI), content rules are silent and path rules still work. The stub
+/// answers only the public REST reads, so a scrape that tried to read the
+/// contents would have to POST, which is counted here.
+#[test]
+fn scrape_github_without_a_token_stays_silent_on_the_content_rules() {
+    let env = TestEnv::initialized();
+    let github = PublicGithub::start();
+
+    let outcome = run_openlore_scrape(&env, &["scrape", "github", "acme/proved"], &github.base_url);
+
+    assert_eq!(
+        outcome.status, 0,
+        "scrape github must succeed with no token;\nstdout:\n{}\nstderr:\n{}",
+        outcome.stdout, outcome.stderr
+    );
+    // The path rules still work: this is the same repo the scenario above
+    // reads, so its path-proved philosophies must not go missing.
+    assert!(
+        outcome.stdout.contains(&object_of("dependency-pinning")),
+        "WHAT: a scrape with no token lost a philosophy the file PATHS prove.\n\
+         WHY: with no token the content rules are silent and the path rules \
+         still work (ADR-015 D3).\n\
+         HOW: keep the path rules running without a token.\nstdout:\n{}",
+        outcome.stdout
+    );
+    for content_proved in [
+        "continuous-integration",
+        "devsecops",
+        "reproducible-builds",
+        "semantic-versioning",
+    ] {
+        assert!(
+            !outcome.stdout.contains(&object_of(content_proved)),
+            "WHAT: `scrape github` proposed {content_proved} without reading any \
+             file contents.\n\
+             WHY: with no token the contents cannot be read, and a rule that \
+             cannot read its evidence says nothing (ADR-015 D2 Silence, D3).\n\
+             HOW: fire the content rules only on contents that were read.\n\
+             stdout:\n{}",
+            outcome.stdout
+        );
+    }
+    assert_eq!(
+        github.non_get_requests(),
+        0,
+        "WHAT: a scrape with no token asked GitHub to run a query anyway.\n\
+         WHY: the contents read needs a token; without one it is never made \
+         (ADR-015 D3).\n\
+         HOW: skip the contents read when there is no token."
     );
     assert_no_claim_persisted(&env);
 }

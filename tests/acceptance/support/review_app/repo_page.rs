@@ -25,6 +25,15 @@ pub const NO_CONTRIBUTORS: &str = "No contributors to show";
 pub const FILE_LIST_CUT_SHORT: &str =
     "GitHub lists only part of this repo's files, so some philosophies may be missing.";
 
+/// ADR-015 D3 (I2): the file CONTENTS could not be read (no token, or the
+/// request failed), so the content rules said nothing.
+pub const CONTENTS_NOT_READ: &str =
+    "Some files could not be read, so some philosophies may be missing.";
+/// ADR-015 D3 (I2): a wanted file was too large, binary or past the count
+/// limit, so it is not evidence and its rules stayed silent.
+pub const CONTENTS_CUT_SHORT: &str =
+    "Some files are too large to read, so some philosophies may be missing.";
+
 /// ADR-014 D5: public scans admitted in one hour, app-wide.
 pub const PUBLIC_REPO_SCANS_PER_HOUR: usize = 100;
 

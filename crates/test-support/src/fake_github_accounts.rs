@@ -41,6 +41,42 @@ pub struct FileList {
     pub cut_short: bool,
 }
 
+/// One file's contents as GitHub's GraphQL `object(expression:)` serves it
+/// (ADR-015 D3). `cut_short` is GitHub's `isTruncated` and `binary` its
+/// `isBinary`: both mean GitHub served no text, so the file COUNTS AS NOT READ.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileBlob {
+    pub text: String,
+    pub cut_short: bool,
+    pub binary: bool,
+}
+
+/// How the one GraphQL request of a scan breaks instead of serving the file
+/// contents (ADR-015 D3, §8: "GraphQL answers" is an assumption that fails).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GraphqlTrouble {
+    /// `503`: GitHub's GraphQL endpoint stopped answering.
+    Unavailable,
+    /// `403` with its OWN budget exhausted (GraphQL's hourly points, ADR-015
+    /// D3) — the REST budget the same answer reports is untouched.
+    RateLimited,
+    /// `200` with a body that is not the documented answer at all (a proxy's
+    /// HTML error page, which real GitHub does serve).
+    Malformed,
+    /// `200` carrying `data` AND `errors`: some fields resolved, the rest came
+    /// back `null` with an error beside them.
+    PartialErrors,
+}
+
+impl GraphqlTrouble {
+    pub const ALL: [GraphqlTrouble; 4] = [
+        GraphqlTrouble::Unavailable,
+        GraphqlTrouble::RateLimited,
+        GraphqlTrouble::Malformed,
+        GraphqlTrouble::PartialErrors,
+    ];
+}
+
 /// Public facts a repo exposes (each maps to one shipped detector).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RepoFacts {
@@ -58,6 +94,11 @@ pub struct RepoFacts {
     /// The repo's files, when GitHub lists them. `None` = no file list at all
     /// (`404`), which is what an empty repo answers.
     pub files: Option<FileList>,
+    /// What each file HOLDS, as the GraphQL read serves it (ADR-015 D3). A
+    /// listed file with no entry here is served as an EMPTY file: GitHub
+    /// answers for every path its tree lists, so a repo nobody gave contents
+    /// to is still read COMPLETELY — it simply holds nothing a rule reads.
+    pub file_contents: BTreeMap<String, FileBlob>,
 }
 
 /// One repo listed by `GET /users/{u}/repos`.
@@ -294,9 +335,61 @@ impl GithubRepo {
         self
     }
 
+    /// The repo commits `path`, holding exactly `text` (ADR-015 D3: the
+    /// contents one GraphQL request reads). The file joins the file list, so
+    /// the paths the query is built from are the paths GitHub listed.
+    pub fn file(mut self, path: &str, text: &str) -> Self {
+        self.add_files(&[path]);
+        self.facts.file_contents.insert(
+            path.to_string(),
+            FileBlob {
+                text: text.to_string(),
+                ..FileBlob::default()
+            },
+        );
+        self
+    }
+
+    /// The repo commits `path`, and GitHub marks the answer CUT SHORT
+    /// (`isTruncated`) — over 100 KB, so the file counts as not read
+    /// (ADR-015 D3). `text` is what it would have held.
+    pub fn cut_file(mut self, path: &str, text: &str) -> Self {
+        self.add_files(&[path]);
+        self.facts.file_contents.insert(
+            path.to_string(),
+            FileBlob {
+                text: text.to_string(),
+                cut_short: true,
+                binary: false,
+            },
+        );
+        self
+    }
+
+    /// The repo commits `path`, and GitHub marks it BINARY (`isBinary`): no
+    /// text at all, so the file counts as not read (ADR-015 D3).
+    pub fn binary_file(mut self, path: &str) -> Self {
+        self.add_files(&[path]);
+        self.facts.file_contents.insert(
+            path.to_string(),
+            FileBlob {
+                text: String::new(),
+                cut_short: false,
+                binary: true,
+            },
+        );
+        self
+    }
+
     /// The repo topics its owner declared.
     pub fn topics(mut self, topics: &[&str]) -> Self {
         self.details.topics = topics.iter().map(|t| (*t).to_string()).collect();
+        self
+    }
+
+    /// The version tags the repo published, as `GET /tags` lists them.
+    pub fn tags(mut self, tags: &[&str]) -> Self {
+        self.facts.tags = tags.iter().map(|t| (*t).to_string()).collect();
         self
     }
 
@@ -693,6 +786,21 @@ struct GhState {
     user_token_requests: Mutex<Vec<(u64, String)>>,
     /// `GET /user` reads refused for want of a minted user token.
     refused_identity_reads: AtomicU64,
+    /// ADR-015 D3: how the one GraphQL read of a scan breaks, if it does.
+    graphql_trouble: Mutex<Option<GraphqlTrouble>>,
+    /// What GraphQL answers report left of ITS OWN hourly budget
+    /// (`x-ratelimit-remaining`), when a scenario pins it.
+    graphql_remaining: Mutex<Option<u64>>,
+    /// Repos (`owner/name` lowercase) GraphQL answers `isPrivate: true` for,
+    /// while the REST reads still say public: the repo was made private
+    /// between the two reads (ADR-015 D3, I-SCR-2).
+    graphql_private: Mutex<std::collections::BTreeSet<String>>,
+    /// The `query` text of every GraphQL request, in arrival order — so a
+    /// scenario can count the requests and read what was asked.
+    graphql_queries: Mutex<Vec<String>>,
+    /// The file paths each GraphQL request asked for, resolved out of the
+    /// query exactly as GitHub resolves them (variables included).
+    graphql_paths: Mutex<Vec<String>>,
 }
 
 impl GhState {
@@ -771,6 +879,14 @@ impl FakeGithubAccounts {
                             let delay = listing_delay(&st3, req.uri().path());
                             if let Some(ms) = delay {
                                 tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+                            }
+                            // ADR-015 D3: the ONE GraphQL read of a scan is a
+                            // POST, so it is answered before the read-only
+                            // REST routing below refuses every non-GET.
+                            if req.method() == hyper::Method::POST
+                                && req.uri().path() == GRAPHQL_PATH
+                            {
+                                return Ok::<_, Infallible>(graphql(&st3, req).await);
                             }
                             Ok::<_, Infallible>(route(&st3, req))
                         }
@@ -1280,6 +1396,41 @@ impl FakeGithubAccounts {
     }
 
     /// Every requested path, in order (`/users/{login}`, `/user/{id}`, …).
+    /// ADR-015 D3: how the GraphQL read breaks from now on (`None` = it is
+    /// answered normally).
+    pub fn set_graphql_trouble(&self, trouble: Option<GraphqlTrouble>) {
+        *self.state.graphql_trouble.lock().unwrap() = trouble;
+    }
+
+    /// What GraphQL answers report left of its OWN hourly budget. The REST
+    /// answers keep reporting theirs (ADR-015 D3).
+    pub fn set_graphql_remaining(&self, remaining: u64) {
+        *self.state.graphql_remaining.lock().unwrap() = Some(remaining);
+    }
+
+    /// GraphQL answers `isPrivate: true` for this repo, while the REST reads
+    /// still serve it as public (it was made private between the two reads).
+    pub fn make_private_in_graphql(&self, owner: &str, name: &str) {
+        self.state
+            .graphql_private
+            .lock()
+            .unwrap()
+            .insert(format!("{owner}/{name}").to_ascii_lowercase());
+    }
+
+    /// The `query` text of every GraphQL request the app made, in order.
+    pub fn graphql_queries(&self) -> Vec<String> {
+        self.state.graphql_queries.lock().unwrap().clone()
+    }
+
+    /// Every file path GitHub was asked to serve, resolved out of the queries
+    /// the way GitHub resolves them — so a scenario can see which files a scan
+    /// really asked for, whether they travelled as variables or as escaped
+    /// strings.
+    pub fn graphql_paths(&self) -> Vec<String> {
+        self.state.graphql_paths.lock().unwrap().clone()
+    }
+
     pub fn request_paths(&self) -> Vec<String> {
         self.requests().into_iter().map(|r| r.path).collect()
     }
@@ -1436,6 +1587,368 @@ impl Drop for FakeGithubAccounts {
 // =============================================================================
 // Routing (shapes mirror `fake_github.rs`)
 // =============================================================================
+
+/// Where GitHub answers GraphQL, beside the REST base (ADR-015 D3).
+pub const GRAPHQL_PATH: &str = "/graphql";
+
+/// The ONE GraphQL read of a scan (ADR-015 D3): the repo's `isPrivate` and the
+/// contents of the paths the query names, each under the alias the caller
+/// chose. Faithful to GitHub, in BOTH documented forms: a file is read as
+/// `object(expression: "<ref>:<path>")` on the repository or as
+/// `file(path: "<path>")` on a Commit, and is answered as a `Blob` with
+/// `text`, `isTruncated`, `isBinary` and `byteSize`. A path the repo does not
+/// hold is `null`. Paths may travel as escaped string literals or as
+/// variables, and the standard string escapes are decoded; an UNTERMINATED
+/// string is a parse error, which is exactly what a path joined raw produces.
+/// Without an `Authorization` header the answer is `401`: GraphQL needs a
+/// token (ADR-015 D3).
+async fn graphql(state: &GhState, req: HttpRequest) -> HttpResponse {
+    let seq = state.seq.fetch_add(1, Ordering::SeqCst) + 1;
+    state.requests.lock().unwrap().push(GithubRequest {
+        seq,
+        path: GRAPHQL_PATH.to_string(),
+    });
+    let authorization = header(&req, "authorization");
+    if let Some(auth) = authorization.as_deref() {
+        for prefix in ["token ", "Bearer ", "bearer "] {
+            if let Some(t) = auth.strip_prefix(prefix) {
+                state.seen_tokens.lock().unwrap().push(t.to_string());
+            }
+        }
+    }
+    let remaining = state
+        .graphql_remaining
+        .lock()
+        .unwrap()
+        .unwrap_or_else(|| state.remaining.load(Ordering::SeqCst));
+    let headers: Vec<(&str, String)> = vec![
+        ("x-ratelimit-limit", "5000".to_string()),
+        ("x-ratelimit-remaining", remaining.to_string()),
+        (
+            "x-ratelimit-reset",
+            (now_secs() + state.reset_in.load(Ordering::SeqCst)).to_string(),
+        ),
+    ];
+    // ADR-015 D3: GraphQL needs a token. GitHub answers 401 without one, and
+    // never serves contents anonymously.
+    if state.token_rejected.load(Ordering::SeqCst) || authorization.is_none() {
+        return json_with_headers(
+            401,
+            &serde_json::json!({"message": "Bad credentials"}),
+            &headers,
+        );
+    }
+    let body = crate::review_http::body_string(req).await;
+    let request: serde_json::Value = serde_json::from_str(&body).unwrap_or(serde_json::Value::Null);
+    let query = request
+        .get("query")
+        .and_then(|q| q.as_str())
+        .unwrap_or_default()
+        .to_string();
+    state.graphql_queries.lock().unwrap().push(query.clone());
+    let variables = request
+        .get("variables")
+        .cloned()
+        .unwrap_or(serde_json::json!({}));
+
+    match *state.graphql_trouble.lock().unwrap() {
+        Some(GraphqlTrouble::Unavailable) => {
+            return json_with_headers(
+                503,
+                &serde_json::json!({"message": "Service Unavailable"}),
+                &headers,
+            )
+        }
+        Some(GraphqlTrouble::RateLimited) => {
+            return json_with_headers(
+                403,
+                &serde_json::json!({"message": "API rate limit exceeded"}),
+                &[
+                    ("x-ratelimit-limit", "5000".to_string()),
+                    ("x-ratelimit-remaining", "0".to_string()),
+                    ("x-ratelimit-reset", (now_secs() + 3_600).to_string()),
+                ],
+            )
+        }
+        Some(GraphqlTrouble::Malformed) => {
+            return hyper::Response::builder()
+                .status(200)
+                .header("content-type", "text/html")
+                .body(http_body_util::Full::new(bytes::Bytes::from(
+                    "<html><body>Something went wrong</body></html>".to_string(),
+                )))
+                .expect("build malformed answer")
+        }
+        _ => {}
+    }
+
+    let asked = match parse_graphql(&query, &variables) {
+        Ok(asked) => asked,
+        Err(message) => {
+            return json_with_headers(
+                400,
+                &serde_json::json!({"errors": [{"message": message}]}),
+                &headers,
+            )
+        }
+    };
+    {
+        let mut seen = state.graphql_paths.lock().unwrap();
+        for (_, path) in &asked.files {
+            seen.push(path.clone());
+        }
+    }
+    let accounts = state.accounts.lock().unwrap();
+    let found = accounts
+        .get(&asked.owner.to_ascii_lowercase())
+        .and_then(|a| {
+            a.repos
+                .iter()
+                .find(|r| r.name.eq_ignore_ascii_case(&asked.name))
+                .map(|r| (a, r))
+        });
+    let Some((account, repo)) = found else {
+        return json_with_headers(
+            200,
+            &serde_json::json!({"data": {"repository": serde_json::Value::Null}}),
+            &headers,
+        );
+    };
+    let full_name = format!("{}/{}", account.login, repo.name).to_ascii_lowercase();
+    let private =
+        repo.details.private || state.graphql_private.lock().unwrap().contains(&full_name);
+    let listed = |path: &str| {
+        repo.facts
+            .files
+            .as_ref()
+            .is_some_and(|list| list.paths.iter().any(|held| held == path))
+    };
+    let partial = matches!(
+        *state.graphql_trouble.lock().unwrap(),
+        Some(GraphqlTrouble::PartialErrors)
+    );
+
+    let mut repository = serde_json::Map::new();
+    repository.insert("isPrivate".to_string(), serde_json::json!(private));
+    repository.insert(
+        "nameWithOwner".to_string(),
+        serde_json::json!(format!("{}/{}", account.login, repo.name)),
+    );
+    let mut errors: Vec<serde_json::Value> = Vec::new();
+    for (alias, path) in &asked.files {
+        if partial {
+            repository.insert(alias.clone(), serde_json::Value::Null);
+            errors.push(serde_json::json!({
+                "message": "Something went wrong while executing your query.",
+                "path": ["repository", alias],
+            }));
+            continue;
+        }
+        let blob = match repo.facts.file_contents.get(path) {
+            Some(blob) => Some(blob.clone()),
+            // Every path GitHub listed exists, so it answers for it: a file
+            // nobody gave contents to is simply empty.
+            None if listed(path) => Some(FileBlob::default()),
+            None => None,
+        };
+        let value = match blob {
+            None => serde_json::Value::Null,
+            // GitHub counts a binary file's bytes and serves no text.
+            Some(blob) if blob.binary => serde_json::json!({
+                "isBinary": true, "isTruncated": false,
+                "byteSize": 2_048, "text": serde_json::Value::Null,
+            }),
+            Some(blob) if blob.cut_short => serde_json::json!({
+                "isBinary": false, "isTruncated": true,
+                "byteSize": blob.text.len(), "text": serde_json::Value::Null,
+            }),
+            Some(blob) => serde_json::json!({
+                "isBinary": false, "isTruncated": false,
+                "byteSize": blob.text.len(), "text": blob.text,
+            }),
+        };
+        repository.insert(alias.clone(), value);
+    }
+    let mut answer = serde_json::Map::new();
+    answer.insert(
+        "data".to_string(),
+        serde_json::json!({ "repository": serde_json::Value::Object(repository) }),
+    );
+    if !errors.is_empty() {
+        answer.insert("errors".to_string(), serde_json::Value::Array(errors));
+    }
+    json_with_headers(200, &serde_json::Value::Object(answer), &headers)
+}
+
+/// What one GraphQL query asks for: the repo, and each file path under the
+/// alias the caller gave it.
+struct GraphqlAsk {
+    owner: String,
+    name: String,
+    files: Vec<(String, String)>,
+}
+
+/// One token of the subset of GraphQL this double reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Token {
+    Name(String),
+    Text(String),
+    Var(String),
+    Punct(char),
+}
+
+/// Split `query` into tokens. An UNTERMINATED string is a parse error, which
+/// is how a path joined into the query raw (instead of escaped or passed as a
+/// variable) shows up: its quote ends the literal early (ADR-015 D3).
+fn tokenize(query: &str) -> Result<Vec<Token>, String> {
+    let chars: Vec<char> = query.chars().collect();
+    let mut tokens = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c.is_whitespace() || c == ',' {
+            i += 1;
+        } else if c == '"' {
+            let mut text = String::new();
+            i += 1;
+            loop {
+                let Some(&c) = chars.get(i) else {
+                    return Err("Parse error: unterminated string in query".to_string());
+                };
+                match c {
+                    '"' => {
+                        i += 1;
+                        break;
+                    }
+                    '\\' => {
+                        let Some(&escaped) = chars.get(i + 1) else {
+                            return Err("Parse error: unterminated escape".to_string());
+                        };
+                        // The escapes GraphQL defines for a string.
+                        match escaped {
+                            'n' => text.push('\n'),
+                            't' => text.push('\t'),
+                            'r' => text.push('\r'),
+                            'b' => text.push('\u{8}'),
+                            'f' => text.push('\u{c}'),
+                            '"' | '\\' | '/' => text.push(escaped),
+                            'u' => {
+                                let hex: String =
+                                    chars.get(i + 2..i + 6).unwrap_or_default().iter().collect();
+                                let point = u32::from_str_radix(&hex, 16)
+                                    .map_err(|_| "Parse error: bad unicode escape".to_string())?;
+                                text.push(char::from_u32(point).unwrap_or('\u{fffd}'));
+                                i += 4;
+                            }
+                            _ => return Err("Parse error: unknown escape".to_string()),
+                        }
+                        i += 2;
+                    }
+                    '\n' => return Err("Parse error: newline inside string".to_string()),
+                    _ => {
+                        text.push(c);
+                        i += 1;
+                    }
+                }
+            }
+            tokens.push(Token::Text(text));
+        } else if c == '$' {
+            let mut name = String::new();
+            i += 1;
+            while let Some(&c) = chars.get(i) {
+                if c.is_alphanumeric() || c == '_' {
+                    name.push(c);
+                    i += 1;
+                } else {
+                    break;
+                }
+            }
+            tokens.push(Token::Var(name));
+        } else if c.is_alphanumeric() || c == '_' {
+            let mut name = String::new();
+            while let Some(&c) = chars.get(i) {
+                if c.is_alphanumeric() || c == '_' || c == '!' {
+                    name.push(c);
+                    i += 1;
+                } else {
+                    break;
+                }
+            }
+            tokens.push(Token::Name(name));
+        } else {
+            tokens.push(Token::Punct(c));
+            i += 1;
+        }
+    }
+    Ok(tokens)
+}
+
+/// Read the repo and the file paths out of a query, resolving variables.
+fn parse_graphql(query: &str, variables: &serde_json::Value) -> Result<GraphqlAsk, String> {
+    let tokens = tokenize(query)?;
+    let value_at = |index: usize| -> Option<String> {
+        match tokens.get(index)? {
+            Token::Text(text) => Some(text.clone()),
+            Token::Var(name) => variables
+                .get(name)
+                .and_then(|v| v.as_str())
+                .map(str::to_string),
+            _ => None,
+        }
+    };
+    // `repository(owner: …, name: …)`
+    let mut owner = None;
+    let mut name = None;
+    let mut files: Vec<(String, String)> = Vec::new();
+    for (i, token) in tokens.iter().enumerate() {
+        let Token::Name(word) = token else { continue };
+        let argument = |key: &str| -> Option<String> {
+            let mut j = i + 2;
+            while let Some(token) = tokens.get(j) {
+                match token {
+                    Token::Punct(')') => return None,
+                    Token::Name(k) if k == key && tokens.get(j + 1) == Some(&Token::Punct(':')) => {
+                        return value_at(j + 2)
+                    }
+                    _ => j += 1,
+                }
+            }
+            None
+        };
+        if word == "repository" && tokens.get(i + 1) == Some(&Token::Punct('(')) {
+            owner = owner.or_else(|| argument("owner"));
+            name = name.or_else(|| argument("name"));
+        }
+        // GitHub documents two ways to read a file: `object(expression:)` on
+        // the repository, and `file(path:)` on a Commit. Both are answered.
+        if word == "file" && tokens.get(i + 1) == Some(&Token::Punct('(')) {
+            let alias = match (tokens.get(i.wrapping_sub(2)), tokens.get(i.wrapping_sub(1))) {
+                (Some(Token::Name(alias)), Some(Token::Punct(':'))) if i >= 2 => alias.clone(),
+                _ => "file".to_string(),
+            };
+            if let Some(path) = argument("path") {
+                files.push((alias, path));
+            }
+        }
+        if word == "object" && tokens.get(i + 1) == Some(&Token::Punct('(')) {
+            let alias = match (tokens.get(i.wrapping_sub(2)), tokens.get(i.wrapping_sub(1))) {
+                (Some(Token::Name(alias)), Some(Token::Punct(':'))) if i >= 2 => alias.clone(),
+                _ => "object".to_string(),
+            };
+            let expression = argument("expression")
+                .ok_or_else(|| "Parse error: object without an expression".to_string())?;
+            let path = expression
+                .split_once(':')
+                .map(|(_, path)| path.to_string())
+                .unwrap_or(expression);
+            files.push((alias, path));
+        }
+    }
+    match (owner, name) {
+        (Some(owner), Some(name)) => Ok(GraphqlAsk { owner, name, files }),
+        _ => Err("Parse error: the query names no repository".to_string()),
+    }
+}
 
 fn route(state: &GhState, req: HttpRequest) -> HttpResponse {
     let path = req.uri().path().to_string();
