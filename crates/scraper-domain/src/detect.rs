@@ -54,7 +54,8 @@ pub const MEMORY_SAFE_LANGUAGES: [&str; 1] = ["rust"];
 /// (ADR-015 D2, Place): a lockfile in a nested example or benchmark pins that
 /// example, not the repo. `flake.lock` is deliberately absent — it can cover
 /// only the Nix shell.
-const ROOT_LOCKFILES: [&str; 15] = [
+const ROOT_LOCKFILES: [&str; 16] = [
+    "pixi.lock",
     "Cargo.lock",
     "package-lock.json",
     "pnpm-lock.yaml",
@@ -216,8 +217,9 @@ fn detect_memory_safety_language(facts: &RepoFacts) -> Option<Signal> {
 
 /// type-safety (ADR-015 D2): statically typed languages are 50% or more of
 /// the code, together. TypeScript counts only where the ROOT `tsconfig` was
-/// read and turns the compiler's strict checks on (I2) — and then the
-/// inference links that `tsconfig`, because it is the file that decided the
+/// read and turns the compiler's strict checks on — its own, or a base of this
+/// repo that it extends and this scan read (I2, I2b) — and then the inference
+/// links the file that SETS `strict`, because it is the file that decided the
 /// rule (ADR-015 D2, evidence links for content rules).
 fn detect_static_type_safety_language(facts: &RepoFacts) -> Option<Signal> {
     let strict_typescript = crate::content_rules::strict_typescript_config(facts);
@@ -231,7 +233,7 @@ fn detect_static_type_safety_language(facts: &RepoFacts) -> Option<Signal> {
         .iter()
         .any(|language| language.eq_ignore_ascii_case(TYPESCRIPT));
     let source_url = match strict_typescript.filter(|_| counted_typescript) {
-        Some(tsconfig) => repo_blob_url(facts, tsconfig),
+        Some(tsconfig) => repo_blob_url(facts, &tsconfig),
         None => facts.source_url.clone(),
     };
     Some(Signal {
@@ -527,7 +529,8 @@ mod tests {
     }
 
     /// ADR-015 D2, Place: a lockfile counts at the root only, and
-    /// `flake.lock` never — it can cover the Nix shell alone.
+    /// `flake.lock` never — it can cover the Nix shell alone. `pixi.lock`
+    /// pins the repo's own environment and counts (ADR-015 D2, I2b).
     #[test]
     fn a_lockfile_counts_at_the_root_only() {
         let root = facts_with(&[], &["Cargo.lock", "src/main.rs"]);
@@ -535,7 +538,13 @@ mod tests {
             value_of(&root, SignalKind::DependencyManifestPinned),
             Some("Cargo.lock committed (pinned dependencies)".to_string())
         );
+        let pixi = facts_with(&[], &["pixi.toml", "pixi.lock"]);
+        assert_eq!(
+            value_of(&pixi, SignalKind::DependencyManifestPinned),
+            Some("pixi.lock committed (pinned dependencies)".to_string())
+        );
         for refused in [
+            vec!["examples/demo/pixi.lock"],
             vec!["examples/demo/Cargo.lock"],
             vec!["flake.nix", "flake.lock"],
             vec!["tests/fixtures/package-lock.json"],

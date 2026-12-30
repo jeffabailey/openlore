@@ -31,7 +31,11 @@ const ROOT_TSCONFIG: &str = "tsconfig.json";
 ///
 /// Matched as whole words inside one command, so `cargo build && cargo test`
 /// runs tests while `cargo testimonial` does not.
-pub const TEST_COMMANDS: [&str; 40] = [
+///
+/// Maven is NOT here: its test phase runs under several goals and is turned
+/// off by a flag, so [`runs_the_maven_test_phase`] owns it alone (ADR-015 D2,
+/// I2b).
+pub const TEST_COMMANDS: [&str; 38] = [
     "cargo test",
     "cargo nextest",
     "cargo llvm-cov",
@@ -49,8 +53,6 @@ pub const TEST_COMMANDS: [&str; 40] = [
     "unittest",
     "tox",
     "nox",
-    "mvn test",
-    "mvn verify",
     "gradle test",
     "gradlew test",
     "gradle check",
@@ -139,8 +141,17 @@ const RELEASE_TOOL_COMMANDS: [&str; 4] = [
 ];
 
 /// The root documents a project states its versioning policy in, in the order
-/// a reader would look (ADR-015 D2).
-const PROMISE_STEMS: [&str; 3] = ["readme", "contributing", "changelog"];
+/// a reader would look (ADR-015 D2, I2b). A project that keeps the policy out
+/// of its README writes it where a releaser reads.
+const PROMISE_STEMS: [&str; 7] = [
+    "readme",
+    "contributing",
+    "changelog",
+    "versioning",
+    "releasing",
+    "release",
+    "releases",
+];
 
 /// Words that make a sentence about SemVer a DENIAL (ADR-015 D2: "a sentence
 /// that denies it does not count").
@@ -165,7 +176,32 @@ const SEMVER_MENTIONS: [&str; 2] = ["semantic versioning", "semver"];
 /// How a project SAYS the policy is its own (ADR-015 D2). A link, a badge or
 /// a package name names SemVer without promising anything, so the promise is
 /// a sentence that states the project keeps it (found in review, 2026-12-29).
-const POLICY_WORDS: [&str; 9] = [
+/// Words that make a sentence a REPORT, a PLAN or an OPTION rather than the
+/// policy the project keeps today: a policy document that says what people
+/// assume, or what a future major version will do, has not promised it
+/// (ADR-015 D2, found on the labelled corpus 2026-12-30).
+const HEDGES: [&str; 13] = [
+    "assume",
+    "assumes",
+    "assumed",
+    "assuming",
+    "will",
+    "would",
+    "should",
+    "may",
+    "might",
+    "propose",
+    "proposed",
+    "plan",
+    "plans",
+];
+
+/// The policy words whose BARE form is also an instruction (`follow semver`),
+/// which states nothing about this project when it opens the line.
+const BARE_POLICY_WORDS: [&str; 4] = ["follow", "adhere", "comply", "respect"];
+
+/// "Respects" says the same as "follows" (ADR-015 D2, I2b).
+const POLICY_WORDS: [&str; 12] = [
     "follows",
     "follow",
     "following",
@@ -175,6 +211,9 @@ const POLICY_WORDS: [&str; 9] = [
     "complies",
     "comply",
     "compliant",
+    "respects",
+    "respect",
+    "respecting",
 ];
 
 /// The environment variable that fixes a build's timestamps
@@ -257,13 +296,21 @@ pub fn detect_semantic_versioning(facts: &RepoFacts, read: &ReadWorkflows) -> Op
     })
 }
 
-/// The root `tsconfig` that earns TypeScript its place among the statically
-/// typed languages, when the repo commits one and its compiler is strict
-/// (ADR-015 D2, I2). `None` means TypeScript does not count — including when
-/// the file was never read, which is silence, not laxity.
-pub fn strict_typescript_config(facts: &RepoFacts) -> Option<&'static str> {
-    let text = facts.contents.text_at(ROOT_TSCONFIG)?;
-    tsconfig::is_strict(text).then_some(ROOT_TSCONFIG)
+/// The `tsconfig` that earns TypeScript its place among the statically typed
+/// languages, when the repo commits one and its compiler is strict (ADR-015
+/// D2, I2 + I2b). The path is the file that SETS `strict` — the root
+/// `tsconfig` itself, or the shared base it extends, which is the file a
+/// reader must open to check the rule.
+///
+/// `None` means TypeScript does not count — including when the file, or a base
+/// that could decide the setting, was never read: that is silence, not laxity.
+pub fn strict_typescript_config(facts: &RepoFacts) -> Option<String> {
+    match tsconfig::strictness(&facts.contents, ROOT_TSCONFIG) {
+        tsconfig::Strictness::On(path) => Some(path),
+        tsconfig::Strictness::Off | tsconfig::Strictness::Unset | tsconfig::Strictness::Unknown => {
+            None
+        }
+    }
 }
 
 /// The file that carries the repo's SemVer promise: a root document that says
@@ -308,16 +355,37 @@ fn promises_semantic_versioning(text: &str) -> bool {
 }
 
 /// Whether one lowercased sentence promises SemVer: it names the policy, says
-/// that the project keeps it, and does not deny it (ADR-015 D2). PURE.
+/// that the project keeps it NOW, and does not deny it (ADR-015 D2). PURE.
 fn is_a_promise(sentence: &str) -> bool {
     SEMVER_MENTIONS
         .iter()
         .any(|mention| sentence.contains(mention))
-        && (sentence
-            .split(|letter: char| !letter.is_ascii_alphanumeric())
-            .any(|word| POLICY_WORDS.contains(&word))
-            || uses_the_policy(sentence))
+        && (states_the_policy(sentence) || uses_the_policy(sentence))
         && !DENIALS.iter().any(|denial| sentence.contains(denial))
+        && !words_of(sentence).iter().any(|word| HEDGES.contains(word))
+}
+
+/// Whether a sentence STATES that the project keeps the policy (ADR-015 D2).
+/// PURE.
+///
+/// A bare `follow semver` opening a line is an INSTRUCTION or an option under
+/// discussion, not a statement about this project: a release policy that
+/// weighs "Follow semver. Bump major versions frequently" against other
+/// options promises nothing (found on the labelled corpus, 2026-12-30). An
+/// inflected form (`follows`, `adheres`) states something wherever it stands.
+fn states_the_policy(sentence: &str) -> bool {
+    words_of(sentence)
+        .iter()
+        .enumerate()
+        .any(|(at, word)| POLICY_WORDS.contains(word) && !(at == 0 && BARE_POLICY_WORDS.contains(word)))
+}
+
+/// The words of a sentence, as whole words.
+fn words_of(sentence: &str) -> Vec<&str> {
+    sentence
+        .split(|letter: char| !letter.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect()
 }
 
 /// Whether a sentence says the project USES the policy. "Use" is an everyday
@@ -480,11 +548,69 @@ impl<'a> ReadWorkflows<'a> {
 }
 
 /// Package runners and build tools that run a repo's OWN named script or
-/// target (ADR-015 D2). What they run is the name that follows them, so
-/// `pnpm test:ci`, `npm run test-ci` and `make test-e2e` run tests while
-/// `npm run validate` and `make ci` may run anything and stay silent.
-const SCRIPT_RUNNERS: [&str; 10] = [
-    "npm", "pnpm", "yarn", "bun", "deno", "turbo", "nx", "make", "gradle", "gradlew",
+/// target (ADR-015 D2, I2b). What they run is the name that follows them, so
+/// `pnpm test:ci`, `npm run test-ci`, `nub run test` and `make test-e2e` run
+/// tests while `npm run validate` and `make ci` may run anything and stay
+/// silent.
+const SCRIPT_RUNNERS: [&str; 17] = [
+    "npm", "pnpm", "yarn", "bun", "deno", "turbo", "nx", "make", "gradle", "gradlew", "just",
+    "task", "mise", "nub", "composer", "hatch", "pdm",
+];
+
+/// Maven, and the wrapper a repo commits beside it (ADR-015 D2, I2b).
+const MAVEN: [&str; 2] = ["mvn", "mvnw"];
+
+/// Maven goals that RUN the tests: `test` and `verify` run the test phase,
+/// and `package`, `install` and `deploy` each run every phase before them,
+/// `test` among them (ADR-015 D2, I2b).
+const MAVEN_TEST_GOALS: [&str; 5] = ["test", "verify", "package", "install", "deploy"];
+
+/// How a build is told to SKIP its tests (ADR-015 D2, I2b). A command that
+/// carries one of these runs the build without the suite, so it proves no
+/// continuous integration at all.
+const SKIP_FLAGS: [&str; 2] = ["-dskiptests", "-dmaven.test.skip"];
+
+/// Long options that take their value as the NEXT word (`uv run --with
+/// pytest …`). That value is an argument of the WRAPPER, never the program it
+/// starts: `uv run --with pytest python app.py` runs `python`, and a rule that
+/// read `pytest` there would claim a test run nobody started (ADR-015 D2,
+/// I2b). Any other `--flag` carries its own value or none, so the word after
+/// it may well be the program.
+const VALUE_OPTIONS: [&str; 11] = [
+    "--with",
+    "--group",
+    "--only-group",
+    "--no-group",
+    "--extra",
+    "--python",
+    "--directory",
+    "--project",
+    "--package",
+    "--env-file",
+    "--index",
+];
+
+/// File extensions a repo's own script is committed with, for a script run
+/// without a path (`python runtests.py`).
+const SCRIPT_EXTENSIONS: [&str; 7] = ["sh", "bash", "zsh", "py", "rb", "pl", "ps1"];
+
+/// WHOLE names of a repo's own script that say the script runs the tests
+/// (ADR-015 D2, I2b). A closed, short list matched against the whole stem,
+/// never "contains test": `multissltests.py` tests SSL versions of something,
+/// `test-container.rb` builds one, `setup-tests.sh` and `install_test_deps.sh`
+/// PREPARE a run, and `test-cov.sh` may measure anything — none of them says,
+/// by its name alone, that running it runs the suite.
+const TEST_SCRIPT_NAMES: [&str; 10] = [
+    "test",
+    "tests",
+    "runtest",
+    "runtests",
+    "run-test",
+    "run-tests",
+    "run_test",
+    "run_tests",
+    "test-all",
+    "test_all",
 ];
 
 /// Words that make a target PREPARE a test run rather than run it: `make
@@ -502,11 +628,73 @@ fn names_a_test_task(word: &str) -> bool {
             .any(|preparation| word.contains(preparation))
 }
 
-/// Whether a command runs one of the known test commands, or a runner's own
-/// test script or target.
+/// Whether a command runs one of the known test commands, a runner's own test
+/// target, Maven's test phase, or a script of the repo whose whole name says
+/// it runs the tests (ADR-015 D2, I2b).
+///
+/// A build told to SKIP its tests runs none of them, whatever else it names.
 fn runs_a_test(command: &str) -> bool {
+    if skips_the_tests(command) {
+        return false;
+    }
     let words = program_words(command);
-    runs_one_of(&words, &TEST_COMMANDS) || runs_a_test_task(command)
+    runs_one_of(&words, &TEST_COMMANDS)
+        || runs_a_test_task(command)
+        || runs_the_maven_test_phase(command)
+        || runs_a_test_script(command)
+}
+
+/// Whether a command tells the build to skip its tests (ADR-015 D2, I2b):
+/// Maven's `-DskipTests` or `-Dmaven.test.skip`, or Gradle's `-x test`. PURE.
+fn skips_the_tests(command: &str) -> bool {
+    let words = program_words(command);
+    words.iter().enumerate().any(|(at, word)| {
+        SKIP_FLAGS.iter().any(|flag| word.starts_with(flag))
+            || (word == "-x" && words.get(at + 1).is_some_and(|next| names_a_test_task(next)))
+    })
+}
+
+/// Whether `command` runs Maven on a goal that RUNS the test phase (ADR-015
+/// D2, I2b). PURE.
+fn runs_the_maven_test_phase(command: &str) -> bool {
+    let words = program_words(command);
+    let Some(at) = program_at(&words) else {
+        return false;
+    };
+    MAVEN.contains(&words[at].as_str())
+        && words[at + 1..]
+            .iter()
+            .any(|goal| MAVEN_TEST_GOALS.contains(&goal.as_str()))
+}
+
+/// Whether `command` runs a script OF THIS REPO whose whole name says it runs
+/// the tests (ADR-015 D2, I2b). PURE.
+///
+/// The script must be the PROGRAM the command starts: `shellcheck
+/// scripts/test.sh` and `chmod +x scripts/test.sh` read and change the script,
+/// they do not run it. And it must be a file of the repo — written with a path
+/// (`./runtest`, `scripts/test.sh`) or with a script's extension (`python
+/// runtests.py`) — so the shell's own `test` builtin, which compares two
+/// strings, is not a suite.
+fn runs_a_test_script(command: &str) -> bool {
+    let words = program_words(command);
+    let Some(at) = program_at(&words) else {
+        return false;
+    };
+    let written = command.split_whitespace().nth(at).unwrap_or_default();
+    let name = &words[at];
+    let (stem, extension) = name
+        .rsplit_once('.')
+        .map_or((name.as_str(), ""), |(stem, extension)| (stem, extension));
+    TEST_SCRIPT_NAMES.contains(&stem)
+        && (written.contains('/') || SCRIPT_EXTENSIONS.contains(&extension))
+}
+
+/// Where the program a command starts stands among its words: the first word
+/// that is not a wrapper, an assignment, a flag or a long option's value.
+/// PURE.
+fn program_at(words: &[String]) -> Option<usize> {
+    (0..words.len()).find(|at| !stands_before_a_program(&words[..=*at]))
 }
 
 /// Whether `command` is a known runner running a task that names tests
@@ -515,11 +703,8 @@ fn runs_a_test(command: &str) -> bool {
 /// Gradle's `build` counts too, and only Gradle's: its `build` task depends on
 /// `check`, which runs the test tasks. Nobody else's `build` does.
 fn runs_a_test_task(command: &str) -> bool {
-    let words: Vec<String> = command
-        .split_whitespace()
-        .map(|word| base_name(word).to_lowercase())
-        .collect();
-    let Some(program) = (0..words.len()).find(|at| !stands_before_a_program(&words[..=*at])) else {
+    let words = program_words(command);
+    let Some(program) = program_at(&words) else {
         return false;
     };
     let runner = words[program].as_str();
@@ -583,7 +768,9 @@ fn runs_one_of(words: &[String], phrases: &[&str]) -> bool {
             return false;
         }
         (0..=words.len() - wanted.len()).any(|at| {
-            words[at..at + wanted.len()] == wanted[..] && stands_before_a_program(&words[..at])
+            words[at..at + wanted.len()] == wanted[..]
+                && stands_before_a_program(&words[..at])
+                && !is_a_value_of_an_option(words, at)
         })
     })
 }
@@ -592,13 +779,19 @@ fn runs_one_of(words: &[String], phrases: &[&str]) -> bool {
 /// it runs: a wrapper, an assignment, a flag, or the VALUE a long option takes
 /// (`uv run --group dev tox run`).
 fn stands_before_a_program(before: &[String]) -> bool {
-    before.iter().enumerate().all(|(at, word)| {
-        is_a_wrapper(word)
-            || at
-                .checked_sub(1)
-                .and_then(|previous| before.get(previous))
-                .is_some_and(|previous| previous.starts_with("--"))
-    })
+    before
+        .iter()
+        .enumerate()
+        .all(|(at, word)| is_a_wrapper(word) || is_a_value_of_an_option(before, at))
+}
+
+/// Whether the word at `at` is the VALUE a long option before it takes, and so
+/// an argument rather than the program the command starts (ADR-015 D2, I2b).
+/// PURE.
+fn is_a_value_of_an_option(words: &[String], at: usize) -> bool {
+    at.checked_sub(1)
+        .and_then(|previous| words.get(previous))
+        .is_some_and(|previous| VALUE_OPTIONS.contains(&previous.as_str()))
 }
 
 /// A word without the path it was written with.
@@ -950,6 +1143,45 @@ mod tests {
             .is_some_and(|signal| signal.source_url.ends_with("/.changeset/config.json")));
     }
 
+    /// ADR-015 D2 I2b: the promise may stand in the document a releaser
+    /// reads, and "respects" says what "follows" says. A heading that merely
+    /// NAMES the policy promises nothing, and neither does a document that
+    /// reports what people assume or what a later version will do.
+    #[test]
+    fn a_release_document_may_carry_the_promise() {
+        let three = ["v1.0.0", "v1.1.0", "v1.2.0"];
+        for named in ["VERSIONING.md", "RELEASING.md", "RELEASE.md", "RELEASES"] {
+            let facts = facts_with(
+                &[(named, "# Versioning\n\nThis project respects Semantic Versioning.\n")],
+                &three,
+            );
+            let signal = detect_semantic_versioning_for(&facts)
+                .unwrap_or_else(|| panic!("{named} states the policy"));
+            assert!(
+                signal.source_url.ends_with(&format!("/{named}")),
+                "the evidence names {named}, not {}",
+                signal.source_url
+            );
+        }
+        for silent in [
+            // A heading alone names the policy and states nothing.
+            "# Semantic Versioning\n",
+            "## Versioning\n\nReleases are dated.\n",
+            // What people ASSUME, what a later version WILL do, and an option
+            // a policy weighs are not the policy this project keeps.
+            "Many folks assume that the CLI follows semantic versioning.\n",
+            "At a future major version, the library will follow semantic versioning.\n",
+            "- Follow semver. Bump major versions frequently.\n",
+            "The CLI should follow semver one day.\n",
+        ] {
+            assert_eq!(
+                detect_semantic_versioning_for(&facts_with(&[("VERSIONING.md", silent)], &three)),
+                None,
+                "{silent:?}"
+            );
+        }
+    }
+
     /// ADR-015 D2: the promise is read in the sentence it stands in.
     #[test]
     fn a_sentence_that_denies_semver_is_not_a_promise() {
@@ -1042,6 +1274,135 @@ mod tests {
         }
     }
 
+    /// ADR-015 D2 I2b: the root `tsconfig` may inherit `strict` from a shared
+    /// base of the same repo that this scan READ, and the evidence names the
+    /// file that SETS it. A base nobody read decides nothing.
+    #[test]
+    fn typescript_counts_on_a_strict_base_the_root_extends() {
+        let extends = "{\n  \"extends\": \"./.configs/tsconfig.base.json\"\n}\n";
+        let strict = "{\n  \"compilerOptions\": {\n    \"strict\": true\n  }\n}\n";
+        assert_eq!(
+            strict_typescript_config(&facts_with(
+                &[
+                    ("tsconfig.json", extends),
+                    (".configs/tsconfig.base.json", strict),
+                ],
+                &[]
+            )),
+            Some(".configs/tsconfig.base.json".to_string()),
+            "the link opens the file that sets strict"
+        );
+        // A base that was not read, and a base from a package, each leave the
+        // setting undecided — which is silence (ADR-015 D2, Silence).
+        for unread in [
+            extends,
+            "{\n  \"extends\": \"@tsconfig/strictest/tsconfig.json\"\n}\n",
+        ] {
+            assert_eq!(
+                strict_typescript_config(&facts_with(&[("tsconfig.json", unread)], &[])),
+                None,
+                "{unread}"
+            );
+        }
+        // The root's OWN setting is nearer than the base's.
+        assert_eq!(
+            strict_typescript_config(&facts_with(
+                &[
+                    (
+                        "tsconfig.json",
+                        "{\"extends\": \"./tsconfig.base.json\", \
+                         \"compilerOptions\": {\"strict\": false}}"
+                    ),
+                    ("tsconfig.base.json", strict),
+                ],
+                &[]
+            )),
+            None
+        );
+    }
+
+    /// ADR-015 D2 I2b: more task runners run a repo's own test task, and
+    /// Maven's `package`, `install` and `deploy` run the test phase — unless
+    /// the command tells the build to skip the tests.
+    #[test]
+    fn more_runners_and_mavens_phases_run_the_tests_unless_they_are_skipped() {
+        for runs_tests in [
+            "nub run test",
+            "just test",
+            "task test",
+            "mise run test",
+            "composer test",
+            "hatch run test",
+            "pdm run test",
+            "mvn test",
+            "mvn verify",
+            "mvn -B package",
+            "mvn install",
+            "./mvnw deploy",
+        ] {
+            assert!(runs_a_test(runs_tests), "{runs_tests}");
+        }
+        for runs_no_tests in [
+            // A build told to skip its tests runs none of them.
+            "mvn -DskipTests package",
+            "mvn package -DskipTests=true",
+            "mvn install -Dmaven.test.skip=true",
+            "./gradlew build -x test",
+            "./gradlew -x test check",
+            // A goal that runs no test phase, and a task that names no tests.
+            "mvn clean",
+            "mvn -B compile",
+            "just build",
+            "task lint",
+            "composer install",
+        ] {
+            assert!(!runs_a_test(runs_no_tests), "{runs_no_tests}");
+        }
+    }
+
+    /// ADR-015 D2 I2b: a repo's OWN script runs the tests when its WHOLE name
+    /// says so, and only when the command really starts it. A name that merely
+    /// holds "test" says nothing: a closed list, never "contains test".
+    #[test]
+    fn a_repos_own_script_runs_the_tests_when_its_whole_name_says_so() {
+        for runs_tests in [
+            "./runtest --verbose",
+            "scripts/test.sh",
+            "python runtests.py",
+            "./run-tests.sh",
+            "ci/test.sh --all",
+            "python3 tests.py",
+        ] {
+            assert!(runs_a_test(runs_tests), "{runs_tests}");
+        }
+        for runs_no_suite in [
+            // The shell's own `test` compares two strings.
+            "test -f Cargo.toml",
+            "test",
+            // A name that holds "test" but does not SAY the suite.
+            "python multissltests.py",
+            "./test-container.rb",
+            "./setup-tests.sh",
+            "./install_test_deps.sh",
+            "uv run --no-sync bash scripts/test-cov.sh",
+            // The script is an ARGUMENT of another program, not what runs.
+            "shellcheck scripts/test.sh",
+            "chmod +x scripts/test.sh",
+            "cat scripts/test.sh",
+            "cp scripts/test.sh /tmp",
+            // A long option's value is an argument of the wrapper, and the
+            // program after it is what really runs.
+            "uv run --with pytest python app.py",
+            "uv run --group test python app.py",
+        ] {
+            assert!(!runs_a_test(runs_no_suite), "{runs_no_suite}");
+        }
+        // The option values a wrapper takes still do not hide a test run
+        // behind them.
+        assert!(runs_a_test("uv run --no-sync pytest"));
+        assert!(runs_a_test("uv run --locked --group dev tox run"));
+    }
+
     /// ADR-015 D2: TypeScript counts only with a strict ROOT tsconfig, and
     /// never from a package's own.
     #[test]
@@ -1049,7 +1410,7 @@ mod tests {
         let strict = "{\n  \"compilerOptions\": {\n    \"strict\": true\n  }\n}\n";
         assert_eq!(
             strict_typescript_config(&facts_with(&[("tsconfig.json", strict)], &[])),
-            Some("tsconfig.json")
+            Some("tsconfig.json".to_string())
         );
         assert_eq!(
             strict_typescript_config(&facts_with(&[("packages/web/tsconfig.json", strict)], &[])),
@@ -1116,7 +1477,6 @@ mod laws {
         fn no_text_a_repo_can_commit_makes_a_parser_panic(text in ".{0,512}") {
             let _ = crate::workflow::Workflow::parse(&text);
             let _ = crate::shell_run::commands_of(&text);
-            let _ = crate::tsconfig::is_strict(&text);
             let _ = crate::tsconfig::without_comments(&text);
             let _ = crate::version_tag::is_released_version(&text);
             let _ = crate::version_tag::releases_are_versioned(std::slice::from_ref(&text));
