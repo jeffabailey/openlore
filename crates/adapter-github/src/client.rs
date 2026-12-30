@@ -308,28 +308,55 @@ pub const MAX_TOTAL_BYTES: u64 = 1_000_000;
 /// Where GitHub Actions keeps a repo's workflows.
 const WORKFLOW_FOLDER: &str = ".github/workflows/";
 
-/// The root files a content rule reads (ADR-015 D3), beside the workflows: the
-/// manifests, the documents that may carry a SemVer promise, and a release
-/// tool's own configuration.
-const WANTED_ROOT_FILES: [&str; 17] = [
+/// The root manifests a content rule reads (ADR-015 D3), matched by name
+/// whatever the letter case: a repo may commit `cargo.toml` as readily as
+/// `Cargo.toml`, and the compiler settings decide a rule either way.
+const WANTED_MANIFESTS: [&str; 4] = [
     "tsconfig.json",
     "package.json",
-    "Cargo.toml",
+    "cargo.toml",
     "pyproject.toml",
-    "README.md",
-    "README",
-    "README.rst",
-    "CONTRIBUTING.md",
-    "CONTRIBUTING",
-    "ARCHITECTURE.md",
-    "CHANGELOG.md",
-    "CHANGELOG",
+];
+
+/// The root documents that may carry a project's SemVer promise (ADR-015 D2),
+/// matched by STEM: these names are written in every case, and with any of the
+/// extensions below or none at all.
+const WANTED_DOCUMENT_STEMS: [&str; 4] = ["readme", "contributing", "architecture", "changelog"];
+
+/// The extensions a root document is written with. The empty one is a file
+/// with no extension at all (`README`).
+const DOCUMENT_EXTENSIONS: [&str; 6] = ["", "md", "markdown", "rst", "adoc", "txt"];
+
+/// A release tool's own configuration: committing it is how a repo says the
+/// tool releases it (ADR-015 D2). Matched by path, whatever the letter case.
+const WANTED_RELEASE_CONFIGS: [&str; 5] = [
     ".changeset/config.json",
     "release-please-config.json",
     ".release-please-manifest.json",
     ".releaserc",
     ".releaserc.json",
 ];
+
+/// Whether a path is a root file a content rule reads, by the name it was
+/// committed with (ADR-015 D3). PURE.
+fn is_a_wanted_root_file(path: &str) -> bool {
+    let lowercase = path.to_lowercase();
+    if WANTED_RELEASE_CONFIGS.contains(&lowercase.as_str()) {
+        return true;
+    }
+    if path.contains('/') {
+        return false;
+    }
+    if WANTED_MANIFESTS.contains(&lowercase.as_str()) {
+        return true;
+    }
+    let (stem, extension) = lowercase
+        .split_once('.')
+        .map_or((lowercase.as_str(), ""), |(stem, extension)| {
+            (stem, extension)
+        });
+    WANTED_DOCUMENT_STEMS.contains(&stem) && DOCUMENT_EXTENSIONS.contains(&extension)
+}
 
 /// Choose the files to read from the file list GitHub already served
 /// (ADR-015 D3). PURE + total.
@@ -342,7 +369,9 @@ pub fn wanted_paths(tree_paths: &[String]) -> WantedFiles {
         .iter()
         .map(String::as_str)
         .filter(|path| {
-            path.starts_with(WORKFLOW_FOLDER) && (path.ends_with(".yml") || path.ends_with(".yaml"))
+            let lowercase = path.to_lowercase();
+            lowercase.starts_with(WORKFLOW_FOLDER)
+                && (lowercase.ends_with(".yml") || lowercase.ends_with(".yaml"))
         })
         .collect();
     workflows.sort_unstable();
@@ -353,9 +382,11 @@ pub fn wanted_paths(tree_paths: &[String]) -> WantedFiles {
         .take(MAX_WORKFLOWS_READ)
         .map(str::to_string)
         .collect();
-    for wanted in WANTED_ROOT_FILES {
-        if tree_paths.iter().any(|path| path == wanted) {
-            asked.push(wanted.to_string());
+    // Asked for exactly as the tree listed them, so the query names the file
+    // the repo really committed.
+    for path in tree_paths {
+        if is_a_wanted_root_file(path) && !asked.contains(path) {
+            asked.push(path.clone());
         }
     }
     WantedFiles { asked, skipped }
@@ -1825,6 +1856,52 @@ mod tests {
     }
 
     /// ADR-015 D3: only a whole file list WITH counted languages is complete.
+    /// ADR-015 D3: the root files a content rule reads are found by the name
+    /// the repo committed — whatever its letter case, and with the extensions
+    /// a document is written with, or none at all.
+    #[test]
+    fn the_root_files_are_found_whatever_case_and_extension_they_carry() {
+        let listed: Vec<String> = [
+            ".github/workflows/ci.yml",
+            ".github/workflows/Release.YAML",
+            "readme.rst",
+            "CONTRIBUTING",
+            "Changelog.txt",
+            "ARCHITECTURE.adoc",
+            "cargo.toml",
+            "tsconfig.json",
+            ".changeset/config.json",
+            // Not root files a rule reads.
+            "docs/README.md",
+            "README.png",
+            "src/main.rs",
+            "architecture.drawio",
+        ]
+        .map(String::from)
+        .to_vec();
+
+        let wanted = wanted_paths(&listed);
+
+        assert_eq!(
+            wanted.asked,
+            vec![
+                ".github/workflows/Release.YAML".to_string(),
+                ".github/workflows/ci.yml".to_string(),
+                "readme.rst".to_string(),
+                "CONTRIBUTING".to_string(),
+                "Changelog.txt".to_string(),
+                "ARCHITECTURE.adoc".to_string(),
+                "cargo.toml".to_string(),
+                "tsconfig.json".to_string(),
+                ".changeset/config.json".to_string(),
+            ],
+            "the workflows come first, in the path order the count limit is \
+             applied in, then every root file in the order GitHub listed it, \
+             each asked for exactly as it was committed"
+        );
+        assert_eq!(wanted.skipped, 0);
+    }
+
     #[test]
     fn a_harvest_is_complete_only_when_files_and_languages_were_both_read() {
         for (tree_truncated, languages_counted, expected) in [
