@@ -272,19 +272,6 @@ pub fn parse_languages(body: &serde_json::Value) -> Vec<(String, u64)> {
     pairs
 }
 
-/// Parse `contributing` and `security` public URLs from
-/// `GET /repos/{o}/{r}/community/profile` (ADR-093). PURE.
-pub fn parse_community_profile(body: &serde_json::Value) -> (Option<String>, Option<String>) {
-    let files = body.get("files");
-    let contributing = files
-        .and_then(|f| f.get("contributing"))
-        .and_then(|c| text(c, "html_url"));
-    let security = files
-        .and_then(|f| f.get("security"))
-        .and_then(|s| text(s, "html_url"));
-    (contributing, security)
-}
-
 /// Maximum public organizations decoded from `GET /users/{login}/orgs` (ADR-093).
 pub const PUBLIC_ORGS_LIMIT: usize = 30;
 
@@ -363,30 +350,6 @@ pub fn readme_html_url(body: &serde_json::Value, owner: &str, repo: &str) -> Str
         .and_then(serde_json::Value::as_str)
         .map(str::to_string)
         .unwrap_or_else(|| format!("https://github.com/{owner}/{repo}/blob/HEAD/README.md"))
-}
-
-/// Parse a `GET /repos/{owner}/{repo}/tags` 200 body — a JSON array of
-/// `{"name": <tag>}` objects — into the list of tag names (RGSD-3). PURE — a
-/// value-in / value-out reshape of the already-fetched JSON (the network I/O
-/// lives in `lib.rs`), mirroring [`parse_repo_facts`] / [`auth_report_of`].
-///
-/// Reads each array entry's `name` string; entries without a string `name` are
-/// dropped (a malformed entry simply yields no tag). A body that is not an
-/// array (an untagged repo the API serves as `[]`, or any other shape) yields
-/// an empty list — the repo publishes no tags, never an error.
-pub fn parse_tag_names(body: &serde_json::Value) -> Vec<String> {
-    let Some(entries) = body.as_array() else {
-        return Vec::new();
-    };
-    entries
-        .iter()
-        .filter_map(|entry| {
-            entry
-                .get("name")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_string)
-        })
-        .collect()
 }
 
 /// Reconstruct a public repo URL from the response body's `target` object when
@@ -1565,21 +1528,6 @@ mod tests {
         assert_eq!(
             langs,
             vec![("TypeScript".to_string(), 400), ("Rust".to_string(), 100)]
-        );
-
-        let (contrib, sec) = parse_community_profile(&serde_json::json!({
-            "files": {
-                "contributing": {"html_url": "https://github.com/o/r/blob/main/CONTRIBUTING.md"},
-                "security": {"html_url": "https://github.com/o/r/blob/main/SECURITY.md"}
-            }
-        }));
-        assert_eq!(
-            contrib.as_deref(),
-            Some("https://github.com/o/r/blob/main/CONTRIBUTING.md")
-        );
-        assert_eq!(
-            sec.as_deref(),
-            Some("https://github.com/o/r/blob/main/SECURITY.md")
         );
 
         let orgs = parse_person_orgs(&serde_json::json!([
