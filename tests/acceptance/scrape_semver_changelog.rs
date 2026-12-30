@@ -79,7 +79,7 @@ const SEMANTIC_VERSIONING_OBJECT: &str = "org.openlore.philosophy.semantic-versi
 ///
 /// @rgsd-3 @real-io @driving_port @happy
 #[test]
-fn scrape_repo_with_semver_tags_and_a_changelog_derives_the_semantic_versioning_candidate() {
+fn scrape_repo_with_semver_tags_and_a_changelog_proposes_no_semantic_versioning_candidate() {
     // GIVEN an initialized env + a public repo whose `/tags` list a semver tag
     // (`v1.2.3`) AND whose `contents/CHANGELOG.md` probe returns 200 (a
     // committed CHANGELOG), NO synthetic `signals[]`, NO `language`, NO
@@ -107,30 +107,18 @@ fn scrape_repo_with_semver_tags_and_a_changelog_derives_the_semantic_versioning_
 
     let stdout = &outcome.stdout;
 
-    // ... AND the derived candidate list proposes the semantic-versioning
-    // philosophy (design §5): detection lists `/tags`, recognizes a semver tag,
-    // probes `contents/CHANGELOG.md`, fires the `SemverAndChangelog` signal on
-    // the CONJUNCTION, and the mapping derives this object.
+    // ... AND NO semantic-versioning candidate is proposed (MIGRATED,
+    // ADR-015 D2): `v3.12.1` tags do not promise compatibility, and the old
+    // rule was wrong for Kotlin, Ruff and Cosign, which publish other
+    // policies. In I1 only a declared topic shows it; I2 reads three or more
+    // version tags together with what the repo says about SemVer.
     assert!(
-        stdout.contains(SEMANTIC_VERSIONING_OBJECT),
-        "a repo that follows semver in its tags AND commits a CHANGELOG must \
-         derive the semantic-versioning candidate ({SEMANTIC_VERSIONING_OBJECT}) \
-         from its `/tags` + `contents/CHANGELOG.md` evidence (RGSD-3 design §5); \
-         \n--- stdout ---\n{stdout}\n--- stderr ---\n{}",
-        outcome.stderr
-    );
-
-    // ... AND the proposal names its source — the CHANGELOG the harvest read
-    // (design §3: the emitted signal is honest about what was measured). The
-    // CHANGELOG source_url (the file html_url) surfaces so the user can audit
-    // WHY the candidate was proposed (auditability, KPI-SCR-3). We pin only
-    // that the `CHANGELOG` token surfaces, not the exact source-signal copy
-    // (DELIVER owns the wording).
-    assert!(
-        stdout.contains("CHANGELOG"),
-        "the semantic-versioning proposal must name its source — the committed \
-         \"CHANGELOG\" — so the user can audit why it was derived (design §3, \
-         KPI-SCR-3); \n--- stdout ---\n{stdout}\n--- stderr ---\n{}",
+        !stdout.contains(SEMANTIC_VERSIONING_OBJECT),
+        "WHAT: version tags and a CHANGELOG were read as semantic versioning.\n\
+         WHY: tags do not promise compatibility (ADR-015 §1, D2); in I1 only a \
+         declared topic shows it.\n\
+         HOW: refuse this evidence for that philosophy (ADR-015 D2).\n\
+         --- stdout ---\n{stdout}\n--- stderr ---\n{}",
         outcome.stderr
     );
 }

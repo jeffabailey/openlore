@@ -1,0 +1,134 @@
+{
+ "full_name": "nilbuild/developer-roadmap",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "master",
+ "language": "TypeScript",
+ "languages": {
+  "TypeScript": 21348,
+  "JavaScript": 57
+ },
+ "topics": [
+  "angular-roadmap",
+  "backend-roadmap",
+  "blockchain-roadmap",
+  "computer-science",
+  "dba-roadmap",
+  "developer-roadmap",
+  "devops-roadmap",
+  "frontend-roadmap",
+  "go-roadmap",
+  "java-roadmap",
+  "javascript-roadmap",
+  "nodejs-roadmap",
+  "python-roadmap",
+  "qa-roadmap",
+  "react-roadmap",
+  "roadmap",
+  "software-architect-roadmap",
+  "vue-roadmap"
+ ],
+ "tags": [
+  "4.0",
+  "3.0",
+  "2.0",
+  "1.0"
+ ],
+ "readme_bytes": 10101,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 11698,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "roadmaps",
+  "scripts"
+ ],
+ "tree_paths": [
+  ".github",
+  ".github/FUNDING.yml",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/01-suggest-changes.yml",
+  ".github/ISSUE_TEMPLATE/02-bug-report.yml",
+  ".github/ISSUE_TEMPLATE/03-feature-suggestion.yml",
+  ".github/ISSUE_TEMPLATE/04-roadmap-contribution.yml",
+  ".github/ISSUE_TEMPLATE/05-something-else.yml",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/workflows",
+  ".github/workflows/cleanup-orphaned-content.yml",
+  ".github/workflows/close-feedback-pr.yml",
+  ".github/workflows/label-issue.yml",
+  ".github/workflows/sync-content-to-repo.yml",
+  ".github/workflows/sync-repo-to-database.yml",
+  ".gitignore",
+  ".prettierrc.cjs",
+  "code_of_conduct.md",
+  "contributing.md",
+  "license",
+  "package.json",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "readme.md",
+  "roadmaps",
+  "roadmaps/ai-red-teaming/content/threat-modeling@RDOaTBWP3aIJPUp_kcafm.md",
+  "roadmaps/devops/content/cloudformation@TgBb4aL_9UkyU36CN4qvS.md",
+  "roadmaps/devsecops/content/threat-modeling-workflows@qfhpMprVX562UuktYN9BZ.md",
+  "roadmaps/devsecops/content/threat-modeling@XA7JUF00B1locP0xY3T95.md",
+  "roadmaps/php/content/phpstan@12k71gNfwAcT9K5aLWgbZ.md",
+  "scripts",
+  "tsconfig.json"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "TypeScript is 99.7% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "unclear",
+   "why": "tsconfig.json has strict true, but the repo is 11,467 Markdown files and 8 scripts"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "pnpm-lock.yaml at the root"
+  },
+  "semantic-versioning": {
+   "verdict": "wrong",
+   "why": "Tags 1.0 to 4.0 are content editions"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "cloudformation@*.md is a learning topic"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "threat-modeling pages are learning topics"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "Learning content only"
+  },
+  "continuous-integration": {
+   "verdict": "wrong",
+   "why": "Workflows only sync content by hand and label issues"
+  }
+ }
+}

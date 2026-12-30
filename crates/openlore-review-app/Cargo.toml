@@ -111,6 +111,16 @@ path = "../../tests/acceptance/review_app_authority_inspection.rs"
 harness = true
 
 [[test]]
+name = "review_app_evidence_based_inference"
+path = "../../tests/acceptance/review_app_evidence_based_inference.rs"
+harness = true
+
+[[test]]
+name = "review_app_rescan_withdraws"
+path = "../../tests/acceptance/review_app_rescan_withdraws.rs"
+harness = true
+
+[[test]]
 name = "review_app_network_search"
 path = "../../tests/acceptance/review_app_network_search.rs"
 harness = true

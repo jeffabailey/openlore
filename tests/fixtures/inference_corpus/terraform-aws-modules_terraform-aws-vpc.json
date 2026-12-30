@@ -1,0 +1,204 @@
+{
+ "full_name": "terraform-aws-modules/terraform-aws-vpc",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "master",
+ "language": "HCL",
+ "languages": {
+  "HCL": 224359
+ },
+ "topics": [
+  "aws",
+  "aws-vpc",
+  "terraform-module",
+  "vpc"
+ ],
+ "tags": [
+  "v6.9.0",
+  "v6.8.0",
+  "v6.7.4",
+  "v6.7.3",
+  "v6.7.2",
+  "v6.7.1",
+  "v6.7.0",
+  "v6.6.1",
+  "v6.6.0",
+  "v6.5.1",
+  "v6.5.0",
+  "v6.4.1",
+  "v6.4.0",
+  "v6.3.0",
+  "v6.2.0",
+  "v6.1.0",
+  "v6.0.1",
+  "v6.0.0",
+  "v5.21.0",
+  "v5.20.0",
+  "v5.19.0",
+  "v5.18.1",
+  "v5.18.0",
+  "v5.17.0",
+  "v5.16.0",
+  "v5.15.0",
+  "v5.14.0",
+  "v5.13.0",
+  "v5.12.1",
+  "v5.12.0"
+ ],
+ "readme_bytes": 110595,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 134,
+ "tree_dropped": {
+  "iac": {
+   "matched": 72,
+   "kept": 60
+  }
+ },
+ "tree_dirs": [
+  ".github",
+  "docs",
+  "examples",
+  "modules",
+  "wrappers"
+ ],
+ "tree_paths": [
+  ".editorconfig",
+  ".github",
+  ".github/contributing.md",
+  ".github/workflows",
+  ".github/workflows/lock.yml",
+  ".github/workflows/pr-title.yml",
+  ".github/workflows/pre-commit.yml",
+  ".github/workflows/release.yml",
+  ".github/workflows/stale-actions.yaml",
+  ".gitignore",
+  ".pre-commit-config.yaml",
+  ".releaserc.json",
+  "CHANGELOG.md",
+  "LICENSE",
+  "README.md",
+  "docs",
+  "examples",
+  "examples/block-public-access/main.tf",
+  "examples/block-public-access/outputs.tf",
+  "examples/block-public-access/variables.tf",
+  "examples/block-public-access/versions.tf",
+  "examples/complete/main.tf",
+  "examples/complete/outputs.tf",
+  "examples/complete/variables.tf",
+  "examples/complete/versions.tf",
+  "examples/flow-log/main.tf",
+  "examples/flow-log/outputs.tf",
+  "examples/flow-log/variables.tf",
+  "examples/flow-log/versions.tf",
+  "examples/ipam/main.tf",
+  "examples/ipam/outputs.tf",
+  "examples/ipam/variables.tf",
+  "examples/ipam/versions.tf",
+  "examples/ipv6-dualstack/main.tf",
+  "examples/ipv6-dualstack/outputs.tf",
+  "examples/ipv6-dualstack/variables.tf",
+  "examples/ipv6-dualstack/versions.tf",
+  "examples/ipv6-only/main.tf",
+  "examples/ipv6-only/outputs.tf",
+  "examples/ipv6-only/variables.tf",
+  "examples/issues/main.tf",
+  "examples/issues/outputs.tf",
+  "examples/issues/variables.tf",
+  "examples/manage-default-vpc/main.tf",
+  "examples/manage-default-vpc/outputs.tf",
+  "examples/manage-default-vpc/variables.tf",
+  "examples/network-acls/main.tf",
+  "examples/network-acls/outputs.tf",
+  "examples/network-acls/variables.tf",
+  "examples/outpost/main.tf",
+  "examples/outpost/outputs.tf",
+  "examples/outpost/variables.tf",
+  "examples/secondary-cidr-blocks/main.tf",
+  "examples/secondary-cidr-blocks/outputs.tf",
+  "examples/secondary-cidr-blocks/variables.tf",
+  "examples/separate-route-tables/main.tf",
+  "examples/separate-route-tables/outputs.tf",
+  "examples/separate-route-tables/variables.tf",
+  "examples/simple/main.tf",
+  "examples/simple/outputs.tf",
+  "examples/simple/variables.tf",
+  "main.tf",
+  "modules",
+  "modules/flow-log/main.tf",
+  "modules/flow-log/outputs.tf",
+  "modules/flow-log/variables.tf",
+  "modules/vpc-endpoints/main.tf",
+  "modules/vpc-endpoints/outputs.tf",
+  "modules/vpc-endpoints/variables.tf",
+  "outputs.tf",
+  "variables.tf",
+  "versions.tf",
+  "vpc-flow-logs.tf",
+  "wrappers",
+  "wrappers/flow-log/main.tf",
+  "wrappers/flow-log/outputs.tf",
+  "wrappers/flow-log/variables.tf",
+  "wrappers/main.tf",
+  "wrappers/outputs.tf",
+  "wrappers/variables.tf",
+  "wrappers/versions.tf",
+  "wrappers/vpc-endpoints/main.tf",
+  "wrappers/vpc-endpoints/outputs.tf",
+  "wrappers/vpc-endpoints/variables.tf"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "HCL is 100.0% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "HCL has typed variables, but most errors show at plan time"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "README.md is long because the inputs table is generated from code"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": "versions.tf sets minimum versions; no lockfile"
+  },
+  "semantic-versioning": {
+   "verdict": "supported",
+   "why": ".releaserc.json runs semantic-release for the version numbers"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "supported",
+   "why": "main.tf at the root is a Terraform module for AWS networks"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": ".pre-commit-config.yaml runs format, docs, tflint and validate; none is a security scanner"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "unclear",
+   "why": "pre-commit.yml runs terraform validate on pull_request; no resource is tested"
+  }
+ }
+}

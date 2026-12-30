@@ -1,0 +1,170 @@
+{
+ "full_name": "BurntSushi/ripgrep",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "master",
+ "language": "Rust",
+ "languages": {
+  "Rust": 1989898,
+  "Python": 47804,
+  "Shell": 37649,
+  "Roff": 14448,
+  "Ruby": 804,
+  "Lua": 192
+ },
+ "topics": [
+  "cli",
+  "command-line",
+  "command-line-tool",
+  "gitignore",
+  "grep",
+  "recursively-search",
+  "regex",
+  "ripgrep",
+  "rust",
+  "search"
+ ],
+ "tags": [
+  "wincolor-0.1.6",
+  "wincolor-0.1.5",
+  "wincolor-0.1.4",
+  "wincolor-0.1.3",
+  "wincolor-0.1.2",
+  "wincolor-0.1.0",
+  "termcolor-0.3.6",
+  "termcolor-0.3.5",
+  "termcolor-0.3.4",
+  "termcolor-0.3.3",
+  "termcolor-0.3.2",
+  "termcolor-0.3.1",
+  "termcolor-0.3.0",
+  "termcolor-0.1.1",
+  "termcolor-0.1.0",
+  "ignore-0.4.34",
+  "ignore-0.4.33",
+  "ignore-0.4.32",
+  "ignore-0.4.31",
+  "ignore-0.4.30",
+  "ignore-0.4.29",
+  "ignore-0.4.28",
+  "ignore-0.4.27",
+  "ignore-0.4.26",
+  "ignore-0.4.25",
+  "ignore-0.4.24",
+  "ignore-0.4.23",
+  "ignore-0.4.22",
+  "ignore-0.4.21",
+  "ignore-0.4.20"
+ ],
+ "readme_bytes": 21517,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 290,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".cargo",
+  ".github",
+  "benchsuite",
+  "ci",
+  "crates",
+  "fuzz",
+  "pkg",
+  "scripts",
+  "tests"
+ ],
+ "tree_paths": [
+  ".cargo",
+  ".github",
+  ".github/FUNDING.yml",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/bug_report.yml",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/ISSUE_TEMPLATE/feature_request.md",
+  ".github/workflows",
+  ".github/workflows/ci.yml",
+  ".github/workflows/publish.yml",
+  ".github/workflows/release.yml",
+  ".gitignore",
+  ".ignore",
+  ".nvim.lua",
+  "AI_POLICY.md",
+  "CHANGELOG.md",
+  "CONTRIBUTING.md",
+  "COPYING",
+  "Cargo.lock",
+  "Cargo.toml",
+  "FAQ.md",
+  "GUIDE.md",
+  "HomebrewFormula",
+  "LICENSE-MIT",
+  "README.md",
+  "RELEASE-CHECKLIST.md",
+  "UNLICENSE",
+  "benchsuite",
+  "build.rs",
+  "ci",
+  "cliff.toml",
+  "crates",
+  "crates/ignore/tests",
+  "crates/matcher/tests",
+  "fuzz",
+  "fuzz/Cargo.lock",
+  "pkg",
+  "rustfmt.toml",
+  "scripts",
+  "tests"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "supported",
+   "why": "Rust is 95.2% of the code; safe Rust rejects memory errors and data races at compile time"
+  },
+  "type-safety": {
+   "verdict": "supported",
+   "why": "Rust is 95.2% of the code, a statically typed language"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "Cargo.lock at the root"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "Cargo crate with three-part tags; no statement in README.md"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "fuzz/ exists, but no workflow runs a security check"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "ci.yml has a test job on push and pull_request"
+  }
+ }
+}

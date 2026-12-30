@@ -1,0 +1,165 @@
+{
+ "full_name": "swiftlang/swift-evolution",
+ "set": "held-out",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": "Markdown",
+ "languages": {
+  "Markdown": 11011827,
+  "HTML": 275
+ },
+ "topics": [],
+ "tags": [],
+ "readme_bytes": 4149,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 652,
+ "tree_dropped": {
+  "design_docs": {
+   "matched": 606,
+   "kept": 60
+  }
+ },
+ "tree_dirs": [
+  ".github",
+  "policies",
+  "proposal-templates",
+  "proposals",
+  "releases",
+  "visions"
+ ],
+ "tree_paths": [
+  ".gitattributes",
+  ".github",
+  ".github/dependabot.yml",
+  ".github/workflows",
+  ".github/workflows/proposal_pull_request_swift.yml",
+  ".gitignore",
+  ".nojekyll",
+  "404.html",
+  "CONTRIBUTING.md",
+  "LICENSE.txt",
+  "README.md",
+  "commonly_proposed.md",
+  "policies",
+  "process.md",
+  "proposal-templates",
+  "proposals",
+  "proposals/0001-keywords-as-argument-labels.md",
+  "proposals/0002-remove-currying.md",
+  "proposals/0003-remove-var-parameters.md",
+  "proposals/0004-remove-pre-post-inc-decrement.md",
+  "proposals/0005-objective-c-name-translation.md",
+  "proposals/0006-apply-api-guidelines-to-the-standard-library.md",
+  "proposals/0007-remove-c-style-for-loops.md",
+  "proposals/0008-lazy-flatmap-for-optionals.md",
+  "proposals/0009-require-self-for-accessing-instance-members.md",
+  "proposals/0010-add-staticstring-unicodescalarview.md",
+  "proposals/0011-replace-typealias-associated.md",
+  "proposals/0012-add-noescape-to-public-library-api.md",
+  "proposals/0013-remove-partial-application-super.md",
+  "proposals/0014-constrained-AnySequence.md",
+  "proposals/0015-tuple-comparison-operators.md",
+  "proposals/0016-initializers-for-converting-unsafe-pointers-to-ints.md",
+  "proposals/0017-convert-unmanaged-to-use-unsafepointer.md",
+  "proposals/0018-flexible-memberwise-initialization.md",
+  "proposals/0019-package-manager-testing.md",
+  "proposals/0020-if-swift-version.md",
+  "proposals/0021-generalized-naming.md",
+  "proposals/0022-objc-selectors.md",
+  "proposals/0023-api-guidelines.md",
+  "proposals/0024-optional-value-setter.md",
+  "proposals/0025-scoped-access-level.md",
+  "proposals/0026-abstract-classes-and-methods.md",
+  "proposals/0027-string-from-code-units.md",
+  "proposals/0028-modernizing-debug-identifiers.md",
+  "proposals/0029-remove-implicit-tuple-splat.md",
+  "proposals/0030-property-behavior-decls.md",
+  "proposals/testing",
+  "proposals/testing/0001-refactor-bug-inits.md",
+  "proposals/testing/0002-json-abi.md",
+  "proposals/testing/0003-make-serialized-trait-api.md",
+  "proposals/testing/0004-constrain-the-granularity-of-test-time-limit-durations.md",
+  "proposals/testing/0005-ranged-confirmations.md",
+  "proposals/testing/0006-return-errors-from-expect-throws.md",
+  "proposals/testing/0007-test-scoping-traits.md",
+  "proposals/testing/0008-exit-tests.md",
+  "proposals/testing/0009-attachments.md",
+  "proposals/testing/0010-evaluate-condition.md",
+  "proposals/testing/0011-issue-handling-traits.md",
+  "proposals/testing/0012-exit-test-value-capturing.md",
+  "proposals/testing/0013-issue-severity-warning.md",
+  "proposals/testing/0014-image-attachments-in-swift-testing-apple-platforms.md",
+  "proposals/testing/0015-image-attachments-in-swift-testing-windows.md",
+  "proposals/testing/0016-test-cancellation.md",
+  "proposals/testing/0017-image-attachment-consolidation.md",
+  "proposals/testing/0018-conditionally-saving-attachments.md",
+  "proposals/testing/0019-include-tags-bugs-and-timeline-in-event-stream.md",
+  "proposals/testing/0020-sourcelocation-filepath.md",
+  "proposals/testing/0021-targeted-interoperability-swift-testing-and-xctest.md",
+  "proposals/testing/0022-customtestreflectable.md",
+  "proposals/testing/0023-attachments-transferable.md",
+  "proposals/testing/0024-per-test-case-repetitions.md",
+  "proposals/testing/0025-tag-based-test-execution-filtering.md",
+  "proposals/testing/0026-task-local-test-trait.md",
+  "proposals/testing/0027-sourcelocation-macro.md",
+  "proposals/testing/0028-revise-attachment-encodable-interfaces.md",
+  "proposals/testing/0029-add-issue-metadata-event-stream.md",
+  "proposals/testing/0030-attachment-json-enhancements.md",
+  "releases",
+  "visions"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Markdown is 100.0% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "Markdown is 100.0% of the code"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "supported",
+   "why": "proposals/ holds numbered proposals that are reviewed before release"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": "No lockfile at the root"
+  },
+  "semantic-versioning": {
+   "verdict": "wrong",
+   "why": "No version tags"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "unclear",
+   "why": "Proposals agree language and library APIs in prose; the repo has no API contract"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "unclear",
+   "why": "The only workflow validates proposal format on pull_request; there is no code to test"
+  }
+ }
+}

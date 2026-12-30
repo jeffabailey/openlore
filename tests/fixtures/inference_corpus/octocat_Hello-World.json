@@ -1,0 +1,72 @@
+{
+ "full_name": "octocat/Hello-World",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "master",
+ "language": null,
+ "languages": {},
+ "topics": [],
+ "tags": [],
+ "readme_bytes": 13,
+ "community": {
+  "security_url": null,
+  "contributing_url": false
+ },
+ "tree_truncated": false,
+ "tree_total": 1,
+ "tree_dropped": {},
+ "tree_dirs": [],
+ "tree_paths": [
+  "README"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "No measured code"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "No measured code"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No code or tests"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "One README file"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": "No dependencies"
+  },
+  "semantic-versioning": {
+   "verdict": "wrong",
+   "why": "No version tags"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "wrong",
+   "why": "No automated build and test found"
+  }
+ }
+}

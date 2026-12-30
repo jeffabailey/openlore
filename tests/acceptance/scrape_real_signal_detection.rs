@@ -61,7 +61,7 @@ const MEMORY_SAFETY_OBJECT: &str = "org.openlore.philosophy.memory-safety";
 ///
 /// @rgsd-1 @walking_skeleton @real-io @driving_port @happy
 #[test]
-fn scrape_repo_whose_language_is_rust_derives_the_memory_safety_candidate() {
+fn scrape_repo_whose_only_evidence_is_its_primary_language_proposes_no_memory_safety_candidate() {
     // GIVEN an initialized env + a public repo serving a REALISTIC `/repos`
     // body: `language: "Rust"`, an `html_url`, and NO synthetic `signals[]`
     // (the shape the live GitHub API returns — design §5 walking skeleton).
@@ -87,27 +87,17 @@ fn scrape_repo_whose_language_is_rust_derives_the_memory_safety_candidate() {
 
     let stdout = &outcome.stdout;
 
-    // ... AND the derived candidate list proposes the memory-safety philosophy
-    // (design §5): detection reads the real `language` field, fires the
-    // `MemorySafetyLanguage` signal, and the mapping derives this object.
+    // ... AND NO memory-safety candidate is proposed (MIGRATED, ADR-015 D2):
+    // the rule now asks how much of the code is Rust, and this repo serves no
+    // language byte counts at all. When the evidence was not read, the rule
+    // says nothing; it never guesses (ADR-015 D2, Silence).
     assert!(
-        stdout.contains(MEMORY_SAFETY_OBJECT),
-        "a repo whose primary language is Rust must derive the memory-safety \
-         candidate ({MEMORY_SAFETY_OBJECT}) from its real `language` field \
-         (RGSD-1 design §5); \n--- stdout ---\n{stdout}\n--- stderr ---\n{}",
-        outcome.stderr
-    );
-
-    // ... AND the proposal names the PRIMARY LANGUAGE as its source (design §3:
-    // the emitted signal is honest about what was measured — the language, not
-    // "no unsafe blocks"). The user must be able to see WHY the candidate was
-    // proposed (auditability, KPI-SCR-3). We pin only that the language string
-    // surfaces, not the exact source-signal copy (DELIVER owns the wording).
-    assert!(
-        stdout.contains("Rust"),
-        "the memory-safety proposal must name its source — the primary language \
-         \"Rust\" — so the user can audit why it was derived (design §3, \
-         KPI-SCR-3); \n--- stdout ---\n{stdout}\n--- stderr ---\n{}",
+        !stdout.contains(MEMORY_SAFETY_OBJECT),
+        "WHAT: the language GitHub names first was read as memory safety.\n\
+         WHY: memory-safety needs Rust at 50% or more of the code, and no byte counts \
+         were read (ADR-015 D2).\n\
+         HOW: refuse this evidence for that philosophy (ADR-015 D2).\n\
+         --- stdout ---\n{stdout}\n--- stderr ---\n{}",
         outcome.stderr
     );
 }

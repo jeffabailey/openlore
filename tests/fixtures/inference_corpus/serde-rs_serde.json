@@ -1,0 +1,138 @@
+{
+ "full_name": "serde-rs/serde",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "master",
+ "language": "Rust",
+ "languages": {
+  "Rust": 1242424
+ },
+ "topics": [
+  "derive",
+  "no-std",
+  "rust",
+  "serde"
+ ],
+ "tags": [
+  "v1.0.230",
+  "v1.0.229",
+  "v1.0.228",
+  "v1.0.227",
+  "v1.0.226",
+  "v1.0.225",
+  "v1.0.224",
+  "v1.0.223",
+  "v1.0.222",
+  "v1.0.221",
+  "v1.0.220",
+  "v1.0.219",
+  "v1.0.218",
+  "v1.0.217",
+  "v1.0.216",
+  "v1.0.215",
+  "v1.0.214",
+  "v1.0.213",
+  "v1.0.212",
+  "v1.0.211",
+  "v1.0.210",
+  "v1.0.209",
+  "v1.0.208",
+  "v1.0.207",
+  "v1.0.206",
+  "v1.0.205",
+  "v1.0.204",
+  "v1.0.203",
+  "v1.0.202",
+  "v1.0.201"
+ ],
+ "readme_bytes": 4114,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 407,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "serde",
+  "serde_core",
+  "serde_derive",
+  "serde_derive_internals",
+  "test_suite"
+ ],
+ "tree_paths": [
+  ".github",
+  ".github/FUNDING.yml",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/1-problem.md",
+  ".github/ISSUE_TEMPLATE/2-suggestion.md",
+  ".github/ISSUE_TEMPLATE/3-documentation.md",
+  ".github/ISSUE_TEMPLATE/4-other.md",
+  ".github/workflows",
+  ".github/workflows/ci.yml",
+  ".gitignore",
+  "CONTRIBUTING.md",
+  "Cargo.toml",
+  "LICENSE-APACHE",
+  "LICENSE-MIT",
+  "README.md",
+  "crates-io.md",
+  "serde",
+  "serde_core",
+  "serde_derive",
+  "serde_derive_internals",
+  "test_suite",
+  "test_suite/tests"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "supported",
+   "why": "Rust is 100.0% of the code; safe Rust rejects memory errors and data races at compile time"
+  },
+  "type-safety": {
+   "verdict": "supported",
+   "why": "Rust is 100.0% of the code, a statically typed language"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": "Library with no Cargo.lock in the tree"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "Cargo crate on a long 1.0.x line; no written statement in the repo"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "ci.yml runs cargo test on push and pull_request"
+  }
+ }
+}

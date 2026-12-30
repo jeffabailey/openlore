@@ -1,0 +1,184 @@
+{
+ "full_name": "fastapi/fastapi",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "master",
+ "language": "Python",
+ "languages": {
+  "Python": 4863476,
+  "JavaScript": 1066,
+  "Shell": 574,
+  "HTML": 480,
+  "CSS": 25
+ },
+ "topics": [
+  "api",
+  "async",
+  "fastapi",
+  "framework",
+  "json",
+  "json-schema",
+  "openapi",
+  "pydantic",
+  "python",
+  "rest",
+  "sse",
+  "streaming",
+  "web",
+  "websockets"
+ ],
+ "tags": [
+  "v0.1.16",
+  "0.170.4",
+  "0.170.3",
+  "0.170.2",
+  "0.170.1",
+  "0.170.0",
+  "0.169.1",
+  "0.169.0",
+  "0.168.5",
+  "0.168.4",
+  "0.168.3",
+  "0.168.2",
+  "0.168.1",
+  "0.168.0",
+  "0.167.0",
+  "0.166.0",
+  "0.165.2",
+  "0.165.1",
+  "0.165.0",
+  "0.164.0",
+  "0.163.2",
+  "0.163.1",
+  "0.163.0",
+  "0.162.7",
+  "0.162.6",
+  "0.162.5",
+  "0.162.4",
+  "0.162.3",
+  "0.162.2",
+  "0.162.1"
+ ],
+ "readme_bytes": 22556,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 3759,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "docs",
+  "docs_src",
+  "fastapi",
+  "scripts",
+  "tests"
+ ],
+ "tree_paths": [
+  ".github",
+  ".github/DISCUSSION_TEMPLATE",
+  ".github/DISCUSSION_TEMPLATE/questions.yml",
+  ".github/DISCUSSION_TEMPLATE/translations.yml",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/ISSUE_TEMPLATE/privileged.yml",
+  ".github/artifact-viewer.yml",
+  ".github/dependabot.yml",
+  ".github/latest-changes.yml",
+  ".github/pr-push.yml",
+  ".github/pr-submit.yml",
+  ".github/workflows",
+  ".github/workflows/actions.lock",
+  ".github/workflows/build-docs.yml",
+  ".github/workflows/bump-pre-commit-hooks.yml",
+  ".github/workflows/coverage-status.yml",
+  ".github/workflows/create-draft-release.yml",
+  ".github/workflows/deploy-docs.yml",
+  ".github/workflows/detect-conflicts.yml",
+  ".github/workflows/guard-dependencies.yml",
+  ".github/workflows/issue-manager.yml",
+  ".github/workflows/pre-commit.yml",
+  ".github/workflows/prepare-release.yml",
+  ".github/workflows/publish.yml",
+  ".github/workflows/sponsors.yml",
+  ".github/workflows/test-redistribute.yml",
+  ".github/workflows/test.yml",
+  ".github/workflows/topic-repos.yml",
+  ".github/workflows/translate.yml",
+  ".github/workflows/zizmor.yml",
+  ".gitignore",
+  ".pre-commit-config.yaml",
+  ".python-version",
+  "CITATION.cff",
+  "LICENSE",
+  "README.md",
+  "docs",
+  "docs/en/docs/reference/openapi/docs.md",
+  "docs/en/docs/reference/openapi/index.md",
+  "docs/en/docs/reference/openapi/models.md",
+  "docs_src",
+  "fastapi",
+  "fastapi/openapi/__init__.py",
+  "fastapi/openapi/constants.py",
+  "fastapi/openapi/docs.py",
+  "fastapi/openapi/models.py",
+  "fastapi/openapi/utils.py",
+  "fastapi/py.typed",
+  "pyproject.toml",
+  "scripts",
+  "scripts/tests",
+  "tests",
+  "uv.lock"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Python is 100.0% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "unclear",
+   "why": "Python with mypy strict; checked by a tool, not by the language"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "uv.lock at the root"
+  },
+  "semantic-versioning": {
+   "verdict": "supported",
+   "why": "docs/en/docs/deployment/versions.md says that it follows the Semantic Versioning conventions"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "unclear",
+   "why": "zizmor.yml runs on pull_request, but it checks workflow files only"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "The framework generates OpenAPI from code, so the code comes first; fastapi/openapi is source code"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "test.yml runs pytest on push and pull_request"
+  }
+ }
+}

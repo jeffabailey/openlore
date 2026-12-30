@@ -83,7 +83,7 @@ const DOCUMENTATION_FIRST_OBJECT: &str = "org.openlore.philosophy.documentation-
 ///
 /// @rgsd-4 @real-io @driving_port @happy
 #[test]
-fn scrape_repo_with_a_substantial_readme_derives_the_documentation_first_candidate() {
+fn scrape_repo_with_a_substantial_readme_proposes_no_documentation_first_candidate() {
     // GIVEN an initialized env + a public repo whose `/readme` reports a large
     // `size` (20000 bytes — substantial) and whose `contents/docs` probe returns
     // 404 (NO docs dir). NO `language`, NO Cargo.lock, NO tags/CHANGELOG — so
@@ -111,29 +111,18 @@ fn scrape_repo_with_a_substantial_readme_derives_the_documentation_first_candida
 
     let stdout = &outcome.stdout;
 
-    // ... AND the derived candidate list proposes the documentation-first
-    // philosophy (design §5): detection fetches `/readme`, reads the `size`,
-    // recognizes it as substantial, fires the `DocsPresentAndSubstantial` signal,
-    // and the mapping derives this object.
+    // ... AND NO documentation-first candidate is proposed (MIGRATED,
+    // ADR-015 D2): a README of 20,000 bytes does not show that the contract
+    // came before the code. The rule now asks for an `rfcs/`, `proposals/`,
+    // `specs/`, `specifications/` or `openspec/` folder, at the root or in
+    // `docs/`, holding Markdown, reStructuredText or AsciiDoc.
     assert!(
-        stdout.contains(DOCUMENTATION_FIRST_OBJECT),
-        "a repo with a substantial README must derive the documentation-first \
-         candidate ({DOCUMENTATION_FIRST_OBJECT}) from its `/readme` size evidence \
-         (RGSD-4 design §5); \n--- stdout ---\n{stdout}\n--- stderr ---\n{}",
-        outcome.stderr
-    );
-
-    // ... AND the proposal names its source — the README the harvest read
-    // (design §3: the emitted signal is honest about what was measured). The
-    // README source_url (the file html_url) surfaces so the user can audit WHY
-    // the candidate was proposed (auditability, KPI-SCR-3). We pin only that the
-    // `README` token surfaces, not the exact source-signal copy (DELIVER owns the
-    // wording).
-    assert!(
-        stdout.contains("README"),
-        "the documentation-first proposal must name its source — the substantial \
-         \"README\" — so the user can audit why it was derived (design §3, \
-         KPI-SCR-3); \n--- stdout ---\n{stdout}\n--- stderr ---\n{}",
+        !stdout.contains(DOCUMENTATION_FIRST_OBJECT),
+        "WHAT: a long README was read as documentation-first.\n\
+         WHY: a README's size does not show that the contract came before the code \
+         (ADR-015 §1).\n\
+         HOW: refuse this evidence for that philosophy (ADR-015 D2).\n\
+         --- stdout ---\n{stdout}\n--- stderr ---\n{}",
         outcome.stderr
     );
 }
@@ -157,7 +146,7 @@ fn scrape_repo_with_a_substantial_readme_derives_the_documentation_first_candida
 ///
 /// @rgsd-4 @real-io @driving_port @happy
 #[test]
-fn scrape_repo_with_a_docs_directory_derives_the_documentation_first_candidate() {
+fn scrape_repo_with_a_docs_directory_proposes_no_documentation_first_candidate() {
     // GIVEN an initialized env + a public repo with a `docs/` dir present
     // (`contents/docs` → 200) but a tiny/absent README (`/readme` → 404). NO
     // `language`, NO Cargo.lock, NO tags/CHANGELOG — so documentation-first is
@@ -182,17 +171,17 @@ fn scrape_repo_with_a_docs_directory_derives_the_documentation_first_candidate()
         outcome.stdout, outcome.stderr
     );
 
-    // ... AND the documentation-first candidate IS proposed: detection is a
-    // DISJUNCTION, so a `docs/` dir ALONE (without a substantial README) must
-    // fire the signal (design §5 — the docs-dir disjunct).
+    // ... AND NO documentation-first candidate is proposed (MIGRATED,
+    // ADR-015 D2): a `docs/` folder is where documentation lives, not evidence
+    // that it came first. `docs/specifications/` would be.
     let stdout = &outcome.stdout;
     assert!(
-        stdout.contains(DOCUMENTATION_FIRST_OBJECT),
-        "a repo with a docs/ directory must derive the documentation-first \
-         candidate ({DOCUMENTATION_FIRST_OBJECT}) from its `contents/docs` \
-         evidence — detection is the DISJUNCTION of a substantial README OR a \
-         docs/ dir, so docs/ alone fires (design §5); \n--- stdout ---\n{stdout}\n\
-         --- stderr ---\n{}",
+        !stdout.contains(DOCUMENTATION_FIRST_OBJECT),
+        "WHAT: a docs/ folder was read as documentation-first.\n\
+         WHY: the rule now names the folders a reader can check: rfcs/, proposals/, \
+         specs/, specifications/ or openspec/ (ADR-015 D2).\n\
+         HOW: refuse this evidence for that philosophy (ADR-015 D2).\n\
+         --- stdout ---\n{stdout}\n--- stderr ---\n{}",
         outcome.stderr
     );
 }

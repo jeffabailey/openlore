@@ -1,0 +1,182 @@
+{
+ "full_name": "sigstore/cosign",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": "Go",
+ "languages": {
+  "Go": 1622183,
+  "Shell": 13604,
+  "Makefile": 8905,
+  "PowerShell": 1496,
+  "Dockerfile": 750
+ },
+ "topics": [],
+ "tags": [
+  "v3.1.7",
+  "v3.1.6",
+  "v3.1.5",
+  "v3.1.4",
+  "v3.1.3",
+  "v3.1.2",
+  "v3.1.1",
+  "v3.1.0",
+  "v3.0.6",
+  "v3.0.5",
+  "v3.0.4",
+  "v3.0.3",
+  "v3.0.2",
+  "v3.0.1",
+  "v3.0.0",
+  "v2.6.6",
+  "v2.6.5",
+  "v2.6.4",
+  "v2.6.3",
+  "v2.6.2",
+  "v2.6.1",
+  "v2.6.0",
+  "v2.5.3",
+  "v2.5.2",
+  "v2.5.1",
+  "v2.5.0",
+  "v2.4.3",
+  "v2.4.2",
+  "v2.4.1",
+  "v2.4.0"
+ ],
+ "readme_bytes": 34662,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 567,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "cmd",
+  "doc",
+  "hack",
+  "images",
+  "internal",
+  "pkg",
+  "release",
+  "scripts",
+  "specs",
+  "test"
+ ],
+ "tree_paths": [
+  ".gitattributes",
+  ".github",
+  ".github/dependabot.yml",
+  ".github/workflows",
+  ".github/workflows/build.yaml",
+  ".github/workflows/codeql-analysis.yml",
+  ".github/workflows/conformance-nightly.yml",
+  ".github/workflows/conformance.yml",
+  ".github/workflows/cosign-test.key",
+  ".github/workflows/cosign-test.pub",
+  ".github/workflows/cut-release.yml",
+  ".github/workflows/depsreview.yml",
+  ".github/workflows/donotsubmit.yaml",
+  ".github/workflows/e2e-tests.yml",
+  ".github/workflows/e2e-with-binary.yml",
+  ".github/workflows/github-oidc.yaml",
+  ".github/workflows/golangci-lint.yml",
+  ".github/workflows/kind-verify-attestation.yaml",
+  ".github/workflows/scorecard-action.yml",
+  ".github/workflows/tests.yaml",
+  ".github/workflows/validate-release.yml",
+  ".github/workflows/verify-docgen.yaml",
+  ".github/workflows/whitespace.yaml",
+  ".gitignore",
+  ".golangci.yml",
+  ".goreleaser.yml",
+  ".ko.yaml",
+  "AGENTS.md",
+  "ALUMNI.md",
+  "CHANGELOG.md",
+  "CLI.md",
+  "CODEOWNERS",
+  "CODE_OF_CONDUCT.md",
+  "CONTRIBUTING.md",
+  "COPYRIGHT.txt",
+  "Dockerfile",
+  "Dockerfile.golangci-lint",
+  "LICENSE",
+  "Makefile",
+  "README.md",
+  "VERSIONING.md",
+  "artifacthub-repo.yml",
+  "cmd",
+  "codecov.yml",
+  "doc",
+  "go.mod",
+  "go.sum",
+  "hack",
+  "images",
+  "internal",
+  "internal/test",
+  "pkg",
+  "release",
+  "scripts",
+  "specs",
+  "specs/ATTESTATION_SPEC.md",
+  "specs/BUNDLE_SPEC.md",
+  "specs/COSIGN_PREDICATE_SPEC.md",
+  "specs/COSIGN_VULN_ATTESTATION_SPEC.md",
+  "specs/SBOM_SPEC.md",
+  "specs/SIGNATURE_SPEC.md",
+  "test"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Go is 98.5% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "supported",
+   "why": "Go is 98.5% of the code, a statically typed language"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "unclear",
+   "why": "specs/*.md define the formats, but nothing shows that they came before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "go.sum at the root"
+  },
+  "semantic-versioning": {
+   "verdict": "wrong",
+   "why": "VERSIONING.md says the command line is 'explicitly not covered' by SemVer"
+  },
+  "reproducible-builds": {
+   "verdict": "supported",
+   "why": ".goreleaser.yml uses -trimpath and commit timestamps, and Makefile sets SOURCE_DATE_EPOCH"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "supported",
+   "why": "depsreview.yml checks dependencies on pull_request; codeql-analysis.yml runs on push"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "tests.yaml runs go test on push and pull_request"
+  }
+ }
+}

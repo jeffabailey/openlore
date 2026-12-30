@@ -1,0 +1,94 @@
+{
+ "full_name": "sindresorhus/awesome",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": null,
+ "languages": {},
+ "topics": [
+  "awesome",
+  "awesome-list",
+  "lists",
+  "resources",
+  "unicorns"
+ ],
+ "tags": [],
+ "readme_bytes": 78330,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 26,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "media"
+ ],
+ "tree_paths": [
+  ".editorconfig",
+  ".gitattributes",
+  ".github",
+  ".github/workflows",
+  ".github/workflows/main.yml",
+  ".github/workflows/repo_linter.sh",
+  "awesome.md",
+  "code-of-conduct.md",
+  "contributing.md",
+  "create-list.md",
+  "license",
+  "media",
+  "pull_request_template.md",
+  "readme.md"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "No measured code"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "No measured code"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No code or tests"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "A curated list; readme.md is the product, not a contract for code"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": "No dependencies"
+  },
+  "semantic-versioning": {
+   "verdict": "wrong",
+   "why": "No version tags"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "unclear",
+   "why": "main.yml runs a linter on pull_request; there is no code to build or test"
+  }
+ }
+}

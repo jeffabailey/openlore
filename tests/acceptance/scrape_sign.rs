@@ -163,11 +163,10 @@ fn scrape_sign_one_candidate_signs_and_publishes_via_slice_01_pipeline() {
 fn scrape_sign_accepting_all_defaults_signs_proposal_byte_for_byte_no_inflation() {
     // GIVEN Tobias has an initialized env + the public repo whose
     // REAL metadata → five detected signals → five derived candidates. Candidate
-    // 5 is the test-driven proposal derived from the "CI workflows present
-    // (.github/workflows)" signal (signal `TestRatioOrCiMatrix` →
-    // `org.openlore.philosophy.test-driven`, its single source_url — the CI
-    // workflows directory URL — the candidate's only evidence). It renders fifth
-    // because `detect_signals` emits test/ci LAST in arm order. Its PROPOSED
+    // 5 is the test-driven proposal derived from the repo topic its owner
+    // declared (`DeclaredPhilosophyTopic` → `org.openlore.philosophy.test-driven`).
+    // MIGRATED (ADR-015 D2): a CI folder no longer shows it, and declared
+    // topics render after every rule, so it is fifth. Its PROPOSED
     // values are deterministic — the SSOT mapping + the detectors fix them
     // exactly, so the test pins them as the byte-for-byte oracle below.
     let env = TestEnv::initialized();
@@ -211,8 +210,10 @@ fn scrape_sign_accepting_all_defaults_signs_proposal_byte_for_byte_no_inflation(
     // SSOT mapping + the detectors fix exactly:
     //   subject   : github:rust-lang/cargo                 (the resolved target)
     //   predicate : embodiesPhilosophy                     (EMBODIES_PHILOSOPHY)
-    //   object    : org.openlore.philosophy.test-driven    (the test/ci mapping)
-    //   evidence  : [the single TestRatioOrCiMatrix source_url — the CI dir URL]
+    //   object    : org.openlore.philosophy.test-driven    (the topic mapping)
+    //   evidence  : [the declared topic's source_url — the repo URL]
+    // MIGRATED (ADR-015 D2): the CI directory URL is no longer evidence of
+    // test-driven; the repo whose topic declares it is.
     let artifact_path = env.claims_dir().join(format!("{cid}.json"));
     let json_bytes = std::fs::read(&artifact_path).unwrap_or_else(|e| {
         panic!(
@@ -246,7 +247,7 @@ fn scrape_sign_accepting_all_defaults_signs_proposal_byte_for_byte_no_inflation(
     );
     assert_eq!(
         signed.unsigned.evidence,
-        vec!["https://github.com/rust-lang/cargo/tree/HEAD/.github/workflows".to_string()],
+        vec!["https://github.com/rust-lang/cargo".to_string()],
         "accepting all defaults must sign candidate 5's PROPOSED evidence \
          byte-for-byte (no edit); signed payload = {signed:#?}"
     );

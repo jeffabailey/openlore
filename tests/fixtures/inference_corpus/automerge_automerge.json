@@ -1,0 +1,174 @@
+{
+ "full_name": "automerge/automerge",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": "Rust",
+ "languages": {
+  "Rust": 5803596,
+  "JavaScript": 4858464,
+  "TypeScript": 695498,
+  "C": 410109,
+  "CMake": 34090,
+  "Nix": 16111,
+  "HTML": 6094,
+  "Shell": 5424,
+  "CSS": 3405,
+  "Python": 3334,
+  "Makefile": 409,
+  "RenderScript": 1
+ },
+ "topics": [],
+ "tags": [
+  "v3.0.0-smallmem-veryalpha.2",
+  "v2.2.9-alpha.1",
+  "v0.13.0",
+  "v0.0.2",
+  "v0.0.1",
+  "rust/hexane-1.0.0-alpha.6",
+  "rust/hexane-1.0.0-alpha.5",
+  "rust/automerge-test@0.6.0",
+  "rust/automerge-test@0.2.0",
+  "rust/automerge-test@0.1.0",
+  "rust/automerge-0.13.0",
+  "rust/automerge-0.12.0",
+  "rust/automerge-0.11.0",
+  "rust/automerge-0.10.0",
+  "rust/automerge-0.9.0",
+  "rust/automerge-0.8.0",
+  "rust/automerge@0.7.4",
+  "rust/automerge@0.7.3",
+  "rust/automerge@0.7.2",
+  "rust/automerge@0.7.1",
+  "rust/automerge@0.7.0",
+  "rust/automerge@0.6.0",
+  "rust/automerge@0.5.12",
+  "rust/automerge@0.5.9",
+  "rust/automerge@0.5.8",
+  "rust/automerge@0.5.7",
+  "rust/automerge@0.5.6",
+  "rust/automerge@0.5.5",
+  "rust/automerge@0.5.4",
+  "rust/automerge@0.5.3"
+ ],
+ "readme_bytes": 10152,
+ "community": {
+  "security_url": null,
+  "contributing_url": false
+ },
+ "tree_truncated": false,
+ "tree_total": 1000,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "img",
+  "interop",
+  "javascript",
+  "rust",
+  "scripts"
+ ],
+ "tree_paths": [
+  ".envrc",
+  ".github",
+  ".github/dependabot.yaml",
+  ".github/workflows",
+  ".github/workflows/advisory-cron.yaml",
+  ".github/workflows/ci.yaml",
+  ".github/workflows/release-rust.yaml",
+  ".github/workflows/release.yaml",
+  ".gitignore",
+  "LICENSE",
+  "README.md",
+  "flake.lock",
+  "flake.nix",
+  "img",
+  "interop",
+  "javascript",
+  "javascript/CHANGELOG.md",
+  "javascript/examples/vite/tsconfig.json",
+  "javascript/packaging_tests/vite_fullfat/package-lock.json",
+  "javascript/packaging_tests/vite_iife_fullfat/package-lock.json",
+  "javascript/packaging_tests/vite_slim/package-lock.json",
+  "javascript/packaging_tests/webpack_cjs_fullfat/package-lock.json",
+  "javascript/packaging_tests/webpack_cjs_slim/package-lock.json",
+  "javascript/packaging_tests/webpack_esm_fullfat/package-lock.json",
+  "javascript/packaging_tests/webpack_esm_slim/package-lock.json",
+  "javascript/packaging_tests/workerd/package-lock.json",
+  "javascript/packaging_tests/workerd_slim/package-lock.json",
+  "javascript/test",
+  "javascript/tsconfig.json",
+  "rust",
+  "rust/CHANGELOG.md",
+  "rust/automerge-c/test",
+  "rust/automerge-cli/tests",
+  "rust/automerge-wasm/examples/cra/tsconfig.json",
+  "rust/automerge-wasm/test",
+  "rust/automerge-wasm/tsconfig.json",
+  "rust/automerge/src/automerge/attestation/tests",
+  "rust/automerge/src/change_graph/tests",
+  "rust/automerge/src/op_set2/change/batch/transition/tests",
+  "rust/automerge/src/op_set2/op/tests",
+  "rust/automerge/src/op_set2/op_set/counter_index/tests",
+  "rust/automerge/src/signature/store/tests",
+  "rust/automerge/src/signature/tests",
+  "rust/automerge/src/staging/tests",
+  "rust/automerge/src/storage/signatures/tests",
+  "rust/automerge/src/view_point/tests",
+  "rust/automerge/tests",
+  "rust/deny.toml",
+  "rust/hexane/CHANGELOG.md",
+  "rust/hexane/tests",
+  "rust/rust-toolchain.toml",
+  "scripts"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "supported",
+   "why": "Core in rust/ is Rust (49.0%); the JavaScript is a wrapper"
+  },
+  "type-safety": {
+   "verdict": "supported",
+   "why": "Rust core with a TypeScript wrapper; much of the JavaScript is tests and build output"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": ".gitignore excludes Cargo.lock and package-lock.json; root flake.lock covers only the Nix shell"
+  },
+  "semantic-versioning": {
+   "verdict": "supported",
+   "why": "README.md: 'In general we try and respect semver'"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "flake.nix and flake.lock are present, but nothing claims identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "supported",
+   "why": "ci.yaml runs cargo-deny on push and pull_request"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "ci.yaml runs the scripts/ci tasks on push and pull_request"
+  }
+ }
+}

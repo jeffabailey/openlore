@@ -1,0 +1,83 @@
+{
+ "full_name": "reactjs/rfcs",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": null,
+ "languages": {},
+ "topics": [],
+ "tags": [],
+ "readme_bytes": 9770,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 28,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "text"
+ ],
+ "tree_paths": [
+  ".github",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  "0000-template.md",
+  "CODE_OF_CONDUCT.md",
+  "CONTRIBUTING.md",
+  "LICENSE.md",
+  "README.md",
+  "text"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "No measured code"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "No measured code"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No code or tests"
+  },
+  "documentation-first": {
+   "verdict": "supported",
+   "why": "text/ holds the RFCs, which must be accepted before the implementation"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": "No dependencies"
+  },
+  "semantic-versioning": {
+   "verdict": "wrong",
+   "why": "No version tags"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "unclear",
+   "why": "The RFCs agree public APIs of React in prose; the repo has no API contract"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "wrong",
+   "why": "No workflow files and no code"
+  }
+ }
+}

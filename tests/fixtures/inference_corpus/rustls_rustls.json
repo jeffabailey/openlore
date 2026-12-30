@@ -1,0 +1,198 @@
+{
+ "full_name": "rustls/rustls",
+ "set": "held-out",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": "Rust",
+ "languages": {
+  "Rust": 2985543,
+  "HTML": 24863,
+  "Shell": 7412,
+  "Python": 7243,
+  "CSS": 3911,
+  "Makefile": 3339
+ },
+ "topics": [
+  "cryptography",
+  "rust",
+  "ssl",
+  "tls"
+ ],
+ "tags": [
+  "v/0.24.0-dev.4",
+  "v/0.24.0-dev.3",
+  "v/0.24.0-dev.2",
+  "v/0.24.0-alpha.1",
+  "v/0.23.49",
+  "v/0.23.48",
+  "v/0.23.47",
+  "v/0.23.46",
+  "v/0.23.45",
+  "v/0.23.44",
+  "v/0.23.43",
+  "v/0.23.42",
+  "v/0.23.41",
+  "v/0.23.40",
+  "v/0.23.39",
+  "v/0.23.38",
+  "v/0.23.37",
+  "v/0.23.36",
+  "v/0.23.35",
+  "v/0.23.34",
+  "v/0.23.33",
+  "v/0.23.32",
+  "v/0.23.31",
+  "v/0.23.30",
+  "v/0.23.29",
+  "v/0.23.28",
+  "v/0.23.27",
+  "v/0.23.26",
+  "v/0.23.25",
+  "v/0.23.24"
+ ],
+ "readme_bytes": 8435,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 1207,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".cargo",
+  ".github",
+  "admin",
+  "audit",
+  "bogo",
+  "ci-bench",
+  "connect-tests",
+  "examples",
+  "fuzz",
+  "openssl-tests",
+  "rustls",
+  "rustls-aws-lc-rs",
+  "rustls-bench",
+  "rustls-fuzzing-provider",
+  "rustls-post-quantum",
+  "rustls-provider-test",
+  "rustls-test",
+  "rustls-util",
+  "test-ca",
+  "website"
+ ],
+ "tree_paths": [
+  ".cargo",
+  ".github",
+  ".github/FUNDING.yml",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/bug_report.md",
+  ".github/ISSUE_TEMPLATE/dependency-update.md",
+  ".github/ISSUE_TEMPLATE/feature_request.md",
+  ".github/codecov.yml",
+  ".github/renovate.json",
+  ".github/typos.toml",
+  ".github/workflows",
+  ".github/workflows/build.yml",
+  ".github/workflows/cifuzz.yml",
+  ".github/workflows/cross.yml",
+  ".github/workflows/daily-tests.yml",
+  ".github/workflows/docs.yml",
+  ".gitignore",
+  ".lycheeignore",
+  ".rustfmt.toml",
+  ".rustfmt.unstable.toml",
+  ".taplo.toml",
+  "BENCHMARKING.md",
+  "CHANGELOG.md",
+  "CODE_OF_CONDUCT.md",
+  "CONTRIBUTING.md",
+  "Cargo.lock",
+  "Cargo.toml",
+  "LICENSE",
+  "LICENSE-APACHE",
+  "LICENSE-ISC",
+  "LICENSE-MIT",
+  "PROVIDERS.md",
+  "README.md",
+  "RELEASING.md",
+  "ROADMAP.md",
+  "SECURITY.md",
+  "admin",
+  "audit",
+  "bogo",
+  "ci-bench",
+  "connect-tests",
+  "connect-tests/tests",
+  "deny.toml",
+  "examples",
+  "examples/tests",
+  "fuzz",
+  "fuzz/Cargo.lock",
+  "openssl-tests",
+  "rustls",
+  "rustls-aws-lc-rs",
+  "rustls-aws-lc-rs/tests",
+  "rustls-bench",
+  "rustls-fuzzing-provider",
+  "rustls-fuzzing-provider/tests",
+  "rustls-post-quantum",
+  "rustls-provider-test",
+  "rustls-provider-test/tests",
+  "rustls-test",
+  "rustls-test/tests",
+  "rustls-util",
+  "rustls/tests",
+  "test-ca",
+  "website"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "supported",
+   "why": "Rust is 98.5% of the code; safe Rust rejects memory errors and data races at compile time"
+  },
+  "type-safety": {
+   "verdict": "supported",
+   "why": "Rust is 98.5% of the code, a statically typed language"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "Cargo.lock at the root"
+  },
+  "semantic-versioning": {
+   "verdict": "supported",
+   "why": "SECURITY.md and RELEASING.md define support and releases by SemVer compatibility"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "supported",
+   "why": "build.yml runs cargo-deny and cifuzz.yml fuzzes pull requests"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "build.yml runs cargo test on push, pull_request and merge_group"
+  }
+ }
+}

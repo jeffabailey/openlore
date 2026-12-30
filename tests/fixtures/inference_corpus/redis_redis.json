@@ -1,0 +1,213 @@
+{
+ "full_name": "redis/redis",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "unstable",
+ "language": "C",
+ "languages": {
+  "C": 10371622,
+  "Tcl": 5105803,
+  "Python": 270444,
+  "Shell": 106883,
+  "Makefile": 48599,
+  "Ruby": 23536,
+  "C++": 5987,
+  "Smarty": 1047,
+  "JavaScript": 953
+ },
+ "topics": [
+  "cache",
+  "caching",
+  "database",
+  "distributed-systems",
+  "in-memory",
+  "in-memory-database",
+  "json",
+  "key-value",
+  "key-value-store",
+  "message-broker",
+  "message-queue",
+  "no-sql",
+  "nosql",
+  "open-source",
+  "real-time",
+  "realtime",
+  "redis",
+  "time-series",
+  "vector-databases",
+  "vector-search"
+ ],
+ "tags": [
+  "with-deprecated-diskstore",
+  "vm-playpen",
+  "v2.1.1-watch",
+  "v2.0.4-stable",
+  "v2.0.3-stable",
+  "v2.0.2-stable",
+  "v2.0.1-stable",
+  "v2.0.0-stable",
+  "v2.0.0-rc4",
+  "v2.0.0-rc3",
+  "v2.0.0-rc2",
+  "v2.0.0-rc1",
+  "v2.0.0-rc1b",
+  "v1.3.12",
+  "v1.3.11",
+  "v1.3.10",
+  "v1.3.9",
+  "v1.3.8",
+  "v1.3.7",
+  "twitter-20100825",
+  "twitter-20100804",
+  "8.12.2",
+  "8.12.1",
+  "8.12.0",
+  "8.12-rc3",
+  "8.12-rc2",
+  "8.12-rc1",
+  "8.12-m02-int",
+  "8.12-m01-int",
+  "8.10.5"
+ ],
+ "readme_bytes": 31394,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 2075,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".config",
+  ".github",
+  "deps",
+  "docker",
+  "modules",
+  "scripts",
+  "src",
+  "tests",
+  "tools",
+  "utils"
+ ],
+ "tree_paths": [
+  ".config",
+  ".dockerignore",
+  ".gitattributes",
+  ".github",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/bug_report.md",
+  ".github/ISSUE_TEMPLATE/crash_report.md",
+  ".github/ISSUE_TEMPLATE/feature_request.md",
+  ".github/ISSUE_TEMPLATE/other_stuff.md",
+  ".github/ISSUE_TEMPLATE/question.md",
+  ".github/assets",
+  ".github/assets/tracebit-badge-compact.svg",
+  ".github/dependabot.yml",
+  ".github/workflows",
+  ".github/workflows/ci.yml",
+  ".github/workflows/codecov.yml",
+  ".github/workflows/codeql-analysis.yml",
+  ".github/workflows/coverity.yml",
+  ".github/workflows/daily.yml",
+  ".github/workflows/external.yml",
+  ".github/workflows/modules-build-flow.yml",
+  ".github/workflows/post-release-automation.yml",
+  ".github/workflows/reply-schemas-linter.yml",
+  ".github/workflows/spell-check.yml",
+  ".gitignore",
+  "00-RELEASENOTES",
+  "BUGS",
+  "CODE_OF_CONDUCT.md",
+  "CONTRIBUTING.md",
+  "INSTALL",
+  "LICENSE.txt",
+  "MANIFESTO",
+  "Makefile",
+  "README.md",
+  "REDISCONTRIBUTIONS.txt",
+  "SECURITY.md",
+  "TLS.md",
+  "codecov.yml",
+  "deps",
+  "deps/croaring/SECURITY.md",
+  "deps/croaring/tests",
+  "deps/hiredis/.travis.yml",
+  "deps/hiredis/CHANGELOG.md",
+  "deps/hiredis/appveyor.yml",
+  "deps/jemalloc/.appveyor.yml",
+  "deps/jemalloc/.cirrus.yml",
+  "deps/jemalloc/.travis.yml",
+  "deps/jemalloc/VERSION",
+  "deps/jemalloc/test",
+  "deps/jemalloc/test/include/test",
+  "deps/lua/HISTORY",
+  "deps/lua/test",
+  "deps/tre/tests",
+  "docker",
+  "docker/Dockerfile.noble",
+  "modules",
+  "modules/vector-sets/tests",
+  "redis.conf",
+  "runtest",
+  "runtest-moduleapi",
+  "runtest-sentinel",
+  "scripts",
+  "sentinel.conf",
+  "src",
+  "tests",
+  "tests/sentinel/tests",
+  "tools",
+  "utils",
+  "utils/req-res-validator/requirements.txt"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "C is 65.1% of the code; no static protection against memory errors"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "C is 65.1% of the code, with weak static checks"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "unclear",
+   "why": "deps/ holds vendored copies, which fixes versions without a lockfile or hashes"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "Three-part tags; README.md makes no compatibility promise by number"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "supported",
+   "why": "codeql-analysis.yml runs on pull_request"
+  },
+  "api-first": {
+   "verdict": "unclear",
+   "why": "src/commands/*.json is the source for the command table, but README there says not to use it as the contract"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "ci.yml runs ./runtest on push and pull_request"
+  }
+ }
+}

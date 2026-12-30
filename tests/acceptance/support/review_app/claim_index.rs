@@ -63,13 +63,24 @@ impl IndexedRow {
     }
 }
 
+/// What one search asked the index for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asked {
+    pub dimension: String,
+    pub value: String,
+}
+
 /// A claim index over HTTP. It answers a search with the rows whose subject,
-/// author or philosophy matches exactly, letter case included, as the real
-/// index does. A philosophy may be asked for by its short name.
+/// author or philosophy matches EXACTLY, letter case included, as the real
+/// index does: a philosophy is stored and found by its full object id, so a
+/// short name finds nothing here unless the app resolved it first (ADR-015
+/// D6). It also records every value it was asked for, so a scenario can read
+/// what the app searched as well as what the person sees.
 pub struct FakeIndex {
     pub url: String,
     /// `None` = the index answers `503`.
     rows: Arc<Mutex<Option<Vec<IndexedRow>>>>,
+    asked: Arc<Mutex<Vec<Asked>>>,
 }
 
 impl FakeIndex {
@@ -77,11 +88,21 @@ impl FakeIndex {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind the fake index");
         let url = format!("http://{}", listener.local_addr().expect("its address"));
         let rows = Arc::new(Mutex::new(Some(rows)));
+        let asked_log = Arc::new(Mutex::new(Vec::new()));
         let served = Arc::clone(&rows);
+        let recorded = Arc::clone(&asked_log);
         std::thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {
                 let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
                 let asked = read_json_body(&mut stream);
+                if let (Some(dimension), Some(value)) =
+                    (asked["dimension"].as_str(), asked["value"].as_str())
+                {
+                    recorded.lock().unwrap().push(Asked {
+                        dimension: dimension.to_string(),
+                        value: value.to_string(),
+                    });
+                }
                 let (status, body) = match &*served.lock().unwrap() {
                     None => ("503 Service Unavailable", serde_json::json!({})),
                     Some(rows) => ("200 OK", search_answer(rows, &asked)),
@@ -94,7 +115,11 @@ impl FakeIndex {
                 );
             }
         });
-        Self { url, rows }
+        Self {
+            url,
+            rows,
+            asked: asked_log,
+        }
     }
 
     pub fn publish(&self, row: IndexedRow) {
@@ -108,6 +133,20 @@ impl FakeIndex {
     pub fn go_down(&self) {
         *self.rows.lock().unwrap() = None;
     }
+
+    /// Every search the index was asked, in order.
+    pub fn asked(&self) -> Vec<Asked> {
+        self.asked.lock().unwrap().clone()
+    }
+
+    /// The values searched in the philosophy dimension, in order.
+    pub fn philosophies_asked_for(&self) -> Vec<String> {
+        self.asked()
+            .into_iter()
+            .filter(|a| a.dimension == "object")
+            .map(|a| a.value)
+            .collect()
+    }
 }
 
 fn matches(row: &serde_json::Value, asked: &serde_json::Value) -> bool {
@@ -116,10 +155,9 @@ fn matches(row: &serde_json::Value, asked: &serde_json::Value) -> bool {
     match asked["dimension"].as_str() {
         Some("subject") => is("subject") == value,
         Some("contributor") => is("author_did").split('#').next() == Some(value),
-        Some("object") => {
-            let object = is("object");
-            object == value || object.strip_prefix("org.openlore.philosophy.") == Some(value)
-        }
+        // The real index matches the stored object id byte for byte: a short
+        // name is the app's job to resolve (ADR-015 D6), never the index's.
+        Some("object") => is("object") == value,
         _ => false,
     }
 }

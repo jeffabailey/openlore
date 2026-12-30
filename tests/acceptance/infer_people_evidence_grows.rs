@@ -71,9 +71,13 @@ fn given_i_signed_the_inference_citing_rachel(env: &TestEnv) -> (String, Subscri
 }
 
 /// EG-1 (happy, NEW): BurntSushi is already linked to `rust-lang/regex`.
-/// Maria scrapes regex and signs its semantic-versioning candidate in the same
+/// Maria scrapes regex and signs its documentation-first candidate in the same
 /// run; the scrape ends with the "new inferred candidates" hint, and `infer
-/// people` lists BurntSushi semantic-versioning marked NEW.
+/// people` lists BurntSushi documentation-first marked NEW.
+/// MIGRATED (ADR-015 D2): candidate 3 of the all-signals posture is
+/// documentation-first now that the old SemVer rule is silent in I1. Which
+/// philosophy it is was never the point — that signing one proposes a person
+/// inference is.
 ///
 /// @us-cpi-004 @driving_port @real-io @kpi-cpi-4 @happy
 #[test]
@@ -85,7 +89,7 @@ fn a_newly_signed_repo_philosophy_proposes_a_new_person_inference() {
     seed_repo_authority(&env, "github:rust-lang/regex", None);
     given_repo_scraped(&env, "rust-lang/regex", burntsushi_only(), None);
 
-    // WHEN Maria scrapes regex and signs candidate 3 (semantic-versioning).
+    // WHEN Maria scrapes regex and signs candidate 3 (documentation-first).
     let scrape = scrape_github(
         &env,
         &["rust-lang/regex", "--sign", "3"],
@@ -107,15 +111,15 @@ fn a_newly_signed_repo_philosophy_proposes_a_new_person_inference() {
         "{}",
         out.stdout
     );
-    // … AND infer people marks BurntSushi semantic-versioning NEW.
+    // … AND infer people marks BurntSushi documentation-first NEW.
     let listed = infer_people(&env, &[]);
     let line = listed
         .stdout
         .lines()
-        .find(|l| l.contains("github:BurntSushi") && l.contains("semantic-versioning"))
+        .find(|l| l.contains("github:BurntSushi") && l.contains("documentation-first"))
         .unwrap_or_else(|| {
             panic!(
-                "BurntSushi semantic-versioning expected;\n{}",
+                "BurntSushi documentation-first expected;\n{}",
                 listed.stdout
             )
         })

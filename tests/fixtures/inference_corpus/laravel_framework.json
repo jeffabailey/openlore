@@ -1,0 +1,180 @@
+{
+ "full_name": "laravel/framework",
+ "set": "held-out",
+ "fetched": "2026-12-29",
+ "default_branch": "13.x",
+ "language": "PHP",
+ "languages": {
+  "PHP": 18966775,
+  "Blade": 99573,
+  "Shell": 10368,
+  "CSS": 5802,
+  "JavaScript": 3616,
+  "Dockerfile": 2281,
+  "Hack": 190
+ },
+ "topics": [
+  "framework",
+  "laravel",
+  "php"
+ ],
+ "tags": [
+  "v13.50.0",
+  "v13.49.0",
+  "v13.48.0",
+  "v13.47.0",
+  "v13.46.0",
+  "v13.45.0",
+  "v13.44.1",
+  "v13.44.0",
+  "v13.43.0",
+  "v13.42.0",
+  "v13.41.0",
+  "v13.40.0",
+  "v13.39.0",
+  "v13.38.0",
+  "v13.37.0",
+  "v13.36.0",
+  "v13.35.0",
+  "v13.34.0",
+  "v13.33.0",
+  "v13.32.0",
+  "v13.31.0",
+  "v13.30.1",
+  "v13.30.0",
+  "v13.29.0",
+  "v13.28.0",
+  "v13.27.0",
+  "v13.26.1",
+  "v13.26.0",
+  "v13.25.0",
+  "v13.24.0"
+ ],
+ "readme_bytes": 3854,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 4059,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".agents",
+  ".amp",
+  ".github",
+  ".oss-scanner",
+  "bin",
+  "config",
+  "config-stubs",
+  "src",
+  "tests",
+  "types"
+ ],
+ "tree_paths": [
+  ".agents",
+  ".amp",
+  ".editorconfig",
+  ".gitattributes",
+  ".github",
+  ".github/CODE_OF_CONDUCT.md",
+  ".github/CONTRIBUTING.md",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/Bug_report.yml",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/PULL_REQUEST_TEMPLATE.md",
+  ".github/SECURITY.md",
+  ".github/SUPPORT.md",
+  ".github/actions",
+  ".github/actions/setup-php-project",
+  ".github/actions/setup-php-project/action.yml",
+  ".github/dependabot.yml",
+  ".github/workflows",
+  ".github/workflows/databases-nightly.yml",
+  ".github/workflows/databases.yml",
+  ".github/workflows/dependabot-auto-merge.yml",
+  ".github/workflows/facades.yml",
+  ".github/workflows/install-nightly.yml",
+  ".github/workflows/issues.yml",
+  ".github/workflows/pull-requests.yml",
+  ".github/workflows/queues.yml",
+  ".github/workflows/redis.yml",
+  ".github/workflows/releases.yml",
+  ".github/workflows/split.yml",
+  ".github/workflows/static-analysis.yml",
+  ".github/workflows/tests.yml",
+  ".github/workflows/update-assets.yml",
+  ".gitignore",
+  ".oss-scanner",
+  ".oss-scanner/Dockerfile",
+  ".oss-scanner/threat_model.md",
+  ".styleci.yml",
+  "CHANGELOG.md",
+  "LICENSE.md",
+  "README.md",
+  "RELEASE.md",
+  "bin",
+  "composer.json",
+  "config",
+  "config-stubs",
+  "docker-compose.yml",
+  "phpstan.src.neon.dist",
+  "phpstan.types.neon.dist",
+  "phpunit.xml.dist",
+  "pint.json",
+  "rector.php",
+  "src",
+  "src/Illuminate/Foundation/resources/exceptions/renderer/package-lock.json",
+  "tests",
+  "types"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "PHP is 99.4% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "PHP; phpstan runs at level 1 on src and at max only on types/"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": "Library with composer.json and no composer.lock"
+  },
+  "semantic-versioning": {
+   "verdict": "supported",
+   "why": "The release policy in the Laravel docs repo follows Semantic Versioning"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "unclear",
+   "why": ".oss-scanner/ has a threat model and image for an outside scanner; no check in the pipeline"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "tests.yml runs PHPUnit on push and pull_request"
+  }
+ }
+}

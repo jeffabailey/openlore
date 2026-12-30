@@ -1,0 +1,204 @@
+{
+ "full_name": "OAI/OpenAPI-Specification",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": "Markdown",
+ "languages": {
+  "Markdown": 2094385,
+  "HTML": 26576,
+  "PowerShell": 3220,
+  "Shell": 3007,
+  "JavaScript": 2497
+ },
+ "topics": [
+  "apis",
+  "oas",
+  "openapi",
+  "openapi-specification",
+  "rest",
+  "webapi"
+ ],
+ "tags": [
+  "v3.2.0-init",
+  "v3.1.1-init",
+  "v3.0.4-init",
+  "old-v3.2.0-dev",
+  "old-v3.1.1-dev",
+  "old-v3.0.4-dev",
+  "old-v3.0-dev",
+  "old-gh-pages",
+  "3.2.1",
+  "3.2.0",
+  "3.1.2",
+  "3.1.1",
+  "3.1.0",
+  "3.1.0-schemas",
+  "3.1.0-rc1",
+  "3.1.0-rc0",
+  "3.0.4",
+  "3.0.3",
+  "3.0.2",
+  "3.0.1",
+  "3.0.0",
+  "3.0.0-rc2",
+  "3.0.0-rc1",
+  "3.0.0-rc0"
+ ],
+ "readme_bytes": 5875,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 139,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "_archive_",
+  "proposals",
+  "scripts",
+  "tests",
+  "versions"
+ ],
+ "tree_paths": [
+  ".gitattributes",
+  ".github",
+  ".github/CODEOWNERS",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/ISSUE_TEMPLATE/registry_feature_request.md",
+  ".github/ISSUE_TEMPLATE/spec_bug_report.md",
+  ".github/dependabot.yml",
+  ".github/pull_request_template.md",
+  ".github/templates",
+  ".github/templates/agenda.md",
+  ".github/workflows",
+  ".github/workflows/agenda.yaml",
+  ".github/workflows/build-infra-integration.yaml",
+  ".github/workflows/check-restricted-files.yaml",
+  ".github/workflows/inactive-issues.yml",
+  ".github/workflows/respec.yaml",
+  ".github/workflows/schema-publish.yaml",
+  ".github/workflows/schema-tests.yaml",
+  ".github/workflows/sync-dev-to-vX.Y-dev.yaml",
+  ".github/workflows/sync-main-to-dev.yaml",
+  ".github/workflows/validate-markdown.yaml",
+  ".gitignore",
+  ".gitmodules",
+  ".linkspector.yml",
+  ".markdownlint.yaml",
+  ".nvmrc",
+  ".yarnrc.yml",
+  "AI.md",
+  "CONTRIBUTING.md",
+  "EDITORS.md",
+  "GOVERNANCE.md",
+  "IMPLEMENTATIONS.md",
+  "LICENSE",
+  "MAINTAINERS.md",
+  "README.md",
+  "SECURITY_CONSIDERATIONS.md",
+  "SPECIAL_INTEREST_GROUPS.md",
+  "TOB.md",
+  "_archive_",
+  "package.json",
+  "proposals",
+  "proposals/2019-01-01-Proposal-Template.md",
+  "proposals/2019-03-15-Alternative-Schema.md",
+  "proposals/2019-07-17-Webhooks.md",
+  "proposals/2019-10-31-Clarify-Nullable.md",
+  "proposals/2019-12-24-Overlays.md",
+  "proposals/2020-10-28-Experimental.md",
+  "proposals/2024-08-01-Self-Identification.md",
+  "proposals/2024-09-01-Tags-Improvement.md",
+  "proposals/2025-03-20-URIs-for-Tags.md",
+  "proposals/2026-08-01-Docs-Links.md",
+  "proposals/Alternative-Schema/CONTRIBUTORS.md",
+  "proposals/Alternative-Schema/alternative_schema_object.md",
+  "proposals/Alternative-Schema/examples.md",
+  "proposals/Alternative-Schema/implementations.md",
+  "proposals/Alternative-Schema/schema_object.md",
+  "scripts",
+  "spec.config.json",
+  "spec.markdownlint.yaml",
+  "style-guide.md",
+  "tests",
+  "versions",
+  "versions/1.2.md",
+  "versions/2.0-editors.md",
+  "versions/2.0.md",
+  "versions/3.0.0-editors.md",
+  "versions/3.0.0.md",
+  "versions/3.0.1-editors.md",
+  "versions/3.0.1.md",
+  "versions/3.0.2-editors.md",
+  "versions/3.0.2.md",
+  "versions/3.0.3-editors.md",
+  "versions/3.0.3.md",
+  "versions/3.0.4-editors.md",
+  "versions/3.0.4.md",
+  "versions/3.1.0-editors.md",
+  "versions/3.1.0.md",
+  "versions/3.1.1-editors.md",
+  "versions/3.1.1.md",
+  "versions/3.1.2-editors.md",
+  "versions/3.1.2.md",
+  "versions/3.2.0-editors.md",
+  "versions/3.2.0.md",
+  "versions/3.2.1-editors.md",
+  "versions/3.2.1.md",
+  "vitest.config.mjs",
+  "yarn.lock"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Markdown is 98.3% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "Markdown is 98.3% of the code"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "supported",
+   "why": "versions/*.md is the specification and proposals/ comes before a change"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "yarn.lock at the root covers the schema test tools"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "3.0.x texts claim SemVer; versions/3.1.0.md and later define their own rule"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "unclear",
+   "why": "The repo defines the format for API contracts; it does not design an API of its own"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "schema-tests.yaml runs yarn test on pull_request"
+  }
+ }
+}

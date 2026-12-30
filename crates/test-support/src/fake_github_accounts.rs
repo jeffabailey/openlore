@@ -33,6 +33,14 @@ use crate::review_http::{
     header, json, json_with_headers, test_runtime, AbortOnDrop, HttpRequest, HttpResponse,
 };
 
+/// The file list GitHub serves for a repo (`GET /git/trees/{ref}?recursive=1`).
+/// `cut_short` is GitHub's `truncated: true` — it listed only part of the repo.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileList {
+    pub paths: Vec<String>,
+    pub cut_short: bool,
+}
+
 /// Public facts a repo exposes (each maps to one shipped detector).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RepoFacts {
@@ -43,6 +51,13 @@ pub struct RepoFacts {
     pub readme_bytes: Option<u64>,
     pub ci_workflows: bool,
     pub tests_dir: bool,
+    /// How many bytes of each language GitHub counted, as
+    /// `GET /repos/{o}/{r}/languages` reports them. Empty = GitHub answers
+    /// `200 {}`: it counted nothing, so a share-based rule has nothing to read.
+    pub language_bytes: Vec<(String, u64)>,
+    /// The repo's files, when GitHub lists them. `None` = no file list at all
+    /// (`404`), which is what an empty repo answers.
+    pub files: Option<FileList>,
 }
 
 /// One repo listed by `GET /users/{u}/repos`.
@@ -212,6 +227,41 @@ impl GithubRepo {
     pub fn with_ci_and_tests(mut self) -> Self {
         self.facts.ci_workflows = true;
         self.facts.tests_dir = true;
+        self
+    }
+
+    /// How many bytes of each language GitHub counted for the repo, so a
+    /// share-based rule (ADR-015 D2: "a language counts only at 50% or more")
+    /// has real numbers to read.
+    pub fn language_bytes(mut self, counted: &[(&str, u64)]) -> Self {
+        self.facts.language_bytes = counted
+            .iter()
+            .map(|(name, bytes)| ((*name).to_string(), *bytes))
+            .collect();
+        self
+    }
+
+    /// GitHub lists every one of the repo's files.
+    pub fn files(mut self, paths: &[&str]) -> Self {
+        self.facts.files = Some(FileList {
+            paths: paths.iter().map(|p| (*p).to_string()).collect(),
+            cut_short: false,
+        });
+        self
+    }
+
+    /// GitHub lists only part of the repo's files (`truncated: true`).
+    pub fn files_cut_short(mut self, paths: &[&str]) -> Self {
+        self.facts.files = Some(FileList {
+            paths: paths.iter().map(|p| (*p).to_string()).collect(),
+            cut_short: true,
+        });
+        self
+    }
+
+    /// The repo topics its owner declared.
+    pub fn topics(mut self, topics: &[&str]) -> Self {
+        self.details.topics = topics.iter().map(|t| (*t).to_string()).collect();
         self
     }
 }
@@ -1882,6 +1932,30 @@ fn repo_endpoint(a: &GithubAccount, r: &GithubRepo, rest: &[&str]) -> (serde_jso
             200,
         ),
         ["contributors"] => contributors_reply(&r.contributors),
+        ["languages"] => (
+            r.facts
+                .language_bytes
+                .iter()
+                .map(|(name, bytes)| (name.clone(), serde_json::json!(bytes)))
+                .collect::<serde_json::Map<String, serde_json::Value>>()
+                .into(),
+            200,
+        ),
+        ["git", "trees", _git_ref] => match &r.facts.files {
+            Some(list) => (
+                serde_json::json!({
+                    "sha": "fakegithubaccounts",
+                    "truncated": list.cut_short,
+                    "tree": list
+                        .paths
+                        .iter()
+                        .map(|path| serde_json::json!({"path": path, "type": "blob"}))
+                        .collect::<Vec<_>>(),
+                }),
+                200,
+            ),
+            None => (serde_json::json!({"message": "Not Found"}), 404),
+        },
         ["readme"] => match r.facts.readme_bytes {
             Some(size) => (
                 serde_json::json!({"name": "README.md", "path": "README.md", "type": "file", "size": size, "html_url": blob("README.md")}),

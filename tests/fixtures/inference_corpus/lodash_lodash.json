@@ -1,0 +1,157 @@
+{
+ "full_name": "lodash/lodash",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": "JavaScript",
+ "languages": {
+  "JavaScript": 1543734,
+  "HTML": 35861,
+  "EJS": 8545
+ },
+ "topics": [
+  "javascript",
+  "lodash",
+  "modules",
+  "utilities"
+ ],
+ "tags": [
+  "4.18.1",
+  "4.18.1-npm-packages",
+  "4.18.1-npm",
+  "4.18.1-es",
+  "4.18.1-amd",
+  "4.18.0",
+  "4.18.0-npm-packages",
+  "4.18.0-npm",
+  "4.18.0-es",
+  "4.18.0-amd",
+  "4.17.23",
+  "4.17.23-npm",
+  "4.17.23-es",
+  "4.17.23-amd",
+  "4.17.22-npm",
+  "4.17.22-es",
+  "4.17.22-amd",
+  "4.17.21",
+  "4.17.21-npm",
+  "4.17.21-es",
+  "4.17.20",
+  "4.17.20-npm",
+  "4.17.20-es",
+  "4.17.19",
+  "4.17.16",
+  "4.17.15",
+  "4.17.15-npm",
+  "4.17.15-es",
+  "4.17.15-amd",
+  "4.17.14"
+ ],
+ "readme_bytes": 3623,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 187,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "dist",
+  "doc",
+  "fp",
+  "lib",
+  "perf",
+  "test",
+  "vendor"
+ ],
+ "tree_paths": [
+  ".editorconfig",
+  ".gitattributes",
+  ".github",
+  ".github/CONTRIBUTING.md",
+  ".github/workflows",
+  ".github/workflows/browser-testing.yml",
+  ".github/workflows/ci-bun.yml",
+  ".github/workflows/ci-dist-sync.yml",
+  ".github/workflows/ci-docs.yml",
+  ".github/workflows/ci-node.yml",
+  ".github/workflows/codeql.yml",
+  ".github/workflows/renovate.yml",
+  ".github/workflows/scorecards.yml",
+  ".gitignore",
+  ".jscsrc",
+  ".markdown-doctest-setup.js",
+  "CHANGELOG",
+  "GOVERNANCE.md",
+  "LICENSE",
+  "README.md",
+  "SECURITY.md",
+  "dist",
+  "doc",
+  "fp",
+  "incident_response_plan.md",
+  "lib",
+  "lodash.js",
+  "package-lock.json",
+  "package.json",
+  "perf",
+  "playwright.config.js",
+  "renovate.json",
+  "test",
+  "threat-model.md",
+  "vendor",
+  "vendor/backbone/test",
+  "vendor/underscore/test"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "JavaScript is 97.2% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "JavaScript is 97.2% of the code, dynamically typed"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "package-lock.json at the root"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "Three-part tags; no statement in README.md"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "supported",
+   "why": "codeql.yml runs on push and pull_request"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "ci-node.yml runs npm run validate on push and pull_request"
+  }
+ }
+}

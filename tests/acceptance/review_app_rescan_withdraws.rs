@@ -1,0 +1,280 @@
+//! evidence-based-philosophy-inference, slice I1: a rescan takes the weak
+//! suggestions the old rules made out of the owner's queue (ADR-015 D4).
+//!
+//! Driving port: the REAL `openlore-review-app` over HTTP, driven by a JS-less
+//! browser as the owner. Driven-external double: `FakeGithubAccounts`, which
+//! serves each repo's real public answers, including the file list a complete
+//! scan reads.
+//!
+//! Not tested here, and who owns it:
+//! - what `reconcile` decides, over every coverage and state: the crafter's
+//!   property tests (`decisionsSurviveScans`, `partialReadWithdrawsNothing`,
+//!   `completeScanLeavesNoStaleRule`, ADR-015 §7);
+//! - what the public page shows: `review_app_evidence_based_inference.rs`.
+
+#[path = "support/review_app/mod.rs"]
+mod review_app;
+
+use openlore_test_support::GithubRepo;
+use review_app::*;
+
+/// Tidepool as GitHub serves it while its root lockfile is committed: a
+/// mostly-Rust repo that pins its dependencies and declares test-driven.
+fn tidepool_with_a_root_lockfile() -> GithubRepo {
+    GithubRepo::owned("tidepool")
+        .language("Rust")
+        .stars(120)
+        .language_bytes(&[("Rust", 60_000), ("C", 40_000)])
+        .topics(&["test-driven"])
+        .files(&["Cargo.lock", "src/main.rs"])
+}
+
+/// The same repo after its owner deleted the lockfile: nothing supports
+/// dependency-pinning any more.
+fn tidepool_without_a_lockfile() -> GithubRepo {
+    GithubRepo::owned("tidepool")
+        .language("Rust")
+        .stars(120)
+        .language_bytes(&[("Rust", 60_000), ("C", 40_000)])
+        .topics(&["test-driven"])
+        .files(&["src/main.rs"])
+}
+
+/// Quill-docs keeps its own root lockfile throughout, so its own suggestion
+/// stays supported before and after Priya's rescan: a withdrawal is decided
+/// repo by repo, not over the whole queue.
+fn quill_docs_keeping_its_lockfile() -> GithubRepo {
+    GithubRepo::owned("quill-docs")
+        .stars(40)
+        .files(&["Cargo.lock", "src/lib.rs"])
+}
+
+/// Ferrite is Dmitri's, and its lockfile goes the same way as Priya's.
+fn ferrite_with_a_root_lockfile() -> GithubRepo {
+    GithubRepo::owned("ferrite")
+        .stars(30)
+        .files(&["Cargo.lock", "src/lib.rs"])
+}
+
+fn ferrite_without_a_lockfile() -> GithubRepo {
+    GithubRepo::owned("ferrite")
+        .stars(30)
+        .files(&["src/lib.rs"])
+}
+
+/// GIVEN GitHub serves the repos every scenario here reads.
+fn given_the_repos_as_they_were(world: &ReviewWorld) {
+    world
+        .github
+        .put_repo("priyaraman", tidepool_with_a_root_lockfile());
+    world
+        .github
+        .put_repo("priyaraman", quill_docs_keeping_its_lockfile());
+    world
+        .github
+        .put_repo("dvolkov", ferrite_with_a_root_lockfile());
+}
+
+/// WHEN both owners delete the lockfile their suggestion rested on.
+fn when_the_lockfiles_are_deleted(world: &ReviewWorld) {
+    world
+        .github
+        .put_repo("priyaraman", tidepool_without_a_lockfile());
+    world
+        .github
+        .put_repo("dvolkov", ferrite_without_a_lockfile());
+}
+
+/// ```gherkin
+/// Scenario: A rescan takes a suggestion nothing supports any more
+///   Given Priya published tidepool's memory-safety, published and retracted
+///     its type-safety, declined its test-driven, and still has its
+///     dependency-pinning waiting
+///   And Dmitri has ferrite's dependency-pinning waiting
+///   When both lockfiles are deleted and Priya scans again
+///   Then only her dependency-pinning leaves her queue
+///   And her published and retracted claims stay in her repo, and neither they
+///     nor the declined one are offered again
+///   And quill-docs keeps its own suggestion, and Dmitri keeps his
+///   And her scan says one suggestion was withdrawn
+/// ```
+#[test]
+fn a_complete_rescan_withdraws_only_the_suggestions_nothing_supports() {
+    let world = ReviewWorld::new();
+    given_the_repos_as_they_were(&world);
+    let mut dmitri = given_pending_suggestions(&world, Persona::Dmitri);
+    assert!(
+        pending_on_queue(&mut dmitri).contains(&dmitri::FERRITE_DEPENDENCY_PINNING.phrase()),
+        "the scenario needs Dmitri's suggestion waiting"
+    );
+    let mut priya = given_published(
+        &world,
+        Persona::Priya,
+        &[priya::TIDEPOOL_MEMORY_SAFETY, priya::TIDEPOOL_TYPE_SAFETY],
+    );
+    when_opens_retract_preview(&mut priya, Persona::Priya, priya::TIDEPOOL_TYPE_SAFETY);
+    priya.press("Confirm retraction");
+    when_declines(&mut priya, priya::TIDEPOOL_TEST_DRIVEN);
+    let before = pending_on_queue(&mut priya);
+    assert_eq!(
+        before,
+        phrases(&[
+            priya::TIDEPOOL_DEPENDENCY_PINNING,
+            priya::QUILL_DOCS_DEPENDENCY_PINNING,
+        ]),
+        "the scenario needs exactly those two waiting"
+    );
+    let claims_before = claims_in_pds(&world, Persona::Priya).len();
+
+    when_the_lockfiles_are_deleted(&world);
+    let status = when_scan_finishes(&mut priya);
+
+    assert_eq!(status, "completed", "{}", priya.page.text());
+    let summary = priya.page.text();
+    assert_eq!(
+        pending_on_queue(&mut priya),
+        phrases(&[priya::QUILL_DOCS_DEPENDENCY_PINNING]),
+        "WHAT: the rescan left the wrong suggestions waiting.\n\
+         WHY: after a COMPLETE scan, a pending suggestion no rule supports is \
+         withdrawn; a published, retracted or declined one never changes, and \
+         another repo's is untouched (ADR-015 D4).\n\
+         HOW: withdraw the unsupported pending keys of the repo just read.\n\
+         Before:\n{before:?}"
+    );
+    assert_eq!(
+        claims_in_pds(&world, Persona::Priya).len(),
+        claims_before,
+        "WHAT: a scan changed what she published.\n\
+         WHY: published claims are signed records of their author; a scan never \
+         touches them (ADR-015 D4).\n\
+         HOW: withdraw pending suggestions only."
+    );
+    for settled in [
+        priya::TIDEPOOL_MEMORY_SAFETY,
+        priya::TIDEPOOL_TYPE_SAFETY,
+        priya::TIDEPOOL_TEST_DRIVEN,
+    ] {
+        assert!(
+            !pending_on_queue(&mut priya).contains(&settled.phrase()),
+            "WHAT: {} was offered again after she had settled it.\n\
+             WHY: a key she published, retracted or declined is never \
+             re-offered (ADR-015 D4).\n\
+             HOW: keep reconcile's existing states.",
+            settled.phrase()
+        );
+    }
+    assert!(
+        summary.contains("1 withdrawn"),
+        "WHAT: the scan summary did not say how many suggestions it withdrew.\n\
+         WHY: ADR-015 D4 says the summary shows how many were withdrawn.\n\
+         HOW: count the withdrawals into the scan's summary.\nQueue:\n{summary}"
+    );
+    assert!(
+        pending_on_queue(&mut dmitri).contains(&dmitri::FERRITE_DEPENDENCY_PINNING.phrase()),
+        "WHAT: Priya's scan withdrew Dmitri's suggestion.\n\
+         WHY: a withdrawal is scoped to one owner and one repo (ADR-015, \
+         reuse table: `openlore-review-app/src/scan.rs`).\n\
+         HOW: scope the withdrawal by owner and repo."
+    );
+}
+
+/// ```gherkin
+/// Scenario: A cut-short file list withdraws nothing
+///   Given Priya has tidepool's dependency-pinning waiting
+///   When the lockfile is deleted, GitHub lists only part of the files, and
+///     she scans again
+///   Then her suggestion is still waiting, and nothing was withdrawn
+/// ```
+///
+/// ADR-015 D3/D4: `Partial` stands for every coverage except `Complete`; a
+/// file GitHub did not list may still be there.
+#[test]
+fn a_rescan_over_a_cut_short_file_list_withdraws_nothing() {
+    let world = ReviewWorld::new();
+    given_the_repos_as_they_were(&world);
+    let mut priya = given_pending_suggestions(&world, Persona::Priya);
+    let waiting = priya::TIDEPOOL_DEPENDENCY_PINNING.phrase();
+    assert!(
+        pending_on_queue(&mut priya).contains(&waiting),
+        "the scenario needs her suggestion waiting"
+    );
+
+    world.github.put_repo(
+        "priyaraman",
+        GithubRepo::owned("tidepool")
+            .language("Rust")
+            .stars(120)
+            .language_bytes(&[("Rust", 60_000), ("C", 40_000)])
+            .topics(&["test-driven"])
+            .files_cut_short(&["src/main.rs"]),
+    );
+    let status = when_scan_finishes(&mut priya);
+
+    assert_eq!(status, "completed", "{}", priya.page.text());
+    assert!(
+        pending_on_queue(&mut priya).contains(&waiting),
+        "WHAT: a cut-short file list withdrew a suggestion.\n\
+         WHY: GitHub listed only part of the repo, so a missing file proves \
+         nothing (ADR-015 D3/D4).\n\
+         HOW: withdraw only after a COMPLETE scan.\nQueue:\n{}",
+        priya.page.text()
+    );
+    assert!(
+        !priya.page.text().contains("withdrawn"),
+        "WHAT: the summary counted a withdrawal that did not happen.\n\
+         WHY: any coverage but Complete withdraws nothing (ADR-015 D4).\n\
+         HOW: count nothing for a partial scan.\nQueue:\n{}",
+        priya.page.text()
+    );
+}
+
+/// ```gherkin
+/// Scenario: A rescan of a repo GitHub lists no files for withdraws nothing
+///   Given Priya has a pending suggestion for a repo whose lockfile is gone
+///   And GitHub serves no file list for it
+///   When she scans again
+///   Then the suggestion is still waiting and nothing was withdrawn
+/// ```
+///
+/// ADR-015 D4: only a COMPLETE scan withdraws. `FileListUnavailable` is every
+/// bit as partial as a cut-short list — the root probes may simply not reach
+/// the evidence a rule needs.
+#[test]
+fn a_rescan_over_a_repo_with_no_file_list_withdraws_nothing() {
+    let world = ReviewWorld::new();
+    world
+        .github
+        .put_repo("priyaraman", tidepool_with_a_root_lockfile());
+    let mut priya = given_github_verified(&world, Persona::Priya);
+    assert_eq!(when_scan_finishes(&mut priya), "completed");
+
+    // The lockfile is gone, and GitHub lists no files for the repo at all.
+    world.github.put_repo(
+        "priyaraman",
+        GithubRepo::owned("tidepool")
+            .language("Rust")
+            .stars(120)
+            .language_bytes(&[("Rust", 60_000), ("C", 40_000)])
+            .topics(&["test-driven"]),
+    );
+
+    assert_eq!(when_scan_finishes(&mut priya), "completed");
+
+    assert!(
+        pending_on_queue(&mut priya)
+            .iter()
+            .any(|phrase| phrase == &priya::TIDEPOOL_DEPENDENCY_PINNING.phrase()),
+        "WHAT: a scan GitHub listed no files for withdrew a suggestion.\n\
+         WHY: only a complete scan withdraws; every other coverage withdraws \
+         nothing (ADR-015 D4).\n\
+         HOW: withdraw only on complete coverage.\n{}",
+        priya.page.text()
+    );
+    assert!(
+        !priya.page.text().contains("withdrawn"),
+        "WHAT: the summary counted a withdrawal.\n\
+         WHY: nothing was withdrawn (ADR-015 D4).\n\
+         HOW: count withdrawals only when there are some.\n{}",
+        priya.page.text()
+    );
+}

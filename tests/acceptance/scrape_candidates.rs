@@ -78,14 +78,22 @@ fn scrape_candidates_each_names_its_exact_source_signal() {
     // marker). Each expected substring is a distinct fragment of the REAL signal
     // its detector emitted — a candidate the user cannot trace back to its
     // signal is unauditable and breaks J-004b. The candidates render in
-    // `detect_signals` arm order (memory-safety, dependency-pinning, semver,
-    // docs, test/ci — the first-appearance order the pure derivation preserves).
+    // ADR-015 D2's order (memory-safety, dependency-pinning,
+    // documentation-first, type-safety, then the declared topic test-driven — the first-appearance
+    // order the pure derivation preserves).
+    //
+    // MIGRATED (ADR-015 D2 + I-SCR-4): a share rule must name what it
+    // measured — the languages and their whole percentage, rounded down — and
+    // the path rules must name the file or folder a reader can check. "primary
+    // language: Rust" does not say how much of the code is Rust; "substantial
+    // README" and "CI workflows present" are not what documentation-first and
+    // test-driven read any more.
     let expected: &[(usize, &str)] = &[
-        (1, "primary language: Rust"),
+        (1, "Rust is 95% of the code"),
         (2, "Cargo.lock committed (pinned dependencies)"),
-        (3, "semver tags + CHANGELOG present"),
-        (4, "substantial README (20000 bytes)"),
-        (5, "CI workflows present (.github/workflows)"),
+        (3, "specifications/"),
+        (4, "Rust is 95% of the code"),
+        (5, "repo topic: test-driven"),
     ];
 
     let stdout = &outcome.stdout;

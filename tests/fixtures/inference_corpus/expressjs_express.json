@@ -1,0 +1,136 @@
+{
+ "full_name": "expressjs/express",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "master",
+ "language": "JavaScript",
+ "languages": {
+  "JavaScript": 547682
+ },
+ "topics": [
+  "express",
+  "javascript",
+  "nodejs",
+  "server"
+ ],
+ "tags": [
+  "v5.3.0",
+  "v5.2.1",
+  "v5.2.0",
+  "v5.1.0",
+  "v5.0.1",
+  "v5.0.0",
+  "v5.0.0-beta.3",
+  "v5.0.0-beta.1",
+  "v4.22.3",
+  "v4.22.2",
+  "v4.22.1",
+  "5.0.0-beta.2",
+  "5.0.0-alpha.8",
+  "5.0.0-alpha.7",
+  "5.0.0-alpha.6",
+  "5.0.0-alpha.5",
+  "5.0.0-alpha.4",
+  "5.0.0-alpha.3",
+  "5.0.0-alpha.2",
+  "5.0.0-alpha.1",
+  "4.22.0",
+  "4.21.2",
+  "4.21.1",
+  "4.21.0",
+  "4.20.0",
+  "4.19.2",
+  "4.19.1",
+  "4.19.0",
+  "4.18.3",
+  "4.18.2"
+ ],
+ "readme_bytes": 10087,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 293,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "examples",
+  "lib",
+  "test"
+ ],
+ "tree_paths": [
+  ".editorconfig",
+  ".github",
+  ".github/dependabot.yml",
+  ".github/workflows",
+  ".github/workflows/alpha.yml",
+  ".github/workflows/ci.yml",
+  ".github/workflows/codeql.yml",
+  ".github/workflows/legacy.yml",
+  ".github/workflows/npm-publish.yml",
+  ".github/workflows/scorecard.yml",
+  ".gitignore",
+  ".npmrc",
+  "History.md",
+  "LICENSE",
+  "Readme.md",
+  "eslint.config.mjs",
+  "examples",
+  "examples/typescript/tsconfig.json",
+  "index.js",
+  "lib",
+  "package.json",
+  "test"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "JavaScript is 100.0% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "JavaScript is 100.0% of the code, dynamically typed"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": ".npmrc and package.json only; no lockfile in the tree"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "v5.x tags and breaking changes in majors, but no statement in Readme.md"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "supported",
+   "why": "codeql.yml runs on push and pull_request"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "ci.yml runs npm run test-ci on push and pull_request"
+  }
+ }
+}

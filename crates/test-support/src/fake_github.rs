@@ -209,6 +209,24 @@ struct State {
     /// the `scraper_only_reads_public_data` gate assert ONLY allowlisted
     /// public paths were called (no private endpoint).
     seen_paths: Mutex<Vec<String>>,
+    /// How many bytes of each language GitHub counted, as
+    /// `GET /repos/{o}/{r}/languages` returns them (ADR-015 D2, Share: a
+    /// language counts only at 50% or more of the code). Empty for every
+    /// posture that declares none, and then the endpoint serves `200 {}` — the
+    /// shape GitHub returns for a repo with no counted language, which leaves
+    /// every share rule silent (ADR-015 D2, Silence).
+    language_bytes: Vec<(String, u64)>,
+    /// The repo's files as `GET /git/trees/{ref}?recursive=1` lists them, with
+    /// GitHub's `truncated` flag — `true` means it listed only part of the repo
+    /// (ADR-015 D3 `FileListCutShort`). `None` means GitHub serves no file list
+    /// at all (404): the coverage is `FileListUnavailable` and the few
+    /// single-file probes run instead, which is what every posture that
+    /// declares no files keeps doing.
+    files: Option<(Vec<String>, bool)>,
+    /// The repo topics its owner declared, as the `/repos/{o}/{r}` body carries
+    /// them. A declared topic is how the owner states a philosophy no file can
+    /// prove (ADR-015 D2, last row).
+    topics: Vec<String>,
     /// `true` for the offline posture: the HTTP server drops every
     /// connection without responding (reqwest classifies that as a network
     /// error the adapter lifts into `GithubError::Network`).
@@ -505,6 +523,9 @@ impl FakeGithub {
                 person: None,
                 seen_token: Mutex::new(None),
                 seen_paths: Mutex::new(Vec::new()),
+                language_bytes: Vec::new(),
+                files: None,
+                topics: Vec::new(),
                 offline: AtomicBool::new(false),
             }),
         }
@@ -602,6 +623,9 @@ impl FakeGithub {
                 auth: FakeAuthMode::Anonymous,
                 seen_token: Mutex::new(None),
                 seen_paths: Mutex::new(Vec::new()),
+                language_bytes: Vec::new(),
+                files: None,
+                topics: Vec::new(),
                 offline: AtomicBool::new(false),
             }),
         }
@@ -645,6 +669,9 @@ impl FakeGithub {
                 auth: FakeAuthMode::Anonymous,
                 seen_token: Mutex::new(None),
                 seen_paths: Mutex::new(Vec::new()),
+                language_bytes: Vec::new(),
+                files: None,
+                topics: Vec::new(),
                 offline: AtomicBool::new(false),
             }),
         }
@@ -693,6 +720,9 @@ impl FakeGithub {
                 auth: FakeAuthMode::Anonymous,
                 seen_token: Mutex::new(None),
                 seen_paths: Mutex::new(Vec::new()),
+                language_bytes: Vec::new(),
+                files: None,
+                topics: Vec::new(),
                 offline: AtomicBool::new(false),
             }),
         }
@@ -760,6 +790,9 @@ impl FakeGithub {
                 auth: FakeAuthMode::Anonymous,
                 seen_token: Mutex::new(None),
                 seen_paths: Mutex::new(Vec::new()),
+                language_bytes: Vec::new(),
+                files: None,
+                topics: Vec::new(),
                 offline: AtomicBool::new(false),
             }),
         }
@@ -832,6 +865,9 @@ impl FakeGithub {
                 auth: FakeAuthMode::Anonymous,
                 seen_token: Mutex::new(None),
                 seen_paths: Mutex::new(Vec::new()),
+                language_bytes: Vec::new(),
+                files: None,
+                topics: Vec::new(),
                 offline: AtomicBool::new(false),
             }),
         }
@@ -898,6 +934,25 @@ impl FakeGithub {
                 auth: FakeAuthMode::Anonymous,
                 seen_token: Mutex::new(None),
                 seen_paths: Mutex::new(Vec::new()),
+                // ADR-015 D2 evidence: Rust is 95% of the code (memory-safety
+                // and type-safety), a lockfile sits at the ROOT
+                // (dependency-pinning), a `specifications/` folder holds
+                // Markdown (documentation-first), and the owner declared
+                // `test-driven` as a topic. Its CI folder, 20 KB README and
+                // version tags stay on purpose: under ADR-015 they earn
+                // nothing, and this posture's candidate list says so.
+                language_bytes: vec![("Rust".to_string(), 95_000), ("Shell".to_string(), 5_000)],
+                files: Some((
+                    vec![
+                        "Cargo.lock".to_string(),
+                        "src/main.rs".to_string(),
+                        "specifications/0001-wire-format.md".to_string(),
+                        ".github/workflows/ci.yml".to_string(),
+                        "README.md".to_string(),
+                    ],
+                    false,
+                )),
+                topics: vec!["test-driven".to_string()],
                 offline: AtomicBool::new(false),
             }),
         }
@@ -929,6 +984,9 @@ impl FakeGithub {
                 auth: FakeAuthMode::Anonymous,
                 seen_token: Mutex::new(None),
                 seen_paths: Mutex::new(Vec::new()),
+                language_bytes: base.language_bytes.clone(),
+                files: base.files.clone(),
+                topics: base.topics.clone(),
                 offline: AtomicBool::new(false),
             }),
         }
@@ -958,9 +1016,73 @@ impl FakeGithub {
                 auth: FakeAuthMode::Authenticated { remaining, limit },
                 seen_token: Mutex::new(None),
                 seen_paths: Mutex::new(Vec::new()),
+                language_bytes: prev.language_bytes.clone(),
+                files: prev.files.clone(),
+                topics: prev.topics.clone(),
                 offline: AtomicBool::new(prev.offline.load(Ordering::SeqCst)),
             }),
         }
+    }
+
+    /// Rebuild the posture with one field edited, keeping every other served
+    /// answer exactly as it was.
+    fn rebuilt(self, edit: impl FnOnce(&mut State)) -> Self {
+        let prev = self.state;
+        let mut next = State {
+            target: prev.target.clone(),
+            resolution: prev.resolution.clone(),
+            language: prev.language.clone(),
+            has_cargo_lock: prev.has_cargo_lock,
+            tags: prev.tags.clone(),
+            has_changelog: prev.has_changelog,
+            readme_bytes: prev.readme_bytes,
+            has_docs_dir: prev.has_docs_dir,
+            has_ci_workflows: prev.has_ci_workflows,
+            has_tests_dir: prev.has_tests_dir,
+            contributors: prev.contributors.clone(),
+            person: prev.person.clone(),
+            auth: prev.auth.clone(),
+            seen_token: Mutex::new(None),
+            seen_paths: Mutex::new(Vec::new()),
+            language_bytes: prev.language_bytes.clone(),
+            files: prev.files.clone(),
+            topics: prev.topics.clone(),
+            offline: AtomicBool::new(prev.offline.load(Ordering::SeqCst)),
+        };
+        edit(&mut next);
+        Self {
+            state: Arc::new(next),
+        }
+    }
+
+    /// Serve these language byte counts on `GET /repos/{o}/{r}/languages`
+    /// (ADR-015 D2, Share). Chains onto any repo posture.
+    pub fn with_language_bytes(self, counts: &[(&str, u64)]) -> Self {
+        let counts: Vec<(String, u64)> = counts
+            .iter()
+            .map(|(name, bytes)| ((*name).to_string(), *bytes))
+            .collect();
+        self.rebuilt(|state| state.language_bytes = counts.clone())
+    }
+
+    /// List these files on `GET /git/trees/{ref}?recursive=1`, complete
+    /// (ADR-015 D3 `Complete`). Chains onto any repo posture.
+    pub fn with_files(self, paths: &[&str]) -> Self {
+        let paths: Vec<String> = paths.iter().map(|p| (*p).to_string()).collect();
+        self.rebuilt(|state| state.files = Some((paths.clone(), false)))
+    }
+
+    /// List these files and set GitHub's `truncated` flag: it listed only part
+    /// of the repo (ADR-015 D3 `FileListCutShort`).
+    pub fn with_files_cut_short(self, paths: &[&str]) -> Self {
+        let paths: Vec<String> = paths.iter().map(|p| (*p).to_string()).collect();
+        self.rebuilt(|state| state.files = Some((paths.clone(), true)))
+    }
+
+    /// Declare these repo topics in the `/repos/{o}/{r}` body (ADR-015 D2).
+    pub fn with_topics(self, topics: &[&str]) -> Self {
+        let topics: Vec<String> = topics.iter().map(|t| (*t).to_string()).collect();
+        self.rebuilt(|state| state.topics = topics.clone())
     }
 
     /// Serve `rows` VERBATIM on `GET /repos/{o}/{r}/contributors` (200, JSON
@@ -991,6 +1113,9 @@ impl FakeGithub {
                 auth: prev.auth.clone(),
                 seen_token: Mutex::new(None),
                 seen_paths: Mutex::new(Vec::new()),
+                language_bytes: prev.language_bytes.clone(),
+                files: prev.files.clone(),
+                topics: prev.topics.clone(),
                 offline: AtomicBool::new(prev.offline.load(Ordering::SeqCst)),
             }),
         }
@@ -1272,6 +1397,23 @@ async fn serve_github_route(
                 Ok(response)
             } else if path.contains("/contents/") {
                 Ok(contents_response(&fake, kind, &path))
+            } else if path.ends_with("/languages") {
+                // ADR-015 D2 (Share): `GET /repos/{o}/{r}/languages` is a
+                // SEPARATE endpoint from the repo resolve/harvest body — route
+                // it explicitly, or every key of the repo body whose value is a
+                // number would read as a language. **200** with the posture's
+                // byte counts; **200 `{}`** when it declares none, the shape
+                // GitHub returns for a repo with no counted language, which
+                // leaves every share rule silent.
+                Ok(languages_response(&fake))
+            } else if path.contains("/git/trees/") {
+                // ADR-015 D3: `GET /repos/{o}/{r}/git/trees/{ref}?recursive=1`
+                // is the file list. **200** with the posture's paths and
+                // GitHub's `truncated` flag; **404** when it declares no files
+                // (`FileListUnavailable`), which is what every posture that
+                // configures none keeps serving — the single-file probes then
+                // run instead, exactly as before.
+                Ok(tree_response(&fake))
             } else if path.ends_with("/tags") {
                 // RGSD-3: `GET /repos/{o}/{r}/tags` is a SEPARATE endpoint from
                 // the repo resolve/harvest body — route it explicitly so a
@@ -1367,6 +1509,44 @@ fn person_response(fake: &FakeGithub, path: &str) -> Option<HttpResponse> {
 /// file on a posture without it, → **404** (absent), the real GitHub `contents`
 /// "no such file" shape. This default-404 is structural: an unconfigured
 /// content path can never accidentally read as present.
+/// Serve `GET /repos/{o}/{r}/languages`: the posture's byte counts as the
+/// name→bytes object GitHub returns, or `{}` when it declares none.
+fn languages_response(fake: &FakeGithub) -> HttpResponse {
+    let mut body = serde_json::Map::new();
+    for (name, bytes) in &fake.state.language_bytes {
+        body.insert(name.clone(), serde_json::json!(bytes));
+    }
+    json_response(200, serde_json::Value::Object(body))
+}
+
+/// Serve `GET /repos/{o}/{r}/git/trees/{ref}?recursive=1`: the posture's file
+/// list with GitHub's `truncated` flag, or 404 when it lists no files.
+fn tree_response(fake: &FakeGithub) -> HttpResponse {
+    match &fake.state.files {
+        Some((paths, cut_short)) => {
+            let tree: Vec<serde_json::Value> = paths
+                .iter()
+                .map(|path| serde_json::json!({"path": path, "type": "blob"}))
+                .collect();
+            json_response(
+                200,
+                serde_json::json!({
+                    "sha": "faketree",
+                    "truncated": cut_short,
+                    "tree": tree,
+                }),
+            )
+        }
+        None => json_response(
+            404,
+            serde_json::json!({
+                "message": "Not Found",
+                "documentation_url": "https://docs.github.com/rest",
+            }),
+        ),
+    }
+}
+
 fn contents_response(fake: &FakeGithub, kind: &FakeTargetKind, path: &str) -> HttpResponse {
     // Extract the file path after `/contents/` (e.g. `Cargo.lock`, `CHANGELOG.md`).
     let file_path = path
@@ -1534,6 +1714,9 @@ fn resolve_or_harvest_response(
             "target": target_json,
             "language": language_json,
             "html_url": html_url,
+            // ADR-015 D2: the topics the owner declared. Empty for every
+            // posture that declares none, so no topic rule can fire on them.
+            "topics": fake.state.topics,
         }),
     )
 }

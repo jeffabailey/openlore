@@ -1,0 +1,151 @@
+{
+ "full_name": "semantic-release/semantic-release",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "master",
+ "language": "JavaScript",
+ "languages": {
+  "JavaScript": 156041
+ },
+ "topics": [
+  "automation",
+  "changelog",
+  "package",
+  "publish",
+  "release",
+  "release-automation",
+  "release-workflow",
+  "semantic-release",
+  "semantic-version",
+  "semver",
+  "semver-release",
+  "version"
+ ],
+ "tags": [
+  "v26.0.3",
+  "v26.0.2",
+  "v26.0.2-beta.1",
+  "v26.0.1",
+  "v26.0.0",
+  "v26.0.0-beta.7",
+  "v26.0.0-beta.6",
+  "v26.0.0-beta.5",
+  "v26.0.0-beta.4",
+  "v26.0.0-beta.3",
+  "v26.0.0-beta.2",
+  "v26.0.0-beta.1",
+  "v26.0.0-alpha.1",
+  "v25.1.0-alpha.1",
+  "v25.0.9",
+  "v25.0.8",
+  "v25.0.7",
+  "v25.0.6",
+  "v25.0.5",
+  "v25.0.4",
+  "v25.0.3",
+  "v25.0.2",
+  "v25.0.1",
+  "v25.0.1-beta.3",
+  "v25.0.1-beta.2",
+  "v25.0.1-beta.1",
+  "v25.0.1-alpha.4",
+  "v25.0.1-alpha.3",
+  "v25.0.1-alpha.2",
+  "v25.0.1-alpha.1"
+ ],
+ "readme_bytes": 15245,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 57,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "bin",
+  "lib",
+  "media",
+  "test"
+ ],
+ "tree_paths": [
+  ".git-blame-ignore-revs",
+  ".gitattributes",
+  ".github",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/01_bug_report.yml",
+  ".github/ISSUE_TEMPLATE/02_feature_request.yml",
+  ".github/ISSUE_TEMPLATE/03_plugin_suggestion.yml",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/workflows",
+  ".github/workflows/release.yml",
+  ".github/workflows/scorecard.yml",
+  ".github/workflows/test.yml",
+  ".gitignore",
+  ".nvmrc",
+  "CODE_OF_CONDUCT.md",
+  "CONTRIBUTING.md",
+  "LICENSE",
+  "README.md",
+  "bin",
+  "cli.js",
+  "e2e.compose.yml",
+  "index.d.ts",
+  "index.js",
+  "lib",
+  "media",
+  "package-lock.json",
+  "package.json",
+  "test"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "JavaScript is 100.0% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "JavaScript with an index.d.ts file for users"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "package-lock.json at the root"
+  },
+  "semantic-versioning": {
+   "verdict": "supported",
+   "why": "The tool exists to apply SemVer, and it releases itself"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "unclear",
+   "why": "test.yml runs npm audit signatures, which checks registry signatures and not vulnerabilities"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "test.yml runs npm test on push and pull_request"
+  }
+ }
+}

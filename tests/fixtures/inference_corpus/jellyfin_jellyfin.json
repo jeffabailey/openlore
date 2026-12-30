@@ -1,0 +1,201 @@
+{
+ "full_name": "jellyfin/jellyfin",
+ "set": "held-out",
+ "fetched": "2026-12-29",
+ "default_branch": "master",
+ "language": "C#",
+ "languages": {
+  "C#": 11267087,
+  "HTML": 100537,
+  "Shell": 3675,
+  "CSS": 391
+ },
+ "topics": [
+  "csharp",
+  "dotnet",
+  "hacktoberfest",
+  "jellyfin"
+ ],
+ "tags": [
+  "v12.4",
+  "v12.3",
+  "v12.2",
+  "v12.1",
+  "v12.0",
+  "v12.0-rc7",
+  "v12.0-rc6",
+  "v12.0-rc5",
+  "v12.0-rc4",
+  "v12.0-rc3",
+  "v12.0-rc2",
+  "v12.0-rc1",
+  "v10.11.11",
+  "v10.11.10",
+  "v10.11.9",
+  "v10.11.8",
+  "v10.11.7",
+  "v10.11.6",
+  "v10.11.5",
+  "v10.11.4",
+  "v10.11.3",
+  "v10.11.2",
+  "v10.11.1",
+  "v10.11.0",
+  "v10.11.0-rc9",
+  "v10.11.0-rc8",
+  "v10.11.0-rc7",
+  "v10.11.0-rc6",
+  "v10.11.0-rc5",
+  "v10.11.0-rc4"
+ ],
+ "readme_bytes": 13338,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 3218,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".config",
+  ".devcontainer",
+  ".github",
+  ".vscode",
+  "Emby.Naming",
+  "Emby.Photos",
+  "Emby.Server.Implementations",
+  "Jellyfin.Api",
+  "Jellyfin.Data",
+  "Jellyfin.Server",
+  "Jellyfin.Server.Implementations",
+  "MediaBrowser.Common",
+  "MediaBrowser.Controller",
+  "MediaBrowser.LocalMetadata",
+  "MediaBrowser.MediaEncoding",
+  "MediaBrowser.Model",
+  "MediaBrowser.Providers",
+  "MediaBrowser.XbmcMetadata",
+  "deployment",
+  "fuzz",
+  "src",
+  "tests"
+ ],
+ "tree_paths": [
+  ".config",
+  ".devcontainer",
+  ".devcontainer/devcontainer.json",
+  ".devcontainer/install-ffmpeg.sh",
+  ".dockerignore",
+  ".editorconfig",
+  ".gitattributes",
+  ".github",
+  ".github/CODEOWNERS",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/feature_request.md",
+  ".github/ISSUE_TEMPLATE/issue report.yml",
+  ".github/pull_request_template.md",
+  ".github/renovate.json",
+  ".github/workflows",
+  ".github/workflows/ci-codeql-analysis.yml",
+  ".github/workflows/ci-compat.yml",
+  ".github/workflows/ci-format.yml",
+  ".github/workflows/ci-tests.yml",
+  ".github/workflows/commands.yml",
+  ".github/workflows/issue-stale.yml",
+  ".github/workflows/issue-template-check.yml",
+  ".github/workflows/openapi-generate.yml",
+  ".github/workflows/openapi-merge.yml",
+  ".github/workflows/openapi-pull-request.yml",
+  ".github/workflows/openapi-workflow-run.yml",
+  ".github/workflows/project-automation.yml",
+  ".github/workflows/pull-request-conflict.yml",
+  ".github/workflows/pull-request-stale.yaml",
+  ".github/workflows/release-bump-version.yaml",
+  ".gitignore",
+  ".vscode",
+  "BannedSymbols.txt",
+  "CONTRIBUTORS.md",
+  "Directory.Build.props",
+  "Directory.Build.targets",
+  "Directory.Packages.props",
+  "Emby.Naming",
+  "Emby.Photos",
+  "Emby.Server.Implementations",
+  "Jellyfin.Api",
+  "Jellyfin.Data",
+  "Jellyfin.Server",
+  "Jellyfin.Server.Implementations",
+  "Jellyfin.Server/wwwroot/api-docs/swagger/custom.css",
+  "Jellyfin.slnx",
+  "Jellyfin.slnx.DotSettings",
+  "LICENSE",
+  "MediaBrowser.Common",
+  "MediaBrowser.Controller",
+  "MediaBrowser.LocalMetadata",
+  "MediaBrowser.MediaEncoding",
+  "MediaBrowser.Model",
+  "MediaBrowser.Providers",
+  "MediaBrowser.XbmcMetadata",
+  "README.md",
+  "SharedVersion.cs",
+  "bump_version",
+  "deployment",
+  "fuzz",
+  "global.json",
+  "jellyfin.code-workspace",
+  "nuget.config",
+  "src",
+  "stylecop.json",
+  "tests"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "C# is 99.1% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "supported",
+   "why": "C# is 99.1%"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "unclear",
+   "why": "Directory.Packages.props uses exact versions, but there is no packages.lock.json"
+  },
+  "semantic-versioning": {
+   "verdict": "wrong",
+   "why": "Two-part tags, for example v12.4"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "supported",
+   "why": "ci-codeql-analysis.yml runs on push and pull_request"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "openapi-generate.yml creates the OpenAPI file from the server code"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "ci-tests.yml runs dotnet test on push and pull_request"
+  }
+ }
+}

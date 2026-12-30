@@ -129,6 +129,8 @@ mod scrape_dependency_pinning;
 mod scrape_docs_substantial;
 #[path = "scrape_github.rs"]
 mod scrape_github;
+#[path = "scrape_github_evidence_rules.rs"]
+mod scrape_github_evidence_rules;
 #[path = "scrape_person.rs"]
 mod scrape_person;
 #[path = "scrape_person_command.rs"]

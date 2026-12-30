@@ -1,0 +1,154 @@
+{
+ "full_name": "pallets/flask",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": "Python",
+ "languages": {
+  "Python": 567577,
+  "HTML": 405,
+  "Shell": 193,
+  "CSS": 18
+ },
+ "topics": [
+  "flask",
+  "jinja",
+  "pallets",
+  "python",
+  "web-framework",
+  "werkzeug",
+  "wsgi"
+ ],
+ "tags": [
+  "3.1.3",
+  "3.1.2",
+  "3.1.1",
+  "3.1.0",
+  "3.0.3",
+  "3.0.2",
+  "3.0.1",
+  "3.0.0",
+  "2.3.3",
+  "2.3.2",
+  "2.3.1",
+  "2.3.0",
+  "2.3.x",
+  "2.2.5",
+  "2.2.4",
+  "2.2.3",
+  "2.2.2",
+  "2.2.1",
+  "2.2.0",
+  "2.2.x",
+  "2.1.3",
+  "2.1.2",
+  "2.1.1",
+  "2.1.0",
+  "2.1.x",
+  "2.0.3",
+  "2.0.2",
+  "2.0.1",
+  "2.0.0",
+  "2.0.0rc2"
+ ],
+ "readme_bytes": 1639,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 287,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".devcontainer",
+  ".github",
+  "docs",
+  "examples",
+  "src",
+  "tests"
+ ],
+ "tree_paths": [
+  ".devcontainer",
+  ".devcontainer/devcontainer.json",
+  ".devcontainer/on-create-command.sh",
+  ".editorconfig",
+  ".github",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/bug-report.md",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/ISSUE_TEMPLATE/feature-request.md",
+  ".github/pull_request_template.md",
+  ".github/workflows",
+  ".github/workflows/lock.yaml",
+  ".github/workflows/pre-commit.yaml",
+  ".github/workflows/publish.yaml",
+  ".github/workflows/tests.yaml",
+  ".github/workflows/zizmor.yaml",
+  ".gitignore",
+  ".pre-commit-config.yaml",
+  ".readthedocs.yaml",
+  "CHANGES.rst",
+  "LICENSE.txt",
+  "README.md",
+  "docs",
+  "examples",
+  "examples/celery/requirements.txt",
+  "examples/javascript/tests",
+  "examples/tutorial/tests",
+  "pyproject.toml",
+  "src",
+  "src/flask/py.typed",
+  "tests",
+  "uv.lock"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Python is 99.9% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "unclear",
+   "why": "Python with mypy strict in pyproject.toml; checked by a tool, not by the language"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "uv.lock at the root fixes development dependencies"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "Three-part tags; no SemVer statement found in the repo"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "unclear",
+   "why": "zizmor.yaml runs on pull_request, but it checks workflow files only"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "tests.yaml runs tox on push and pull_request"
+  }
+ }
+}

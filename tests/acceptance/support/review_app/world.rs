@@ -60,15 +60,35 @@ pub fn github_fixtures() -> Vec<GithubAccount> {
     vec![
         GithubAccount::new("priyaraman", 4_210_001)
             .bio(&format!("Rust, tide models. {}", Persona::Priya.did()))
+            // ADR-015 D2: her repo earns memory-safety and type-safety from
+            // being mostly Rust, dependency-pinning from the lockfile at its
+            // root, and test-driven and semantic-versioning because she
+            // declared them as topics. Its CI folder, tests folder, long
+            // README and version tags are kept on purpose: under ADR-015 they
+            // earn nothing, and every suite that reads this queue says so.
             .repo(
                 GithubRepo::owned("tidepool")
                     .language("Rust")
                     .stars(120)
+                    .language_bytes(&[("Rust", 60_000), ("C", 40_000)])
+                    .topics(&["test-driven", "semantic-versioning"])
                     .with_cargo_lock()
                     .with_ci_and_tests()
                     .with_semver_and_changelog(),
             )
-            .repo(GithubRepo::owned("quill-docs").stars(40).with_docs())
+            // ADR-015 D2: a specification folder under `docs/` holding
+            // Markdown is what documentation-first asks for; the `docs/`
+            // folder and the long README alone are not.
+            .repo(
+                GithubRepo::owned("quill-docs")
+                    .stars(40)
+                    .with_docs()
+                    .files(&[
+                        "README.md",
+                        "docs/specifications/0001-wire-format.md",
+                        "src/lib.rs",
+                    ]),
+            )
             .repo(GithubRepo::owned("estuary").stars(5))
             .repo(GithubRepo::forked("serde")),
         GithubAccount::new("dvolkov", 5_310_002)
@@ -84,6 +104,7 @@ pub fn github_fixtures() -> Vec<GithubAccount> {
             .repo(
                 GithubRepo::owned("ripgrep")
                     .language("Rust")
+                    .language_bytes(&[("Rust", 90_000), ("Shell", 10_000)])
                     .with_cargo_lock(),
             ),
     ]
@@ -210,6 +231,10 @@ pub fn priya_adds_changelog_to_estuary(world: &ReviewWorld) {
         "priyaraman",
         GithubRepo::owned("estuary")
             .stars(5)
+            // ADR-015 D2: tags and a CHANGELOG show nothing on their own, so
+            // she declares the topic as well — which is what a reader of the
+            // repo can actually check.
+            .topics(&["semantic-versioning"])
             .with_semver_and_changelog(),
     );
 }

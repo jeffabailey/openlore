@@ -1,0 +1,117 @@
+{
+ "full_name": "vinta/awesome-python",
+ "set": "held-out",
+ "fetched": "2026-12-29",
+ "default_branch": "master",
+ "language": "Python",
+ "languages": {
+  "Python": 230509,
+  "HTML": 42968,
+  "CSS": 39080,
+  "JavaScript": 15536,
+  "Makefile": 880
+ },
+ "topics": [
+  "awesome",
+  "awesome-list",
+  "python",
+  "python-frameworks",
+  "python-libraries",
+  "python-tools"
+ ],
+ "tags": [],
+ "readme_bytes": 90175,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 193,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".agents",
+  ".claude",
+  ".github",
+  "docs",
+  "tests",
+  "website"
+ ],
+ "tree_paths": [
+  ".agents",
+  ".claude",
+  ".github",
+  ".github/FUNDING.yml",
+  ".github/PULL_REQUEST_TEMPLATE.md",
+  ".github/workflows",
+  ".github/workflows/ci.yml",
+  ".github/workflows/deploy-website.yml",
+  ".gitignore",
+  "AGENTS.md",
+  "CODE_OF_CONDUCT.md",
+  "CONTRIBUTING.md",
+  "DESIGN.md",
+  "LICENSE",
+  "Makefile",
+  "README.md",
+  "SPONSORSHIP.md",
+  "docs",
+  "docs/adr",
+  "docs/adr/0001-shortlist-not-catalog.md",
+  "pyproject.toml",
+  "tests",
+  "uv.lock",
+  "website",
+  "website/data/category_intros/security.md",
+  "website/tests"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Python is 70.1% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "The site generator in website/ is Python"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "docs/adr has one record about the list; README.md is the product"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "uv.lock at the root covers the site generator"
+  },
+  "semantic-versioning": {
+   "verdict": "wrong",
+   "why": "No version tags"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "ci.yml runs make test on push and pull_request"
+  }
+ }
+}

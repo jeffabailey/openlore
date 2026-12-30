@@ -1,0 +1,182 @@
+{
+ "full_name": "vuejs/core",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": "TypeScript",
+ "languages": {
+  "TypeScript": 5000718,
+  "JavaScript": 75792,
+  "HTML": 51019,
+  "Vue": 20432,
+  "CSS": 1369
+ },
+ "topics": [],
+ "tags": [
+  "v3.6.0-rc.21",
+  "v3.6.0-rc.20",
+  "v3.6.0-rc.19",
+  "v3.6.0-rc.18",
+  "v3.6.0-rc.17",
+  "v3.6.0-rc.16",
+  "v3.6.0-rc.15",
+  "v3.6.0-rc.14",
+  "v3.6.0-rc.13",
+  "v3.6.0-rc.12",
+  "v3.6.0-rc.11",
+  "v3.6.0-rc.10",
+  "v3.6.0-rc.9",
+  "v3.6.0-rc.8",
+  "v3.6.0-rc.7",
+  "v3.6.0-rc.6",
+  "v3.6.0-rc.5",
+  "v3.6.0-rc.4",
+  "v3.6.0-rc.3",
+  "v3.6.0-rc.2",
+  "v3.6.0-rc.1",
+  "v3.6.0-beta.17",
+  "v3.6.0-beta.16",
+  "v3.6.0-beta.15",
+  "v3.6.0-beta.14",
+  "v3.6.0-beta.13",
+  "v3.6.0-beta.12",
+  "v3.6.0-beta.11",
+  "v3.6.0-beta.10",
+  "v3.6.0-beta.9"
+ ],
+ "readme_bytes": 2741,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 808,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  ".vscode",
+  ".well-known",
+  "changelogs",
+  "packages",
+  "packages-private",
+  "scripts"
+ ],
+ "tree_paths": [
+  ".git-blame-ignore-revs",
+  ".github",
+  ".github/FUNDING.yml",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/bug_report.yml",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/bug-repro-guidelines.md",
+  ".github/commit-convention.md",
+  ".github/contributing.md",
+  ".github/git-branch-workflow.excalidraw",
+  ".github/git-branch-workflow.png",
+  ".github/issue-workflow.png",
+  ".github/maintenance.md",
+  ".github/renovate.json5",
+  ".github/workflows",
+  ".github/workflows/agentscan.yml",
+  ".github/workflows/autofix.yml",
+  ".github/workflows/ci.yml",
+  ".github/workflows/ecosystem-ci-trigger.yml",
+  ".github/workflows/lock-closed-issues.yml",
+  ".github/workflows/release.yml",
+  ".github/workflows/size-data.yml",
+  ".github/workflows/size-report.yml",
+  ".github/workflows/test.yml",
+  ".gitignore",
+  ".node-version",
+  ".prettierignore",
+  ".prettierrc",
+  ".vscode",
+  ".well-known",
+  "BACKERS.md",
+  "CHANGELOG.md",
+  "FUNDING.json",
+  "LICENSE",
+  "README.md",
+  "SECURITY.md",
+  "changelogs",
+  "eslint.config.js",
+  "netlify.toml",
+  "package.json",
+  "packages",
+  "packages-private",
+  "packages-private/dts-built-test/tsconfig.json",
+  "packages-private/dts-test/tsconfig.test.json",
+  "packages-private/tsconfig.json",
+  "packages-private/vite-debug/tsconfig.json",
+  "packages/compiler-core/__tests__",
+  "packages/compiler-dom/__tests__",
+  "packages/compiler-sfc/__tests__",
+  "packages/compiler-ssr/__tests__",
+  "packages/reactivity/__tests__",
+  "packages/runtime-core/__tests__",
+  "packages/runtime-dom/__tests__",
+  "packages/runtime-test/__tests__",
+  "packages/server-renderer/__tests__",
+  "packages/shared/__tests__",
+  "packages/vue-compat/__tests__",
+  "packages/vue/__tests__",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "rollup.config.js",
+  "rollup.dts.config.js",
+  "scripts",
+  "tsconfig.build.json",
+  "tsconfig.json",
+  "vitest.config.ts"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "TypeScript is 97.1% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "supported",
+   "why": "Root tsconfig.json has strict true; TypeScript is 97.1%"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "unclear",
+   "why": ".github/contributing.md sends new API ideas to the RFC repo first"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "pnpm-lock.yaml at the root"
+  },
+  "semantic-versioning": {
+   "verdict": "supported",
+   "why": "The release policy on vuejs.org follows SemVer with named exceptions"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "ci.yml calls test.yml on push and pull_request"
+  }
+ }
+}

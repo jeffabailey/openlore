@@ -1,0 +1,207 @@
+{
+ "full_name": "django/django",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": "Python",
+ "languages": {
+  "Python": 19378095,
+  "Jinja": 258973,
+  "JavaScript": 204921,
+  "CSS": 92685,
+  "Shell": 3600,
+  "Smarty": 392,
+  "Procfile": 47
+ },
+ "topics": [
+  "apps",
+  "django",
+  "framework",
+  "models",
+  "orm",
+  "python",
+  "templates",
+  "views",
+  "web"
+ ],
+ "tags": [
+  "stable/5.1.x",
+  "stable/5.0.x",
+  "stable/4.2.x",
+  "stable/4.1.x",
+  "stable/4.0.x",
+  "stable/3.2.x",
+  "stable/3.1.x",
+  "stable/3.0.x",
+  "stable/2.2.x",
+  "stable/2.1.x",
+  "stable/2.0.x",
+  "stable/1.11.x",
+  "stable/1.10.x",
+  "stable/1.9.x",
+  "stable/1.8.x",
+  "stable/1.7.x",
+  "stable/1.6.x",
+  "stable/1.5.x",
+  "stable/1.4.x",
+  "stable/1.3.x",
+  "stable/1.2.x",
+  "stable/1.1.x",
+  "stable/1.0.x",
+  "stable/0.96.x",
+  "stable/0.95.x",
+  "stable/0.91.x",
+  "stable/0.90.x",
+  "archive/soc2010/test-refactor",
+  "archive/soc2010/query-refactor",
+  "archive/soc2010/app-loading"
+ ],
+ "readme_bytes": 2179,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 10434,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  ".tx",
+  "django",
+  "docs",
+  "extras",
+  "js_tests",
+  "scripts",
+  "tests"
+ ],
+ "tree_paths": [
+  ".editorconfig",
+  ".flake8",
+  ".git-blame-ignore-revs",
+  ".gitattributes",
+  ".github",
+  ".github/CODE_OF_CONDUCT.md",
+  ".github/FUNDING.yml",
+  ".github/SECURITY.md",
+  ".github/copilot-instructions.md",
+  ".github/pull_request_template.md",
+  ".github/workflows",
+  ".github/workflows/benchmark.yml",
+  ".github/workflows/check-migrations.yml",
+  ".github/workflows/check_commit_messages.yml",
+  ".github/workflows/check_pr_limit.yml",
+  ".github/workflows/check_pr_quality.yml",
+  ".github/workflows/coverage_comment.yml",
+  ".github/workflows/coverage_tests.yml",
+  ".github/workflows/data",
+  ".github/workflows/data/apt-packages.txt",
+  ".github/workflows/data/conda",
+  ".github/workflows/data/conda/geolibs-pg17-freethreading.yml",
+  ".github/workflows/data/conda/geolibs-pg17-gil.yml",
+  ".github/workflows/data/conda/geolibs-pg18-freethreading.yml",
+  ".github/workflows/data/conda/geolibs-pg18-gil.yml",
+  ".github/workflows/data/test_postgis.py.tpl",
+  ".github/workflows/data/test_postgres.py.tpl",
+  ".github/workflows/docs.yml",
+  ".github/workflows/docs_win.yml",
+  ".github/workflows/labels.yml",
+  ".github/workflows/linters.yml",
+  ".github/workflows/playwright.yml",
+  ".github/workflows/postgis.yml",
+  ".github/workflows/python_matrix.yml",
+  ".github/workflows/schedule_tests.yml",
+  ".github/workflows/schedules.yml",
+  ".github/workflows/screenshots.yml",
+  ".github/workflows/tests.yml",
+  ".gitignore",
+  ".npmrc",
+  ".pre-commit-config.yaml",
+  ".readthedocs.yml",
+  ".tx",
+  "AUTHORS",
+  "CONTRIBUTING.rst",
+  "Gruntfile.js",
+  "INSTALL",
+  "LICENSE",
+  "LICENSE.python",
+  "MANIFEST.in",
+  "README.rst",
+  "biome.json",
+  "django",
+  "django/test",
+  "docs",
+  "docs/internals/security.txt",
+  "docs/ref/contrib/postgres/constraints.txt",
+  "docs/ref/models/constraints.txt",
+  "docs/releases/security.txt",
+  "docs/requirements.txt",
+  "docs/topics/security.txt",
+  "docs/topics/testing",
+  "extras",
+  "js_tests",
+  "package.json",
+  "pyproject.toml",
+  "scripts",
+  "scripts/pr_quality/tests",
+  "tests",
+  "tests/admin_scripts/custom_templates/project_template/additional_dir/requirements.txt",
+  "tests/forms_tests/tests",
+  "tests/staticfiles_tests/apps/test",
+  "tests/staticfiles_tests/apps/test/static/test",
+  "tests/staticfiles_tests/project/documents/test",
+  "tests/test_runner_apps/sample/tests",
+  "tests/view_tests/tests",
+  "tox.ini",
+  "zizmor.yml"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Python is 97.2% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "Python is 97.2% of the code, dynamically typed"
+  },
+  "test-driven": {
+   "verdict": "unclear",
+   "why": "docs/intro/contributing.txt teaches test-first to new contributors; it is not a rule"
+  },
+  "documentation-first": {
+   "verdict": "unclear",
+   "why": "DEPs exist in a separate repo and are used for a few large changes"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": "No lockfile; docs/requirements.txt is for docs. constraints.txt files are documentation pages"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "docs/internals/release-process.txt says 'a loose form of semantic versioning'"
+  },
+  "reproducible-builds": {
+   "verdict": "unclear",
+   "why": "scripts/do_django_release.py sets SOURCE_DATE_EPOCH; no public verification found"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "unclear",
+   "why": "linters.yml runs zizmor, but it checks workflow files only"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "tests.yml runs runtests.py on push and pull_request"
+  }
+ }
+}

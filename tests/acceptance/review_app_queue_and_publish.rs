@@ -392,7 +392,7 @@ fn the_confirmation_names_the_record_and_the_way_back_and_the_queue_moves_on() {
     assert!(confirmation.contains(&record.uri()));
     assert!(confirmation.to_lowercase().contains("retract"));
     let remaining = pending_on_queue(&mut browser);
-    assert_eq!(remaining.len(), 4);
+    assert_eq!(remaining.len(), priya::FIRST_SCAN.len() - 1);
     assert!(!remaining.contains(&priya::QUILL_DOCS_DOCUMENTATION_FIRST.phrase()));
     assert!(browser.page.shows("1 published"), "{}", browser.page.text());
 }
@@ -771,7 +771,7 @@ fn her_queue_survives_signing_out_and_the_app_restarting() {
     let world = world.restart_app();
     let mut again = given_signed_in(&world, Persona::Priya);
     assert_eq!(pending_on_queue(&mut again), before);
-    assert_eq!(before.len(), 4);
+    assert_eq!(before.len(), priya::FIRST_SCAN.len() - 1);
 }
 
 /// QP-17
@@ -913,7 +913,7 @@ fn approving_several_at_once_previews_every_record_then_publishes_them_together(
         );
     }
     let remaining = pending_on_queue(&mut browser);
-    assert_eq!(remaining.len(), 2);
+    assert_eq!(remaining.len(), priya::FIRST_SCAN.len() - chosen.len());
     for s in &chosen {
         assert!(!remaining.contains(&s.phrase()));
     }

@@ -29,6 +29,7 @@ pub mod domain;
 pub mod github_oauth;
 pub mod html;
 pub mod identity_link;
+pub mod repo_page;
 pub mod world;
 
 #[path = "../../../common/state_delta.rs"]
@@ -39,6 +40,7 @@ pub use browser::{Browser, Page};
 pub use domain::*;
 pub use github_oauth::*;
 pub use identity_link::*;
+pub use repo_page::*;
 pub use world::*;
 
 // review-app-repos-and-accounts (DISTILL 2026-10-19): accounts, repo choices

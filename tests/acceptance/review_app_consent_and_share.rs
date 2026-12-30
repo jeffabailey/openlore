@@ -182,7 +182,7 @@ fn declining_writes_nothing_public() {
         .shows("Declined. Private: never published, won't be suggested again."));
     assert!(browser.page.offers("Undo"));
     let after = capture(&world, &mut browser, Persona::Priya);
-    let remaining = phrases(&priya::FIRST_SCAN[..4]);
+    let remaining = phrases(&priya::TIDEPOOL_FIRST_SCAN);
     let expected = Delta::new().with_slot("queue.pending", set_to(remaining.join("\n")));
     assert_state_delta(&before, &after, &universe(), &expected);
 }
@@ -287,7 +287,7 @@ fn declining_twice_is_the_same_as_declining_once() {
     browser.submit(&form, Some("Not me"));
     assert_eq!(
         pending_on_queue(&mut browser),
-        phrases(&priya::FIRST_SCAN[..4])
+        phrases(&priya::TIDEPOOL_FIRST_SCAN)
     );
     assert!(world.atproto.write_attempts().is_empty());
 }

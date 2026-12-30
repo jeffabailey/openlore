@@ -21,24 +21,9 @@ use openlore_test_support::{ContributorList, ContributorRow, GithubRepo, RepoDis
 use review_app::claim_index::{FakeIndex, IndexedRow};
 use review_app::*;
 
-/// The page's own words (ADR-014 D6, D7).
-const INFERRED_HEADING: &str = "Inferred from public signals";
-const NOBODY_CLAIMED: &str = "Nobody has claimed these";
-const NONE_INFERRED: &str = "No philosophies inferred from public signals";
-const SCAN_UNAVAILABLE: &str = "Scan unavailable right now";
-const REPO_NOT_FOUND: &str = "Repo not found";
-const BUSY: &str = "Busy, try again later";
-const GITHUB_SILENT: &str = "GitHub is not answering right now";
-const PEOPLE: &str = "People";
-const CLAIMS: &str = "Published claims";
-const CLAIMS_UNAVAILABLE: &str = "Published claims are unavailable right now";
-const NO_CLAIMS: &str = "No published claims about this repo";
-const CONTRIBUTORS_UNAVAILABLE: &str = "Contributors are unavailable right now";
-const CONTRIBUTORS_NOT_LISTED: &str = "GitHub does not list contributors for this repo";
-const NO_CONTRIBUTORS: &str = "No contributors to show";
-
-/// ADR-014 D5: public scans admitted in one hour, app-wide.
-const PUBLIC_REPO_SCANS_PER_HOUR: usize = 100;
+// The page's own words, the section helpers and the request counter live in
+// `support/review_app/repo_page.rs`, shared with every suite that reads this
+// page; they are glob-imported above.
 
 const TIDEPOOL: &str = "/repo/priyaraman/tidepool";
 const FERRITE: &str = "/repo/dvolkov/ferrite";
@@ -47,6 +32,9 @@ fn tidepool() -> GithubRepo {
     GithubRepo::owned("tidepool")
         .language("Rust")
         .stars(120)
+        // ADR-015 D2: memory-safety now reads how much of the code is Rust,
+        // not which language GitHub names first.
+        .language_bytes(&[("Rust", 60_000), ("C", 40_000)])
         .with_cargo_lock()
 }
 
@@ -54,57 +42,6 @@ fn given_tidepool_details(world: &ReviewWorld, details: RepoDisplay) {
     world
         .github
         .put_repo("priyaraman", tidepool().details(details));
-}
-
-fn when_opens(world: &ReviewWorld, path: &str) -> Page {
-    let mut reader = world.browser();
-    let page = reader.open(path).clone();
-    show("the public repo page", &page);
-    page
-}
-
-/// The one section labelled `label` (ADR-014 D9).
-fn section<'p>(page: &'p Page, label: &str) -> &'p str {
-    let sections: Vec<&str> = html::elements(&page.html, "section")
-        .into_iter()
-        .filter(|s| {
-            let open = &s[..s.find('>').map_or(0, |end| end + 1)];
-            html::attr(open, "aria-label").as_deref() == Some(label)
-        })
-        .collect();
-    assert_eq!(
-        sections.len(),
-        1,
-        "the page must hold exactly one section labelled {label:?}:\n{}",
-        page.text()
-    );
-    sections[0]
-}
-
-/// The section that holds the inferences.
-fn inferred_section(page: &Page) -> &str {
-    section(page, INFERRED_HEADING)
-}
-
-/// How often GitHub was asked about a repo. The app's own daily token check
-/// is not counted, so it cannot disturb a scenario.
-fn repo_reads(world: &ReviewWorld) -> usize {
-    world
-        .github
-        .request_paths()
-        .iter()
-        .filter(|path| path.starts_with("/repos/"))
-        .count()
-}
-
-fn then_served(page: &Page, status: u16, phrase: &str) {
-    assert_eq!(page.status, status, "{}:\n{}", page.url, page.text());
-    assert!(
-        page.shows(phrase),
-        "{} must show {phrase:?}:\n{}",
-        page.url,
-        page.text()
-    );
 }
 
 /// ```gherkin

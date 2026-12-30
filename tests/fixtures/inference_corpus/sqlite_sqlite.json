@@ -1,0 +1,163 @@
+{
+ "full_name": "sqlite/sqlite",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "master",
+ "language": "C",
+ "languages": {
+  "C": 15849883,
+  "Tcl": 1452655,
+  "JavaScript": 1132594,
+  "Java": 471722,
+  "Makefile": 220093,
+  "PLpgSQL": 184827,
+  "Shell": 132550,
+  "HTML": 101566,
+  "Yacc": 84155,
+  "Batchfile": 37887,
+  "C#": 23719,
+  "Pascal": 5665,
+  "Roff": 5315,
+  "CSS": 2823,
+  "Python": 2389
+ },
+ "topics": [],
+ "tags": [
+  "vesion-3.45.1",
+  "version-3.55.0",
+  "version-3.54.1",
+  "version-3.54.0",
+  "version-3.53.7",
+  "version-3.53.4",
+  "version-3.53.3",
+  "version-3.53.2",
+  "version-3.53.1",
+  "version-3.53.0",
+  "version-3.52.0",
+  "version-3.51.3",
+  "version-3.51.2",
+  "version-3.51.1",
+  "version-3.51.0",
+  "version-3.50.4",
+  "version-3.50.3",
+  "version-3.50.2",
+  "version-3.50.1",
+  "version-3.50.0",
+  "version-3.49.2",
+  "version-3.49.1",
+  "version-3.49.0",
+  "version-3.48.0",
+  "version-3.47.2",
+  "version-3.47.1",
+  "version-3.47.0",
+  "version-3.46.1",
+  "version-3.46.0",
+  "version-3.45.3"
+ ],
+ "readme_bytes": 21275,
+ "community": {
+  "security_url": null,
+  "contributing_url": false
+ },
+ "tree_truncated": false,
+ "tree_total": 2429,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".fossil-settings",
+  "art",
+  "autoconf",
+  "autosetup",
+  "contrib",
+  "doc",
+  "ext",
+  "mptest",
+  "src",
+  "test",
+  "tool"
+ ],
+ "tree_paths": [
+  ".fossil-settings",
+  "AGENTS.md",
+  "LICENSE.md",
+  "Makefile.in",
+  "Makefile.linux-generic",
+  "Makefile.msc",
+  "README.md",
+  "VERSION",
+  "art",
+  "auto.def",
+  "autoconf",
+  "autosetup",
+  "configure",
+  "contrib",
+  "doc",
+  "ext",
+  "ext/fts5/test",
+  "ext/jni/src/tests",
+  "ext/vec1/test",
+  "ext/wasm/tests",
+  "magic.txt",
+  "main.mk",
+  "make.bat",
+  "manifest",
+  "manifest.tags",
+  "manifest.uuid",
+  "mptest",
+  "sqlite.pc.in",
+  "sqlite3.1",
+  "sqlite3.pc.in",
+  "src",
+  "test",
+  "tool"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "C is 80.4% of the code; no static protection against memory errors"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "C is 80.4% of the code, with weak static checks"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "Very large test suite, but nothing says that tests come first"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": "No lockfile at the root"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "version-3.x.y tags look compatible-by-design, but no SemVer statement was found in the repo"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "wrong",
+   "why": "No CI config found; this is a mirror of a Fossil repo"
+  }
+ }
+}

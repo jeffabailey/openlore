@@ -87,7 +87,7 @@ const TEST_DRIVEN_OBJECT: &str = "org.openlore.philosophy.test-driven";
 ///
 /// @rgsd-5 @real-io @driving_port @happy
 #[test]
-fn scrape_repo_with_ci_workflows_derives_the_test_driven_candidate() {
+fn scrape_repo_with_ci_workflows_proposes_no_test_driven_candidate() {
     // GIVEN an initialized env + a public repo whose `contents/.github/workflows`
     // probe returns 200 (CI workflows present) and whose `contents/tests` probe
     // returns 404 (NO tests dir). NO `language`, NO Cargo.lock, NO tags/CHANGELOG,
@@ -114,27 +114,16 @@ fn scrape_repo_with_ci_workflows_derives_the_test_driven_candidate() {
 
     let stdout = &outcome.stdout;
 
-    // ... AND the derived candidate list proposes the test-driven philosophy
-    // (design §5): detection probes `contents/.github/workflows`, sees the 200,
-    // fires the `TestRatioOrCiMatrix` signal, and the mapping derives this object.
+    // ... AND NO test-driven candidate is proposed (MIGRATED, ADR-015 D2): a
+    // CI folder does not show that the tests came first. Tests in CI mean
+    // continuous-integration, which is what they show (I2); test-driven now
+    // comes from the owner declaring it as a repo topic.
     assert!(
-        stdout.contains(TEST_DRIVEN_OBJECT),
-        "a repo with CI workflows must derive the test-driven candidate \
-         ({TEST_DRIVEN_OBJECT}) from its `contents/.github/workflows` evidence \
-         (RGSD-5 design §5); \n--- stdout ---\n{stdout}\n--- stderr ---\n{}",
-        outcome.stderr
-    );
-
-    // ... AND the proposal names its source — the CI workflows the harvest probed
-    // (design §3: the emitted signal is honest about what was measured). The
-    // workflows source_url (the dir html_url, which contains "workflows")
-    // surfaces so the user can audit WHY the candidate was proposed (auditability,
-    // KPI-SCR-3). We pin only that the `workflows` token surfaces, not the exact
-    // source-signal copy (DELIVER owns the wording).
-    assert!(
-        stdout.contains("workflows"),
-        "the test-driven proposal must name its source — the CI \"workflows\" — \
-         so the user can audit why it was derived (design §3, KPI-SCR-3); \n\
+        !stdout.contains(TEST_DRIVEN_OBJECT),
+        "WHAT: a CI folder was read as test-driven.\n\
+         WHY: a CI folder does not show that tests came first (ADR-015 §1); only a \
+         declared topic does.\n\
+         HOW: refuse this evidence for that philosophy (ADR-015 D2).\n\
          --- stdout ---\n{stdout}\n--- stderr ---\n{}",
         outcome.stderr
     );
@@ -160,7 +149,7 @@ fn scrape_repo_with_ci_workflows_derives_the_test_driven_candidate() {
 ///
 /// @rgsd-5 @real-io @driving_port @happy
 #[test]
-fn scrape_repo_with_a_tests_directory_derives_the_test_driven_candidate() {
+fn scrape_repo_with_a_tests_directory_proposes_no_test_driven_candidate() {
     // GIVEN an initialized env + a public repo with a `tests/` dir present
     // (`contents/tests` → 200) but NO CI workflows (`contents/.github/workflows` →
     // 404). NO `language`, NO Cargo.lock, NO tags/CHANGELOG, NO README/docs — so
@@ -185,16 +174,15 @@ fn scrape_repo_with_a_tests_directory_derives_the_test_driven_candidate() {
         outcome.stdout, outcome.stderr
     );
 
-    // ... AND the test-driven candidate IS proposed: detection is a DISJUNCTION,
-    // so a `tests/` dir ALONE (without CI workflows) must fire the signal (design
-    // §5 — the tests-dir disjunct).
+    // ... AND NO test-driven candidate is proposed (MIGRATED, ADR-015 D2): a
+    // `tests/` folder shows that tests exist, not that they came first.
     let stdout = &outcome.stdout;
     assert!(
-        stdout.contains(TEST_DRIVEN_OBJECT),
-        "a repo with a tests/ directory must derive the test-driven candidate \
-         ({TEST_DRIVEN_OBJECT}) from its `contents/tests` evidence — detection is \
-         the DISJUNCTION of CI workflows OR a tests/ dir, so tests/ alone fires \
-         (design §5); \n--- stdout ---\n{stdout}\n--- stderr ---\n{}",
+        !stdout.contains(TEST_DRIVEN_OBJECT),
+        "WHAT: a tests/ folder was read as test-driven.\n\
+         WHY: a tests/ folder does not show that tests came first (ADR-015 §1).\n\
+         HOW: refuse this evidence for that philosophy (ADR-015 D2).\n\
+         --- stdout ---\n{stdout}\n--- stderr ---\n{}",
         outcome.stderr
     );
 }

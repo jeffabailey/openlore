@@ -1,0 +1,152 @@
+{
+ "full_name": "elm/compiler",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": "Haskell",
+ "languages": {
+  "Haskell": 1709863,
+  "Elm": 50863,
+  "NSIS": 7831,
+  "JavaScript": 4683,
+  "Shell": 2346,
+  "CSS": 2227,
+  "Dockerfile": 1233,
+  "Rich Text Format": 1176,
+  "Python": 1163,
+  "VBScript": 1096,
+  "Batchfile": 357
+ },
+ "topics": [
+  "compiler",
+  "elm"
+ ],
+ "tags": [
+  "0.19.4",
+  "0.19.3",
+  "0.19.2",
+  "0.19.1",
+  "0.19.0",
+  "0.18.0",
+  "0.17.1",
+  "0.17.0",
+  "0.17",
+  "0.16.0",
+  "0.16",
+  "0.15.1",
+  "0.15",
+  "0.14.1",
+  "0.14",
+  "0.13",
+  "0.12.3",
+  "0.12.2",
+  "0.12.1.3",
+  "0.12.1",
+  "0.12",
+  "0.11",
+  "0.10.1",
+  "0.10.0.2",
+  "0.10",
+  "0.9.0.2",
+  "0.9",
+  "0.8.0.3",
+  "0.8.0.2"
+ ],
+ "readme_bytes": 614,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 333,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "builder",
+  "compiler",
+  "docs",
+  "hints",
+  "installers",
+  "reactor",
+  "src",
+  "terminal",
+  "worker"
+ ],
+ "tree_paths": [
+  ".github",
+  ".github/CONTRIBUTING.md",
+  ".github/FUNDING.yml",
+  ".github/ISSUE_TEMPLATE.md",
+  ".github/PULL_REQUEST_TEMPLATE.md",
+  ".github/workflows",
+  ".github/workflows/set-issue-expectations.yml",
+  ".github/workflows/set-pull-expectations.yml",
+  ".gitignore",
+  ".travis.yml",
+  "LICENSE",
+  "README.md",
+  "builder",
+  "cabal.config",
+  "compiler",
+  "docs",
+  "elm.cabal",
+  "hints",
+  "installers",
+  "installers/linux/Dockerfile",
+  "reactor",
+  "roadmap.md",
+  "src",
+  "terminal",
+  "worker"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "unclear",
+   "why": "Haskell is pure and memory managed; laziness, FFI and unsafe functions keep it arguable"
+  },
+  "type-safety": {
+   "verdict": "supported",
+   "why": "Haskell is 95.9% of the code, a statically typed language"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": "cabal.config holds profiling flags only"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "The tool enforces SemVer for Elm packages; the compiler itself stays at 0.19.x"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "wrong",
+   "why": ".travis.yml only builds and publishes a Linux binary; workflows only post comments"
+  }
+ }
+}

@@ -42,7 +42,7 @@ fn given_priya_returns_with_3_published_and_1_declined(world: &ReviewWorld) -> B
 ///   And she added a CHANGELOG with semver tags to priyaraman/estuary
 ///   When she scans again
 ///   Then she sees "Ownership re-checked ✓ · 1 new suggestion · 3 already published · 1 declined (hidden)"
-///   And her queue holds the old pending one plus "priyaraman/estuary embodies semantic-versioning", nothing published or declined
+///   And her queue holds the old pending ones plus "priyaraman/estuary embodies semantic-versioning", nothing published or declined
 /// ```
 #[test]
 fn a_rescan_offers_only_new_suggestions_with_a_summary() {
@@ -60,8 +60,11 @@ fn a_rescan_offers_only_new_suggestions_with_a_summary() {
     );
     assert_eq!(
         browser.page.pending_cards(),
+        // MIGRATED (ADR-015 D2): tidepool is 60% Rust, so type-safety is a
+        // true inference about it and waits in her queue beside the old one.
         phrases(&[
             priya::TIDEPOOL_SEMANTIC_VERSIONING,
+            priya::TIDEPOOL_TYPE_SAFETY,
             priya::ESTUARY_SEMANTIC_VERSIONING
         ])
     );

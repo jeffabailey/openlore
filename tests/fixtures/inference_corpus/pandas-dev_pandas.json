@@ -1,0 +1,212 @@
+{
+ "full_name": "pandas-dev/pandas",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": "Python",
+ "languages": {
+  "Python": 26832418,
+  "Cython": 1872540,
+  "C": 366287,
+  "HTML": 270142,
+  "C++": 111736,
+  "Meson": 14206,
+  "Go Template": 8815,
+  "Shell": 2647,
+  "XSLT": 1196,
+  "Smarty": 127
+ },
+ "topics": [
+  "alignment",
+  "data-analysis",
+  "data-science",
+  "flexible",
+  "pandas",
+  "python"
+ ],
+ "tags": [
+  "v3.2.0.dev0",
+  "v3.1.2",
+  "v3.1.1",
+  "v3.1.0",
+  "v3.1.0rc0",
+  "v3.1.0.dev0",
+  "v3.0.6",
+  "v3.0.5",
+  "v3.0.4",
+  "v3.0.3",
+  "v3.0.2",
+  "v3.0.1",
+  "v3.0.0",
+  "v3.0.0rc2",
+  "v3.0.0rc1",
+  "v3.0.0rc0",
+  "v3.0.0.dev0",
+  "v2.3.3",
+  "v2.3.2",
+  "v2.3.1",
+  "v2.3.0",
+  "v2.3.0.dev0",
+  "v2.2.3",
+  "v2.2.2",
+  "v2.2.1",
+  "v2.2.0",
+  "v2.2.0rc0",
+  "v2.2.0dev0",
+  "v2.2.0.dev0",
+  "v2.1.4"
+ ],
+ "readme_bytes": 3045,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 2984,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".agents",
+  ".claude",
+  ".github",
+  "LICENSES",
+  "asv_bench",
+  "ci",
+  "doc",
+  "pandas",
+  "scripts",
+  "subprojects"
+ ],
+ "tree_paths": [
+  ".agents",
+  ".claude",
+  ".gitattributes",
+  ".github",
+  ".github/CODEOWNERS",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/bug_report.yaml",
+  ".github/ISSUE_TEMPLATE/documentation_improvement.yaml",
+  ".github/ISSUE_TEMPLATE/feature_request.yaml",
+  ".github/ISSUE_TEMPLATE/installation_issue.yaml",
+  ".github/ISSUE_TEMPLATE/pdep_vote.yaml",
+  ".github/ISSUE_TEMPLATE/performance_issue.yaml",
+  ".github/ISSUE_TEMPLATE/submit_question.yml",
+  ".github/PULL_REQUEST_TEMPLATE.md",
+  ".github/actions",
+  ".github/actions/run-tests",
+  ".github/actions/run-tests/action.yml",
+  ".github/actions/setup-pixi",
+  ".github/actions/setup-pixi/action.yml",
+  ".github/dependabot.yml",
+  ".github/lychee.toml",
+  ".github/release_notes",
+  ".github/release_notes/minor.md",
+  ".github/release_notes/patch.md",
+  ".github/release_notes/rc.md",
+  ".github/workflows",
+  ".github/workflows/cache-cleanup.yml",
+  ".github/workflows/code-checks.yml",
+  ".github/workflows/codeql.yml",
+  ".github/workflows/comment-commands.yml",
+  ".github/workflows/deprecation-tracking-bot.yml",
+  ".github/workflows/docbuild-and-upload.yml",
+  ".github/workflows/linkcheck.yml",
+  ".github/workflows/pr-issue-gate.yml",
+  ".github/workflows/scorecard.yml",
+  ".github/workflows/security.yml",
+  ".github/workflows/unassign-inactive.yml",
+  ".github/workflows/unit-tests.yml",
+  ".github/workflows/update-pixi-lock.yml",
+  ".github/workflows/wheels.yml",
+  ".gitignore",
+  ".pre-commit-config.yaml",
+  "AGENTS.md",
+  "AUTHORS.md",
+  "CITATION.cff",
+  "LICENSE",
+  "LICENSES",
+  "README.md",
+  "SECURITY.md",
+  "asv_bench",
+  "ci",
+  "codecov.yml",
+  "doc",
+  "doc/source/pdeps",
+  "doc/source/pdeps/0001-purpose-and-guidelines.md",
+  "doc/source/pdeps/0004-consistent-to-datetime-parsing.md",
+  "doc/source/pdeps/0005-no-default-index-mode.md",
+  "doc/source/pdeps/0006-ban-upcasting.md",
+  "doc/source/pdeps/0007-copy-on-write.md",
+  "doc/source/pdeps/0008-inplace-methods-in-pandas.md",
+  "doc/source/pdeps/0009-io-extensions.md",
+  "doc/source/pdeps/0010-required-pyarrow-dependency.md",
+  "doc/source/pdeps/0012-compact-and-reversible-JSON-interface.md",
+  "doc/source/pdeps/0014-string-dtype.md",
+  "doc/source/pdeps/0017-backwards-compatibility-and-deprecation-policy.md",
+  "doc/sphinxext/tests",
+  "environment.yml",
+  "generate_pxi.py",
+  "generate_version.py",
+  "meson.build",
+  "meson.options",
+  "pandas",
+  "pandas/tests",
+  "pixi.lock",
+  "pixi.toml",
+  "pyproject.toml",
+  "pyright_reportGeneralTypeIssues.json",
+  "requirements-dev.txt",
+  "scripts",
+  "scripts/tests",
+  "subprojects"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Python is 91.0% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "Python 91.0%; type hints are encouraged, not enforced everywhere"
+  },
+  "test-driven": {
+   "verdict": "unclear",
+   "why": "contributing_codebase.rst 'strongly encourages contributors to embrace' TDD; practice is not shown"
+  },
+  "documentation-first": {
+   "verdict": "supported",
+   "why": "doc/source/pdeps holds enhancement proposals that are voted on before large changes"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "pixi.lock at the root; environment.yml and requirements-dev.txt are not locked"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "policies.rst says 'a loose variant of semantic versioning'"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "supported",
+   "why": "security.yml runs zizmor on pull_request and codeql.yml scans on a schedule"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "unit-tests.yml runs pytest on push and pull_request"
+  }
+ }
+}

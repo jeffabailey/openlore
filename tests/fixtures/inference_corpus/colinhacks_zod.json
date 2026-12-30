@@ -1,0 +1,208 @@
+{
+ "full_name": "colinhacks/zod",
+ "set": "held-out",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": "TypeScript",
+ "languages": {
+  "TypeScript": 3751920,
+  "MDX": 395974,
+  "JavaScript": 20186,
+  "HTML": 18546,
+  "CSS": 4291,
+  "Shell": 239
+ },
+ "topics": [
+  "runtime-validation",
+  "schema-validation",
+  "static-types",
+  "type-inference",
+  "typescript"
+ ],
+ "tags": [
+  "v4.6.7",
+  "v4.6.6",
+  "v4.6.5",
+  "v4.6.4",
+  "v4.6.3",
+  "v4.6.2",
+  "v4.6.1",
+  "v4.6.0",
+  "v4.5.4",
+  "v4.5.3",
+  "v4.5.2",
+  "v4.5.1",
+  "v4.5.0",
+  "v4.4.3",
+  "v4.4.2",
+  "v4.4.1",
+  "v4.4.0",
+  "v4.3.6",
+  "v4.3.5",
+  "v4.3.4",
+  "v4.3.3",
+  "v4.3.2",
+  "v4.3.1",
+  "v4.3.0",
+  "v4.2.1",
+  "v4.2.0",
+  "v4.1.13",
+  "v4.1.12",
+  "v4.1.11",
+  "v4.1.10"
+ ],
+ "readme_bytes": 7304,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 838,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".claude",
+  ".codex",
+  ".configs",
+  ".devcontainer",
+  ".github",
+  ".husky",
+  ".vscode",
+  "logo",
+  "packages",
+  "rfcs",
+  "scripts",
+  "wiki"
+ ],
+ "tree_paths": [
+  ".claude",
+  ".codex",
+  ".configs",
+  ".configs/tsconfig.base.json",
+  ".cursorrules",
+  ".devcontainer",
+  ".devcontainer/devcontainer.json",
+  ".editorconfig",
+  ".github",
+  ".github/scripts",
+  ".github/scripts/npm-stage-publish.sh",
+  ".github/workflows",
+  ".github/workflows/claude-code-review.yml",
+  ".github/workflows/claude.yml",
+  ".github/workflows/iso-4217.yml",
+  ".github/workflows/lockstep.yml",
+  ".github/workflows/pullfrog.yml",
+  ".github/workflows/release.yml",
+  ".github/workflows/stale.yml",
+  ".github/workflows/test.yml",
+  ".gitignore",
+  ".husky",
+  ".mcp.json",
+  ".nojekyll",
+  ".npmrc",
+  ".nvmrc",
+  ".vscode",
+  "AGENTS.md",
+  "CLAUDE.md",
+  "CODE_OF_CONDUCT.md",
+  "CONTRIBUTING.md",
+  "FUNDING.yml",
+  "LICENSE",
+  "README.md",
+  "SECURITY.md",
+  "biome.jsonc",
+  "logo",
+  "logo.svg",
+  "mm.mjs",
+  "package.json",
+  "packages",
+  "packages/bench/tsconfig.bench.json",
+  "packages/bench/tsconfig.json",
+  "packages/bench/typia-case/tsconfig.json",
+  "packages/docs-v3/CHANGELOG.md",
+  "packages/docs/public/.well-known/security.txt",
+  "packages/docs/tsconfig.json",
+  "packages/docs/tsconfig.test.json",
+  "packages/integration/fixtures/ai-sdk/tsconfig.json",
+  "packages/integration/fixtures/drizzle-zod/tsconfig.json",
+  "packages/integration/fixtures/internal-types/tsconfig.bundler.json",
+  "packages/integration/fixtures/internal-types/tsconfig.node16-cjs.json",
+  "packages/integration/fixtures/internal-types/tsconfig.nodenext.json",
+  "packages/integration/tsconfig.json",
+  "packages/mini/src/tests",
+  "packages/mini/tsconfig.build.json",
+  "packages/mini/tsconfig.json",
+  "packages/resolution/tsconfig.build.json",
+  "packages/resolution/tsconfig.json",
+  "packages/tsc/tsconfig.bench.json",
+  "packages/tsc/tsconfig.json",
+  "packages/zod/src/v3/tests",
+  "packages/zod/src/v4/classic/tests",
+  "packages/zod/src/v4/core/tests",
+  "packages/zod/src/v4/mini/tests",
+  "packages/zod/tsconfig.build.json",
+  "packages/zod/tsconfig.json",
+  "packages/zod/tsconfig.test.json",
+  "play.ts",
+  "pnpm-lock.yaml",
+  "rfcs",
+  "rfcs/index.md",
+  "scripts",
+  "scripts/check-lockstep.ts",
+  "tea.yaml",
+  "tsconfig.json",
+  "vitest.compile.config.ts",
+  "vitest.config.ts",
+  "vitest.root.mjs",
+  "wiki"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "TypeScript is 89.5% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "supported",
+   "why": ".configs/tsconfig.base.json has strict true; TypeScript is 89.5%"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "rfcs/index.md holds only a heading"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "pnpm-lock.yaml at the root"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "v4.x tags; no statement found, and v4 first shipped inside a 3.x release"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "Matches for zizmor in release.yml are only ignore comments"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "scripts/check-lockstep.ts is a release check"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "test.yml runs the test suites"
+  }
+ }
+}

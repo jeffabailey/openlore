@@ -139,6 +139,7 @@ fn route(path: &str) -> (&'static str, &'static str) {
                     {"path": "SECURITY.md", "type": "blob"},
                     {"path": "openapi.yaml", "type": "blob"},
                     {"path": "features/checkout.feature", "type": "blob"},
+                    {"path": "features/step_definitions/checkout.ts", "type": "blob"},
                     {"path": "docs/adrs/001-init.md", "type": "blob"}
                 ]
             }"#,
@@ -224,18 +225,42 @@ fn scrape_github_detects_expanded_seeded_signals_and_ignores_unseeded_topics() {
     );
     let out = &outcome.stdout;
     for expected in [
+        // A root `pnpm-lock.yaml` pins the dependencies (ADR-015 D2).
         "org.openlore.philosophy.dependency-pinning",
-        "org.openlore.philosophy.type-safety",
-        "org.openlore.philosophy.infrastructure-as-code",
-        "org.openlore.philosophy.reproducible-builds",
-        "org.openlore.philosophy.devsecops",
+        // A root OpenAPI file is a published contract (ADR-015 D2).
         "org.openlore.philosophy.api-first",
+        // Feature files WITH step definitions (ADR-015 D2).
         "org.openlore.philosophy.behavior-driven-development",
+        // The owner declared the topic (unchanged).
         "org.openlore.philosophy.local-first",
     ] {
         assert!(
             out.contains(expected),
             "expected expanded philosophy {expected} in scrape output:\n{out}"
+        );
+    }
+    // ADR-015 D2 refuses what acme/polyglot's evidence does not show:
+    // TypeScript at 80% counts for type-safety only from I2 and only with a
+    // strict root tsconfig, and Rust is 20% of the code; a Nix flake fixes the
+    // inputs, not the output, and provisions nothing; `SECURITY.md` is not a
+    // scanner in the pipeline; `docs/adrs/` is none of the folders the
+    // documentation-first rule names; and version tags promise nothing.
+    for refused in [
+        "org.openlore.philosophy.type-safety",
+        "org.openlore.philosophy.memory-safety",
+        "org.openlore.philosophy.infrastructure-as-code",
+        "org.openlore.philosophy.reproducible-builds",
+        "org.openlore.philosophy.devsecops",
+        "org.openlore.philosophy.documentation-first",
+        "org.openlore.philosophy.test-driven",
+        "org.openlore.philosophy.semantic-versioning",
+    ] {
+        assert!(
+            !out.contains(refused),
+            "WHAT: {refused} was inferred from evidence that does not show it.\n\
+             WHY: a rule fires only when its evidence meets the philosophy's own \
+             definition (ADR-015 D2).\n\
+             HOW: refuse this evidence for that philosophy.\nstdout:\n{out}"
         );
     }
     assert!(

@@ -95,15 +95,18 @@ pub enum Philosophy {
     TestDriven,
     SemanticVersioning,
     DocumentationFirst,
+    /// ADR-015 D2: statically typed languages at 50% or more of the code.
+    TypeSafety,
 }
 
 impl Philosophy {
-    pub const ALL: [Philosophy; 5] = [
+    pub const ALL: [Philosophy; 6] = [
         Philosophy::DependencyPinning,
         Philosophy::MemorySafety,
         Philosophy::TestDriven,
         Philosophy::SemanticVersioning,
         Philosophy::DocumentationFirst,
+        Philosophy::TypeSafety,
     ];
 
     pub fn slug(self) -> &'static str {
@@ -113,6 +116,7 @@ impl Philosophy {
             Philosophy::TestDriven => "test-driven",
             Philosophy::SemanticVersioning => "semantic-versioning",
             Philosophy::DocumentationFirst => "documentation-first",
+            Philosophy::TypeSafety => "type-safety",
         }
     }
 
@@ -176,16 +180,31 @@ pub mod priya {
         Suggestion::new("priyaraman", "tidepool", Philosophy::TestDriven);
     pub const TIDEPOOL_SEMANTIC_VERSIONING: Suggestion =
         Suggestion::new("priyaraman", "tidepool", Philosophy::SemanticVersioning);
+    pub const TIDEPOOL_TYPE_SAFETY: Suggestion =
+        Suggestion::new("priyaraman", "tidepool", Philosophy::TypeSafety);
+    pub const QUILL_DOCS_DEPENDENCY_PINNING: Suggestion =
+        Suggestion::new("priyaraman", "quill-docs", Philosophy::DependencyPinning);
     pub const QUILL_DOCS_DOCUMENTATION_FIRST: Suggestion =
         Suggestion::new("priyaraman", "quill-docs", Philosophy::DocumentationFirst);
     /// Appears only after she adds a CHANGELOG + semver tags to `estuary` (US-BRA-010).
     pub const ESTUARY_SEMANTIC_VERSIONING: Suggestion =
         Suggestion::new("priyaraman", "estuary", Philosophy::SemanticVersioning);
 
-    /// All five first-scan suggestions.
-    pub const FIRST_SCAN: [Suggestion; 5] = [
+    /// Everything her first scan finds about tidepool (ADR-015 D2: mostly
+    /// Rust, a lockfile at the root, and two declared topics).
+    pub const TIDEPOOL_FIRST_SCAN: [Suggestion; 5] = [
         TIDEPOOL_DEPENDENCY_PINNING,
         TIDEPOOL_MEMORY_SAFETY,
+        TIDEPOOL_TYPE_SAFETY,
+        TIDEPOOL_TEST_DRIVEN,
+        TIDEPOOL_SEMANTIC_VERSIONING,
+    ];
+
+    /// All six first-scan suggestions.
+    pub const FIRST_SCAN: [Suggestion; 6] = [
+        TIDEPOOL_DEPENDENCY_PINNING,
+        TIDEPOOL_MEMORY_SAFETY,
+        TIDEPOOL_TYPE_SAFETY,
         TIDEPOOL_TEST_DRIVEN,
         TIDEPOOL_SEMANTIC_VERSIONING,
         QUILL_DOCS_DOCUMENTATION_FIRST,

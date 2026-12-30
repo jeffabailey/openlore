@@ -1,0 +1,164 @@
+{
+ "full_name": "psf/requests",
+ "set": "tuning",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": "Python",
+ "languages": {
+  "Python": 390577,
+  "Makefile": 2527
+ },
+ "topics": [
+  "client",
+  "cookies",
+  "forhumans",
+  "http",
+  "humans",
+  "python",
+  "python-requests",
+  "requests"
+ ],
+ "tags": [
+  "v2.34.2",
+  "v2.34.1",
+  "v2.34.0",
+  "v2.34.0.dev1",
+  "v2.33.1",
+  "v2.33.0",
+  "v2.32.5",
+  "v2.32.4",
+  "v2.32.3",
+  "v2.32.2",
+  "v2.32.1",
+  "v2.32.0",
+  "v2.31.0",
+  "v2.30.0",
+  "v2.29.0",
+  "v2.28.2",
+  "v2.28.1",
+  "v2.28.0",
+  "v2.27.1",
+  "v2.27.0",
+  "v2.26.0",
+  "v2.25.1",
+  "v2.25.0",
+  "v2.24.0",
+  "v2.23.0",
+  "v2.22.0",
+  "v2.21.0",
+  "v2.20.1",
+  "v2.20.0",
+  "v2.19.1"
+ ],
+ "readme_bytes": 2906,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 153,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "docs",
+  "ext",
+  "src",
+  "tests"
+ ],
+ "tree_paths": [
+  ".coveragerc",
+  ".git-blame-ignore-revs",
+  ".github",
+  ".github/AI_POLICY.md",
+  ".github/CODEOWNERS",
+  ".github/CODE_OF_CONDUCT.md",
+  ".github/CONTRIBUTING.md",
+  ".github/FUNDING.yml",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE.md",
+  ".github/ISSUE_TEMPLATE/Bug_report.md",
+  ".github/ISSUE_TEMPLATE/Custom.md",
+  ".github/ISSUE_TEMPLATE/Feature_request.md",
+  ".github/SECURITY.md",
+  ".github/dependabot.yml",
+  ".github/workflows",
+  ".github/workflows/close-issues.yml",
+  ".github/workflows/codeql-analysis.yml",
+  ".github/workflows/lint.yml",
+  ".github/workflows/lock-issues.yml",
+  ".github/workflows/publish.yml",
+  ".github/workflows/run-tests.yml",
+  ".github/workflows/typecheck.yml",
+  ".github/workflows/zizmor.yml",
+  ".gitignore",
+  ".pre-commit-config.yaml",
+  ".readthedocs.yaml",
+  "AUTHORS.rst",
+  "HISTORY.md",
+  "LICENSE",
+  "MANIFEST.in",
+  "Makefile",
+  "NOTICE",
+  "README.md",
+  "docs",
+  "docs/requirements.txt",
+  "ext",
+  "pyproject.toml",
+  "requirements-dev.txt",
+  "setup.py",
+  "src",
+  "src/requests/py.typed",
+  "tests",
+  "tox.ini"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Python is 99.4% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "unclear",
+   "why": "typecheck.yml runs pyright in strict mode on src/requests; the language is still dynamic"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": "requirements-dev.txt only; no lockfile"
+  },
+  "semantic-versioning": {
+   "verdict": "supported",
+   "why": "docs/community/release-process.rst limits breaking changes to major releases"
+  },
+  "reproducible-builds": {
+   "verdict": "unclear",
+   "why": "publish.yml sets SOURCE_DATE_EPOCH; no claim or check of identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "supported",
+   "why": "codeql-analysis.yml and zizmor.yml run on push and pull_request"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "run-tests.yml runs make ci on push and pull_request"
+  }
+ }
+}

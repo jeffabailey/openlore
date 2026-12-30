@@ -1,0 +1,157 @@
+{
+ "full_name": "jqlang/jq",
+ "set": "held-out",
+ "fetched": "2026-12-29",
+ "default_branch": "master",
+ "language": "C",
+ "languages": {
+  "C": 560624,
+  "Shell": 58211,
+  "M4": 44258,
+  "Yacc": 22363,
+  "Makefile": 10552,
+  "jq": 10402,
+  "C++": 10133,
+  "Lex": 4518,
+  "PowerShell": 1444,
+  "Python": 1000,
+  "Dockerfile": 713
+ },
+ "topics": [
+  "jq"
+ ],
+ "tags": [
+  "jq-1.8.2",
+  "jq-1.8.2rc1",
+  "jq-1.8.1",
+  "jq-1.8.0",
+  "jq-1.7.1",
+  "jq-1.7",
+  "jq-1.7rc2",
+  "jq-1.7rc1",
+  "jq-1.6",
+  "jq-1.6rc1",
+  "jq-1.5",
+  "jq-1.5rc2",
+  "jq-1.5rc1",
+  "jq-1.4",
+  "jq-1.3",
+  "jq-1.2",
+  "jq-1.1",
+  "jq-1.0",
+  "1.6rc2"
+ ],
+ "readme_bytes": 2684,
+ "community": {
+  "security_url": null,
+  "contributing_url": false
+ },
+ "tree_truncated": false,
+ "tree_total": 494,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "build",
+  "config",
+  "docs",
+  "m4",
+  "scripts",
+  "sig",
+  "src",
+  "tests",
+  "vendor"
+ ],
+ "tree_paths": [
+  ".gitattributes",
+  ".github",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/bug_report.md",
+  ".github/dependabot.yml",
+  ".github/workflows",
+  ".github/workflows/actions.lock",
+  ".github/workflows/bsd.yml",
+  ".github/workflows/ci.yml",
+  ".github/workflows/decnum.yml",
+  ".github/workflows/manpage.yml",
+  ".github/workflows/oniguruma.yml",
+  ".github/workflows/scanbuild.yml",
+  ".github/workflows/valgrind.yml",
+  ".github/workflows/website.yml",
+  ".gitignore",
+  ".gitmodules",
+  "AUTHORS",
+  "COPYING",
+  "ChangeLog",
+  "Dockerfile",
+  "KEYS",
+  "Makefile.am",
+  "NEWS.md",
+  "README.md",
+  "SECURITY.md",
+  "build",
+  "compile-ios.sh",
+  "config",
+  "configure.ac",
+  "docs",
+  "docs/Pipfile.lock",
+  "jq.1.prebuilt",
+  "jq.spec",
+  "libjq.pc.in",
+  "m4",
+  "scripts",
+  "sig",
+  "src",
+  "tests",
+  "vendor"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "C is 77.4% of the code; no static protection against memory errors"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "C is 77.4% of the code, with weak static checks"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "unclear",
+   "why": "The oniguruma submodule is fixed by commit; docs/Pipfile.lock is only for the site"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "jq-1.x.y tags; no statement found"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "NEWS.md uses SOURCE_DATE_EPOCH for the man page only"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "ci.yml runs make check on push and pull_request"
+  }
+ }
+}

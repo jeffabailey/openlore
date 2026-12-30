@@ -13,6 +13,7 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::thread;
 
+use review_app::claim_index::{FakeIndex, IndexedRow};
 use review_app::*;
 
 /// Minimal hermetic HTTP XRPC server answering `org.openlore.appview.searchClaims`.
@@ -195,4 +196,219 @@ fn about_page_is_public_and_linked_from_top_nav() {
         .page
         .html
         .contains(r#"href="/about" aria-current="page""#));
+}
+
+// -----------------------------------------------------------------------------
+// S0: a person may search a philosophy by its short name (ADR-015 D6, section 6)
+// -----------------------------------------------------------------------------
+
+/// The claim every S0 scenario looks for, and the repo it is about.
+const TIDEPOOL: &str = "github:priyaraman/tidepool";
+const MEMORY_SAFETY: &str = "org.openlore.philosophy.memory-safety";
+/// `mem-safety` is a seeded alias of `memory-safety`.
+const MEMORY_SAFETY_ALIAS_ID: &str = "org.openlore.philosophy.mem-safety";
+
+/// GIVEN the claim index holds `rows`, and the app is wired to it.
+fn given_the_index_holds(rows: Vec<IndexedRow>) -> (ReviewWorld, FakeIndex) {
+    let index = FakeIndex::start(rows);
+    let url = index.url.clone();
+    let world = ReviewWorld::with_settings(|settings| {
+        settings
+            .extra_env
+            .push(("OPENLORE_INDEXER_URL".to_string(), url));
+    });
+    (world, index)
+}
+
+/// GIVEN Dmitri published that tidepool embodies `philosophy`.
+fn claim_that_tidepool_embodies(philosophy: &str) -> IndexedRow {
+    IndexedRow(serde_json::json!({
+        "author_did": Persona::Dmitri.did(),
+        "cid": "bafyreidmitriclaimaboutmemorysafety0000000000000000001",
+        "subject": TIDEPOOL,
+        "predicate": "embodiesPhilosophy",
+        "object": philosophy,
+        "confidence": 0.85,
+        "composed_at": "2026-10-04T15:02:11Z",
+        "verified_against": Persona::Dmitri.did(),
+        "evidence": ["https://github.com/priyaraman/tidepool"],
+        "references": [],
+        "provenance": "self-attested"
+    }))
+}
+
+/// WHEN someone searches the philosophy dimension for `typed`.
+fn when_searches_a_philosophy(world: &ReviewWorld, typed: &str) -> Page {
+    let mut reader = world.browser();
+    let page = reader.open(&format!("/search?object={typed}")).clone();
+    show(&format!("the results for {typed:?}"), &page);
+    page
+}
+
+/// THEN the page shows Dmitri's claim about tidepool.
+fn then_the_claim_shows(page: &Page, typed: &str) {
+    assert_eq!(page.status, 200, "searching {typed:?}:\n{}", page.text());
+    for shown in ["tidepool", Persona::Dmitri.did()] {
+        assert!(
+            page.shows(shown),
+            "WHAT: searching {typed:?} did not show {shown:?}.\n\
+             WHY: a short philosophy name must find the same claims as its full \
+             object id (ADR-015 D6).\n\
+             HOW: resolve the typed philosophy before searching the index.\n\
+             Page:\n{}",
+            page.text()
+        );
+    }
+}
+
+/// THEN the index was last asked for exactly `expected`.
+fn then_the_index_was_asked_for(index: &FakeIndex, expected: &str, typed: &str) {
+    let asked = index.philosophies_asked_for();
+    assert_eq!(
+        asked.last().map(String::as_str),
+        Some(expected),
+        "WHAT: typing {typed:?} searched the index for {:?}, not {expected:?}.\n\
+         WHY: the app resolves a philosophy name, alias or object id to the one \
+         object id claims are stored under (ADR-015 D6).\n\
+         HOW: choose the searched value in `review-domain` before the query.\n\
+         Every search so far: {asked:?}",
+        asked.last()
+    );
+}
+
+/// The value the search box holds now.
+fn the_search_box(page: &Page) -> String {
+    html::forms(&page.html)
+        .iter()
+        .flat_map(|form| form.fields.clone())
+        .find(|(name, _)| name == "q")
+        .map(|(_, value)| value)
+        .unwrap_or_default()
+}
+
+/// ```gherkin
+/// Scenario: A philosophy's short name finds what its full id finds
+///   Given Dmitri published that priyaraman/tidepool embodies memory-safety
+///   When a visitor searches for "memory-safety" and for its full object id
+///   Then both show his claim, and both asked the index for the full id
+/// ```
+#[test]
+fn a_short_philosophy_name_finds_the_same_claims_as_the_full_object_id() {
+    let (world, index) = given_the_index_holds(vec![claim_that_tidepool_embodies(MEMORY_SAFETY)]);
+
+    for typed in [MEMORY_SAFETY, "memory-safety"] {
+        let page = when_searches_a_philosophy(&world, typed);
+
+        then_the_claim_shows(&page, typed);
+        then_the_index_was_asked_for(&index, MEMORY_SAFETY, typed);
+    }
+}
+
+/// ```gherkin
+/// Scenario Outline: An alias, in any letter case, finds the philosophy
+///   Given Dmitri published that tidepool embodies memory-safety
+///   When a visitor searches for <typed>
+///   Then his claim shows, and the index was asked for memory-safety's object id
+/// ```
+#[test]
+fn an_alias_in_any_letter_case_finds_the_philosophy_it_names() {
+    let (world, index) = given_the_index_holds(vec![claim_that_tidepool_embodies(MEMORY_SAFETY)]);
+
+    for typed in ["mem-safety", "MEM-SAFETY", "Memory-Safety", "memory-safe"] {
+        let page = when_searches_a_philosophy(&world, typed);
+
+        then_the_claim_shows(&page, typed);
+        then_the_index_was_asked_for(&index, MEMORY_SAFETY, typed);
+    }
+}
+
+/// ```gherkin
+/// Scenario: A claim stored under an alias id stays findable
+///   Given a claim about tidepool was published under the alias object id
+///   When a visitor searches for that full object id
+///   Then the claim shows: the id was searched exactly as typed
+/// ```
+#[test]
+fn a_full_object_id_is_searched_exactly_as_typed() {
+    let (world, index) =
+        given_the_index_holds(vec![claim_that_tidepool_embodies(MEMORY_SAFETY_ALIAS_ID)]);
+
+    let page = when_searches_a_philosophy(&world, MEMORY_SAFETY_ALIAS_ID);
+
+    then_the_claim_shows(&page, MEMORY_SAFETY_ALIAS_ID);
+    then_the_index_was_asked_for(&index, MEMORY_SAFETY_ALIAS_ID, MEMORY_SAFETY_ALIAS_ID);
+}
+
+/// ```gherkin
+/// Scenario: A name no philosophy knows is searched as typed
+///   Given the index holds one claim about memory-safety
+///   When a visitor searches for "zero-trust-mesh"
+///   Then the index was asked for that very word and nothing matched
+/// ```
+#[test]
+fn a_name_no_philosophy_knows_is_searched_as_typed() {
+    let (world, index) = given_the_index_holds(vec![claim_that_tidepool_embodies(MEMORY_SAFETY)]);
+
+    let page = when_searches_a_philosophy(&world, "zero-trust-mesh");
+
+    assert_eq!(page.status, 200, "{}", page.text());
+    then_the_index_was_asked_for(&index, "zero-trust-mesh", "zero-trust-mesh");
+    assert!(
+        !page.shows("tidepool"),
+        "WHAT: an unknown name matched a claim about another philosophy.\n\
+         WHY: no match means the value is searched as typed (ADR-015 D6).\n\
+         HOW: leave an unresolved value untouched.\nPage:\n{}",
+        page.text()
+    );
+}
+
+/// ```gherkin
+/// Scenario: The search box keeps what the person typed
+///   Given Dmitri published that tidepool embodies memory-safety
+///   When a visitor searches for "mem-safety"
+///   Then the box still reads "mem-safety", not the object id behind it
+/// ```
+#[test]
+fn the_search_box_keeps_what_the_person_typed() {
+    let (world, _index) = given_the_index_holds(vec![claim_that_tidepool_embodies(MEMORY_SAFETY)]);
+
+    let page = when_searches_a_philosophy(&world, "mem-safety");
+
+    assert_eq!(
+        the_search_box(&page),
+        "mem-safety",
+        "WHAT: the search box did not keep the typed text.\n\
+         WHY: a person reads back what they typed, not the id it resolved to \
+         (ADR-015 D6).\n\
+         HOW: render the typed value and search the resolved one.\nPage:\n{}",
+        page.text()
+    );
+}
+
+/// ```gherkin
+/// Scenario: Only the philosophy dimension resolves a name
+///   Given Dmitri published a claim about priyaraman/tidepool
+///   When a visitor searches the repo dimension for that repo
+///   Then the index was asked for the repo exactly as typed
+/// ```
+#[test]
+fn another_dimension_is_searched_exactly_as_typed() {
+    let (world, index) = given_the_index_holds(vec![claim_that_tidepool_embodies(MEMORY_SAFETY)]);
+
+    let mut reader = world.browser();
+    let page = reader.open(&format!("/search?subject={TIDEPOOL}")).clone();
+
+    assert_eq!(page.status, 200, "{}", page.text());
+    assert!(page.shows("tidepool"), "{}", page.text());
+    assert_eq!(
+        index
+            .asked()
+            .last()
+            .map(|a| (a.dimension.clone(), a.value.clone())),
+        Some(("subject".to_string(), TIDEPOOL.to_string())),
+        "WHAT: the repo dimension was not searched as typed.\n\
+         WHY: ADR-015 D6 changes the philosophy dimension alone.\n\
+         HOW: resolve only the philosophy dimension.\nAsked: {:?}",
+        index.asked()
+    );
 }

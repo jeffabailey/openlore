@@ -1,0 +1,181 @@
+{
+ "full_name": "phoenixframework/phoenix",
+ "set": "held-out",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": "Elixir",
+ "languages": {
+  "Elixir": 1847957,
+  "JavaScript": 480535,
+  "CSS": 80160,
+  "Shell": 2191,
+  "Dockerfile": 806
+ },
+ "topics": [
+  "api-server",
+  "distributed",
+  "elixir",
+  "realtime",
+  "web-framework"
+ ],
+ "tags": [
+  "v1.8.19",
+  "v1.8.18",
+  "v1.8.17",
+  "v1.8.16",
+  "v1.8.15",
+  "v1.8.14",
+  "v1.8.13",
+  "v1.8.12",
+  "v1.8.11",
+  "v1.8.10",
+  "v1.8.9",
+  "v1.8.8",
+  "v1.8.7",
+  "v1.8.6",
+  "v1.8.5",
+  "v1.8.4",
+  "v1.8.3",
+  "v1.8.2",
+  "v1.8.1",
+  "v1.8.0",
+  "v1.8.0-rc.4",
+  "v1.8.0-rc.3",
+  "v1.8.0-rc.2",
+  "v1.8.0-rc.1",
+  "v1.8.0-rc.0",
+  "v1.7.26",
+  "v1.7.25",
+  "v1.7.24",
+  "v1.7.23",
+  "v1.7.22"
+ ],
+ "readme_bytes": 3269,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 646,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "assets",
+  "config",
+  "guides",
+  "installer",
+  "integration_test",
+  "lib",
+  "priv",
+  "test",
+  "usage-rules"
+ ],
+ "tree_paths": [
+  ".formatter.exs",
+  ".github",
+  ".github/FUNDING.yml",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/bug_report.md",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/dependabot.yml",
+  ".github/extract-changelog.sh",
+  ".github/verify-release-versions.sh",
+  ".github/workflows",
+  ".github/workflows/assets.yml",
+  ".github/workflows/ci.yml",
+  ".github/workflows/docs.yml",
+  ".github/workflows/github_release.yml",
+  ".github/workflows/npm-publish.yml",
+  ".github/workflows/publish.yml",
+  ".gitignore",
+  "CHANGELOG.md",
+  "CODE_OF_CONDUCT.md",
+  "CONTRIBUTING.md",
+  "LICENSE.md",
+  "README.md",
+  "RELEASE.md",
+  "SECURITY.md",
+  "assets",
+  "assets/test",
+  "config",
+  "eslint.config.mjs",
+  "guides",
+  "guides/security.md",
+  "guides/testing",
+  "installer",
+  "installer/mix.lock",
+  "installer/templates/phx_single/test",
+  "installer/templates/phx_umbrella/apps/app_name/test",
+  "installer/templates/phx_umbrella/apps/app_name_web/test",
+  "installer/test",
+  "integration_test",
+  "integration_test/Dockerfile",
+  "integration_test/docker-compose.ports.yml",
+  "integration_test/docker-compose.yml",
+  "integration_test/mix.lock",
+  "integration_test/test",
+  "jest.config.js",
+  "lib",
+  "lib/phoenix/test",
+  "logo.png",
+  "mix.exs",
+  "mix.lock",
+  "package-lock.json",
+  "package.json",
+  "priv",
+  "priv/templates/phx.gen.release/Dockerfile.eex",
+  "test",
+  "test/phoenix/test",
+  "usage-rules"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "unclear",
+   "why": "Immutable data and isolated processes, but safety comes from the runtime and not from static checks"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "Elixir is 76.6% and dynamically typed"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "mix.lock and package-lock.json at the root"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "v1.x tags; no statement in CHANGELOG.md or RELEASE.md"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "Dockerfile.eex is a generator template; compose files are in integration_test/"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "Matches for zizmor in the workflows are only ignore comments"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "ci.yml runs mix test and npm test on push and pull_request"
+  }
+ }
+}
