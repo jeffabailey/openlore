@@ -89,7 +89,7 @@ async fn inferred_within(
             Inferred::Unavailable,
             ScanDisclosure {
                 notice: None,
-                rememberable: false,
+                held_for: None,
             },
         ),
     }
@@ -243,9 +243,9 @@ async fn scan(
     // Only a finished scan is held, and only one whose next answer would be
     // the same: a scan that could not read the file contents must try again
     // on the next visit (ADR-014 D5, ADR-015 D3).
-    if disclosure.rememberable {
+    if let Some(held_for) = disclosure.held_for {
         if let Some(complete) = CompleteScan::of(card.clone()) {
-            ports.scans.store(scan_key(owner, name), complete);
+            ports.scans.store(scan_key(owner, name), complete, held_for);
         }
     }
     found(requested, card, &claims, nav)
@@ -315,7 +315,7 @@ mod tests {
             Inferred::Unavailable,
             ScanDisclosure {
                 notice: None,
-                rememberable: false,
+                held_for: None,
             },
         )
     }
@@ -457,7 +457,11 @@ mod tests {
             disclosure.notice, None,
             "a complete read owes the reader no notice"
         );
-        assert!(disclosure.rememberable, "a complete scan is remembered");
+        assert_eq!(
+            disclosure.held_for,
+            Some(review_domain::repo_page::PUBLIC_SCAN_LIFETIME_SECS),
+            "a complete scan is remembered for the usual time"
+        );
         let Inferred::Scanned(philosophies) = scanned else {
             panic!("a harvest inside its limit finished");
         };
@@ -480,7 +484,7 @@ mod tests {
                 Inferred::Scanned(Vec::new()),
                 ScanDisclosure {
                     notice: None,
-                    rememberable: true,
+                    held_for: Some(review_domain::repo_page::PUBLIC_SCAN_LIFETIME_SECS),
                 }
             )
         );
@@ -507,7 +511,7 @@ mod tests {
             disclosure,
             ScanDisclosure {
                 notice: Some(review_domain::repo_page::FILE_LIST_CUT_SHORT_NOTICE),
-                rememberable: true,
+                held_for: Some(review_domain::repo_page::PUBLIC_SCAN_LIFETIME_SECS),
             }
         );
     }

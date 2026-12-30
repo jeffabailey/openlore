@@ -73,10 +73,14 @@ impl PublicRepoScans {
     /// Hold a finished scan for `key`. Only a [`CompleteScan`] can be
     /// passed, so a temporary failure or a "not found" answer is never
     /// cached (ADR-014 D5).
-    pub(crate) fn store(&self, key: String, scan: CompleteScan) {
+    ///
+    /// `held_for` is how long this scan may be shown: a scan that could not
+    /// read the file contents is held for less time than a complete one
+    /// (ADR-015 D3).
+    pub(crate) fn store(&self, key: String, scan: CompleteScan, held_for: u64) {
         let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let now = unix_now();
-        state.cache = std::mem::take(&mut state.cache).stored(key, scan, now);
+        state.cache = std::mem::take(&mut state.cache).stored(key, scan, now, held_for);
     }
 }
 
@@ -130,6 +134,7 @@ mod tests {
         scans.store(
             key.clone(),
             CompleteScan::of(card("priyaraman/tidepool")).expect("a finished scan"),
+            review_domain::repo_page::PUBLIC_SCAN_LIFETIME_SECS,
         );
         // Every later view of that repo is served from the cache, whatever
         // letter case it was asked for, and spends nothing.

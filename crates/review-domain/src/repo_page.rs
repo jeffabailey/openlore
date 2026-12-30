@@ -276,16 +276,6 @@ pub const CONTENTS_NOT_READ_NOTICE: &str =
 pub const CONTENTS_CUT_SHORT_NOTICE: &str =
     "Some files are too large to read, so some philosophies may be missing.";
 
-/// The notice a harvest's coverage owes a reader, if any (ADR-015 D3). PURE.
-///
-/// A complete read has nothing to say, and a repo GitHub lists no files for
-/// has nothing to warn about: the few root probes ran, and what they prove is
-/// shown. `ContentsNotRead` is reachable only from I2, which adds its own
-/// notice with the content read it describes.
-pub fn scan_notice(coverage: HarvestCoverage) -> Option<&'static str> {
-    scan_disclosure(coverage).notice
-}
-
 /// What a coverage owes the page and the cache (ADR-015 D3's coverage table).
 ///
 /// One owner for the whole row, because the two answers are decided by the
@@ -297,9 +287,9 @@ pub fn scan_notice(coverage: HarvestCoverage) -> Option<&'static str> {
 pub struct ScanDisclosure {
     /// The notice the reader is owed, if any.
     pub notice: Option<&'static str>,
-    /// Whether the next view may be served from this scan instead of asking
-    /// GitHub again.
-    pub rememberable: bool,
+    /// How long the next views may be served from this scan instead of
+    /// asking GitHub again. `None` is a scan nobody may be shown twice.
+    pub held_for: Option<u64>,
 }
 
 /// The row ADR-015 D3's coverage table gives `coverage`. PURE + total.
@@ -309,22 +299,23 @@ pub fn scan_disclosure(coverage: HarvestCoverage) -> ScanDisclosure {
         | HarvestCoverage::FileListUnavailable
         | HarvestCoverage::LanguagesNotCounted => ScanDisclosure {
             notice: None,
-            rememberable: true,
+            held_for: Some(PUBLIC_SCAN_LIFETIME_SECS),
         },
         HarvestCoverage::FileListCutShort => ScanDisclosure {
             notice: Some(FILE_LIST_CUT_SHORT_NOTICE),
-            rememberable: true,
+            held_for: Some(PUBLIC_SCAN_LIFETIME_SECS),
         },
-        // The next view must try again: a token may arrive, and GitHub may
-        // answer (ADR-015 D3).
+        // Soon read again: a token may arrive, and GitHub may answer, so this
+        // scan is held for five minutes and not the usual fifteen
+        // (ADR-015 D3).
         HarvestCoverage::ContentsNotRead => ScanDisclosure {
             notice: Some(CONTENTS_NOT_READ_NOTICE),
-            rememberable: false,
+            held_for: Some(UNREAD_CONTENTS_SCAN_LIFETIME_SECS),
         },
         // A file too large to read is too large next time too.
         HarvestCoverage::ContentsCutShort => ScanDisclosure {
             notice: Some(CONTENTS_CUT_SHORT_NOTICE),
-            rememberable: true,
+            held_for: Some(PUBLIC_SCAN_LIFETIME_SECS),
         },
     }
 }
@@ -446,6 +437,12 @@ pub fn repo_named_by(path: &str) -> Option<(String, String)> {
 /// How long a public scan may be shown (ADR-014 D5).
 pub const PUBLIC_SCAN_LIFETIME_SECS: u64 = 15 * 60;
 
+/// How long a scan that could not read the file contents may be shown
+/// (ADR-015 D3). A token may arrive and GitHub may answer, so this scan is
+/// held long enough to spare GitHub a second read of a repo a visitor is
+/// reading now, and no longer.
+pub const UNREAD_CONTENTS_SCAN_LIFETIME_SECS: u64 = 5 * 60;
+
 /// How many repos the public scan cache holds; the oldest goes out first.
 pub const PUBLIC_SCAN_CACHE_LIMIT: usize = 256;
 
@@ -480,12 +477,22 @@ impl CompleteScan {
     }
 }
 
-/// One held scan and when it was stored.
+/// One held scan, when it was stored, and how long it may be shown: a scan
+/// that read less than the rules wanted is held for less time than one that
+/// read everything (ADR-015 D3).
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct HeldScan {
     key: String,
     stored_at: u64,
+    held_for: u64,
     scan: CompleteScan,
+}
+
+impl HeldScan {
+    /// Whether this scan may still be shown at `now`.
+    fn fresh_at(&self, now: u64) -> bool {
+        now.saturating_sub(self.stored_at) < self.held_for
+    }
 }
 
 /// The public scans held in memory, oldest first. A value: the composition
@@ -496,31 +503,29 @@ pub struct ScanCache {
 }
 
 impl ScanCache {
-    /// The scan for `key` when it is younger than
-    /// [`PUBLIC_SCAN_LIFETIME_SECS`]; an older one is never shown. PURE.
+    /// The scan for `key` while it is younger than the time it was held for;
+    /// an older one is never shown. PURE.
     pub fn fresh(&self, key: &str, now: u64) -> Option<&RepoCard> {
         self.held
             .iter()
-            .find(|held| {
-                held.key == key && now.saturating_sub(held.stored_at) < PUBLIC_SCAN_LIFETIME_SECS
-            })
+            .find(|held| held.key == key && held.fresh_at(now))
             .map(|held| held.scan.card())
     }
 
-    /// The cache with `scan` stored for `key` at `now`: any entry of that
-    /// key is replaced, scans past their lifetime are dropped, and the
-    /// oldest go out until at most [`PUBLIC_SCAN_CACHE_LIMIT`] remain. PURE.
-    pub fn stored(self, key: String, scan: CompleteScan, now: u64) -> Self {
+    /// The cache with `scan` stored for `key` at `now` for `held_for`
+    /// seconds: any entry of that key is replaced, scans past their own
+    /// lifetime are dropped, and the oldest go out until at most
+    /// [`PUBLIC_SCAN_CACHE_LIMIT`] remain. PURE.
+    pub fn stored(self, key: String, scan: CompleteScan, now: u64, held_for: u64) -> Self {
         let mut held: Vec<HeldScan> = self
             .held
             .into_iter()
-            .filter(|held| {
-                held.key != key && now.saturating_sub(held.stored_at) < PUBLIC_SCAN_LIFETIME_SECS
-            })
+            .filter(|held| held.key != key && held.fresh_at(now))
             .collect();
         held.push(HeldScan {
             key,
             stored_at: now,
+            held_for,
             scan,
         });
         let over = held.len().saturating_sub(PUBLIC_SCAN_CACHE_LIMIT);
@@ -1068,17 +1073,59 @@ mod tests {
     fn a_scan_is_gone_at_exactly_fifteen_minutes() {
         let scan = |name: &str| CompleteScan::of(scanned_card(name)).expect("a finished scan");
         let tidepool = "priyaraman/tidepool";
-        let cache = ScanCache::default().stored(tidepool.to_string(), scan(tidepool), 1_000);
+        let cache = ScanCache::default().stored(
+            tidepool.to_string(),
+            scan(tidepool),
+            1_000,
+            PUBLIC_SCAN_LIFETIME_SECS,
+        );
         let edge = 1_000 + PUBLIC_SCAN_LIFETIME_SECS;
         assert!(cache.fresh(tidepool, edge - 1).is_some());
         assert!(cache.fresh(tidepool, edge).is_none());
         let ferrite = "dvolkov/ferrite";
-        let before = cache
-            .clone()
-            .stored(ferrite.to_string(), scan(ferrite), edge - 1);
+        let before = cache.clone().stored(
+            ferrite.to_string(),
+            scan(ferrite),
+            edge - 1,
+            PUBLIC_SCAN_LIFETIME_SECS,
+        );
         assert_eq!(before.held_count(), 2);
-        let after = cache.stored(ferrite.to_string(), scan(ferrite), edge);
+        let after = cache.stored(
+            ferrite.to_string(),
+            scan(ferrite),
+            edge,
+            PUBLIC_SCAN_LIFETIME_SECS,
+        );
         assert_eq!(after.held_count(), 1);
+    }
+
+    /// ADR-015 D3: a scan that could not read the file contents is shown for
+    /// five minutes, not fifteen — long enough to spare GitHub a second read
+    /// of a repo a visitor is reading now, and short enough that a token
+    /// arriving is noticed soon.
+    #[test]
+    fn a_scan_that_read_no_contents_is_gone_at_exactly_five_minutes() {
+        let disclosure = scan_disclosure(HarvestCoverage::ContentsNotRead);
+        let held_for = disclosure
+            .held_for
+            .expect("a scan that read no contents is still held");
+        assert_eq!(held_for, UNREAD_CONTENTS_SCAN_LIFETIME_SECS);
+        assert!(
+            held_for < PUBLIC_SCAN_LIFETIME_SECS,
+            "and for less time than a scan that read everything"
+        );
+        let tidepool = "priyaraman/tidepool";
+        let cache = ScanCache::default().stored(
+            tidepool.to_string(),
+            CompleteScan::of(scanned_card(tidepool)).expect("a finished scan"),
+            1_000,
+            held_for,
+        );
+        assert!(cache.fresh(tidepool, 1_000 + held_for - 1).is_some());
+        assert!(
+            cache.fresh(tidepool, 1_000 + held_for).is_none(),
+            "at exactly five minutes the repo is read again"
+        );
     }
 
     proptest! {
@@ -1095,6 +1142,7 @@ mod tests {
                 "priyaraman/tidepool".to_string(),
                 CompleteScan::of(scanned_card("priyaraman/tidepool")).expect("a finished scan"),
                 stored_at,
+                PUBLIC_SCAN_LIFETIME_SECS,
             );
             prop_assert_eq!(
                 cache.fresh("priyaraman/tidepool", now).is_some(),
@@ -1120,6 +1168,7 @@ mod tests {
                     key.clone(),
                     CompleteScan::of(scanned_card(&key)).expect("a finished scan"),
                     now,
+                    PUBLIC_SCAN_LIFETIME_SECS,
                 );
                 expected.retain(|held| *held != key);
                 expected.push(key);
@@ -1291,6 +1340,7 @@ mod tests {
                 scan_key("priyaraman", "tidepool"),
                 CompleteScan::of(card).expect("a finished scan"),
                 10,
+                PUBLIC_SCAN_LIFETIME_SECS,
             );
             prop_assert!(cache.fresh(&scan_key(owner, name), 10).is_some());
         }
