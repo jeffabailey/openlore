@@ -68,7 +68,7 @@ const ROOT_LOCKFILES: [&str; 15] = [
 
 /// Folders whose files do not count as a repo's own evidence (ADR-015 D2,
 /// Place). Matched against each DIRECTORY segment of a path, lowercased.
-const EXCLUDED_PLACES: [&str; 22] = [
+const EXCLUDED_PLACES: [&str; 25] = [
     "test",
     "tests",
     "testing",
@@ -91,6 +91,9 @@ const EXCLUDED_PLACES: [&str; 22] = [
     "vendored",
     "third_party",
     ".devcontainer",
+    "__tests__",
+    "e2e",
+    "node_modules",
 ];
 
 /// Folders of documents agreed before the code (ADR-015 D2). `spec/` is
@@ -101,6 +104,14 @@ const DESIGN_DOC_FOLDERS: [&str; 5] = ["rfcs", "proposals", "specs", "specificat
 /// reStructuredText or AsciiDoc (ADR-015 D2). A folder of pictures is not a
 /// written contract.
 const DOC_EXTENSIONS: [&str; 5] = ["md", "markdown", "rst", "adoc", "asciidoc"];
+
+/// File stems that introduce a design-doc folder and agree nothing themselves
+/// (ADR-015 D2): a folder that holds only these is still empty.
+const FOLDER_INTRODUCTIONS: [&str; 3] = ["index", "readme", "template"];
+
+/// How many folders deep an OpenAPI file may sit and still be the repo's own
+/// contract (ADR-015 D2). Deeper ones describe one module of the repo.
+const CONTRACT_MAX_FOLDERS: usize = 2;
 
 /// Scanners a workflow file may be named for (ADR-015 D2, the I1 remainder of
 /// devsecops): until I2 reads what a workflow RUNS, only a file named for a
@@ -316,7 +327,8 @@ fn detect_dependency_manifest_pinned(facts: &RepoFacts) -> Option<Signal> {
 
 /// Whether `path` is a document inside a design-doc folder at the root or in
 /// `docs/` (ADR-015 D2). A folder deeper than that does not count, and the
-/// folder must hold a DOCUMENT: a folder of pictures is no written contract.
+/// folder must hold a DOCUMENT: a folder of pictures, or of an index page
+/// alone, is no written contract.
 fn is_design_document(path: &str) -> bool {
     let folders = directories(path);
     let names_a_design_folder =
@@ -326,7 +338,9 @@ fn is_design_document(path: &str) -> bool {
         [first, second, ..] if first.eq_ignore_ascii_case("docs") => names_a_design_folder(second),
         _ => false,
     };
-    placed && DOC_EXTENSIONS.contains(&extension(path).as_str())
+    placed
+        && DOC_EXTENSIONS.contains(&extension(path).as_str())
+        && !FOLDER_INTRODUCTIONS.contains(&file_stem(path).to_lowercase().as_str())
 }
 
 /// documentation-first (ADR-015 D2): a folder of documents agreed before the
@@ -335,10 +349,9 @@ fn is_design_document(path: &str) -> bool {
 /// documentation exists, not that it came first, so neither fires this.
 fn detect_design_documents(facts: &RepoFacts) -> Option<Signal> {
     let path = find_tree_path(facts, is_design_document)?;
-    let folder = directories(path).join("/");
     Some(Signal {
         kind: SignalKind::DocsPresentAndSubstantial,
-        value: format!("documents agreed before the code ({folder}/: {path})"),
+        value: format!("proposal or specification document ({path})"),
         source_url: repo_blob_url(facts, path),
     })
 }
@@ -386,13 +399,15 @@ fn detect_security_supply_chain(facts: &RepoFacts) -> Option<Signal> {
     })
 }
 
-/// Whether `path` is a published API contract: an OpenAPI document or an
-/// ATProto lexicon (ADR-015 D2).
+/// Whether `path` is a published API contract: an OpenAPI document near the
+/// top of the repo, or an ATProto lexicon (ADR-015 D2).
 fn is_published_contract(path: &str) -> bool {
     let stem = file_stem(path);
     let extension = extension(path);
     let document = matches!(extension.as_str(), "yaml" | "yml" | "json");
-    (document && (stem == "openapi" || stem == "swagger")) || path.starts_with("lexicons/")
+    let names_openapi = document && (stem == "openapi" || stem == "swagger");
+    (names_openapi && directories(path).len() <= CONTRACT_MAX_FOLDERS)
+        || (path.starts_with("lexicons/") && extension == "json")
 }
 
 /// Whether a `.proto` file is a published contract rather than an internal
@@ -596,6 +611,10 @@ mod tests {
             "spec/wire_format.md",
             // A folder of pictures is no written contract.
             "specifications/diagram.png",
+            // A page that introduces the folder agrees nothing itself.
+            "rfcs/index.md",
+            "docs/proposals/README.md",
+            "rfcs/template.md",
             // Documentation that exists, not documentation that came first.
             "docs/guide.md",
             "docs/adrs/001-init.md",
@@ -649,6 +668,8 @@ mod tests {
     fn api_first_reads_published_contracts_only() {
         for accepted in [
             vec!["openapi.yaml"],
+            // Two folders deep is still the repo's own contract.
+            vec!["api/v1/openapi.yaml"],
             vec!["lexicons/org/openlore/claim.json"],
             vec!["buf.yaml", "rpc/wire.proto"],
             vec!["proto/wire.proto"],
@@ -663,6 +684,10 @@ mod tests {
         for refused in [
             vec!["tests/rpc/wire.proto", "src/transport/internal.proto"],
             vec!["examples/openapi.yaml"],
+            // Three folders deep describes one module.
+            vec!["modules/billing/v1/openapi.yaml"],
+            vec!["lexicons/README.md"],
+            vec!["e2e/openapi.yaml"],
             vec!["vendored/proto/wire.proto"],
         ] {
             let facts = facts_with(&[], &refused);

@@ -178,7 +178,9 @@ fn priya_sees_private_evidence_backed_suggestions_from_her_own_repos() {
         "the producing signal is named: {card_text}"
     );
     assert!(
-        card.contains("https://github.com/priyaraman/tidepool/blob/master/Cargo.lock"),
+        // MIGRATED: the lockfile is found in the repo's file list (ADR-015 D2),
+        // and a file found there is linked at `HEAD`.
+        card.contains("https://github.com/priyaraman/tidepool/blob/HEAD/Cargo.lock"),
         "the Cargo.lock evidence link is on the card"
     );
 
