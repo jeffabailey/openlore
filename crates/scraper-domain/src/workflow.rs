@@ -11,6 +11,8 @@
 //! PURE + total: any text in, `Some(Workflow)` or `None` out — never a panic,
 //! never a trigger or a command the file does not hold.
 
+use std::collections::BTreeMap;
+
 use crate::shell_run;
 use crate::yaml_node::Node;
 
@@ -106,9 +108,12 @@ impl Workflow {
     /// in review, 2026-12-30). Past the bound a command stays as written.
     fn expand_env(&mut self) {
         let mut may_add = MAX_EXPANSION_BYTES;
+        let workflow_env = by_name(&self.env);
         for job in &mut self.jobs {
+            let job_env = by_name(&job.env);
             for step in &mut job.steps {
-                let scopes = [&step.env[..], &job.env[..], &self.env[..]];
+                let step_env = by_name(&step.env);
+                let scopes = [&step_env, &job_env, &workflow_env];
                 for command in &mut step.commands {
                     let replaced = expanded(command, &scopes);
                     let added = replaced.len().saturating_sub(command.len());
@@ -316,9 +321,17 @@ fn env_entries(env: Option<&Node>) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The values of one `env:` scope by lowercased name, so that a lookup costs
+/// the same however many names a hostile file sets. PURE.
+fn by_name(env: &[(String, String)]) -> BTreeMap<String, &str> {
+    env.iter()
+        .map(|(name, value)| (name.to_ascii_lowercase(), value.as_str()))
+        .collect()
+}
+
 /// `command` with every `${{ env.NAME }}` the file itself sets replaced by its
 /// value, and the whitespace that leaves behind collapsed. PURE.
-fn expanded(command: &str, scopes: &[&[(String, String)]]) -> String {
+fn expanded(command: &str, scopes: &[&BTreeMap<String, &str>]) -> String {
     let mut out = String::with_capacity(command.len());
     let mut rest = command;
     // ONE pass, left to right: what a value puts into the command is never
@@ -341,16 +354,14 @@ fn expanded(command: &str, scopes: &[&[(String, String)]]) -> String {
             .map(str::trim);
         // The scopes come innermost first: a step's or a job's `env:` wins
         // over the workflow's.
-        match name.and_then(|name| {
-            scopes.iter().find_map(|scope| {
-                scope
-                    .iter()
-                    .rfind(|(set, _)| set.eq_ignore_ascii_case(name))
-            })
-        }) {
+        let value = name.and_then(|name| {
+            let name = name.to_ascii_lowercase();
+            scopes.iter().find_map(|scope| scope.get(&name))
+        });
+        match value {
             // A name the file does not set is left exactly as it stands.
             None => out.push_str(marker),
-            Some((_, value)) => out.push_str(value),
+            Some(value) => out.push_str(value),
         }
         if out.len() > MAX_COMMAND_BYTES {
             // A command this long is nothing a reader can audit and nothing a
@@ -547,24 +558,38 @@ mod tests {
         );
     }
 
-    /// ADR-015 D3: thousands of names beside thousands of steps cost a lookup
-    /// only where a command names one.
+    /// ADR-015 D3: thousands of names beside thousands of markers that name
+    /// none of them do not multiply into millions of comparisons.
     #[test]
-    fn thousands_of_names_and_steps_are_read_quickly() {
-        let names: String = (0..3_000).map(|n| format!("  N{n}: a\n")).collect();
-        let jobs: String = (0..8)
-            .map(|n| {
-                format!(
-                    "  j{n}:\n    steps:\n{}",
-                    "      - run: make x\n".repeat(250)
-                )
-            })
-            .collect();
+    fn thousands_of_names_and_markers_are_read_quickly() {
+        let names: String = (0..5_000).map(|n| format!("  N{n}: a\n")).collect();
+        let step = format!("      - run: make {}\n", "${{env.Z}} ".repeat(16));
+        let text = format!(
+            "on: push\nenv:\n{names}jobs:\n  j:\n    steps:\n{}",
+            step.repeat(250)
+        );
         let started = std::time::Instant::now();
-        let workflow =
-            Workflow::parse(&format!("on: push\nenv:\n{names}jobs:\n{jobs}")).expect("a workflow");
-        assert_eq!(workflow.steps().count(), 2_000);
-        assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+        let workflow = Workflow::parse(&text).expect("a workflow");
+        assert_eq!(workflow.steps().count(), 250);
+        assert!(started.elapsed().as_secs() < 2, "{:?}", started.elapsed());
+    }
+
+    /// ADR-015 D3: the innermost `env:` wins — the step's over the job's over
+    /// the workflow's — whatever letter case the command names it in.
+    #[test]
+    fn the_innermost_value_of_a_name_wins() {
+        let workflow = Workflow::parse(
+            "on: push\nenv:\n  TOOL: outer\n  ONLY: top\njobs:\n  a:\n    \
+             env:\n      TOOL: middle\n    steps:\n      \
+             - run: ${{ env.tool }} test\n        env:\n          TOOL: inner\n      \
+             - run: ${{ env.TOOL }} ${{ env.only }}\n",
+        )
+        .expect("a workflow");
+        let commands: Vec<&str> = workflow
+            .steps()
+            .flat_map(|step| step.commands.iter().map(String::as_str))
+            .collect();
+        assert_eq!(commands, ["inner test", "middle top"]);
     }
 
     /// ADR-015 D2 (reproducible-builds): a variable is set at the workflow's,

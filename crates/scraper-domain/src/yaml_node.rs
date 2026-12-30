@@ -81,11 +81,11 @@ const MAX_DOCUMENT_NODES: usize = 100_000;
 fn parser_limits() -> serde_saphyr::Options {
     let mut options = serde_saphyr::Options::default();
     options.alias_limits.max_total_replayed_events = MAX_DOCUMENT_NODES;
-    if let Some(budget) = options.budget.as_mut() {
-        budget.max_aliases = 100;
-        budget.max_nodes = MAX_DOCUMENT_NODES;
-        budget.max_total_scalar_bytes = MAX_DOCUMENT_TEXT_BYTES;
-    }
+    // Never without a budget, whatever the parser's default becomes.
+    let budget = options.budget.get_or_insert_with(Default::default);
+    budget.max_aliases = 100;
+    budget.max_nodes = MAX_DOCUMENT_NODES;
+    budget.max_total_scalar_bytes = MAX_DOCUMENT_TEXT_BYTES;
     options
 }
 
