@@ -1,0 +1,165 @@
+{
+ "full_name": "tlepoint/fhe.rs",
+ "set": "held-out-2",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": "Rust",
+ "languages": {
+  "Rust": 1481045,
+  "HTML": 7722,
+  "CSS": 5425,
+  "JavaScript": 1078
+ },
+ "topics": [],
+ "tags": [
+  "v0.2.0",
+  "v0.1.1",
+  "v0.1.0",
+  "fhe-v0.1.0-beta.8",
+  "fhe-v0.1.0-beta.7",
+  "fhe-v0.1.0-beta.6",
+  "fhe-v0.1.0-beta.5",
+  "fhe-v0.1.0-beta4",
+  "fhe-v0.1.0-beta.3",
+  "fhe-v0.1.0-beta.2",
+  "fhe-v0.1.0-beta.1",
+  "fhe-util-v0.1.0-beta.7",
+  "fhe-util-v0.1.0-beta.6",
+  "fhe-util-v0.1.0-beta.5",
+  "fhe-util-v0.1.0-beta.3",
+  "fhe-util-v0.1.0-beta.1",
+  "fhe-util-v0.1.0-beta.0",
+  "fhe-traits-v0.1.0-beta.7",
+  "fhe-traits-v0.1.0-beta.6",
+  "fhe-traits-v0.1.0-beta.5",
+  "fhe-traits-v0.1.0-beta.3",
+  "fhe-traits-v0.1.0-beta.1",
+  "fhe-traits-v0.1.0-beta.0",
+  "fhe-math-v0.1.0-beta.7",
+  "fhe-math-v0.1.0-beta.6",
+  "fhe-math-v0.1.0-beta.5",
+  "fhe-math-v0.1.0-beta.3",
+  "fhe-math-v0.1.0-beta.1"
+ ],
+ "readme_bytes": 2318,
+ "community": {
+  "security_url": null,
+  "contributing_url": false
+ },
+ "tree_truncated": false,
+ "tree_total": 219,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "crates",
+  "tools",
+  "verification",
+  "website"
+ ],
+ "tree_paths": [
+  ".codecov.yml",
+  ".gitattributes",
+  ".github",
+  ".github/WORKFLOWS.md",
+  ".github/dependabot.yml",
+  ".github/scripts",
+  ".github/scripts/.gitignore",
+  ".github/scripts/check_website.py",
+  ".github/scripts/publish.py",
+  ".github/scripts/test_publish.py",
+  ".github/workflows",
+  ".github/workflows/coverage.yml",
+  ".github/workflows/lint-fmt.yml",
+  ".github/workflows/publish.yml",
+  ".github/workflows/rust.yml",
+  ".github/workflows/security.yml",
+  ".github/workflows/typos.yml",
+  ".github/workflows/verus.yml",
+  ".github/workflows/website.yml",
+  ".gitignore",
+  ".pre-commit-config.yaml",
+  "AGENTS.md",
+  "CHANGELOG.md",
+  "Cargo.lock",
+  "Cargo.toml",
+  "LICENSE",
+  "README.md",
+  "cliff.toml",
+  "crates",
+  "crates/fhe-math/src/proto/rq.proto",
+  "crates/fhe-math/tests",
+  "crates/fhe/src/proto/bfv.proto",
+  "crates/fhe/src/proto/mbfv.proto",
+  "crates/fhe/tests",
+  "rustfmt.toml",
+  "tools",
+  "typos.toml",
+  "verification",
+  "website"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "supported",
+   "why": "Rust is 99.0% of the code; safe Rust rejects memory errors and data races, with a few unsafe blocks in fhe-math"
+  },
+  "type-safety": {
+   "verdict": "supported",
+   "why": "Rust is 99.0% of the code, a statically typed language"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "AGENTS.md wants tests for each change, but not before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "Cargo.lock at the root"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "Cargo crates with v0.x tags; no statement in README.md or CHANGELOG.md"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "Pinned toolchains and --locked builds, but no claim of identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "supported",
+   "why": "security.yml runs cargo-audit on push and pull_request"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "The .proto files define how values are stored, not an API"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "rust.yml runs cargo test on push and pull_request"
+  }
+ },
+ "contents_fetched": "2026-12-29",
+ "contents": {
+  ".github/workflows/coverage.yml": "name: Coverage\n\non:\n  pull_request:\n    branches: [main]\n  push:\n    branches: [main]\n  workflow_dispatch:\n\npermissions:\n  contents: read\n\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n\nenv:\n  CARGO_INCREMENTAL: 0\n  CARGO_TERM_COLOR: always\n\njobs:\n  coverage:\n    name: Rust coverage\n    runs-on: ubuntu-latest\n    timeout-minutes: 30\n    permissions:\n      contents: read\n      id-token: write # Codecov OIDC authentication; no stored upload token.\n    steps:\n      - name: Check out repository\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Install Rust toolchain\n        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master\n        with:\n          toolchain: stable\n          components: llvm-tools-preview\n      - name: Install coverage tool\n        uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31\n        with:\n          tool: cargo-llvm-cov\n      - name: Cache Rust dependencies\n        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3\n        with:\n          key: coverage\n          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}\n      - name: Generate combined coverage\n        run: |\n          cargo llvm-cov clean --workspace\n          cargo llvm-cov --workspace --locked --no-report\n          cargo llvm-cov --workspace --locked --all-features --no-report\n          mkdir -p target/coverage\n          cargo llvm-cov report --lcov --output-path target/coverage/lcov.info --ignore-filename-regex '/(proto|tests|benches|examples|tools)/'\n      - name: Save coverage report\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: coverage-lcov\n          path: target/coverage/lcov.info\n          if-no-files-found: error\n          retention-days: 14\n      - name: Upload coverage to Codecov\n        # Dependabot has a read-only token. Its coverage remains in the artifact.\n        # The Codecov action automatically uses tokenless uploads for public forks.\n        if: github.actor != 'dependabot[bot]'\n        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1\n        with:\n          use_oidc: true\n          files: target/coverage/lcov.info\n          disable_search: true\n          fail_ci_if_error: true\n",
+  ".github/workflows/lint-fmt.yml": "name: Linter and Formatter\n\non:\n  pull_request:\n    branches: [main]\n  push:\n    branches: [main]\n  workflow_dispatch:\n\npermissions:\n  contents: read\n\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n\nenv:\n  CARGO_INCREMENTAL: 0\n  CARGO_TERM_COLOR: always\n\njobs:\n  fmt:\n    name: Rustfmt\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - name: Check out repository\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Install Rust toolchain\n        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master\n        with:\n          # Pin comment-wrapping behavior; update alongside a formatting review.\n          toolchain: nightly-2026-08-15\n          components: rustfmt\n      - name: Check formatting\n        run: cargo +nightly-2026-08-15 fmt --all -- --check\n\n  clippy:\n    name: Clippy (${{ matrix.features }})\n    runs-on: ubuntu-latest\n    timeout-minutes: 30\n    strategy:\n      fail-fast: false\n      matrix:\n        features: [default, all]\n    steps:\n      - name: Check out repository\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Install Rust toolchain\n        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master\n        with:\n          toolchain: stable\n          components: clippy\n      - name: Cache Rust dependencies\n        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3\n        with:\n          key: ${{ matrix.features }}\n          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}\n      - name: Run Clippy\n        run: cargo clippy --workspace --all-targets --locked ${{ matrix.features == 'all' && '--all-features' || '' }} -- -D warnings\n\n  workflows:\n    name: GitHub Actions lint\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - name: Check out repository\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Install actionlint\n        working-directory: ${{ runner.temp }}\n        # Linux x86_64 release for ubuntu-latest. Update URL and SHA256 together.\n        run: |\n          curl --fail --silent --show-error --location --retry 3 \\\n            --output actionlint.tar.gz \\\n            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz\n          echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz' | sha256sum -c -\n          mkdir -p actionlint-bin\n          tar -xzf actionlint.tar.gz -C actionlint-bin actionlint\n          echo \"$PWD/actionlint-bin\" >> \"$GITHUB_PATH\"\n      - name: Test release tooling\n        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'\n      - name: Validate GitHub Actions workflows\n        run: actionlint -color\n",
+  ".github/workflows/publish.yml": "name: Publish crates\n\non:\n  workflow_dispatch:\n    inputs:\n      tag:\n        description: 'Existing stable release tag matching fhe (for example v0.3.0)'\n        required: true\n        type: string\n      dry_run:\n        description: 'Verify packages without publishing to crates.io'\n        required: true\n        default: true\n        type: boolean\n\npermissions:\n  contents: read\n\nconcurrency:\n  group: crates-io-publish\n  cancel-in-progress: false\n\nenv:\n  CARGO_INCREMENTAL: 0\n  CARGO_TERM_COLOR: always\n\njobs:\n  validate:\n    name: Validate release\n    runs-on: ubuntu-latest\n    timeout-minutes: 45\n    outputs:\n      commit: ${{ steps.tag.outputs.commit }}\n    steps:\n      - name: Require dispatch from main\n        env:\n          DISPATCH_REF: ${{ github.ref }}\n        run: test \"$DISPATCH_REF\" = refs/heads/main\n      - name: Check out release tooling\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          fetch-depth: 0\n          persist-credentials: false\n      - name: Validate tag and main ancestry\n        id: tag\n        env:\n          RELEASE_TAG: ${{ inputs.tag }}\n        run: python3 .github/scripts/publish.py validate-tag\n      - name: Check out immutable release commit\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          ref: ${{ steps.tag.outputs.commit }}\n          persist-credentials: false\n      - name: Install stable Rust\n        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master\n        with:\n          toolchain: stable\n          components: clippy\n      - name: Install nightly formatter\n        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master\n        with:\n          toolchain: nightly-2026-08-15\n          components: rustfmt\n      - name: Test release tooling\n        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'\n      - name: Check formatting\n        run: cargo +nightly-2026-08-15 fmt --all -- --check\n      - name: Test default and all features\n        run: |\n          cargo +stable test --workspace --locked\n          cargo +stable test --workspace --locked --all-features\n      - name: Check Clippy\n        run: |\n          cargo +stable clippy --workspace --all-targets --locked -- -D warnings\n          cargo +stable clippy --workspace --all-targets --locked --all-features -- -D warnings\n      - name: Verify publishable packages without uploading\n        run: python3 .github/scripts/publish.py dry-run\n\n  publish:\n    name: Publish to crates.io\n    needs: validate\n    if: ${{ !inputs.dry_run }}\n    runs-on: ubuntu-latest\n    timeout-minutes: 30\n    environment: crates-io\n    permissions:\n      contents: read\n      id-token: write\n    steps:\n      - name: Check out validated release commit\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          ref: ${{ needs.validate.outputs.commit }}\n          persist-credentials: false\n      - name: Install stable Rust\n        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master\n        with:\n          toolchain: stable\n      - name: Verify and build packages before requesting credentials\n        run: python3 .github/scripts/publish.py dry-run\n      - name: Authenticate with crates.io\n        id: auth\n        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6\n      - name: Publish new versions in dependency order\n        env:\n          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}\n        run: python3 .github/scripts/publish.py publish\n",
+  ".github/workflows/rust.yml": "name: Test\n\non:\n  pull_request:\n    branches: [main]\n  push:\n    branches: [main]\n  workflow_dispatch:\n\npermissions:\n  contents: read\n\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n\nenv:\n  CARGO_INCREMENTAL: 0\n  CARGO_TERM_COLOR: always\n\njobs:\n  check:\n    name: Check (${{ matrix.features }})\n    runs-on: ubuntu-latest\n    timeout-minutes: 30\n    strategy:\n      fail-fast: false\n      matrix:\n        features: [default, all]\n    steps:\n      - name: Check out repository\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Install Rust toolchain\n        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master\n        with:\n          toolchain: stable\n      - name: Cache Rust dependencies\n        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3\n        with:\n          key: ${{ matrix.features }}\n          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}\n      - name: Check all targets\n        run: cargo check --workspace --all-targets --locked ${{ matrix.features == 'all' && '--all-features' || '' }}\n\n  test:\n    name: Test Suite (${{ matrix.features }})\n    runs-on: ubuntu-latest\n    timeout-minutes: 30\n    strategy:\n      fail-fast: false\n      matrix:\n        features: [default, all]\n    steps:\n      - name: Check out repository\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Install Rust toolchain\n        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master\n        with:\n          toolchain: stable\n      - name: Cache Rust dependencies\n        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3\n        with:\n          key: ${{ matrix.features }}\n          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}\n      - name: Run unit, integration, and documentation tests\n        run: cargo test --workspace --locked ${{ matrix.features == 'all' && '--all-features' || '' }}\n\n  msrv:\n    name: MSRV (1.91.1, ${{ matrix.features }})\n    runs-on: ubuntu-latest\n    timeout-minutes: 30\n    strategy:\n      fail-fast: false\n      matrix:\n        features: [default, all]\n    steps:\n      - name: Check out repository\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Install Rust toolchain\n        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master\n        with:\n          # Keep aligned with workspace.package.rust-version in Cargo.toml.\n          toolchain: '1.91.1'\n      - name: Cache Rust dependencies\n        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3\n        with:\n          key: ${{ matrix.features }}\n          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}\n      - name: Check all targets\n        run: cargo check --workspace --all-targets --locked ${{ matrix.features == 'all' && '--all-features' || '' }}\n\n  proto:\n    name: Generated protobuf code\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - name: Check out repository\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Install Rust toolchain\n        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master\n        with:\n          toolchain: stable\n      - name: Install protoc\n        run: |\n          sudo apt-get update\n          sudo apt-get install --yes --no-install-recommends protobuf-compiler\n      - name: Check that the generated code is up to date\n        run: cargo run --locked -p proto-gen -- --check\n",
+  ".github/workflows/security.yml": "name: Security audit\n\non:\n  pull_request:\n    branches: [main]\n  push:\n    branches: [main]\n  workflow_dispatch:\n  schedule:\n    # Avoid the start-of-hour scheduling peak; audit even without code changes.\n    - cron: '23 6 * * 1'\n\npermissions:\n  contents: read\n\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n\njobs:\n  audit:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - name: Check out repository\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Install CI tools\n        uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31\n        with:\n          tool: cargo-audit\n      # The CLI reports failures directly, including on forks and Dependabot PRs,\n      # without needing write access to checks or issues.\n      - name: Audit locked dependencies\n        run: cargo audit --file Cargo.lock\n",
+  ".github/workflows/typos.yml": "name: Spell checker\n\non:\n  pull_request:\n    branches: [main]\n  push:\n    branches: [main]\n  workflow_dispatch:\n\npermissions:\n  contents: read\n\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n\njobs:\n  typos:\n    name: Spell Check with typos\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - name: Check out repository\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Check spelling\n        uses: crate-ci/typos@7f9d0819ca1c008ade73f4b41fa9d258d48f605b # v1.51.1\n",
+  ".github/workflows/verus.yml": "name: Verus\n\non:\n  pull_request:\n    branches: [main]\n  push:\n    branches: [main]\n  workflow_dispatch:\n\npermissions:\n  contents: read\n\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n\njobs:\n  verify:\n    name: Arithmetic, packing, and serialization proofs\n    runs-on: ubuntu-24.04\n    timeout-minutes: 10\n    steps:\n      - name: Check out repository\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Install Verus Rust toolchain\n        uses: dtolnay/rust-toolchain@d1031067263f94b142dd6c0ce24c5eb9d02d52a0 # master\n        with:\n          toolchain: '1.100.1'\n      - name: Install Verus\n        working-directory: ${{ runner.temp }}\n        # Pin the verifier and Cargo driver; Cargo builds the workspace's vstd pin.\n        run: |\n          curl --fail --silent --show-error --location --retry 3 \\\n            --output verus.zip \\\n            https://github.com/verus-lang/verus/releases/download/release/0.2026.12.20.7c69201/verus-0.2026.12.20.7c69201-x86-linux.zip\n          echo 'eadaef1792343e7bb8c220d63411d228d898085f5a66bca79e15754cf443b365  verus.zip' | sha256sum -c -\n          unzip -q verus.zip\n          echo \"$PWD/verus-x86-linux\" >> \"$GITHUB_PATH\"\n      - name: Verify crate contracts (fallback)\n        run: |\n          verus --version\n          cargo verus verify --fwd-verus-args-to roots -p fhe-util -p fhe-math --locked -- --no-cheating -C target-feature=-avx2\n      - name: Verify variable-time branch implementation (AVX2)\n        run: cargo verus verify --fwd-verus-args-to roots -p fhe-util -p fhe-math --locked -- --no-cheating -C target-feature=+avx2\n",
+  ".github/workflows/website.yml": "name: Website\n\non:\n  pull_request:\n    branches: [main]\n    paths: &paths\n      - website/**\n      - .github/scripts/check_website.py\n      - .github/workflows/website.yml\n  push:\n    branches: [main]\n    paths: *paths\n  workflow_dispatch:\n\npermissions:\n  contents: read\n\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n\njobs:\n  check:\n    name: Run the homepage example\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n      - name: Check out repository\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Install Rust toolchain\n        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master\n        with:\n          toolchain: stable\n      - name: Run the homepage example\n        run: python3 .github/scripts/check_website.py\n      - name: Upload the website\n        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1\n        with:\n          path: website\n\n  deploy:\n    name: Deploy to GitHub Pages\n    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'\n    needs: check\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    permissions:\n      pages: write\n      id-token: write\n    environment:\n      name: github-pages\n      url: ${{ steps.deployment.outputs.page_url }}\n    steps:\n      - name: Deploy\n        id: deployment\n        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1\n",
+  "CHANGELOG.md": "",
+  "Cargo.toml": "# Recommended method in https://matklad.github.io/2021/08/22/large-rust-workspaces.html\n[workspace]\nmembers = [\"crates/*\", \"tools/*\"]\nresolver = \"2\"\n\n[workspace.package]\nauthors = [\"Tancrède Lepoint\"]\nedition = \"2024\"\nrepository = \"https://github.com/tlepoint/fhe.rs\"\nlicense = \"MIT\"\nrust-version = \"1.91.1\"\n\n[workspace.lints.rust]\nmissing_docs = \"warn\"\nunused_imports = \"warn\"\nunused_must_use = \"deny\"\nunexpected_cfgs = { level = \"warn\", check-cfg = ['cfg(verus_keep_ghost)'] }\n\n[workspace.dependencies]\nclap = { version = \"^4.6.10\", features = [\"derive\"] }\ntfhe-ntt = \"^0.7.1\"\nconsole = \"^0.16.8\"\ncriterion = \"^0.8.2\"\ndoc-comment = \"^0.3.4\"\nenv_logger = \"^0.11.13\"\nindicatif = \"^0.18.6\"\nitertools = \"^0.16.0\"\nlog = \"^0.4.33\"\nndarray = \"^0.17.2\"\nnum-bigint = \"^0.5.1\"\nnum-bigint-dig = \"^0.9.1\"\nnum-traits = \"^0.2.19\"\nproptest = \"^1.12.0\"\nprost = \"^0.14.6\"\nprost-build = \"^0.14.6\"\npulp = \"^0.22.3\"\nrand = \"^0.10.5\"\nrand_chacha = \"^0.10.1\"\nsha2 = \"^0.11.2\"\nthiserror = \"^2.0.24\"\nvstd = { version = \"=0.0.0-2026-12-20-0236\", default-features = false, features = [\"std\"] }\nzeroize = \"^1.9.2\"\nzeroize_derive = \"^1.5.0\"\n\n[workspace.lints.clippy]\nexpect_used = \"deny\"\npanic = \"deny\"\nindexing_slicing = \"deny\"\nfallible_impl_from = \"deny\"\nwildcard_enum_match_arm = \"deny\"\n# Note: unneeded_field_pattern is intentionally not enabled because it conflicts\n# with the defensive programming pattern of explicitly listing all struct fields\n# in destructuring to ensure compiler catches when new fields are added.\nfn_params_excessive_bools = \"deny\"\nmust_use_candidate = \"deny\"\n",
+  "README.md": ""
+ },
+ "contents_skipped": []
+}

@@ -1,0 +1,188 @@
+{
+ "full_name": "restic/restic",
+ "set": "held-out-2",
+ "fetched": "2026-12-29",
+ "default_branch": "master",
+ "language": "Go",
+ "languages": {
+  "Go": 2495406,
+  "Shell": 4770,
+  "Go Template": 930,
+  "Dockerfile": 648,
+  "Makefile": 133
+ },
+ "topics": [
+  "backup",
+  "dedupe",
+  "deduplication",
+  "go",
+  "restic",
+  "secure-by-default"
+ ],
+ "tags": [
+  "v0.20.0",
+  "v0.19.1",
+  "v0.19.0",
+  "v0.18.1",
+  "v0.18.0",
+  "v0.17.3",
+  "v0.17.2",
+  "v0.17.1",
+  "v0.17.0",
+  "v0.16.5",
+  "v0.16.4",
+  "v0.16.3",
+  "v0.16.2",
+  "v0.16.1",
+  "v0.16.0",
+  "v0.15.2",
+  "v0.15.1",
+  "v0.15.0",
+  "v0.14.0",
+  "v0.13.1",
+  "v0.13.0",
+  "v0.12.1",
+  "v0.12.0",
+  "v0.11.0",
+  "v0.10.0",
+  "v0.9.6",
+  "v0.9.5",
+  "v0.9.4",
+  "v0.9.3",
+  "v0.9.2"
+ ],
+ "readme_bytes": 5801,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 1561,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "changelog",
+  "cmd",
+  "contrib",
+  "doc",
+  "docker",
+  "helpers",
+  "internal"
+ ],
+ "tree_paths": [
+  ".codespellrc",
+  ".dockerignore",
+  ".gitattributes",
+  ".github",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/Bug.md",
+  ".github/ISSUE_TEMPLATE/Feature.md",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/PULL_REQUEST_TEMPLATE.md",
+  ".github/dependabot.yml",
+  ".github/workflows",
+  ".github/workflows/codespell.yml",
+  ".github/workflows/docker.yml",
+  ".github/workflows/size-label.yml",
+  ".github/workflows/tests.yml",
+  ".gitignore",
+  ".golangci.yml",
+  ".readthedocs.yaml",
+  "AI_POLICY.md",
+  "CHANGELOG.md",
+  "CONTRIBUTING.md",
+  "GOVERNANCE.md",
+  "LICENSE",
+  "Makefile",
+  "README.md",
+  "SECURITY.md",
+  "VERSION",
+  "build.go",
+  "changelog",
+  "changelog/CHANGELOG.tmpl",
+  "changelog/changelog-github.tmpl",
+  "cmd",
+  "cmd/restic/testdata",
+  "contrib",
+  "doc",
+  "doc.go",
+  "doc/design.rst",
+  "doc/requirements.txt",
+  "docker",
+  "docker/Dockerfile",
+  "docker/Dockerfile.release",
+  "go.mod",
+  "go.sum",
+  "helpers",
+  "internal",
+  "internal/backend/test",
+  "internal/backend/testdata",
+  "internal/data/checker/testdata",
+  "internal/data/testdata",
+  "internal/filter/testdata",
+  "internal/repository/testdata",
+  "internal/test"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Go is 99.7% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "supported",
+   "why": "Go is 99.7% of the code, a statically typed language"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "unclear",
+   "why": "CONTRIBUTING.md asks to discuss the design in an issue first; doc/design.rst describes the existing format"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "go.sum at the root"
+  },
+  "semantic-versioning": {
+   "verdict": "supported",
+   "why": "doc/090_participating.rst says that versions follow Semantic Versioning, and gives the rule before 1.0.0"
+  },
+  "reproducible-builds": {
+   "verdict": "supported",
+   "why": "README.md: releases are reproducible, so a user can build a byte identical version from the source"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "docker/Dockerfile only packages the program"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "doc/REST_backend.rst describes one storage protocol; the code is not built from it"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "tests.yml runs go test on push, pull_request and merge_group"
+  }
+ },
+ "contents_fetched": "2026-12-29",
+ "contents": {
+  ".github/workflows/codespell.yml": "# Codespell configuration is within .codespellrc\n---\nname: Codespell\n\non:\n  # run checks on push to master, but not when other branches are pushed to\n  push:\n    branches:\n      - master\n\n  # run checks for all pull requests\n  pull_request:\n  merge_group:\n\npermissions:\n  contents: read\n\njobs:\n  codespell:\n    name: Check for spelling errors\n    runs-on: ubuntu-latest\n    timeout-minutes: 20\n\n    steps:\n      - name: Checkout\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Codespell\n        uses: codespell-project/actions-codespell@e3258cca84ce02b0bb36a3d41f2c18f719a0cc1a  # v2.4.3\n",
+  ".github/workflows/docker.yml": "name: Create and publish a Docker image\n\non:\n  push:\n    tags:\n      - \"v*\"\n    branches:\n      - \"master\"\n\nenv:\n  REGISTRY: ghcr.io\n  IMAGE_NAME: ${{ github.repository }}\n\njobs:\n  build-and-push-image:\n    if: github.repository == 'restic/restic'\n    runs-on: ubuntu-latest\n    timeout-minutes: 20\n    permissions:\n      contents: read\n      packages: write\n\n    outputs:\n      image: ${{ steps.image.outputs.image }}\n      digest: ${{ steps.build-and-push.outputs.digest }}\n\n    steps:\n      - name: Checkout repository\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n\n      - name: Log in to the Container registry\n        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0\n        with:\n          registry: ${{ env.REGISTRY }}\n          username: ${{ github.actor }}\n          password: ${{ secrets.GITHUB_TOKEN }}\n\n      - name: Extract metadata (tags, labels) for Docker\n        id: meta\n        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0\n        with:\n          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}\n          tags: |\n            type=sha\n            type=ref,event=branch\n            type=semver,pattern={{version}}\n            type=semver,pattern={{major}}.{{minor}}\n\n      - name: Set up QEMU\n        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0\n\n      - name: Set up Docker Buildx\n        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1\n\n      - name: Ensure consistent binaries\n        run: |\n          echo \"removing git directory for consistency with release binaries\"\n          rm -rf .git\n        # remove VCS information from release builds, keep VCS for nightly builds on master\n        if: github.ref != 'refs/heads/master'\n\n      - name: Build and push Docker image\n        id: build-and-push\n        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0\n        with:\n          push: true\n          context: .\n          file: docker/Dockerfile.release\n          platforms: linux/386,linux/amd64,linux/arm,linux/arm64\n          pull: true\n          tags: ${{ steps.meta.outputs.tags }}\n          labels: ${{ steps.meta.outputs.labels }}\n\n      - name: Output image\n        id: image\n        run: |\n          # NOTE: Set the image as an output because the `env` context is not\n          # available to the inputs of a reusable workflow call.\n          image_name=\"${REGISTRY}/${IMAGE_NAME}\"\n          echo \"image=$image_name\" >> \"$GITHUB_OUTPUT\"\n\n  # TODO: slsa-framework/slsa-github-generator was archived on 2026-12-02.\n  # Migrate to slsa-framework/actions/.github/workflows/attest_actions.yml\n  # once a proper release tag is available (tracked in slsa-framework/actions#46).\n  # The new workflow must be referenced by tag, not commit SHA, for slsa-verifier\n  # to accept the provenance.\n  provenance:\n    needs: [build-and-push-image]\n    permissions:\n      actions: read # for detecting the Github Actions environment.\n      id-token: write # for creating OIDC tokens for signing.\n      packages: write # for uploading attestations.\n    if: github.repository == 'restic/restic'\n    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@v2.1.0\n    with:\n      image: ${{ needs.build-and-push-image.outputs.image }}\n      digest: ${{ needs.build-and-push-image.outputs.digest }}\n      registry-username: ${{ github.actor }}\n    secrets:\n      registry-password: ${{ secrets.GITHUB_TOKEN }}\n",
+  ".github/workflows/size-label.yml": "name: size-label\non: pull_request_target\njobs:\n  size-label:\n    permissions:\n      contents: read\n      pull-requests: write\n    runs-on: ubuntu-latest\n    timeout-minutes: 20\n    steps:\n      - name: size-label\n        uses: \"pascalgn/size-label-action@56b489b027932ec0cf60438a1a5f1a19c8fc71ff\" # v0.5.7\n        env:\n          GITHUB_TOKEN: \"${{ secrets.GITHUB_TOKEN }}\"\n",
+  ".github/workflows/tests.yml": "name: test\non:\n  # run tests on push to master, but not when other branches are pushed to\n  push:\n    branches:\n      - master\n\n  # run tests for all pull requests\n  pull_request:\n  merge_group:\n\npermissions:\n  contents: read\n\nenv:\n  latest_go: \"1.27.x\"\n\njobs:\n  test:\n    strategy:\n      matrix:\n        # list of jobs to run:\n        include:\n          - job_name: Windows\n            go: 1.27.x\n            os: windows-latest\n\n          - job_name: macOS\n            go: 1.27.x\n            os: macOS-latest\n            test_fuse: false\n\n          - job_name: Linux\n            go: 1.27.x\n            os: ubuntu-latest\n            test_cloud_backends: true\n            test_fuse: true\n            check_changelog: true\n\n          - job_name: Linux (race)\n            go: 1.27.x\n            os: ubuntu-latest\n            test_fuse: true\n            test_opts: \"-race\"\n\n          - job_name: Linux\n            go: 1.26.x\n            os: ubuntu-latest\n            test_fuse: true\n\n    name: ${{ matrix.job_name }} Go ${{ matrix.go }}\n    runs-on: ${{ matrix.os }}\n    timeout-minutes: 20\n\n    env:\n      GOPROXY: https://proxy.golang.org\n\n    steps:\n      - name: Check out code\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n\n      - name: Set up Go ${{ matrix.go }}\n        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0\n        with:\n          go-version: ${{ matrix.go }}\n\n      - name: Get programs (Linux/macOS)\n        run: |\n          echo \"build Go tools\"\n          go install github.com/restic/rest-server/cmd/rest-server@master\n\n          echo \"install seaweedfs\"\n          SEAWEEDFS_VERSION=4.47\n          mkdir $HOME/bin\n          case \"$(uname -m)\" in\n            x86_64) seaweed_arch=amd64 ;;\n            arm64|aarch64) seaweed_arch=arm64 ;;\n            *) echo \"unsupported architecture $(uname -m)\"; exit 1 ;;\n          esac\n          if [ \"$RUNNER_OS\" == \"macOS\" ]; then\n            seaweed_os=darwin\n          else\n            seaweed_os=linux\n          fi\n          wget --no-verbose -O- \"https://github.com/seaweedfs/seaweedfs/releases/download/${SEAWEEDFS_VERSION}/${seaweed_os}_${seaweed_arch}.tar.gz\" \\\n            | tar -xzf - -C $HOME/bin weed\n\n          echo \"install rclone\"\n          if [ \"$RUNNER_OS\" == \"macOS\" ]; then\n            wget --no-verbose -O rclone.zip https://downloads.rclone.org/rclone-current-osx-amd64.zip\n          else\n            wget --no-verbose -O rclone.zip https://downloads.rclone.org/rclone-current-linux-amd64.zip\n          fi\n          unzip rclone.zip\n          cp rclone*/rclone $HOME/bin\n          chmod 755 $HOME/bin/rclone\n          rm -rf rclone*\n\n          # add $HOME/bin to path ($GOBIN was already added to the path by setup-go@v3)\n          echo $HOME/bin >> $GITHUB_PATH\n        if: matrix.os == 'ubuntu-latest' || matrix.os == 'macOS-latest'\n\n      - name: Get programs (Windows)\n        shell: powershell\n        run: |\n          $ProgressPreference = 'SilentlyContinue'\n\n          echo \"build Go tools\"\n          go install github.com/restic/rest-server/cmd/rest-server@master\n\n          echo \"install seaweedfs\"\n          $seaweedVersion = \"4.47\"\n          mkdir $Env:USERPROFILE/bin\n          Invoke-WebRequest \"https://github.com/seaweedfs/seaweedfs/releases/download/$seaweedVersion/windows_amd64.zip\" -OutFile seaweedfs.zip\n          Expand-Archive seaweedfs.zip -DestinationPath .\n          move weed.exe $Env:USERPROFILE/bin\n          rm seaweedfs.zip\n\n          echo \"install rclone\"\n          Invoke-WebRequest https://downloads.rclone.org/rclone-current-windows-amd64.zip -OutFile rclone.zip\n\n          Expand-Archive rclone.zip -DestinationPath .\n          copy rclone*/rclone.exe $Env:USERPROFILE/bin\n\n          # add $USERPROFILE/bin to path ($GOBIN was already added to the path by setup-go@v3)\n          echo $Env:USERPROFILE\\bin >> $Env:GITHUB_PATH\n\n          echo \"install tar\"\n          cd $env:USERPROFILE\n          mkdir tar\n          cd tar\n\n          # install exactly these versions of tar and the libraries, other combinations might not work!\n\n          Invoke-WebRequest https://github.com/restic/test-assets/raw/master/tar-1.13-1-bin.zip -OutFile tar.zip\n          Expand-Archive tar.zip -DestinationPath .\n          Invoke-WebRequest https://github.com/restic/test-assets/raw/master/libintl-0.11.5-2-bin.zip -OutFile libintl.zip\n          Expand-Archive libintl.zip -DestinationPath .\n          Invoke-WebRequest https://github.com/restic/test-assets/raw/master/libiconv-1.8-1-bin.zip -OutFile libiconv.zip\n          Expand-Archive libiconv.zip -DestinationPath .\n\n          # add $USERPROFILE/tar/bin to path\n          echo $Env:USERPROFILE\\tar\\bin >> $Env:GITHUB_PATH\n        if: matrix.os == 'windows-latest'\n\n      - name: Build with build.go\n        run: |\n          go run build.go\n\n      - name: Minimal test\n        timeout-minutes: 3\n        run: |\n          ./restic init\n          ./restic backup .\n        env:\n          RESTIC_REPOSITORY: ../testrepo\n          RESTIC_PASSWORD: password\n          RESTIC_DEBUG_STACKTRACE_SIGINT: \"true\"\n\n      - name: Run local Tests\n        env:\n          RESTIC_TEST_FUSE: ${{ matrix.test_fuse }}\n        run: |\n          go test -cover ${{matrix.test_opts}} ./...\n\n      - name: Test cloud backends\n        env:\n          RESTIC_TEST_S3_KEY: ${{ secrets.RESTIC_TEST_S3_KEY }}\n          RESTIC_TEST_S3_SECRET: ${{ secrets.RESTIC_TEST_S3_SECRET }}\n          RESTIC_TEST_S3_REPOSITORY: ${{ secrets.RESTIC_TEST_S3_REPOSITORY }}\n          RESTIC_TEST_AZURE_ACCOUNT_NAME: ${{ secrets.RESTIC_TEST_AZURE_ACCOUNT_NAME }}\n          RESTIC_TEST_AZURE_ACCOUNT_KEY: ${{ secrets.RESTIC_TEST_AZURE_ACCOUNT_KEY }}\n          RESTIC_TEST_AZURE_REPOSITORY: ${{ secrets.RESTIC_TEST_AZURE_REPOSITORY }}\n          RESTIC_TEST_B2_ACCOUNT_ID: ${{ secrets.RESTIC_TEST_B2_ACCOUNT_ID }}\n          RESTIC_TEST_B2_ACCOUNT_KEY: ${{ secrets.RESTIC_TEST_B2_ACCOUNT_KEY }}\n          RESTIC_TEST_B2_REPOSITORY: ${{ secrets.RESTIC_TEST_B2_REPOSITORY }}\n          RESTIC_TEST_GS_REPOSITORY: ${{ secrets.RESTIC_TEST_GS_REPOSITORY }}\n          RESTIC_TEST_GS_PROJECT_ID: ${{ secrets.RESTIC_TEST_GS_PROJECT_ID }}\n          GOOGLE_PROJECT_ID: ${{ secrets.RESTIC_TEST_GS_PROJECT_ID }}\n          RESTIC_TEST_GS_APPLICATION_CREDENTIALS_B64: ${{ secrets.RESTIC_TEST_GS_APPLICATION_CREDENTIALS_B64 }}\n          RESTIC_TEST_OS_AUTH_URL: ${{ secrets.RESTIC_TEST_OS_AUTH_URL }}\n          RESTIC_TEST_OS_TENANT_NAME: ${{ secrets.RESTIC_TEST_OS_TENANT_NAME }}\n          RESTIC_TEST_OS_USERNAME: ${{ secrets.RESTIC_TEST_OS_USERNAME }}\n          RESTIC_TEST_OS_PASSWORD: ${{ secrets.RESTIC_TEST_OS_PASSWORD }}\n          RESTIC_TEST_OS_REGION_NAME: ${{ secrets.RESTIC_TEST_OS_REGION_NAME }}\n          # fail if any of the following tests cannot be run\n          RESTIC_TEST_DISALLOW_SKIP: \"restic/backend/rest.TestBackendREST,\\\n            restic/backend/sftp.TestBackendSFTP,\\\n            restic/backend/s3.TestBackendSeaweedFS,\\\n            restic/backend/rclone.TestBackendRclone,\\\n            restic/backend/s3.TestBackendS3,\\\n            restic/backend/b2.TestBackendB2,\\\n            restic/backend/gs.TestBackendGS,\\\n            restic/backend/azure.TestBackendAzure\"\n        run: |\n          # prepare credentials for Google Cloud Storage tests in a temp file\n          export GOOGLE_APPLICATION_CREDENTIALS=$(mktemp --tmpdir restic-gcs-auth-XXXXXXX)\n          echo $RESTIC_TEST_GS_APPLICATION_CREDENTIALS_B64 | base64 -d > $GOOGLE_APPLICATION_CREDENTIALS\n          go test -cover -parallel 5 -timeout 15m ./internal/backend/...\n\n        # only run cloud backend tests for pull requests from and pushes to our\n        # own repo, otherwise the secrets are not available\n        # Skip for Dependabot pull requests as these are run without secrets\n        # https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions#responding-to-events\n        if: ((github.repository == 'restic/restic' && github.event_name == 'push') || github.event.pull_request.head.repo.full_name == github.repository) && (github.actor != 'dependabot[bot]') && matrix.test_cloud_backends\n\n      - name: Check changelog files with calens\n        run: |\n          echo \"install calens\"\n          go install github.com/restic/calens@latest\n\n          echo \"check changelog files\"\n          calens\n        if: matrix.check_changelog\n\n  cross_compile:\n    strategy:\n      matrix:\n        # run cross-compile in three batches parallel so the overall tests run faster\n        subset:\n          - \"0/3\"\n          - \"1/3\"\n          - \"2/3\"\n\n    env:\n      GOPROXY: https://proxy.golang.org\n\n    runs-on: ubuntu-latest\n    timeout-minutes: 20\n\n    name: Cross Compile for subset ${{ matrix.subset }}\n\n    steps:\n      - name: Check out code\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n\n      - name: Set up Go ${{ env.latest_go }}\n        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0\n        with:\n          go-version: ${{ env.latest_go }}\n\n      - name: Cross-compile for subset ${{ matrix.subset }}\n        run: |\n          mkdir build-output build-output-debug\n          go run ./helpers/build-release-binaries/main.go -o build-output -s . --platform-subset ${{ matrix.subset }}\n          go run ./helpers/build-release-binaries/main.go -o build-output-debug -s . --platform-subset ${{ matrix.subset }} --tags debug\n\n  lint:\n    name: lint\n    runs-on: ubuntu-latest\n    timeout-minutes: 20\n    permissions:\n      contents: read\n      # allow annotating code in the PR\n      checks: write\n    steps:\n      - name: Check out code\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n\n      - name: Set up Go ${{ env.latest_go }}\n        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0\n        with:\n          go-version: ${{ env.latest_go }}\n\n      - name: golangci-lint\n        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0\n        with:\n          # Required: the version of golangci-lint is required and must be specified without patch version: we always use the latest patch version.\n          version: v2.14\n          args: --verbose --timeout 5m\n\n      - name: Check go.mod/go.sum\n        run: |\n          echo \"check if go.mod and go.sum are up to date\"\n          go mod tidy\n          git diff --exit-code go.mod go.sum\n\n  analyze:\n    name: Analyze results\n    needs: [test, cross_compile, lint]\n    if: always()\n\n    permissions: # no need to access code\n      contents: none\n\n    runs-on: ubuntu-latest\n    timeout-minutes: 20\n    steps:\n      - name: Decide whether the needed jobs succeeded or failed\n        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0\n        with:\n          jobs: ${{ toJSON(needs) }}\n\n  docker:\n    name: docker\n    runs-on: ubuntu-latest\n    timeout-minutes: 20\n    steps:\n      - name: Check out code\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n\n      - name: Docker meta\n        id: meta\n        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0\n        with:\n          # list of Docker images to use as base name for tags\n          images: |\n            restic/restic\n          # generate Docker tags based on the following events/attributes\n          tags: |\n            type=schedule\n            type=ref,event=branch\n            type=ref,event=pr\n            type=semver,pattern={{version}}\n            type=semver,pattern={{major}}.{{minor}}\n            type=semver,pattern={{major}}\n            type=sha\n\n      - name: Set up QEMU\n        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0\n\n      - name: Set up Docker Buildx\n        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1\n\n      - name: Build and push\n        id: docker_build\n        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0\n        with:\n          push: false\n          context: .\n          file: docker/Dockerfile\n          pull: true\n          tags: ${{ steps.meta.outputs.tags }}\n          labels: ${{ steps.meta.outputs.labels }}\n",
+  "CONTRIBUTING.md": "",
+  "README.md": ""
+ },
+ "contents_skipped": [
+  "CHANGELOG.md"
+ ]
+}

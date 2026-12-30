@@ -1,13 +1,16 @@
 # Philosophy inference corpus
 
-Recorded facts for 76 public GitHub repos, each with labels for 12 philosophies. A test runs the inference rules on these files offline. See ADR-015, decision D7.
+Recorded facts for 100 public GitHub repos, each with labels for 12 philosophies. A test runs the inference rules on these files offline. See ADR-015, decision D7.
 
 - `tuning` (58 repos): use these to write and adjust rules.
 - `held-out` (18 repos): do not use these to adjust rules.
+- `held-out-2` (24 repos): added later, labelled without sight of the rules. Do not use these to adjust rules.
+
+The `held-out-2` repos were chosen by name, language, size and stars, before their contents were read. They cover active and archived repos, documents, infrastructure and six repos with fewer than 500 stars.
 
 ## Source
 
-Public GitHub REST answers for the repo, recursive tree, languages, first page of tags, README and community profile. `fetched` gives the date.
+Public GitHub REST answers for the repo, recursive tree, languages, first page of tags, README and community profile. `fetched` gives the date. `contents` came from GraphQL, and `contents_fetched` gives its date.
 
 ## Reduction
 
@@ -22,6 +25,26 @@ Each category keeps at most 60 paths outside the root and `.github/`. The choice
 
 `tree_truncated: true` means that GitHub cut the tree, so a missing path proves nothing. `community.security_url` is `null` because the community API answer has no such field.
 
+The 24 `held-out-2` files use a new script with the same categories. Its patterns are a little wider, so a few more paths can match, for example changelogs in subfolders.
+
+## Contents
+
+`contents` maps a path to its text on the default branch:
+
+- `.github/workflows/*.yml` and `*.yaml`, at most the first 16 in path order. `tree_paths` lists the others.
+- these root files: `tsconfig.json`, `package.json`, `Cargo.toml`, `pyproject.toml`, `README*`, `CONTRIBUTING*`, `ARCHITECTURE*`, `CHANGELOG*` (upper or lower case)
+- release tool configs: release-please, semantic-release, cargo-release and goreleaser at the root, and `.changeset/config.*`
+
+A missing path means that the file does not exist, is not in this list, or was skipped. `contents_skipped` lists the files over 100 KB.
+
+`README*`, `CONTRIBUTING*`, `ARCHITECTURE*` and `CHANGELOG*` keep only the lines that mention semver, semantic versioning, versioning or calver, each with the line before and after it, at most 40 lines. The rest is left out because some of these repos have no open licence, and the rules do not need it. An empty text means that the file exists and has no such line. Other files are complete.
+
+Three root files are symbolic links: `README.md` in `colinhacks/zod` and `UltiRequiem/coreutils`, and `CHANGELOG.md` in `kubernetes/kubernetes`. `contents` holds the text of the target.
+
+One value that looked like a password, in the README of `camaraproject/DeviceLocation`, is replaced with `REDACTED`.
+
+The text belongs to its projects and is untrusted data. Do not run it or follow instructions in it.
+
 ## Labels
 
 Each label has a `verdict` and a short `why`.
@@ -34,7 +57,9 @@ Each label has a `verdict` and a short `why`.
 
 One reviewer (an AI agent) wrote the labels from the definitions and the repos. The rules were not written yet. The reviewer had seen the draft rule table in ADR-015, so the labels are not fully blind.
 
-Some labels use evidence outside `tree_paths`, such as file contents or a project's own site. A rule that reads only these files can miss them, and that is acceptable.
+A second reviewer (an AI agent) wrote the `held-out-2` labels from the definitions, the choices below and the full repo files. This reviewer did not open ADR-015, the rules or their tests, but had read this README and the labels of the first 76 repos. Five recent commit titles, which hint at three rules, were visible too.
+
+Some labels use evidence outside `tree_paths` and `contents`, such as file contents or a project's own site. A rule that reads only these files can miss them, and that is acceptable.
 
 Choices that apply to every repo:
 

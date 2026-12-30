@@ -1,0 +1,148 @@
+{
+ "full_name": "encode/httpx",
+ "set": "held-out-2",
+ "fetched": "2026-12-29",
+ "default_branch": "master",
+ "language": "Python",
+ "languages": {
+  "Python": 570031,
+  "Shell": 2821
+ },
+ "topics": [
+  "asyncio",
+  "http",
+  "python",
+  "trio"
+ ],
+ "tags": [
+  "1.0.0.beta0",
+  "0.29.0",
+  "0.28.1",
+  "0.28.0",
+  "0.27.2",
+  "0.27.1",
+  "0.27.0",
+  "0.26.0",
+  "0.25.2",
+  "0.25.1",
+  "0.25.0",
+  "0.24.1",
+  "0.24.0",
+  "0.23.3",
+  "0.23.2",
+  "0.23.1",
+  "0.23.0",
+  "0.22.0",
+  "0.21.3",
+  "0.21.2",
+  "0.21.1",
+  "0.21.0",
+  "0.20.0",
+  "0.19.0",
+  "0.18.2",
+  "0.18.1",
+  "0.18.0",
+  "0.17.1",
+  "0.17.0",
+  "0.16.1"
+ ],
+ "readme_bytes": 4944,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 141,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "docs",
+  "httpx",
+  "scripts",
+  "tests"
+ ],
+ "tree_paths": [
+  ".github",
+  ".github/CONTRIBUTING.md",
+  ".github/FUNDING.yml",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/1-issue.md",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/PULL_REQUEST_TEMPLATE.md",
+  ".github/dependabot.yml",
+  ".github/workflows",
+  ".github/workflows/publish.yml",
+  ".github/workflows/test-suite.yml",
+  ".gitignore",
+  "CHANGELOG.md",
+  "LICENSE.md",
+  "README.md",
+  "docs",
+  "httpx",
+  "httpx/py.typed",
+  "mkdocs.yml",
+  "pyproject.toml",
+  "requirements.txt",
+  "scripts",
+  "tests"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Python is 99.5% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "unclear",
+   "why": "Python with mypy strict in pyproject.toml; checked by a tool, not by the language"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": "requirements.txt fixes the tools only and says that package dependencies are not pinned on purpose"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "Three-part tags; CHANGELOG.md regrets a break in a patch release, but no rule is written"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "test-suite.yml runs scripts/test on push and pull_request"
+  }
+ },
+ "contents_fetched": "2026-12-29",
+ "contents": {
+  ".github/workflows/publish.yml": "name: Publish\n\non:\n  push:\n    tags:\n      - '*'\n\njobs:\n  publish:\n    name: \"Publish release\"\n    runs-on: \"ubuntu-latest\"\n\n    environment:\n       name: deploy\n\n    steps:\n      - uses: \"actions/checkout@v4\"\n      - uses: \"actions/setup-python@v6\"\n        with:\n          python-version: \"3.13\"\n      - name: \"Install dependencies\"\n        run: \"scripts/install\"\n      - name: \"Build package & docs\"\n        run: \"scripts/build\"\n      - name: \"Publish to PyPI & deploy docs\"\n        run: \"scripts/publish\"\n        env:\n          TWINE_USERNAME: __token__\n          TWINE_PASSWORD: ${{ secrets.PYPI_TOKEN }}\n",
+  ".github/workflows/test-suite.yml": "---\nname: Test Suite\n\non:\n  push:\n    branches: [\"master\"]\n  pull_request:\n    branches: [\"master\", \"version-*\"]\n\njobs:\n  tests:\n    name: \"Python ${{ matrix.python-version }}\"\n    runs-on: \"ubuntu-latest\"\n\n    strategy:\n      matrix:\n        python-version: [\"3.10\", \"3.11\", \"3.12\", \"3.13\", \"3.14\"]\n\n    steps:\n      - uses: \"actions/checkout@v4\"\n      - uses: \"actions/setup-python@v6\"\n        with:\n          python-version: \"${{ matrix.python-version }}\"\n          allow-prereleases: true\n      - name: \"Install dependencies\"\n        run: \"scripts/install\"\n      - name: \"Run linting checks\"\n        run: \"scripts/check\"\n      - name: \"Build package & docs\"\n        run: \"scripts/build\"\n      - name: \"Run tests\"\n        run: \"scripts/test\"\n      - name: \"Enforce coverage\"\n        run: \"scripts/coverage\"\n",
+  "CHANGELOG.md": "",
+  "README.md": "",
+  "pyproject.toml": "[build-system]\nrequires = [\"hatchling\", \"hatch-fancy-pypi-readme\"]\nbuild-backend = \"hatchling.build\"\n\n[project]\nname = \"httpx\"\ndescription = \"The next generation HTTP client.\"\nlicense = \"BSD-3-Clause\"\nrequires-python = \">=3.10\"\nauthors = [\n    { name = \"Tom Christie\", email = \"tom@tomchristie.com\" },\n]\nclassifiers = [\n    \"Development Status :: 4 - Beta\",\n    \"Environment :: Web Environment\",\n    \"Framework :: AsyncIO\",\n    \"Framework :: Trio\",\n    \"Intended Audience :: Developers\",\n    \"License :: OSI Approved :: BSD License\",\n    \"Operating System :: OS Independent\",\n    \"Programming Language :: Python :: 3\",\n    \"Programming Language :: Python :: 3 :: Only\",\n    \"Programming Language :: Python :: 3.10\",\n    \"Programming Language :: Python :: 3.11\",\n    \"Programming Language :: Python :: 3.12\",\n    \"Programming Language :: Python :: 3.13\",\n    \"Programming Language :: Python :: 3.14\",\n    \"Topic :: Internet :: WWW/HTTP\",\n]\ndependencies = [\n    \"certifi\",\n    \"httpcore==1.*\",\n    \"anyio\",\n    \"idna\",\n]\ndynamic = [\"readme\", \"version\"]\n\n[project.optional-dependencies]\nbrotli = [\n    \"brotli; platform_python_implementation == 'CPython'\",\n    \"brotlicffi; platform_python_implementation != 'CPython'\",\n]\ncli = [\n    \"click==8.*\",\n    \"pygments==2.*\",\n    \"rich>=10,<15\",\n]\nhttp2 = [\n    \"h2>=3,<5\",\n]\nsocks = [\n    \"socksio==1.*\",\n]\nzstd = [\n  \"zstandard>=0.18.0\",\n]\n\n[project.scripts]\nhttpx = \"httpx:main\"\n\n[project.urls]\nChangelog = \"https://github.com/encode/httpx/blob/master/CHANGELOG.md\"\nDocumentation = \"https://www.python-httpx.org\"\nHomepage = \"https://github.com/encode/httpx\"\nSource = \"https://github.com/encode/httpx\"\n\n[tool.hatch.version]\npath = \"httpx/__version__.py\"\n\n[tool.hatch.build.targets.sdist]\ninclude = [\n    \"/httpx\",\n    \"/CHANGELOG.md\",\n    \"/README.md\",\n    \"/tests\",\n]\n\n[tool.hatch.metadata.hooks.fancy-pypi-readme]\ncontent-type = \"text/markdown\"\n\n[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]\npath = \"README.md\"\n\n[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]\ntext = \"\\n## Release Information\\n\\n\"\n\n[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]\npath = \"CHANGELOG.md\"\npattern = \"\\n(###.+?\\n)## \"\n\n[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]\ntext = \"\\n---\\n\\n[Full changelog](https://github.com/encode/httpx/blob/master/CHANGELOG.md)\\n\"\n\n[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]\npattern = 'src=\"(docs/img/.*?)\"'\nreplacement = 'src=\"https://raw.githubusercontent.com/encode/httpx/master/\\1\"'\n\n[tool.ruff.lint]\nselect = [\"E\", \"F\", \"I\", \"B\", \"PIE\"]\nignore = [\"B904\", \"B028\"]\n\n[tool.ruff.lint.isort]\ncombine-as-imports = true\n\n[tool.ruff.lint.per-file-ignores]\n\"__init__.py\" = [\"F403\", \"F405\"]\n\n[tool.mypy]\nignore_missing_imports = true\nstrict = true\n\n[[tool.mypy.overrides]]\nmodule = \"tests.*\"\ndisallow_untyped_defs = false\ncheck_untyped_defs = true\n\n[tool.pytest.ini_options]\naddopts = \"-rxXs\"\nfilterwarnings = [\n  \"error\",\n  # Until https://github.com/encode/httpcore/pull/1119 fixes https://github.com/encode/httpx/issues/3597.\n  \"ignore::pytest.PytestUnraisableExceptionWarning\",\n  \"ignore: You seem to already have a custom sys.excepthook handler installed. I'll skip installing Trio's custom handler, but this means MultiErrors will not show full tracebacks.:RuntimeWarning\",\n  # See: https://github.com/agronholm/anyio/issues/508\n  \"ignore: trio.MultiError is deprecated since Trio 0.22.0:trio.TrioDeprecationWarning\"\n]\nmarkers = [\n  \"copied_from(source, changes=None): mark test as copied from somewhere else, along with a description of changes made to accodomate e.g. our test setup\",\n  \"network: marks tests which require network connection. Used in 3rd-party build environments that have network disabled.\"\n]\n\n[tool.coverage.run]\nomit = [\"venv/*\"]\ninclude = [\"httpx/*\", \"tests/*\"]\n"
+ },
+ "contents_skipped": []
+}

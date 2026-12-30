@@ -263,5 +263,14 @@
    "verdict": "supported",
    "why": "ReadMe.md links to the TeamCity builds; the two GitHub workflows only publish"
   }
- }
+ },
+ "contents_fetched": "2026-12-29",
+ "contents": {
+  ".github/workflows/npm-publish.yaml": "name: Publish to npm\non:\n  repository_dispatch:\n    types: [npm_publish]\npermissions:\n  id-token: write  # Required for OIDC\n  contents: read\njobs:\n  publish:\n    runs-on: ubuntu-latest\n    container:\n      image: registry.jetbrains.team/p/kt/containers-public/kotlin-build-env:v48\n    steps:\n      - name: Checkout\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          ref: ${{ github.event.client_payload.branch }}\n      - name: Download and Unpack ZIP\n        shell: bash\n        run: |\n          # 1. Read URL from payload\n          ZIP_URL=\"${{ github.event.client_payload.zip_url }}\"\n          \n          if [ -z \"$ZIP_URL\" ]; then\n            echo \"Error: zip_url parameter is missing from client_payload\"\n            exit 1\n          fi\n          # 2. Define directory paths\n          DEST_DIR=\"${GITHUB_WORKSPACE}/dist\"\n          mkdir -p \"$DEST_DIR\"\n          echo \"Downloading from: $ZIP_URL\"\n          echo \"Extracting to: $DEST_DIR\"\n          # 3. Download using curl (-L follows redirects)\n          curl -L -o archive.zip \"$ZIP_URL\"\n          # 4. Extract directly into /dist/\n          unzip -q archive.zip -d \"$DEST_DIR\"\n      - name: Publish to npm\n        run: >\n          ./gradlew -p js/npm\n          --no-build-cache\n          -Pkotlin.deploy.tag=${{ github.event.client_payload.deploy_tag }}\n          -Pkotlin.deploy.version=${{ github.event.client_payload.deploy_version }}\n          publishAll\n\n",
+  ".github/workflows/sdkman-publish.yml": "name: Publish to SDKMAN\non:\n  release:\n    types: [published]\njobs:\n  publish:\n    if: github.event.release.prerelease == false\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n    env:\n      GH_TOKEN: ${{ github.token }}\n      TAG: ${{ github.ref_name }}\n    steps:\n      - name: Download the release archive\n        id: archive\n        run: |\n          gh release download \"$TAG\" -R \"$GITHUB_REPOSITORY\" -p kotlin-compiler-${TAG#v}.zip\n          echo \"version=${TAG#v}\" >> \"$GITHUB_OUTPUT\"\n          echo \"sha256=$(sha256sum kotlin-compiler-${TAG#v}.zip | cut -d' ' -f1)\" >> \"$GITHUB_OUTPUT\"\n      - name: Publish to SDKMAN!\n        uses: sdkman/sdkman-release-action@92ab12086a18d531353f9a032eca59a8f9f7d161\n        with:\n          email: ${{ secrets.SDKMAN_VENDOR_EMAIL }}\n          password: ${{ secrets.SDKMAN_VENDOR_PASSWORD }}\n          candidate: kotlin\n          version: ${{ steps.archive.outputs.version }}\n          checksum-sha-256: ${{ steps.archive.outputs.sha256 }}\n          url: https://github.com/${{ github.repository }}/releases/download/v${{ steps.archive.outputs.version }}/kotlin-compiler-${{ steps.archive.outputs.version }}.zip\n          tags: stable, latest\n",
+  "ReadMe.md": ""
+ },
+ "contents_skipped": [
+  "ChangeLog.md"
+ ]
 }

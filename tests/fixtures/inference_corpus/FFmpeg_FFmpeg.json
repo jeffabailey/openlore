@@ -211,5 +211,12 @@
    "verdict": "supported",
    "why": ".forgejo/workflows/test.yml runs the FATE tests; there is no .github/workflows"
   }
- }
+ },
+ "contents_fetched": "2026-12-29",
+ "contents": {
+  "CONTRIBUTING.md": "",
+  "Changelog": "- Add CBCS encryption for H264, HEVC, AV1 & VP9 in MP4 muxer\n- Add support to ISO/IEC 23001-7 (Common Encryption) versioning: v1, v3 and allow_saiz_version option to mov muxer\n",
+  "README.md": ""
+ },
+ "contents_skipped": []
 }

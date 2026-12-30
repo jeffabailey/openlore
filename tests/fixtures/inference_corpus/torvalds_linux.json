@@ -218,5 +218,10 @@
    "verdict": "unclear",
    "why": "No CI config in the repo; outside bots test patches and trees"
   }
- }
+ },
+ "contents_fetched": "2026-12-29",
+ "contents": {
+  "README": ""
+ },
+ "contents_skipped": []
 }

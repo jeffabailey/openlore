@@ -1,0 +1,226 @@
+{
+ "full_name": "Behat/Behat",
+ "set": "held-out-2",
+ "fetched": "2026-12-29",
+ "default_branch": "4.x",
+ "language": "PHP",
+ "languages": {
+  "PHP": 1450608,
+  "Gherkin": 464582
+ },
+ "topics": [
+  "bdd",
+  "behat",
+  "behavior-driven-development",
+  "cucumber",
+  "documentation-tool",
+  "gherkin",
+  "php",
+  "test-driven-development"
+ ],
+ "tags": [
+  "v4.1.1",
+  "v4.1.0",
+  "v4.0.0",
+  "v4.0.0-alpha1",
+  "v3.35.1",
+  "v3.35.0",
+  "v3.34.0",
+  "v3.33.0",
+  "v3.32.0",
+  "v3.31.0",
+  "v3.30.0",
+  "v3.29.0",
+  "v3.28.0",
+  "v3.27.0",
+  "v3.26.0",
+  "v3.25.0",
+  "v3.24.1",
+  "v3.24.0",
+  "v3.23.0",
+  "v3.22.0",
+  "v3.21.1",
+  "v3.21.0",
+  "v3.20.0",
+  "v3.19.0",
+  "v3.18.1",
+  "v3.18.0",
+  "v3.17.0",
+  "v3.16.1",
+  "v3.16.0",
+  "v3.15.0"
+ ],
+ "readme_bytes": 4078,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 1565,
+ "tree_dropped": {
+  "bdd": {
+   "matched": 420,
+   "kept": 60
+  }
+ },
+ "tree_dirs": [
+  ".github",
+  "bin",
+  "features",
+  "resources",
+  "src",
+  "tests"
+ ],
+ "tree_paths": [
+  ".editorconfig",
+  ".git-blame-ignore-revs",
+  ".gitattributes",
+  ".github",
+  ".github/FUNDING.yml",
+  ".github/dependabot.yml",
+  ".github/workflows",
+  ".github/workflows/build.yml",
+  ".gitignore",
+  ".php-cs-fixer.dist.php",
+  ".roave-backward-compatibility-check.xml",
+  "AGENTS.md",
+  "CHANGELOG.md",
+  "CONTRIBUTING.md",
+  "GitHub_Lockup_Dark.svg",
+  "LICENSE",
+  "README.md",
+  "behat.dist.php",
+  "bin",
+  "bin/behat",
+  "box.json",
+  "composer.json",
+  "features",
+  "features/append_snippets.feature",
+  "i18n.php",
+  "phpstan.dist.neon",
+  "phpunit.xml.dist",
+  "rector.php",
+  "resources",
+  "src",
+  "src/Behat/Behat/Gherkin/Specification",
+  "src/Behat/Testwork/Specification",
+  "tests",
+  "tests/Behat/Tests",
+  "tests/Fixtures/AppendSnippets/behat.php",
+  "tests/Fixtures/Arguments/features",
+  "tests/Fixtures/Attributes/behat.php",
+  "tests/Fixtures/Autowire/behat.php",
+  "tests/Fixtures/CatchThrowable/behat.php",
+  "tests/Fixtures/ConfigInheritance/behat.dist.php",
+  "tests/Fixtures/ConfigStrictTesters/behat.php",
+  "tests/Fixtures/ContextConsistency/behat.php",
+  "tests/Fixtures/DefinitionsOverride/behat-attributes.php",
+  "tests/Fixtures/DefinitionsPatterns/behat-attributes.php",
+  "tests/Fixtures/DefinitionsTranslations/behat.php",
+  "tests/Fixtures/Deprecations/behat-error-reporting-deprecations.php",
+  "tests/Fixtures/DryRun/behat.php",
+  "tests/Fixtures/EditorUrl/behat.php",
+  "tests/Fixtures/EmptyBackground/behat.php",
+  "tests/Fixtures/EmptyFeature/behat.php",
+  "tests/Fixtures/EnvVarPlaceholders/behat.php",
+  "tests/Fixtures/ErrorReporting/behat.php",
+  "tests/Fixtures/ExecutionOrder/behat.php",
+  "tests/Fixtures/ExtensionInheritance/behat-additional-extension.php",
+  "tests/Fixtures/Extensions/behat-argument-transformer.php",
+  "tests/Fixtures/FormatOptions/behat.php",
+  "tests/Fixtures/GherkinCompatibility/behat.php",
+  "tests/Fixtures/HelperContainers/behat-builtin-container.php",
+  "tests/Fixtures/HookFailures/behat.php",
+  "tests/Fixtures/Hooks/behat-attributes.php",
+  "tests/Fixtures/I18n/behat-attributes.php",
+  "tests/Fixtures/ImportingSuites/behat-import-array.php",
+  "tests/Fixtures/InvalidGherkin/behat.php",
+  "tests/Fixtures/LocaleConfiguration/behat-english.php",
+  "tests/Fixtures/MultipleFormats/behat.php",
+  "tests/Fixtures/MultipleStepArgs/behat.php",
+  "tests/Fixtures/MultipleSuitesSummary/behat.php",
+  "tests/Fixtures/NameFilters/behat.php",
+  "tests/Fixtures/NarrativeFilters/behat.php",
+  "tests/Fixtures/Outlines/behat.php",
+  "tests/Fixtures/Parameters/behat-empty-formatters.php",
+  "tests/Fixtures/PathFilters/features",
+  "tests/Fixtures/PreferredProfile/behat.php",
+  "tests/Fixtures/PrettyFormat/behat.php",
+  "tests/Fixtures/PrintAbsolutePaths/behat.php",
+  "tests/Fixtures/PrintInlineFailures/behat.php",
+  "tests/Fixtures/PrintSkippedSteps/behat.php",
+  "tests/Fixtures/ProfileFilters/behat-filters-override.php",
+  "tests/Fixtures/Profiles/behat.php",
+  "tests/Fixtures/RemovePrefix/behat.php",
+  "tests/Fixtures/Rerun/behat.php",
+  "tests/Fixtures/RerunAfterHooks/behat.php",
+  "tests/Fixtures/RerunBeforeHooks/behat.php",
+  "tests/Fixtures/RerunStrict/behat.php",
+  "tests/Fixtures/RerunSuiteScoped/behat.php",
+  "tests/Fixtures/ResultTypes/behat.php",
+  "tests/Fixtures/RoleFilters/behat.php",
+  "tests/Fixtures/Rules/behat.php",
+  "tests/Fixtures/ShortSummary/behat.php",
+  "tests/Fixtures/ShowOutput/behat.php",
+  "tests/Fixtures/SnippetGenerationFailures/features",
+  "tests/Fixtures/Snippets/behat.php"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "PHP is 75.7% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "unclear",
+   "why": "PHP; PHPStan runs in CI at level 6 on src, which is not the strictest level"
+  },
+  "test-driven": {
+   "verdict": "unclear",
+   "why": "CONTRIBUTING.md wants a scenario for each change, but puts it after the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": ".gitignore excludes composer.lock"
+  },
+  "semantic-versioning": {
+   "verdict": "supported",
+   "why": "README.md: from v3.0.0 Behat follows Semantic Versioning v2.0.0"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "supported",
+   "why": "features/*.feature with PHP steps run in build.yml for the tool's own behaviour"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "build.yml runs PHPUnit and Behat on push and pull_request"
+  }
+ },
+ "contents_fetched": "2026-12-29",
+ "contents": {
+  ".github/workflows/build.yml": "name: Build\n\non:\n  push:\n    branches:\n      - '*.x'\n    paths-ignore:\n      - '**.md'\n  pull_request:\n    paths-ignore:\n      - '**.md'\n  release:\n    types: [created]\n  workflow_dispatch: ~\n\njobs:\n  tests:\n    name: Tests\n    runs-on: ${{ matrix.os }}\n    defaults:\n      run:\n        shell: bash\n    strategy:\n      fail-fast: false\n      matrix:\n        php: [8.2, 8.3, 8.4, 8.5, 8.6]\n        os: [ubuntu-latest]\n        composer-mode: [update]\n        symfony-version: ['']\n        include:\n          # Fail on deprecations (and report all PHP errors) on the latest PHP with the latest dependencies only, so\n          # that the other jobs are not broken by a deprecation in a third-party package update\n          - php: 8.6\n            os: ubuntu-latest\n            composer-mode: update\n            symfony-version: ''\n            strict-deprecations: true\n\n          # Build on the lowest supported PHP with the lowest supported dependencies\n          - php: 8.2\n            os: ubuntu-latest\n            composer-mode: lowest\n            symfony-version: ''\n\n          # MacOS on latest PHP only\n          - php: 8.6\n            os: macos-latest\n            composer-mode: update\n            symfony-version: ''\n\n          # Windows on latest PHP only\n          - php: 8.6\n            os: windows-latest\n            composer-mode: update\n            symfony-version: ''\n\n          # Symfony LTS jobs:\n          - php: 8.2\n            os: ubuntu-latest\n            composer-mode: update\n            symfony-version: '5.4.*'\n\n          - php: 8.2\n            os: ubuntu-latest\n            composer-mode: update\n            symfony-version: '6.4.*'\n\n          # Symfony 7.4 LTS already builds on our normal PHP 8.2 and PHP 8.3 jobs\n\n    steps:\n      - uses: actions/checkout@v7\n\n      - name: Setup PHP\n        uses: shivammathur/setup-php@v2\n        with:\n          php-version: \"${{ matrix.php }}\"\n          ini-file: \"development\"\n          ini-values: \"phar.readonly=0,zend.exception_ignore_args=Off\"\n          coverage: none\n\n      - name: Configure Composer minimum stability\n        if: matrix.composer-minimum-stability != ''\n        run: composer config minimum-stability ${{ matrix.composer-minimum-stability }}\n\n      - name: Install symfony/flex\n        if: matrix.symfony-version != ''\n        run: |\n          composer config --global --no-plugins allow-plugins.symfony/flex true &&\n          composer global require symfony/flex\n\n      - name: Install latest dependencies\n        if: matrix.composer-mode == 'update'\n        env:\n          SYMFONY_REQUIRE: ${{ matrix.symfony-version }}\n        run: composer update\n\n      - name: Install lowest dependencies\n        if: matrix.composer-mode == 'lowest'\n        run: composer update --prefer-lowest\n\n      - name: Run tests (phpunit)\n        run: ./vendor/bin/phpunit\n\n      - name: Run tests (Behat)\n        env:\n          BEHAT_TESTS_STRICT_DEPRECATIONS: ${{ matrix.strict-deprecations && '1' || '0' }}\n        run: ./bin/behat -fprogress --strict\n\n  static-analysis:\n    name: Static analysis\n    runs-on: ubuntu-latest\n    strategy:\n      fail-fast: false\n      matrix:\n        php: [8.2, 8.6]\n    steps:\n      - uses: actions/checkout@v7\n\n      - name: Setup PHP\n        uses: shivammathur/setup-php@v2\n        with:\n          php-version: \"${{ matrix.php }}\"\n          ini-values: \"zend.exception_ignore_args=Off\"\n          coverage: none\n\n      - name: Install dependencies\n        run: composer update\n\n      - name: Run PHPStan\n        run: ./vendor/bin/phpstan\n\n  coding-standard:\n    name: Coding standards\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v7\n\n      - name: Setup PHP\n        uses: shivammathur/setup-php@v2\n        with:\n          php-version: \"8.2\"\n          ini-values: \"zend.exception_ignore_args=Off\"\n          coverage: none\n\n      - name: Install dependencies\n        run: composer update\n\n      - name: Run PHP CS Fixer\n        run: ./vendor/bin/php-cs-fixer fix --dry-run --verbose --diff\n\n  rector:\n    name: Rector\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v7\n\n      - name: Setup PHP\n        uses: shivammathur/setup-php@v2\n        with:\n          php-version: \"8.2\"\n          ini-values: \"zend.exception_ignore_args=Off\"\n          coverage: none\n\n      - name: Install dependencies\n        run: composer update\n\n      - name: Run Rector\n        run: ./vendor/bin/rector --dry-run\n\n  check-bc:\n    name: Check for BC breaks\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v7\n        with:\n          fetch-depth: 0\n\n      - uses: shivammathur/setup-php@v2\n        with:\n          php-version: \"8.5\"\n\n      - name: \"Install roave/backward-compatibility-check\"\n        # Installing in a standalone directory to avoid any dependency conflicts / changes.\n        # There is a docker action, but it appears to be outdated compared to php releases and doesn't appear to support\n        # pinning to a major release.\n        run: |\n          mkdir bc-check\n          cd bc-check\n          composer require --no-interaction roave/backward-compatibility-check:^8.17\n\n      - name: \"Find latest release\"\n        id: find-latest-release\n        run: |\n          if git merge-base --is-ancestor v4.0.0 HEAD ;\n          then\n            version_series='4.x'\n          else\n            version_series='3.x'\n          fi\n          echo \"Version series: $version_series\"\n          latest_release=$(git describe --tags --abbrev=0 \"origin/$version_series\")\n          echo \"Latest release: $latest_release\"\n          echo \"release=$latest_release\" >> $GITHUB_OUTPUT\n\n      - name: \"Check for BC breaks\"\n        run: |\n          bc-check/vendor/bin/roave-backward-compatibility-check \\\n            --format=github-actions \\\n            --from=\"${{ steps.find-latest-release.outputs.release }}\"\n\n  build-phar:\n    name: Build PHAR file\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v7\n\n      - name: Setup PHP\n        uses: shivammathur/setup-php@v2\n        with:\n          php-version: \"8.2\"\n          ini-values: \"phar.readonly=0,zend.exception_ignore_args=Off\"\n          coverage: none\n          tools: box\n\n      - name: Install dependencies\n        run: composer update --no-dev -o\n\n      - name: Build the PHAR\n        run: box compile\n\n      - name: cache artifact\n        uses: actions/upload-artifact@v7\n        with:\n          name: behat.phar\n          path: behat.phar\n\n  test-phar:\n    name: test PHAR file\n    needs: build-phar\n    runs-on: ubuntu-latest\n    strategy:\n      fail-fast: false\n      matrix:\n        php: ['8.2', '8.3', '8.4', '8.5', '8.6']\n    steps:\n      - uses: actions/checkout@v7\n\n      - name: Setup PHP\n        uses: shivammathur/setup-php@v2\n        with:\n          php-version: \"${{ matrix.php }}\"\n          ini-values: \"phar.readonly=0,zend.exception_ignore_args=Off\"\n          coverage: none\n\n      - uses: actions/download-artifact@v8\n        with:\n          name: behat.phar\n\n      - name: Check content\n        run: ls -R .\n\n      - name: Test the PHAR\n        run: php ./behat.phar --version\n\n  publish-phar:\n    name: Publish the PHAR for release\n    runs-on: ubuntu-latest\n    needs: [test-phar, tests]\n    if: github.event_name == 'release'\n    steps:\n      - uses: actions/download-artifact@v8\n        with:\n          name: behat.phar\n          path: .\n\n      - name: Upload behat.phar\n        uses: svenstaro/upload-release-action@v2\n        with:\n          repo_token: ${{ secrets.GITHUB_TOKEN }}\n          file: behat.phar\n          asset_name: behat.phar\n          tag: ${{ github.ref }}\n",
+  "CHANGELOG.md": "The format is based on [Keep a Changelog](http://keepachangelog.com/)\nand this project adheres to [Semantic Versioning](http://semver.org/).\n",
+  "CONTRIBUTING.md": "3. Make sure your changes adhere to the [Backwards Compatibility](#backwards-compatibility) rules. This is important\nso that we adhere to [Semantic Versioning v2.0.0](http://semver.org/spec/v2.0.0.html)\n5. Do not mess with the [`BehatApplication::VERSION`](src/Behat/Behat/ApplicationFactory.php#L48) version\n\nStarting from `v3.0.0`, Behat is following [Semantic Versioning v2.0.0](http://semver.org/spec/v2.0.0.html).\nThis means that we take backwards compatibility of public API very seriously. So unless you want your PR to start a",
+  "README.md": "\nVersioning\n----------\n\nStarting from `v3.0.0`, Behat is following [Semantic Versioning v2.0.0](https://semver.org/spec/v2.0.0.html).\nThis basically means that if all you do is implement interfaces (like [this one](https://github.com/Behat/Behat/blob/v3.1.0/src/Behat/Behat/Context/ContextClass/ClassResolver.php#L15-L22))"
+ },
+ "contents_skipped": []
+}

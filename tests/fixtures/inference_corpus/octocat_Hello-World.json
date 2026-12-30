@@ -68,5 +68,10 @@
    "verdict": "wrong",
    "why": "No automated build and test found"
   }
- }
+ },
+ "contents_fetched": "2026-12-29",
+ "contents": {
+  "README": ""
+ },
+ "contents_skipped": []
 }

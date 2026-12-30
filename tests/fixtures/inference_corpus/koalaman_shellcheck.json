@@ -1,0 +1,180 @@
+{
+ "full_name": "koalaman/shellcheck",
+ "set": "held-out-2",
+ "fetched": "2026-12-29",
+ "default_branch": "master",
+ "language": "Haskell",
+ "languages": {
+  "Haskell": 915396,
+  "Shell": 20663,
+  "Dockerfile": 15695
+ },
+ "topics": [
+  "bash",
+  "developer-tools",
+  "haskell",
+  "linter",
+  "shell",
+  "static-analysis"
+ ],
+ "tags": [
+  "v0.12.0",
+  "v0.11.0",
+  "v0.10.0",
+  "v0.9.0",
+  "v0.8.0",
+  "v0.7.2",
+  "v0.7.1",
+  "v0.7.0",
+  "v0.6.0",
+  "v0.5.0",
+  "v0.4.7",
+  "v0.4.6",
+  "v0.4.5",
+  "v0.4.4",
+  "v0.4.3",
+  "v0.4.2",
+  "v0.4.1",
+  "v0.4.0",
+  "v0.3.8",
+  "v0.3.7",
+  "v0.3.6",
+  "v0.3.5",
+  "v0.3.4",
+  "v0.3.3",
+  "v0.3.2",
+  "v0.3.1",
+  "v0.3.0",
+  "v0.2.0",
+  "v0.1.0",
+  "stable"
+ ],
+ "readme_bytes": 21255,
+ "community": {
+  "security_url": null,
+  "contributing_url": false
+ },
+ "tree_truncated": false,
+ "tree_total": 122,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".claude",
+  ".github",
+  ".vscode",
+  "builders",
+  "doc",
+  "snap",
+  "src",
+  "test"
+ ],
+ "tree_paths": [
+  ".claude",
+  ".dockerignore",
+  ".ghci",
+  ".github",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/bug_report.md",
+  ".github/ISSUE_TEMPLATE/feature_request.md",
+  ".github/dependabot.yml",
+  ".github/workflows",
+  ".github/workflows/build.yml",
+  ".github/workflows/distrotest.yaml",
+  ".github_deploy",
+  ".gitignore",
+  ".multi_arch_docker",
+  ".prepare_deploy",
+  ".vscode",
+  "CHANGELOG.md",
+  "Dockerfile.multi-arch",
+  "LICENSE",
+  "README.md",
+  "ShellCheck.cabal",
+  "builders",
+  "builders/darwin.aarch64/Dockerfile",
+  "builders/darwin.aarch64/cabal.project",
+  "builders/darwin.x86_64/Dockerfile",
+  "builders/darwin.x86_64/cabal.project",
+  "builders/linux.aarch64/Dockerfile",
+  "builders/linux.aarch64/cabal.project",
+  "builders/linux.armv6hf/Dockerfile",
+  "builders/linux.armv6hf/cabal.project",
+  "builders/linux.riscv64/Dockerfile",
+  "builders/linux.riscv64/cabal.project",
+  "builders/linux.x86_64/Dockerfile",
+  "builders/linux.x86_64/cabal.project",
+  "builders/windows.x86_64/Dockerfile",
+  "builders/windows.x86_64/cabal.project",
+  "doc",
+  "manpage",
+  "nextnumber",
+  "quickrun",
+  "quicktest",
+  "setgitversion",
+  "shellcheck-dev.hs",
+  "shellcheck.1.md",
+  "shellcheck.hs",
+  "snap",
+  "src",
+  "stack.yaml",
+  "striptests",
+  "test"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "unclear",
+   "why": "Haskell is pure and memory managed; laziness, FFI and unsafe functions keep it arguable"
+  },
+  "type-safety": {
+   "verdict": "supported",
+   "why": "Haskell is 96.2% of the code, a statically typed language"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "unclear",
+   "why": "stack.yaml uses a snapshot, but the main cabal build has version ranges and no freeze file"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "v0.x.y tags; no statement in README.md or CHANGELOG.md"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "builders/*/Dockerfile are build images"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "build.yml runs cabal test on push and pull_request"
+  }
+ },
+ "contents_fetched": "2026-12-29",
+ "contents": {
+  ".github/workflows/build.yml": "name: Build ShellCheck\n\n# Run this workflow every time a new commit pushed to your repository\non: [push, pull_request]\n\njobs:\n  package_source:\n    name: Package Source Code\n    runs-on: ubuntu-latest\n    steps:\n      - name: Install Dependencies\n        run: |\n          sudo apt-get update\n          sudo apt-mark manual ghc # Don't bother installing ghc just to tar up source\n          sudo apt-get install cabal-install\n\n      - name: Checkout repository\n        uses: actions/checkout@v7\n        with:\n          fetch-depth: 0\n\n      - name: Deduce tags\n        run: |\n          mkdir source\n          echo \"latest\" > source/tags\n          if tag=$(git describe --exact-match --tags)\n          then\n            echo \"stable\" >> source/tags\n            echo \"$tag\" >> source/tags\n          fi\n          cat source/tags\n\n      - name: Package Source\n        run: |\n          grep \"stable\" source/tags || ./setgitversion\n          cabal sdist\n          mv dist-newstyle/sdist/*.tar.gz source/source.tar.gz\n\n      - name: Upload artifact\n        uses: actions/upload-artifact@v7\n        with:\n          name: source\n          path: source/\n\n  run_tests:\n    name: Run tests (GHC ${{ matrix.ghc }})\n    needs: package_source\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        ghc: ['8.0', '8.10', '9.0.1', '9.4.7', '9.6.6', 'latest']\n        include:\n          - ghc: 'latest'\n            cabal_flags: '--allow-newer'\n      # If one version fails, we still want the status of the others\n      fail-fast: false\n    steps:\n      - name: Download artifacts\n        uses: actions/download-artifact@v8\n        with:\n          name: source\n          path: source/\n\n      - name: Setup Haskell\n        uses: haskell-actions/setup@v2\n        with:\n          ghc-version: ${{ matrix.ghc }}\n\n      - name: Unpack source\n        run: |\n          cd source\n          tar xvf source.tar.gz --strip-components=1\n\n      - name: Build and run tests\n        run: |\n          cd source\n          cabal test ${{ matrix.cabal_flags }}\n\n  build_source:\n    name: Build\n    needs: package_source\n    strategy:\n      matrix:\n        build: [linux.x86_64, linux.aarch64, linux.armv6hf, linux.riscv64, darwin.x86_64, darwin.aarch64, windows.x86_64]\n    runs-on: ubuntu-latest\n    steps:\n      - name: Checkout repository\n        uses: actions/checkout@v7\n\n      - name: Download artifacts\n        uses: actions/download-artifact@v8\n        with:\n          name: source\n          path: source/\n\n      - name: Build source\n        run: |\n          mkdir -p bin\n          mkdir -p bin/${{matrix.build}}\n          ( cd bin && ../builders/run_builder ../source/source.tar.gz ../builders/${{matrix.build}} )\n\n      - name: Upload artifact\n        uses: actions/upload-artifact@v7\n        with:\n          name: ${{matrix.build}}.bin\n          path: bin/\n\n  package_binary:\n    name: Package Binaries\n    needs: build_source\n    runs-on: ubuntu-latest\n    steps:\n      - name: Checkout repository\n        uses: actions/checkout@v7\n\n      - name: Download artifacts\n        uses: actions/download-artifact@v8\n\n      - name: Install dependency\n        run: |\n          sudo apt-get update\n          sudo apt-get install pandoc\n\n      - name: List files for debugging\n        run: find .\n\n      - name: Work around GitHub permissions bug\n        run: chmod +x *.bin/*/shellcheck*\n\n      - name: Package binaries and man\n        run: |\n          export TAGS=\"$(cat source/tags)\"\n          mkdir -p deploy\n          cp -r *.bin/* deploy\n          ./manpage\n          cd deploy\n          ../.prepare_deploy\n          rm -rf */ README* LICENSE*\n\n      - name: Upload artifact\n        uses: actions/upload-artifact@v7\n        with:\n          name: deploy\n          path: deploy/\n\n  deploy:\n    if: github.event_name == 'push'\n    name: Deploy binaries\n    needs: package_binary\n    runs-on: ubuntu-latest\n    environment: Deploy\n    steps:\n      - name: Install Dependencies\n        run: |\n          sudo apt-get update\n          sudo apt-get install hub\n\n      - name: Checkout repository\n        uses: actions/checkout@v7\n\n      - name: Download artifacts (source)\n        uses: actions/download-artifact@v8\n        with:\n          name: source\n          path: source/\n\n      - name: Download artifacts (binaries)\n        uses: actions/download-artifact@v8\n        with:\n          name: deploy\n          path: deploy/\n\n      - name: Upload to GitHub\n        env:\n          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n        run: |\n          export TAGS=\"$(cat source/tags)\"\n          ./.github_deploy\n\n      - name: Waiting for GitHub to replicate uploaded releases\n        run: |\n          sleep 300\n\n      - name: Upload to Docker Hub\n        env:\n          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}\n          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}\n          DOCKER_EMAIL: ${{ secrets.DOCKER_EMAIL }}\n          DOCKER_BASE: ${{ secrets.DOCKER_USERNAME }}/shellcheck\n        run: |\n          export TAGS=\"$(cat source/tags)\"\n          ( source ./.multi_arch_docker && set -eux && multi_arch_docker::main )\n",
+  ".github/workflows/distrotest.yaml": "name: Distro Test\n\non:\n  release:\n    types: [published]\n  schedule:\n    - cron: '21 13 8 * *'  # monthly\n  workflow_dispatch:       # run manually\n\npermissions:\n  contents: read\n\njobs:\n  build:\n    name: ${{ matrix.image }}\n    runs-on: ubuntu-latest\n    container:\n      image: ${{ matrix.image }}\n      options: --cpus 1\n    strategy:\n      fail-fast: false\n      matrix:\n        image: [debian:stable, debian:testing, haskell:latest, opensuse/leap:latest, fedora:latest, archlinux:latest]\n    steps:\n      - uses: actions/checkout@v7\n      - name: Install dependencies (apt)\n        if: startsWith(matrix.image, 'debian')\n        run: |\n          apt-get update\n          apt-get install -y cabal-install\n      - name: Install dependencies (dnf)\n        if: startsWith(matrix.image, 'fedora')\n        run: |\n          dnf install -y cabal-install ghc-template-haskell-devel findutils libstdc++-static gcc-c++\n      - name: Install dependencies (zypper)\n        if: startsWith(matrix.image, 'opensuse')\n        run: |\n          zypper install -y cabal-install ghc\n      - name: Install dependencies (pacman)\n        if: startsWith(matrix.image, 'archlinux')\n        run: |\n          pacman -S -y --noconfirm cabal-install ghc-static base-devel\n      - name: Configure cabal\n        if: startsWith(matrix.image, 'archlinux')\n        # See https://wiki.archlinux.org/title/Haskell\n        run: |\n          mkdir -p ~/.config/cabal\n          cat > ~/.config/cabal/config << EOF\n          library-vanilla: False\n          shared: True\n          executable-dynamic: True\n          EOF\n          cabal user-config update\n      - name: Update and install dependencies\n        run: |\n          cabal update\n          cabal install --dependencies-only --enable-tests ||\n          cabal install --dependencies-only ||\n          cabal install --dependencies-only --max-backjumps -1\n      - name: Build and test\n        run: |\n          cabal configure --enable-tests\n          cabal build\n          cabal test\n      - name: Build haddock\n        run: |\n          cabal haddock\n",
+  "CHANGELOG.md": "",
+  "README.md": ""
+ },
+ "contents_skipped": []
+}

@@ -90,5 +90,12 @@
    "verdict": "unclear",
    "why": "main.yml runs a linter on pull_request; there is no code to build or test"
   }
- }
+ },
+ "contents_fetched": "2026-12-29",
+ "contents": {
+  ".github/workflows/main.yml": "on:\n  pull_request:\n    branches: [main]\n    paths:\n      - 'readme.md'\njobs:\n  lint:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n        with:\n          fetch-depth: 0\n      - name: awesome-lint\n        run: ./.github/workflows/repo_linter.sh\n",
+  "contributing.md": "",
+  "readme.md": ""
+ },
+ "contents_skipped": []
 }

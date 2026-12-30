@@ -1,0 +1,143 @@
+{
+ "full_name": "elixir-ecto/ecto",
+ "set": "held-out-2",
+ "fetched": "2026-12-29",
+ "default_branch": "master",
+ "language": "Elixir",
+ "languages": {
+  "Elixir": 2443612
+ },
+ "topics": [],
+ "tags": [
+  "v3.15.0",
+  "v3.14.3",
+  "v3.14.2",
+  "v3.14.1",
+  "v3.14.0",
+  "v3.13.6",
+  "v3.13.5",
+  "v3.13.4",
+  "v3.13.3",
+  "v3.13.2",
+  "v3.13.1",
+  "v3.13.0",
+  "v3.12.6",
+  "v3.12.5",
+  "v3.12.4",
+  "v3.12.3",
+  "v3.12.2",
+  "v3.12.1",
+  "v3.12.0",
+  "v3.11.2",
+  "v3.11.1",
+  "v3.11.0",
+  "v3.10.3",
+  "v3.10.2",
+  "v3.10.1",
+  "v3.10.0",
+  "v3.9.6",
+  "v3.9.5",
+  "v3.9.4",
+  "v3.9.3"
+ ],
+ "readme_bytes": 7457,
+ "community": {
+  "security_url": null,
+  "contributing_url": false
+ },
+ "tree_truncated": false,
+ "tree_total": 201,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "examples",
+  "guides",
+  "integration_test",
+  "lib",
+  "test"
+ ],
+ "tree_paths": [
+  ".formatter.exs",
+  ".github",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/bug.yml",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/workflows",
+  ".github/workflows/ci.yml",
+  ".gitignore",
+  "CHANGELOG.md",
+  "LICENSE.md",
+  "README.md",
+  "examples",
+  "examples/friends/mix.lock",
+  "examples/friends/test",
+  "guides",
+  "guides/testing",
+  "integration_test",
+  "lib",
+  "lib/ecto/changeset",
+  "lib/ecto/changeset.ex",
+  "mix.exs",
+  "mix.lock",
+  "test",
+  "test/ecto/changeset",
+  "test/ecto/changeset_test.exs"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "unclear",
+   "why": "Immutable data and isolated processes, but safety comes from the runtime and not from static checks"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "Elixir is 100.0% of the code, dynamically typed"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "mix.lock at the root"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "v3.x tags; README.md says that the API is stable since 3.0, but gives no rule for the numbers"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "ci.yml runs mix test on push and pull_request"
+  }
+ },
+ "contents_fetched": "2026-12-29",
+ "contents": {
+  ".github/workflows/ci.yml": "name: CI\non:\n  push:\n    branches: [master]\n  pull_request:\n    branches: [master]\n\npermissions:\n  contents: read\n\njobs:\n  unit-test:\n    name: unit test\n    runs-on: ubuntu-24.04\n    env:\n      FORCE_COLOR: 1\n      MIX_ENV: test\n    strategy:\n      fail-fast: false\n      matrix:\n        include:\n          - elixir: \"1.19.5\"\n            otp: \"28.4\"\n            lint: lint\n          - elixir: \"1.18.1\"\n            otp: \"27.2\"\n          - elixir: \"1.17.3\"\n            otp: \"27.2\"\n          - elixir: \"1.17.3\"\n            otp: \"25.0.4\"\n          - elixir: \"1.15.8\"\n            otp: \"24.3.4.17\"\n\n    steps:\n      - name: Checkout\n        uses: actions/checkout@v7\n      - name: Install Elixir and Erlang\n        uses: erlef/setup-beam@v1\n        with:\n          elixir-version: ${{ matrix.elixir }}\n          otp-version: ${{ matrix.otp }}\n      - name: Restore deps and _build cache\n        uses: actions/cache@v6\n        with:\n          path: |\n            deps\n            _build\n          key: ${{ runner.os }}-${{ matrix.elixir }}-${{ matrix.otp }}-${{ hashFiles('**/mix.lock') }}\n          restore-keys: |\n            ${{ runner.os }}-${{ matrix.elixir }}-${{ matrix.otp }}-\n      - name: Install dependencies\n        run: mix deps.get\n      - name: Compile deps\n        run: mix deps.compile\n      - name: Check unused dependencies\n        run: mix deps.unlock --check-unused\n        if: ${{ matrix.lint }}\n      - name: Compile lint\n        run: mix compile --warnings-as-errors\n        if: ${{ matrix.lint }}\n      - name: Run tests\n        run: mix test\n\n  integration-test:\n    name: integration test\n    runs-on: ubuntu-24.04\n    env:\n      FORCE_COLOR: 1\n      ELIXIR_ASSERT_TIMEOUT: 10000\n      ECTO_PATH: ${{ github.workspace }}/ecto\n      PG_URL: postgres:postgres@127.0.0.1\n      MYSQL_URL: root:root@127.0.0.1\n      MSSQL_URL: sa:some!Password@127.0.0.1\n    strategy:\n      fail-fast: false\n      matrix:\n        include:\n          - elixir: \"1.17.3\"\n            otp: \"27.2\"\n          - elixir: \"1.17.3\"\n            otp: \"25.0.4\"\n          - elixir: \"1.15.8\"\n            otp: \"24.3.4.17\"\n\n    services:\n      postgres:\n        image: postgres:11.11\n        env:\n          POSTGRES_USER: postgres\n          POSTGRES_PASSWORD: postgres\n          POSTGRES_DB: postgres\n        ports:\n          - 5432:5432\n        options: >-\n          --health-cmd pg_isready\n          --health-interval 2s\n          --health-timeout 5s\n          --health-retries 30\n      mysql:\n        image: mysql:5.7\n        env:\n          MYSQL_ROOT_PASSWORD: root\n        ports:\n          - 3306:3306\n        options: >-\n          --health-cmd \"mysqladmin ping --host=127.0.0.1 --protocol=TCP --silent\"\n          --health-interval 2s\n          --health-timeout 5s\n          --health-retries 30\n      mssql:\n        image: mcr.microsoft.com/mssql/server:2019-latest\n        env:\n          ACCEPT_EULA: Y\n          MSSQL_SA_PASSWORD: some!Password\n        ports:\n          - 1433:1433\n\n    steps:\n      - name: Checkout ecto\n        uses: actions/checkout@v7\n        with:\n          path: ecto\n      - name: Checkout ecto_sql\n        uses: actions/checkout@v7\n        with:\n          repository: elixir-ecto/ecto_sql\n          path: ecto_sql\n      - name: Install Elixir and Erlang\n        uses: erlef/setup-beam@v1\n        with:\n          elixir-version: ${{ matrix.elixir }}\n          otp-version: ${{ matrix.otp }}\n      - name: Install dependencies\n        working-directory: ecto_sql\n        run: mix deps.get\n      - name: Wait for mssql\n        run: |\n          for i in $(seq 1 60); do\n            for sqlcmd in /opt/mssql-tools18/bin/sqlcmd /opt/mssql-tools/bin/sqlcmd; do\n              if docker exec ${{ job.services.mssql.id }} $sqlcmd -C -S localhost -U sa -P 'some!Password' -Q \"SELECT 1\" >/dev/null 2>&1; then\n                exit 0\n              fi\n            done\n            echo \"waiting for mssql\"\n            sleep 2\n          done\n          echo \"timed out waiting for mssql\"\n          exit 1\n      - name: Run integration tests\n        working-directory: ecto_sql\n        run: mix test.all\n",
+  "CHANGELOG.md": "",
+  "README.md": ""
+ },
+ "contents_skipped": []
+}

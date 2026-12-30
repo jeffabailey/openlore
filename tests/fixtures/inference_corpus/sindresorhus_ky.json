@@ -1,0 +1,150 @@
+{
+ "full_name": "sindresorhus/ky",
+ "set": "held-out-2",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": "TypeScript",
+ "languages": {
+  "TypeScript": 1103284
+ },
+ "topics": [
+  "fetch",
+  "http-client",
+  "http-request",
+  "javascript",
+  "js",
+  "json",
+  "npm-package",
+  "request",
+  "rest",
+  "tiny",
+  "whatwg-fetch"
+ ],
+ "tags": [
+  "v2.3.0",
+  "v2.2.0",
+  "v2.1.0",
+  "v2.0.2",
+  "v2.0.1",
+  "v2.0.0",
+  "v2.0.0-0",
+  "v1.14.3",
+  "v1.14.2",
+  "v1.14.1",
+  "v1.14.0",
+  "v1.13.0",
+  "v1.12.0",
+  "v1.11.0",
+  "v1.10.0",
+  "v1.9.1",
+  "v1.9.0",
+  "v1.8.2",
+  "v1.8.1",
+  "v1.8.0",
+  "v1.7.5",
+  "v1.7.4",
+  "v1.7.3",
+  "v1.7.2",
+  "v1.7.1",
+  "v1.7.0",
+  "v1.6.0",
+  "v1.5.0",
+  "v1.4.0",
+  "v1.3.0"
+ ],
+ "readme_bytes": 75574,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 127,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "media",
+  "source",
+  "test",
+  "test-d"
+ ],
+ "tree_paths": [
+  ".editorconfig",
+  ".gitattributes",
+  ".github",
+  ".github/funding.yml",
+  ".github/security.md",
+  ".github/workflows",
+  ".github/workflows/main.yml",
+  ".gitignore",
+  ".npmrc",
+  "AGENTS.md",
+  "license",
+  "media",
+  "package.json",
+  "readme.md",
+  "source",
+  "test",
+  "test-d",
+  "tsconfig.dist.json",
+  "tsconfig.json",
+  "tsconfig.test.json"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "TypeScript is 100.0% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "supported",
+   "why": "tsconfig.json extends the strict @sindresorhus/tsconfig and adds exactOptionalPropertyTypes"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": ".npmrc has package-lock=false and package.json uses ranges"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "v2.x tags; no statement found in the repo"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "main.yml runs the AVA tests on push and pull_request"
+  }
+ },
+ "contents_fetched": "2026-12-29",
+ "contents": {
+  ".github/workflows/main.yml": "name: CI\non:\n  - push\n  - pull_request\njobs:\n  test:\n    name: Node.js ${{ matrix.node-version }}\n    runs-on: macos-latest\n    strategy:\n      fail-fast: false\n      matrix:\n        node-version:\n          - latest\n          - 24\n          - 22\n    steps:\n      - uses: actions/checkout@v7\n      - uses: actions/setup-node@v7\n        with:\n          node-version: ${{ matrix.node-version }}\n      - run: npm install\n      - run: npx ava 'test/**' '!test/browser.ts'\n  # The browser tests, linting, build, and type checks do not depend on the Node.js version, so they run only once.\n  browser:\n    name: Browsers and static checks\n    runs-on: macos-latest\n    steps:\n      - uses: actions/checkout@v7\n      - uses: actions/setup-node@v7\n        with:\n          node-version: latest\n      - run: npm install\n      - name: Install Playwright Browsers\n        run: npx playwright install --with-deps\n      # The file argument goes to `ava`, so it must stay the last command in the `test` script.\n      - run: npm test -- test/browser.ts\n",
+  "package.json": "{\n\t\"name\": \"ky\",\n\t\"version\": \"2.3.0\",\n\t\"description\": \"Tiny and elegant HTTP client based on the Fetch API\",\n\t\"license\": \"MIT\",\n\t\"repository\": \"sindresorhus/ky\",\n\t\"funding\": \"https://github.com/sindresorhus/ky?sponsor=1\",\n\t\"author\": {\n\t\t\"name\": \"Sindre Sorhus\",\n\t\t\"email\": \"sindresorhus@gmail.com\",\n\t\t\"url\": \"https://sindresorhus.com\"\n\t},\n\t\"type\": \"module\",\n\t\"exports\": {\n\t\t\"types\": \"./distribution/index.d.ts\",\n\t\t\"default\": \"./distribution/index.js\"\n\t},\n\t\"main\": \"./distribution/index.js\",\n\t\"types\": \"./distribution/index.d.ts\",\n\t\"sideEffects\": false,\n\t\"engines\": {\n\t\t\"node\": \">=22\"\n\t},\n\t\"scripts\": {\n\t\t\"test\": \"xo && npm run build && tsc --project tsconfig.test.json && ava\",\n\t\t\"debug\": \"PWDEBUG=1 ava --timeout=2m\",\n\t\t\"release\": \"np\",\n\t\t\"build\": \"del-cli distribution && tsc --project tsconfig.dist.json\",\n\t\t\"prepare\": \"npm run build\"\n\t},\n\t\"files\": [\n\t\t\"distribution\"\n\t],\n\t\"keywords\": [\n\t\t\"fetch\",\n\t\t\"request\",\n\t\t\"requests\",\n\t\t\"http\",\n\t\t\"https\",\n\t\t\"fetching\",\n\t\t\"get\",\n\t\t\"url\",\n\t\t\"curl\",\n\t\t\"wget\",\n\t\t\"net\",\n\t\t\"network\",\n\t\t\"ajax\",\n\t\t\"api\",\n\t\t\"rest\",\n\t\t\"xhr\",\n\t\t\"browser\",\n\t\t\"got\",\n\t\t\"axios\",\n\t\t\"node-fetch\"\n\t],\n\t\"devDependencies\": {\n\t\t\"@sindresorhus/tsconfig\": \"^8.1.0\",\n\t\t\"@type-challenges/utils\": \"^0.1.1\",\n\t\t\"@types/busboy\": \"^1.5.4\",\n\t\t\"@types/express\": \"^5.0.6\",\n\t\t\"@types/node\": \"^25.3.0\",\n\t\t\"ava\": \"^6.4.1\",\n\t\t\"busboy\": \"^1.6.0\",\n\t\t\"del-cli\": \"^7.0.0\",\n\t\t\"expect-type\": \"^1.3.0\",\n\t\t\"express\": \"^5.2.1\",\n\t\t\"jest-leak-detector\": \"^30.2.0\",\n\t\t\"playwright\": \"^1.58.2\",\n\t\t\"tsx\": \"^4.21.0\",\n\t\t\"typescript\": \"^5.9.3\",\n\t\t\"xo\": \"^1.2.3\"\n\t},\n\t\"xo\": {\n\t\t\"ignores\": [\n\t\t\t\"Stuff/**\"\n\t\t],\n\t\t\"rules\": {\n\t\t\t\"unicorn/filename-case\": \"off\",\n\t\t\t\"@typescript-eslint/ban-ts-comment\": \"off\",\n\t\t\t\"@typescript-eslint/no-unsafe-argument\": \"off\",\n\t\t\t\"@typescript-eslint/no-unsafe-assignment\": \"off\",\n\t\t\t\"@typescript-eslint/no-unsafe-return\": \"off\",\n\t\t\t\"@typescript-eslint/no-unsafe-call\": \"off\",\n\t\t\t\"@typescript-eslint/naming-convention\": \"off\",\n\t\t\t\"@typescript-eslint/no-unnecessary-type-assertion\": \"off\",\n\t\t\t\"@typescript-eslint/parameter-properties\": \"off\",\n\t\t\t\"promise/prefer-await-to-then\": \"off\",\n\t\t\t\"unicorn/no-invalid-fetch-options\": \"off\",\n\t\t\t\"n/prefer-global/buffer\": \"off\",\n\t\t\t\"@stylistic/function-paren-newline\": \"off\"\n\t\t}\n\t},\n\t\"ava\": {\n\t\t\"extensions\": {\n\t\t\t\"ts\": \"module\"\n\t\t},\n\t\t\"nodeArguments\": [\n\t\t\t\"--import=tsx/esm\"\n\t\t],\n\t\t\"workerThreads\": false\n\t}\n}\n",
+  "readme.md": "",
+  "tsconfig.json": "{\n\t\"extends\": \"@sindresorhus/tsconfig\",\n\t\"compilerOptions\": {\n\t\t\"exactOptionalPropertyTypes\": true\n\t},\n\t\"include\": [\n\t\t\"source\"\n\t]\n}\n"
+ },
+ "contents_skipped": []
+}

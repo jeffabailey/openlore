@@ -161,5 +161,12 @@
    "verdict": "unclear",
    "why": "The only workflow validates proposal format on pull_request; there is no code to test"
   }
- }
+ },
+ "contents_fetched": "2026-12-29",
+ "contents": {
+  ".github/workflows/proposal_pull_request_swift.yml": "name: Validate Swift project proposals with swift-evolution-metadata-extractor\n\non:\n  pull_request:\n    types: [opened, reopened, synchronize]\n    branches:\n      - 'main'\n    paths:\n      - 'proposals/*'\n\njobs:\n  validate:\n    name: Validate Proposals\n    uses: swiftlang/github-workflows/.github/workflows/proposal_validation.yml@0.0.18\n    with:\n      project: \"swift\"\n",
+  "CONTRIBUTING.md": "",
+  "README.md": ""
+ },
+ "contents_skipped": []
 }

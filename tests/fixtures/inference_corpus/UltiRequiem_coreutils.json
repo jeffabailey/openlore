@@ -1,0 +1,125 @@
+{
+ "full_name": "UltiRequiem/coreutils",
+ "set": "held-out-2",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": "TypeScript",
+ "languages": {
+  "TypeScript": 3788,
+  "Shell": 324,
+  "PowerShell": 34
+ },
+ "topics": [
+  "coreutils",
+  "coreutils-programs",
+  "deno",
+  "typescript"
+ ],
+ "tags": [
+  "v0.1.6",
+  "v0.1.5",
+  "v0.1.4",
+  "v0.1.3",
+  "v0.1.2",
+  "v0.1.1",
+  "v0.1.0"
+ ],
+ "readme_bytes": 2251,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 85,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "commands",
+  "docs",
+  "scripts",
+  "utils"
+ ],
+ "tree_paths": [
+  ".editorconfig",
+  ".gitattributes",
+  ".github",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/bug_report.md",
+  ".github/ISSUE_TEMPLATE/feature_request.md",
+  ".github/ISSUE_TEMPLATE/todo.md",
+  ".github/workflows",
+  ".github/workflows/ci.yaml",
+  ".github/workflows/nestland.yaml",
+  ".github/workflows/udd.yaml",
+  "CODE_OF_CONDUCT.md",
+  "CONTRIBUTING.md",
+  "README.md",
+  "commands",
+  "deps_3p.ts",
+  "deps_dev.ts",
+  "deps_std.ts",
+  "docs",
+  "license",
+  "scripts",
+  "utils"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "TypeScript is 91.4% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "supported",
+   "why": "Deno checks TypeScript in strict mode by default, and no config file turns it off"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "unclear",
+   "why": "deps_*.ts import URLs with exact versions, but there is no lock or hash file"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "v0.1.x tags; no statement found"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "ci.yaml runs deno test on push"
+  }
+ },
+ "contents_fetched": "2026-12-29",
+ "contents": {
+  ".github/workflows/ci.yaml": "name: CI\n\non: push\n\njobs:\n  lint:\n    name: Run tests, Lint, and check format.\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v2\n      - uses: denoland/setup-deno@v1\n        with:\n          deno-version: v1.x\n      - run: deno lint\n      - run: deno test -A\n      - run: deno fmt --check\n",
+  ".github/workflows/nestland.yaml": "name: Publish\n\non:\n  create:\n    ref_type: 'tag'\n\njobs:\n  publish:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Setup repo\n        uses: actions/checkout@v2\n\n      - name: Setup Deno\n        uses: denoland/setup-deno@v1\n        with:\n          deno-version: v1.x\n\n      - name: Publish\n        run: |\n          deno install -Af --unstable https://x.nest.land/eggs@0.3.10/eggs.ts\n          eggs link ${{ secrets.NESTAPIKEY }}\n          eggs publish --yes --no-check --version $(git describe --tags $(git rev-list --tags --max-count=1))\n",
+  ".github/workflows/udd.yaml": "name: Dependencies\n\non:\n  workflow_dispatch:\n  schedule:\n    - cron: \"0 0 * * *\"\n\njobs:\n  udd:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@master\n      - uses: denoland/setup-deno@v1\n      - name: Update dependencies\n        run: >\n          deno run -A https://deno.land/x/udd/main.ts\n          $(find . -name \"*.ts\") --test=\"deno test -Ar\"\n      - name: Create Pull Request\n        uses: peter-evans/create-pull-request@v3\n        with:\n          commit-message: \":arrow_up: Update Dependencies\"\n          title: Update Deno Dependencies\n          body: >\n            Dependencies updates using [deno-udd](https://github.com/hayd/deno-udd).\n          branch: update-deno-dependencies\n          author: GitHub <noreply@github.com>\n          delete-branch: true\n",
+  "CONTRIBUTING.md": "",
+  "README.md": ""
+ },
+ "contents_skipped": []
+}

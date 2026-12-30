@@ -1,0 +1,184 @@
+{
+ "full_name": "bats-core/bats-core",
+ "set": "held-out-2",
+ "fetched": "2026-12-29",
+ "default_branch": "master",
+ "language": "Shell",
+ "languages": {
+  "Shell": 395409,
+  "Dockerfile": 2440
+ },
+ "topics": [
+  "bash",
+  "bats",
+  "junit",
+  "shell",
+  "tap",
+  "testing",
+  "testing-tools",
+  "xunit"
+ ],
+ "tags": [
+  "v1.14.0",
+  "v1.13.0",
+  "v1.12.0",
+  "v1.11.1",
+  "v1.11.0",
+  "v1.11.0-RC2",
+  "v1.11.0-RC1",
+  "v1.10.0",
+  "v1.9.0",
+  "v1.8.2",
+  "v1.8.1",
+  "v1.8.0",
+  "v1.7.0",
+  "v1.6.1",
+  "v1.6.0",
+  "v1.5.0",
+  "v1.5.0-docfix",
+  "v1.4.1",
+  "v1.4.0",
+  "v1.3.0",
+  "v1.2.1",
+  "v1.2.0",
+  "v1.1.0",
+  "v1.0.2",
+  "v1.0.1",
+  "v1.0.0",
+  "v0.13.37",
+  "v0.4.0",
+  "v0.3.1",
+  "v0.3.0"
+ ],
+ "readme_bytes": 4883,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 469,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".devcontainer",
+  ".github",
+  "bin",
+  "contrib",
+  "docker",
+  "docs",
+  "lib",
+  "libexec",
+  "man",
+  "test"
+ ],
+ "tree_paths": [
+  ".codespellrc",
+  ".devcontainer",
+  ".devcontainer/Dockerfile",
+  ".devcontainer/devcontainer.json",
+  ".editorconfig",
+  ".gitattributes",
+  ".github",
+  ".github/ISSUE_TEMPLATE",
+  ".github/ISSUE_TEMPLATE/bug_report.md",
+  ".github/ISSUE_TEMPLATE/feature_request.md",
+  ".github/dependabot.yml",
+  ".github/workflows",
+  ".github/workflows/check_pr_label.sh",
+  ".github/workflows/codespell.yml",
+  ".github/workflows/dependency-review.yml",
+  ".github/workflows/release.yml",
+  ".github/workflows/release_dockerhub.yml",
+  ".github/workflows/scorecard.yml",
+  ".github/workflows/set_nounset.bash",
+  ".github/workflows/tests.yml",
+  ".gitignore",
+  ".pre-commit-config.yaml",
+  ".readthedocs.yml",
+  "AUTHORS",
+  "Dockerfile",
+  "LICENSE.md",
+  "NOTICE.md",
+  "README.md",
+  "SECURITY.md",
+  "bin",
+  "compose.override.dist",
+  "compose.yaml",
+  "contrib",
+  "docker",
+  "docs",
+  "docs/CHANGELOG.md",
+  "docs/releasing.md",
+  "docs/source/requirements.txt",
+  "docs/versions.md",
+  "install.sh",
+  "lib",
+  "libexec",
+  "man",
+  "package.json",
+  "shellcheck.sh",
+  "test",
+  "uninstall.sh"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Shell is 99.4% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "Shell is 99.4% of the code and has no static types"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "A testing tool with its own suite; nothing says that tests come first"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": "package.json has no dependencies and there is no lockfile"
+  },
+  "semantic-versioning": {
+   "verdict": "supported",
+   "why": "docs/CHANGELOG.md states that the project follows Semantic Versioning"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "Dockerfile and compose.yaml package and run the tool"
+  },
+  "devsecops": {
+   "verdict": "supported",
+   "why": "dependency-review.yml runs on pull_request, scorecard.yml on push, and gitleaks in pre-commit"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "@test blocks in *.bats are plain test cases, not Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "tests.yml runs the Bats suite on push and pull_request"
+  }
+ },
+ "contents_fetched": "2026-12-29",
+ "contents": {
+  ".github/workflows/codespell.yml": "---\nname: Codespell\n\non:\n  push:\n    branches: [master]\n  pull_request:\n    branches: [master]\n\npermissions:\n  contents: read\n\njobs:\n  codespell:\n    name: Check for spelling errors\n    runs-on: ubuntu-latest\n\n    steps:\n      - name: Checkout\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Codespell\n        uses: codespell-project/actions-codespell@8f01853be192eb0f849a5c7d721450e7a467c579 # v2.2\n",
+  ".github/workflows/dependency-review.yml": "# Dependency Review Action\n#\n# This Action will scan dependency manifest files that change as part of a Pull Request,\n# surfacing known-vulnerable versions of the packages declared or updated in the PR.\n# Once installed, if the workflow run is marked as required,\n# PRs introducing known-vulnerable packages will be blocked from merging.\n#\n# Source repository: https://github.com/actions/dependency-review-action\nname: 'Dependency Review'\non: [pull_request]\n\npermissions:\n  contents: read\n\njobs:\n  dependency-review:\n    runs-on: ubuntu-latest\n    steps:\n      - name: 'Checkout Repository'\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: 'Dependency Review'\n        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1\n",
+  ".github/workflows/release.yml": "name: Release\n\non:\n  release: { types: [published] }\n  workflow_dispatch:\n\npermissions:\n  contents: read\n\njobs:\n  npmjs:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n        with:\n          registry-url: \"https://registry.npmjs.org\"\n      - run: npm publish --ignore-scripts\n        env:\n          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}\n\n  github-npm:\n    runs-on: ubuntu-latest\n    permissions:\n      packages: write\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n        with:\n          registry-url: \"https://npm.pkg.github.com\"\n      - name: scope package name as required by GitHub Packages\n        run: npm init -y --scope ${{ github.repository_owner }}\n      - run: npm publish --ignore-scripts\n        env:\n          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n",
+  ".github/workflows/release_dockerhub.yml": "name: Release to docker hub\n\non:\n  release: { types: [published] }\n  workflow_dispatch:\n\npermissions:\n  contents: read\n\njobs:\n    dockerhub:\n        runs-on: ubuntu-latest\n        permissions:\n          packages: write\n        steps:\n        - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n\n        - id: version\n          run: |\n            TAG_VERSION=${GITHUB_REF#refs/tags/v} # refs/tags/v1.2.3 -> 1.2.3\n            echo ::set-output name=version::$TAG_VERSION\n        - name: Set up QEMU\n          uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0\n\n\n        - name: Login to DockerHub\n          uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0\n          with:\n            username: ${{ secrets.DOCKER_USERNAME }}\n            password: ${{ secrets.DOCKER_PASSWORD }}\n\n        - name: Log in to the GitHub Container registry\n          uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0\n          with:\n            registry: ghcr.io\n            username: ${{ github.actor }}\n            password: ${{ secrets.GITHUB_TOKEN }}\n\n        - name: Set up Docker Buildx\n          id: buildx\n          uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1\n\n        - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0\n          with:\n            platforms: linux/amd64,linux/arm64,linux/ppc64le,linux/s390x,linux/386,linux/arm/v7,linux/arm/v6\n            tags: ${{ secrets.DOCKER_USERNAME }}/bats:${{ steps.version.outputs.version }},${{ secrets.DOCKER_USERNAME }}/bats:latest\n            push: true\n\n        - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0\n          with:\n            platforms: linux/amd64,linux/arm64,linux/ppc64le,linux/s390x,linux/386,linux/arm/v7,linux/arm/v6\n            tags: ${{ secrets.DOCKER_USERNAME }}/bats:${{ steps.version.outputs.version }}-no-faccessat2,${{ secrets.DOCKER_USERNAME }}/bats:latest-no-faccessat2\n            push: true\n            build-args: bashver=5.1.4\n",
+  ".github/workflows/scorecard.yml": "# This workflow uses actions that are not certified by GitHub. They are provided\n# by a third-party and are governed by separate terms of service, privacy\n# policy, and support documentation.\n\nname: Scorecard supply-chain security\non:\n  # For Branch-Protection check. Only the default branch is supported. See\n  # https://github.com/ossf/scorecard/blob/main/docs/checks.md#branch-protection\n  branch_protection_rule:\n  # To guarantee Maintained check is occasionally updated. See\n  # https://github.com/ossf/scorecard/blob/main/docs/checks.md#maintained\n  schedule:\n    - cron: '44 10 * * 6'\n  push:\n    branches: [ \"master\" ]\n\n# Declare default permissions as read only.\npermissions: read-all\n\njobs:\n  analysis:\n    name: Scorecard analysis\n    runs-on: ubuntu-latest\n    permissions:\n      # Needed to upload the results to code-scanning dashboard.\n      security-events: write\n      # Needed to publish results and get a badge (see publish_results below).\n      id-token: write\n      # Uncomment the permissions below if installing in a private repository.\n      # contents: read\n      # actions: read\n\n    steps:\n      - name: \"Checkout code\"\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n\n      - name: \"Run analysis\"\n        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0\n        with:\n          results_file: results.sarif\n          results_format: sarif\n          # (Optional) \"write\" PAT token. Uncomment the `repo_token` line below if:\n          # - you want to enable the Branch-Protection check on a *public* repository, or\n          # - you are installing Scorecard on a *private* repository\n          # To create the PAT, follow the steps in https://github.com/ossf/scorecard-action#authentication-with-pat.\n          # repo_token: ${{ secrets.SCORECARD_TOKEN }}\n\n          # Public repositories:\n          #   - Publish results to OpenSSF REST API for easy access by consumers\n          #   - Allows the repository to include the Scorecard badge.\n          #   - See https://github.com/ossf/scorecard-action#publishing-results.\n          # For private repositories:\n          #   - `publish_results` will always be set to `false`, regardless\n          #     of the value entered here.\n          publish_results: true\n\n      # Upload the results as artifacts (optional). Commenting out will disable uploads of run results in SARIF\n      # format to the repository Actions tab.\n      - name: \"Upload artifact\"\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: SARIF file\n          path: results.sarif\n          retention-days: 5\n\n      # Upload the results to GitHub's code scanning dashboard.\n      - name: \"Upload to code-scanning\"\n        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7\n        with:\n          sarif_file: results.sarif\n",
+  ".github/workflows/tests.yml": "name: Tests\n\n# Controls when the action will run.\non:\n  pull_request:\n    branches:\n      - main\n      - master\n  push:\n    branches:\n      - main\n      - master\n  workflow_dispatch:\n\n# Group runs by workflow and PR/ref; release-triggered runs use a separate\n# `-release` suffix. Cancel an older run when a new one uses the same group.\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'release' && '-release' || '' }}\n  cancel-in-progress: true\n\npermissions:\n  contents: read\n\njobs:\n  changelog:\n    runs-on: ubuntu-22.04\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Check that PR is mentioned in Changelog\n        run: |\n          if ! ./.github/workflows/check_pr_label.sh \"${{github.event.pull_request.number}}\" \"no changelog\"; then\n            grep \"#${{github.event.pull_request.number}}\" docs/CHANGELOG.md\n          fi\n    if: ${{github.event.pull_request}}\n\n  shfmt:\n    runs-on: ubuntu-22.04\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - run: |\n          curl https://github.com/mvdan/sh/releases/download/v3.5.1/shfmt_v3.5.1_linux_amd64 -o shfmt\n          chmod a+x shfmt\n      - run: ./shfmt --diff .\n\n  # Ensure we detect when a change disables Bats from reporting failure.\n  # This would not be detectable by Bats' selftests.\n  failsafe:\n    runs-on: ubuntu-22.04\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Check failing tests fail suite,\n        run: \"! bin/bats test/fixtures/bats/failing.bats\"\n\n  shellcheck:\n    runs-on: ubuntu-22.04\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Run shellcheck\n        run: |\n          sudo apt-get update -y\n          sudo apt-get install shellcheck\n          ./shellcheck.sh\n\n  linux:\n    strategy:\n      matrix:\n        os: ['ubuntu-22.04', 'ubuntu-24.04', 'ubuntu-26.04']\n        env_vars:\n          - ''\n          # allow for some parallelity without GNU parallel, since it is not installed by default\n          - 'BATS_NO_PARALLELIZE_ACROSS_FILES=1 BATS_NUMBER_OF_PARALLEL_JOBS=2'\n          - 'BATS_PARALLEL_BINARY_NAME=rush'\n    runs-on: ${{ matrix.os }}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Install rush\n        run: |\n          curl -sSfL https://github.com/shenwei356/rush/releases/download/v0.10.0/rush_linux_amd64.tar.gz | sudo tar xzf - -C /usr/local/bin\n        if: contains(matrix.env_vars, 'rush')\n      - name: Run test on OS ${{ matrix.os }}\n        shell: 'script -q -e -c \"bash {0}\"' # work around tty issues\n        env:\n          TERM: linux # fix tput for tty issue work around\n        run: |\n          bash --version\n          bash -c \"time ${{ matrix.env_vars }} bin/bats  --print-output-on-failure test\"\n\n  unset_variables:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Check unset variables\n        shell: 'script -q -e -c \"bash {0}\"' # work around tty issues\n        env:\n          TERM: linux # fix tput for tty issue work around\n          BASH_ENV: ${GITHUB_WORKSPACE}/.github/workflows/set_nounset.bash\n        run: bin/bats test --print-output-on-failure\n\n  npm_on_linux:\n    strategy:\n      matrix:\n        os: ['ubuntu-22.04', 'ubuntu-24.04', 'ubuntu-26.04']\n    runs-on: ${{ matrix.os }}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n        with:\n          node-version: v18.20.2\n      - run: npm pack ./\n      - run: npm install -g ./bats-*.tgz\n      - name: Run test on OS ${{ matrix.os }}\n        shell: 'script -q -e -c \"bash {0}\"' # work around tty issues\n        env:\n          TERM: linux # fix tput for tty issue work around\n        run: bats test --print-output-on-failure\n\n  windows:\n    strategy:\n      matrix:\n        os: ['windows-2022', 'windows-2025']\n    runs-on: ${{ matrix.os }}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Check failing tests fail suite,\n        run: bash -c \"! bin/bats test/fixtures/bats/failing.bats\"\n      - run: |\n          bash --version\n          bash -c \"time bin/bats -T --print-output-on-failure test\"\n\n  npm_on_windows:\n    strategy:\n      matrix:\n        os: ['windows-2022', 'windows-2025']\n    runs-on: ${{ matrix.os }}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n        with:\n          node-version: v18.20.2\n      - run: npm pack ./\n      - run: npm install -g (get-item .\\bats-*.tgz).FullName\n      - run: bats  -T --print-output-on-failure test\n\n  macos:\n    strategy:\n      matrix:\n        os: ['macos-15', 'macos-26']\n        env_vars:\n          - ''\n          # allow for some parallelity without GNU parallel, since it is not installed by default\n          - 'BATS_NO_PARALLELIZE_ACROSS_FILES=1 BATS_NUMBER_OF_PARALLEL_JOBS=2'\n          - 'BATS_PARALLEL_BINARY_NAME=rush'\n    runs-on: ${{ matrix.os }}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Install unbuffer via expect\n        run: brew install expect\n      - name: Install rush\n        run: |\n          curl -sSfL https://github.com/shenwei356/rush/releases/download/v0.10.0/rush_darwin_arm64.tar.gz | sudo tar xzf - -C /usr/local/bin\n        if: contains(matrix.env_vars, 'rush')\n\n      - name: Check failing tests fail suite,\n        shell: 'unbuffer bash {0}' # work around tty issues\n        env:\n          TERM: linux # fix tput for tty issue work around\n        run: bash -c '! bin/bats test/fixtures/bats/failing.bats'\n\n      - name: Run test on OS ${{ matrix.os }}\n        shell: 'unbuffer bash {0}' # work around tty issues\n        env:\n          TERM: linux # fix tput for tty issue work around\n        run: |\n          bash --version\n          bash -c \"time ${{ matrix.env_vars }} bin/bats  --print-output-on-failure test\"\n\n  npm_on_macos:\n    strategy:\n      matrix:\n        os: ['macos-15', 'macos-26']\n    runs-on: ${{ matrix.os }}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n        with:\n          node-version: v18.20.2\n      - name: Install unbuffer via expect\n        run: brew install expect\n      - name: Run test on OS ${{ matrix.os }}\n        shell: 'unbuffer bash {0}' # work around tty issues\n        env:\n          TERM: linux # fix tput for tty issue work around\n        run: |\n          npm pack ./\n          # somehow there is already an installed bats version around\n          npm install --force -g ./bats-*.tgz\n          bats  --print-output-on-failure test\n\n  bash-version:\n    strategy:\n      matrix:\n        version: ['3.2', '4.0', '4.1', '4.2', '4.3', '4.4', '4', '5.0', '5.1', '5', 'rc']\n        env_vars:\n            - ''\n            # also test running (recursively!) in parallel\n            - '-e BATS_NUMBER_OF_PARALLEL_JOBS=2'\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Run test on bash version ${{ matrix.version }}\n        shell: 'script -q -e -c \"bash {0}\"' # work around tty issues\n        run: |\n          set -e\n          docker build --build-arg bashver=\"${{ matrix.version }}\" --target test --tag \"bats/bats:bash-${{ matrix.version }}\" .\n          docker run -it \"bash:${{ matrix.version }}\" --version\n          time docker run -e \"CI=$CI\" -it ${{ matrix.env_vars }} \"bats/bats:bash-${{ matrix.version }}\"  --print-output-on-failure /opt/bats/test\n\n  lib64-install:\n    runs-on: ubuntu-latest\n    permissions:\n        checks: write\n        pull-requests: write\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Install in lib64\n        run: sudo ./install.sh /usr/ lib64\n      - name: Run from env\n        shell: 'script -q -e -c \"bash {0}\"' # work around tty issues\n        env:\n          TERM: linux # fix tput for tty issue work around\n        run: |\n          mkdir test-results/\n          time bats test --print-output-on-failure --report-formatter junit --output test-results\n      - name: Publish Test Results\n        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0\n        if: always()\n        with:\n          files: |\n            test-results/**/*.xml\n\n  alpine:\n    runs-on: ubuntu-latest\n    container: alpine:latest\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Install dependencies\n        run: apk add bash ncurses util-linux\n      - name: Run test on bash version ${{ matrix.version }}\n        shell: 'script -q -e -c \"bash {0}\"' # work around tty issues\n        env:\n          TERM: linux # fix tput for tty issue work around\n        run:\n          time ./bin/bats  --print-output-on-failure test/\n\n  freebsd:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        packages:\n          - flock\n          - \"\"\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1\n        with:\n          prepare: |\n            pkg install -y bash parallel ${{ matrix.packages }}\n          run: |\n            export LC_ALL=C\n            time ./bin/bats --print-output-on-failure test/\n\n  find_broken_symlinks:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      # list symlinks that are broken and force non-zero exit if there are any\n      - run: \"! find . -xtype l | grep .\"\n\n  rpm:\n    runs-on: ubuntu-latest\n    container: almalinux:8\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - run: dnf install -y rpm-build rpmdevtools\n      - name: Build and install RPM and dependencies\n        run: |\n          rpmdev-setuptree\n          version=$(rpmspec -q --qf '%{version}' contrib/rpm/bats.spec)\n          tar --transform \"s,^,bats-core-${version}/,\" -cf /github/home/rpmbuild/SOURCES/v${version}.tar.gz ./\n          rpmbuild -v -bb ./contrib/rpm/bats.spec\n          ls -al /github/home/rpmbuild/RPMS/noarch/\n          dnf install -y /github/home/rpmbuild/RPMS/noarch/bats-*.rpm\n          dnf -y install procps-ng # avoid timeout failure\n      - name: Run tests\n        shell: 'script -q -e -c \"bash {0}\"' # work around tty issues\n        env:\n          TERM: linux # fix tput for tty issue work around\n        run: bats --print-output-on-failure --filter-tags !dep:install_sh test/\n\n  dockerfile:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n\n      - name: Set up Docker Buildx\n        id: buildx\n        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1\n\n      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0\n        with:\n          platforms: linux/amd64\n          tags: bats:test\n          load: true\n          target: test\n\n      - run: docker run -e \"CI=$CI\" -itv \"$PWD\":/code bats:test --print-output-on-failure test/\n        shell: 'script -q -e -c \"bash {0}\"' # work around tty issues\n        env:\n          TERM: linux # fix tput for tty issue work around\n\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          repository: bats-core/bats-assert\n          path: bats-assert\n\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          repository: bats-core/bats-support\n          path: bats-support\n\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          repository: bats-core/bats-file\n          path: bats-file\n\n      - run: |\n          <<EOF cat >test.sh\n            apk add sudo python3 # install bats-file's dependencies\n            ln -sf python3 /usr/bin/python # bats-file uses python without version\n            bats --tap --print-output-on-failure bats-*/test/\n          EOF\n          docker run -e \"CI=$CI\" -itv \"$PWD\":/code --entrypoint bash bats:test test.sh\n        shell: 'script -q -e -c \"bash {0}\"' # work around tty issues\n        env:\n          TERM: linux # fix tput for tty issue work around\n\n  coverage:\n    runs-on: ubuntu-22.04\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - run: |\n          wget https://github.com/SimonKagstrom/kcov/releases/download/v42/kcov-amd64.tar.gz\n          tar -xf kcov-amd64.tar.gz\n      - run: |\n          ./usr/local/bin/kcov --exclude-path=/tmp $PWD/coverage ./bin/bats --filter-tags '!no-kcov' test/\n        shell: 'script -q -e -c \"bash {0}\"' # work around tty issues\n        env:\n          TERM: linux # fix tput for tty issue work around\n\n      - name: Archive code coverage results\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: code-coverage-report\n          path: coverage/*\n\n      - name: Print the Total Coverage\n        id: coverage-percent\n        shell: bash\n        env:\n          minimum_coverage: 86.40\n        run: |\n          value=$(jq '.percent_covered' <coverage/bats/coverage.json)\n          fixed_point() { # <float val>\n            int=${1%.*}\n            decimals=${1#*.}\n            echo $int${decimals::2}\n          }\n          echo \"Coverage: $value%\" | tee \"$GITHUB_STEP_SUMMARY\"\n          if (( $(fixed_point $value) < $(fixed_point $expected) )); then\n            echo \"  is below required minimum coverage ($minimum_coverage%).\" | tee -a \"$GITHUB_STEP_SUMMARY\"\n            exit 1\n          fi\n",
+  "README.md": "",
+  "package.json": "{\n  \"name\": \"bats\",\n  \"version\": \"1.14.0\",\n  \"description\": \"Bash Automated Testing System\",\n  \"homepage\": \"https://github.com/bats-core/bats-core#readme\",\n  \"license\": \"MIT\",\n  \"author\": \"Sam Stephenson <sstephenson@gmail.com> (http://sstephenson.us/)\",\n  \"repository\": \"github:bats-core/bats-core\",\n  \"bugs\": \"https://github.com/bats-core/bats-core/issues\",\n  \"files\": [\n    \"NOTICE.md\",\n    \"bin\",\n    \"libexec\",\n    \"lib\",\n    \"man\",\n    \"install.sh\",\n    \"uninstall.sh\"\n  ],\n  \"directories\": {\n    \"bin\": \"bin\",\n    \"doc\": \"docs\",\n    \"man\": \"man\",\n    \"test\": \"test\"\n  },\n  \"scripts\": {\n    \"test\": \"bin/bats test\"\n  },\n  \"keywords\": [\n    \"bats\",\n    \"bash\",\n    \"shell\",\n    \"test\",\n    \"unit\"\n  ]\n}\n"
+ },
+ "contents_skipped": []
+}

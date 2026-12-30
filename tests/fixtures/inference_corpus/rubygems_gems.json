@@ -1,0 +1,156 @@
+{
+ "full_name": "rubygems/gems",
+ "set": "held-out-2",
+ "fetched": "2026-12-29",
+ "default_branch": "master",
+ "language": "Ruby",
+ "languages": {
+  "Ruby": 704107,
+  "Shell": 74
+ },
+ "topics": [
+  "ruby",
+  "rubygems"
+ ],
+ "tags": [
+  "v3.0.1",
+  "v3.0.0",
+  "v2.0.1",
+  "v2.0.0",
+  "v1.3.1",
+  "v1.3.0",
+  "v1.2.0",
+  "v1.1.1",
+  "v1.1.0",
+  "v1.0.0",
+  "v0.8.3",
+  "v0.8.2",
+  "v0.8.1",
+  "v0.8.0",
+  "v0.7.1",
+  "v0.7.0",
+  "v0.6.0",
+  "v0.5.1",
+  "v0.5.0",
+  "v0.4.0",
+  "v0.3.0",
+  "v0.2.0",
+  "v0.1.0",
+  "v0.0.8",
+  "v0.0.7",
+  "v0.0.6",
+  "v0.0.5",
+  "v0.0.4",
+  "v0.0.3",
+  "v0.0.2"
+ ],
+ "readme_bytes": 32585,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 212,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "bin",
+  "lib",
+  "sig",
+  "spec"
+ ],
+ "tree_paths": [
+  ".github",
+  ".github/dependabot.yml",
+  ".github/release.yml",
+  ".github/workflows",
+  ".github/workflows/docs.yml",
+  ".github/workflows/lint.yml",
+  ".github/workflows/mutant.yml",
+  ".github/workflows/push_gem.yml",
+  ".github/workflows/steep.yml",
+  ".github/workflows/test.yml",
+  ".gitignore",
+  ".mutant.yml",
+  ".rspec",
+  ".rubocop.yml",
+  ".yardopts",
+  "CHANGELOG.md",
+  "CONTRIBUTING.md",
+  "Gemfile",
+  "LICENSE.md",
+  "README.md",
+  "Rakefile",
+  "SECURITY.md",
+  "Steepfile",
+  "UPGRADING.md",
+  "bin",
+  "gems.gemspec",
+  "lib",
+  "sig",
+  "spec"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Ruby is 100.0% of the code; no static guarantee against data races"
+  },
+  "type-safety": {
+   "verdict": "unclear",
+   "why": "Ruby with Steep in strict mode and signatures in sig/; checked by a tool, not by the language"
+  },
+  "test-driven": {
+   "verdict": "supported",
+   "why": "CONTRIBUTING.md: add specs that fail for the unimplemented feature, then implement it"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": ".gitignore excludes Gemfile.lock"
+  },
+  "semantic-versioning": {
+   "verdict": "supported",
+   "why": "CHANGELOG.md states that the project follows Semantic Versioning"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "wrong",
+   "why": "No security check found in the pipeline files"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "A client for the RubyGems.org API; the repo has no contract file for it"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "RSpec unit specs, not Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "test.yml runs the specs on push and pull_request"
+  }
+ },
+ "contents_fetched": "2026-12-29",
+ "contents": {
+  ".github/workflows/docs.yml": "name: docs\n# A tag is checked by push_gem.yml, which calls this workflow before it pushes the gem\non:\n  push:\n    branches: [\"**\"]\n  pull_request:\n  workflow_call:\npermissions:\n  contents: read\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      with:\n        persist-credentials: false\n    - uses: ruby/setup-ruby@c04864c8440636611d91260c6d4f607989d5d39e # v1.351.0\n      with:\n        ruby-version: \"3.4\"\n        bundler-cache: true\n    - run: bundle exec rake yardstick\n",
+  ".github/workflows/lint.yml": "name: linter\n# A tag is checked by push_gem.yml, which calls this workflow before it pushes the gem\non:\n  push:\n    branches: [\"**\"]\n  pull_request:\n  workflow_call:\npermissions:\n  contents: read\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      with:\n        persist-credentials: false\n    - uses: ruby/setup-ruby@c04864c8440636611d91260c6d4f607989d5d39e # v1.351.0\n      with:\n        ruby-version: \"3.4\"\n        bundler-cache: true\n    - run: bundle exec rake lint\n",
+  ".github/workflows/mutant.yml": "name: mutation tests\n# A tag is checked by push_gem.yml, which calls this workflow before it pushes the gem\non:\n  push:\n    branches: [\"**\"]\n  pull_request:\n  workflow_call:\npermissions:\n  contents: read\njobs:\n  # On a pull request, only mutate the subjects whose source changed since the base branch, because changes that only\n  # touch specs are covered by the full run on push\n  changed:\n    if: github.event_name == 'pull_request'\n    runs-on: ubuntu-latest\n    steps:\n    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      with:\n        fetch-depth: 0\n        persist-credentials: false\n    - uses: ruby/setup-ruby@c04864c8440636611d91260c6d4f607989d5d39e # v1.351.0\n      with:\n        ruby-version: \"3.4\"\n        bundler-cache: true\n    - env:\n        BASE_REF: ${{ github.base_ref }}\n      run: bundle exec mutant run --jobs \"$(nproc)\" --since \"origin/$BASE_REF\"\n  # Everywhere else, including the tag check called from push_gem.yml, mutate every subject, split across shards by\n  # taking every Nth subject so each shard gets a similar mix\n  full:\n    if: github.event_name != 'pull_request'\n    runs-on: ubuntu-latest\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [0, 1, 2, 3]\n    name: full (shard ${{ matrix.shard }} of 4)\n    steps:\n    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      with:\n        persist-credentials: false\n    - uses: ruby/setup-ruby@c04864c8440636611d91260c6d4f607989d5d39e # v1.351.0\n      with:\n        ruby-version: \"3.4\"\n        bundler-cache: true\n    - env:\n        SHARD: ${{ matrix.shard }}\n        SHARDS: 4\n      run: |\n        mapfile -t subjects < <(bundle exec mutant environment subject list |\n          grep '^Gems' | awk -v n=\"$SHARDS\" -v i=\"$SHARD\" 'NR % n == i')\n        if [ \"${#subjects[@]}\" = 0 ]; then\n          echo \"::error::Found no subjects for shard $SHARD\"\n          exit 1\n        fi\n        echo \"Shard $SHARD of $SHARDS: ${#subjects[@]} subjects\"\n        bundle exec mutant run --jobs \"$(nproc)\" -- \"${subjects[@]}\"\n",
+  ".github/workflows/push_gem.yml": "name: Push Gem\n\n# Pushing a version tag, which `rake release` does, checks the tag with CI and then pushes the gem to RubyGems.org\n# with trusted publishing\non:\n  push:\n    tags:\n      - \"v*\"\n\npermissions:\n  contents: read\n\njobs:\n  docs:\n    uses: ./.github/workflows/docs.yml\n  lint:\n    uses: ./.github/workflows/lint.yml\n  mutant:\n    uses: ./.github/workflows/mutant.yml\n  steep:\n    uses: ./.github/workflows/steep.yml\n  test:\n    uses: ./.github/workflows/test.yml\n\n  push:\n    needs: [docs, lint, mutant, steep, test]\n    if: github.repository == 'rubygems/gems'\n    runs-on: ubuntu-latest\n\n    permissions:\n      contents: read\n      id-token: write\n\n    steps:\n      # Set up\n      - name: Harden Runner\n        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1\n        with:\n          egress-policy: audit\n\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Set up Ruby\n        uses: ruby/setup-ruby@c04864c8440636611d91260c6d4f607989d5d39e # v1.351.0\n        with:\n          bundler-cache: true\n          ruby-version: ruby\n\n      # The release task tags the version it builds when that tag is missing, so a tag that names another version\n      # would push a gem and a tag nobody asked for\n      - name: Check that the tag names the version\n        run: ruby -r ./lib/gems/library_version -e 'abort \"#{ARGV[0]} is not v#{Gems::VERSION}\" unless ARGV[0] == \"v#{Gems::VERSION}\"' \"$GITHUB_REF_NAME\"\n\n      # Release\n      - uses: rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e # v1.5.0\n",
+  ".github/workflows/steep.yml": "name: type checker\n# A tag is checked by push_gem.yml, which calls this workflow before it pushes the gem\non:\n  push:\n    branches: [\"**\"]\n  pull_request:\n  workflow_call:\npermissions:\n  contents: read\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      with:\n        persist-credentials: false\n    - uses: ruby/setup-ruby@c04864c8440636611d91260c6d4f607989d5d39e # v1.351.0\n      with:\n        ruby-version: \"3.4\"\n        bundler-cache: true\n    - run: bundle exec rake rbs\n    - run: bundle exec rake steep\n",
+  ".github/workflows/test.yml": "name: tests\n# A tag is checked by push_gem.yml, which calls this workflow before it pushes the gem\non:\n  push:\n    branches: [\"**\"]\n  pull_request:\n  workflow_call:\npermissions:\n  contents: read\njobs:\n  build:\n    strategy:\n      fail-fast: false\n      matrix:\n        ruby: [\"3.4\", \"4.0\", \"4.1\", \"head\", \"jruby\"]\n    runs-on: ubuntu-latest\n    steps:\n    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      with:\n        persist-credentials: false\n    - id: ruby\n      uses: ruby/setup-ruby@c04864c8440636611d91260c6d4f607989d5d39e # v1.351.0\n      continue-on-error: ${{ endsWith(matrix.ruby, 'head') }}\n      with:\n        ruby-version: ${{ matrix.ruby }}\n        bundler-cache: true\n    - id: spec\n      run: bundle exec rake spec\n      continue-on-error: ${{ endsWith(matrix.ruby, 'head') }}\n    - name: Note an advisory failure\n      if: steps.ruby.outcome == 'failure' || steps.spec.outcome == 'failure'\n      run: echo \"::warning title=Advisory failure::A step failed, but this job is allowed to fail, so the build still passes\"\n",
+  "CHANGELOG.md": "The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),\nand this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).\n",
+  "CONTRIBUTING.md": "",
+  "README.md": ""
+ },
+ "contents_skipped": []
+}

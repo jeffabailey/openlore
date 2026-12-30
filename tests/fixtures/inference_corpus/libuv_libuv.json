@@ -1,0 +1,198 @@
+{
+ "full_name": "libuv/libuv",
+ "set": "held-out-2",
+ "fetched": "2026-12-29",
+ "default_branch": "v1.x",
+ "language": "C",
+ "languages": {
+  "C": 3491120,
+  "CMake": 37888,
+  "M4": 37044,
+  "Makefile": 23106,
+  "Shell": 3376,
+  "Python": 2623,
+  "Linker Script": 1592,
+  "Batchfile": 1312
+ },
+ "topics": [
+  "asynchronous",
+  "deep-io",
+  "io",
+  "networking",
+  "unicorns",
+  "unix",
+  "velociraptors",
+  "windows"
+ ],
+ "tags": [
+  "v1.53.0",
+  "v1.52.1",
+  "v1.52.0",
+  "v1.51.0",
+  "v1.50.0",
+  "v1.49.2",
+  "v1.49.1",
+  "v1.49.0",
+  "v1.48.0",
+  "v1.47.0",
+  "v1.46.0",
+  "v1.45.0",
+  "v1.44.2",
+  "v1.44.1",
+  "v1.44.0",
+  "v1.43.0",
+  "v1.42.1",
+  "v1.42.0",
+  "v1.41.1",
+  "v1.41.0",
+  "v1.40.0",
+  "v1.39.0",
+  "v1.38.1",
+  "v1.38.0",
+  "v1.37.0",
+  "v1.36.0",
+  "v1.35.0",
+  "v1.34.2",
+  "v1.34.1",
+  "v1.34.0"
+ ],
+ "readme_bytes": 9987,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 556,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".github",
+  "cmake-toolchains",
+  "docs",
+  "img",
+  "include",
+  "m4",
+  "src",
+  "test",
+  "tools"
+ ],
+ "tree_paths": [
+  ".clang-tidy",
+  ".gitattributes",
+  ".github",
+  ".github/ISSUE_TEMPLATE.md",
+  ".github/dependabot.yml",
+  ".github/workflows",
+  ".github/workflows/CI-docs.yml",
+  ".github/workflows/CI-freebsd.yml",
+  ".github/workflows/CI-freertos.yml",
+  ".github/workflows/CI-netbsd.yml",
+  ".github/workflows/CI-openbsd.yml",
+  ".github/workflows/CI-sample.yml",
+  ".github/workflows/CI-solaris.yml",
+  ".github/workflows/CI-unix.yml",
+  ".github/workflows/CI-win.yml",
+  ".github/workflows/sanitizer.yml",
+  ".gitignore",
+  ".mailmap",
+  ".readthedocs.yaml",
+  "AUTHORS",
+  "CMakeLists.txt",
+  "CONTRIBUTING.md",
+  "ChangeLog",
+  "LICENSE",
+  "LICENSE-docs",
+  "LICENSE-extra",
+  "LINKS.md",
+  "MAINTAINERS.md",
+  "Makefile.am",
+  "README.md",
+  "SECURITY.md",
+  "SUPPORTED_PLATFORMS.md",
+  "autogen.sh",
+  "cmake-toolchains",
+  "configure.ac",
+  "docs",
+  "docs/requirements.txt",
+  "docs/src/design.rst",
+  "docs/src/static/architecture.txt",
+  "docs/src/version.rst",
+  "img",
+  "include",
+  "libuv-static.pc.in",
+  "libuv.pc.in",
+  "m4",
+  "src",
+  "test",
+  "tools",
+  "tsansupp.txt",
+  "uv_win_longpath.manifest"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "C is 97.0% of the code; no static protection against memory errors"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "C is 97.0% of the code, with weak static checks"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "wrong",
+   "why": "No specification or proposal folder that comes before the code"
+  },
+  "dependency-pinning": {
+   "verdict": "wrong",
+   "why": "No lockfile; docs/requirements.txt fixes the documentation tools only"
+  },
+  "semantic-versioning": {
+   "verdict": "supported",
+   "why": "README.md: from version 1.0.0 libuv follows semantic versioning"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "unclear",
+   "why": "sanitizer.yml finds memory errors on push and pull_request, but it is mainly a correctness check"
+  },
+  "api-first": {
+   "verdict": "wrong",
+   "why": "No API contract that the code is built from"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "CI-unix.yml and CI-win.yml build and test on push and pull_request"
+  }
+ },
+ "contents_fetched": "2026-12-29",
+ "contents": {
+  ".github/workflows/CI-docs.yml": "name: CI-docs\n\non:\n  pull_request:\n    paths:\n      - 'docs/**'\n      - '!docs/code/**'\n      - '.github/workflows/CI-docs.yml'\n\npermissions: read-all\n\njobs:\n  docs-src:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0\n        with:\n          python-version: '3.14'\n          cache: 'pip' # caching pip dependencies\n      - run: pip install -r docs/requirements.txt\n      - name: html\n        run: |\n          make -C docs html\n      - name: linkcheck\n        run: |\n          make -C docs linkcheck\n",
+  ".github/workflows/CI-freebsd.yml": "name: CI-freebsd\n\non:\n  pull_request:\n    paths:\n      - '**'\n      - '!docs/**'\n      - '!src/win/**'\n      - '!.**'\n      - '.github/workflows/CI-freebsd.yml'\n  push:\n    branches:\n      - v[0-9].*\n      - master\n  workflow_dispatch:\n\npermissions: read-all\n\njobs:\n  build-freebsd:\n    runs-on: ubuntu-24.04\n    name: Build on FreeBSD ${{ matrix.release }}\n    strategy:\n      fail-fast: false\n      matrix:\n        # The two supported branches. Only the leading part is given, so\n        # the newest release of each is picked up without an edit here.\n        release: ['14', '15']\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Build\n        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1\n        with:\n          release: ${{ matrix.release }}\n          copyback: false\n          cache-after-prepare: true\n          prepare: pkg install -y autoconf automake libtool gmake\n          run: |\n            set -e -u -x\n            ./autogen.sh\n            mkdir build\n            cd build\n            ../configure\n            gmake -j2\n",
+  ".github/workflows/CI-freertos.yml": "name: CI-freertos\n\non:\n  pull_request:\n    paths:\n      - '**'\n      - '!docs/**'\n      - '!src/win/**'\n      - '!.**'\n      - '.github/workflows/CI-freertos.yml'\n  push:\n    branches:\n      - v[0-9].*\n      - master\n\npermissions: read-all\n\nenv:\n  # V11.3.1\n  FREERTOS_KERNEL_REF: 3a22924e0a9ddbbc8b0758881c33b3422a5cc20d\n  # V4.4.1\n  FREERTOS_PLUS_TCP_REF: c12361095aca68aeed858f45d14395fbffa92c0d\n\njobs:\n  qemu:\n    runs-on: ubuntu-24.04\n    name: qemu-cortex-m3${{ matrix.config.suffix }}\n    strategy:\n      fail-fast: false\n      matrix:\n        config:\n          - {suffix: '',           cflags: ''}\n          - {suffix: '-333hz',     cflags: '-DconfigTICK_RATE_HZ=333'}\n          - {suffix: '-static',    cflags: '-DconfigSUPPORT_STATIC_ALLOCATION=1'}\n          - {suffix: '-no-tls',    cflags: '-DconfigNUM_THREAD_LOCAL_STORAGE_POINTERS=0'}\n          - {suffix: '-udp',       cflags: '', plus_tcp: true}\n    env:\n      CFLAGS: ${{ matrix.config.cflags }}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          repository: FreeRTOS/FreeRTOS-Kernel\n          ref: ${{ env.FREERTOS_KERNEL_REF }}\n          path: freertos-kernel\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        if: matrix.config.plus_tcp\n        with:\n          repository: FreeRTOS/FreeRTOS-Plus-TCP\n          ref: ${{ env.FREERTOS_PLUS_TCP_REF }}\n          path: freertos-plus-tcp\n      - name: Install toolchain and qemu\n        run: |\n          sudo apt update\n          sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-system-arm -y\n      - name: Configure\n        run: |\n          cmake -S test/freertos -B build \\\n            -DFREERTOS_KERNEL_PATH=$PWD/freertos-kernel \\\n            ${{ matrix.config.plus_tcp && '-DFREERTOS_PLUS_TCP_PATH=$PWD/freertos-plus-tcp' || '' }} \\\n            -DCMAKE_TOOLCHAIN_FILE=$PWD/test/freertos/mps2/arm-none-eabi.cmake\n      - name: Build\n        run: |\n          cmake --build build\n      - name: Test\n        run: |\n          timeout 60 qemu-system-arm -M mps2-an385 -cpu cortex-m3 \\\n            -display none -monitor none -serial stdio \\\n            -semihosting-config enable=on,target=native \\\n            -kernel build/app.elf\n      - name: Check public API\n        if: matrix.config.suffix == '' || matrix.config.plus_tcp\n        run: |\n          cmake -B build-host -DBUILD_TESTING=OFF -DLIBUV_BUILD_SHARED=OFF\n          cmake --build build-host\n          sh test/freertos/check-api.sh arm-none-eabi-nm build/libuv/libuv.a build-host/libuv.a\n      - name: Check install\n        if: matrix.config.suffix == ''\n        run: |\n          cmake --install build/libuv --prefix install\n          test -f install/lib/libuv.a\n          test -f install/include/uv.h\n          test ! -e install/lib/pkgconfig\n\n  posix-asan:\n    runs-on: ubuntu-24.04\n    env:\n      CFLAGS: -fno-omit-frame-pointer -fsanitize=address\n      LDFLAGS: -fsanitize=address\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          repository: FreeRTOS/FreeRTOS-Kernel\n          ref: ${{ env.FREERTOS_KERNEL_REF }}\n          path: freertos-kernel\n      - name: Configure\n        run: |\n          cmake -S test/freertos -B build -DFREERTOS_KERNEL_PATH=$PWD/freertos-kernel\n      - name: Build\n        run: |\n          cmake --build build\n      - name: Test\n        run: |\n          timeout 60 build/app\n",
+  ".github/workflows/CI-netbsd.yml": "name: CI-netbsd\n\non:\n  pull_request:\n    paths:\n      - '**'\n      - '!docs/**'\n      - '!src/win/**'\n      - '!.**'\n      - '.github/workflows/CI-netbsd.yml'\n  push:\n    branches:\n      - v[0-9].*\n      - master\n  workflow_dispatch:\n\npermissions: read-all\n\njobs:\n  build-netbsd:\n    runs-on: ubuntu-24.04\n    name: Build on NetBSD\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Build\n        uses: vmactions/netbsd-vm@5957cf330aef2e6ddc63c604364c99ce2e02b91d # v1.5.3\n        with:\n          copyback: false\n          cache-after-prepare: true\n          prepare: |\n            # netbsd-vm v1.4.8 probes the package mirrors at VM start and\n            # points pkg_add at the live ones, so no PKG_PATH juggling is\n            # needed here.\n            pkg_add autoconf automake libtool gmake\n            for t in autoconf automake libtool gmake; do command -v \"$t\"; done\n          run: |\n            set -e -u -x\n            ./autogen.sh\n            mkdir build\n            cd build\n            ../configure\n            gmake -j2\n",
+  ".github/workflows/CI-openbsd.yml": "name: CI-openbsd\n\non:\n  pull_request:\n    paths:\n      - '**'\n      - '!docs/**'\n      - '!src/win/**'\n      - '!.**'\n      - '.github/workflows/CI-openbsd.yml'\n  push:\n    branches:\n      - v[0-9].*\n      - master\n  workflow_dispatch:\n\npermissions: read-all\n\njobs:\n  build-openbsd:\n    runs-on: ubuntu-24.04\n    name: Build on OpenBSD\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Build\n        uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1.4.9\n        with:\n          copyback: false\n          cache-after-prepare: true\n          # A bare \"pkg_add autoconf\" prints an \"Ambiguous: ...\" list and\n          # still exits 0 without installing anything, so pin the branches.\n          prepare: pkg_add -I autoconf%2.72 automake%1.18 libtool gmake\n          run: |\n            set -e -u -x\n            export AUTOCONF_VERSION=2.72\n            export AUTOMAKE_VERSION=1.18\n            ./autogen.sh\n            mkdir build\n            cd build\n            ../configure\n            gmake -j2\n",
+  ".github/workflows/CI-sample.yml": "name: ci-sample\n\non:\n  pull_request:\n    paths:\n      - '**'\n      - '!docs/**'\n      - '!.**'\n      - 'docs/code/**'\n      - '.github/workflows/CI-sample.yml'\n  push:\n    branches:\n      - v[0-9].*\n      - master\n\npermissions: read-all\n\njobs:\n  build:\n    strategy:\n      fail-fast: false\n      matrix:\n        os: [macos-latest, ubuntu-latest, windows-latest]\n    runs-on: ${{matrix.os}}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: setup\n        run: cmake -E make_directory ${{runner.workspace}}/libuv/docs/code/build\n      - name: configure\n        # you may like use Ninja on unix-like OS, but for windows, the only easy way is to use Visual Studio if you want Ninja\n        run: cmake ..\n        working-directory: ${{runner.workspace}}/libuv/docs/code/build\n      - name: build\n        run: cmake --build .\n        working-directory: ${{runner.workspace}}/libuv/docs/code/build\n",
+  ".github/workflows/CI-solaris.yml": "name: CI-solaris\n\non:\n  pull_request:\n    paths:\n      - '**'\n      - '!docs/**'\n      - '!src/win/**'\n      - '!.**'\n      - '.github/workflows/CI-solaris.yml'\n  push:\n    branches:\n      - v[0-9].*\n      - master\n  workflow_dispatch:\n\npermissions: read-all\n\njobs:\n  build-solaris:\n    runs-on: ubuntu-24.04\n    name: Build and test on Solaris\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Build and test\n        uses: vmactions/solaris-vm@1c166978f5a2c1f87f1c9d4d8dd85ae3d1eff6f7 # v1.4.2\n        with:\n          release: '11.4-gcc'\n          usesh: true\n          copyback: false\n          prepare: uname -a\n          run: |\n            set -e -u -x\n            export LANG=C\n            export LC_ALL=C\n\n            ./autogen.sh\n            mkdir build\n            cd build\n            ../configure\n            gmake -j2\n            useradd -m -s /usr/bin/sh libuvci\n            # Keep source and destination ownership consistent for fs_copyfile.\n            ci_group=$(id -gn libuvci)\n            chown -R \"libuvci:$ci_group\" \"$GITHUB_WORKSPACE\"\n            su - libuvci -c \"cd '$GITHUB_WORKSPACE/build' && gmake check\"\n",
+  ".github/workflows/CI-unix.yml": "name: CI-unix\n\non:\n  pull_request:\n    paths:\n      - '**'\n      - '!docs/**'\n      - '!src/win/**'\n      - '!.**'\n      - '.github/workflows/CI-unix.yml'\n  push:\n    branches:\n      - v[0-9].*\n      - master\n\npermissions: read-all\n\njobs:\n  build-linux:\n    runs-on: ubuntu-latest\n    name: build-linux${{ matrix.suffix }}\n    strategy:\n      fail-fast: false\n      matrix:\n        include:\n          - {suffix: '',    cc: gcc}\n          - {suffix: '-32', cc: gcc -m32, packages: gcc-multilib}\n    env:\n      CC: ${{ matrix.cc }}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Install ${{ matrix.packages }}\n        if: matrix.packages\n        run: |\n          sudo apt update\n          sudo apt install ${{ matrix.packages }} -y\n      - name: configure\n        run: |\n          ./autogen.sh\n          mkdir build\n          (cd build && ../configure)\n      - name: distcheck\n        run: |\n          make -C build distcheck\n\n  build-android:\n    runs-on: ubuntu-latest\n    env:\n      ANDROID_AVD_HOME: /root/.android/avd\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Envinfo\n        run: npx envinfo\n      - name: Enable KVM\n        run: |\n          echo 'KERNEL==\"kvm\", GROUP=\"kvm\", MODE=\"0666\", OPTIONS+=\"static_node=kvm\"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules\n          sudo udevadm control --reload-rules\n          sudo udevadm trigger --name-match=kvm\n      - name: Build and Test\n        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2\n        with:\n          api-level: 30\n          arch: x86_64\n          target: google_apis\n          ram-size: 2048M\n          emulator-options: -no-audio -no-window -gpu off -no-boot-anim -netdelay none -netspeed full -writable-system -no-snapshot-save -no-snapshot-load -no-snapshot\n          disable-animations: true\n          script: |\n            echo \"::group::Configure\"\n            cmake -B build -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK/build/cmake/android.toolchain.cmake -DCMAKE_BUILD_TYPE=Release -DANDROID_ABI=\"x86_64\" -DANDROID_PLATFORM=android-30\n            echo \"::endgroup::\"\n\n            echo \"::group::Build\"\n            cmake --build build\n\n            ## Correct some ld bugs that cause problems with libuv tests\n            wget \"https://github.com/termux/termux-elf-cleaner/releases/download/v2.2.1/termux-elf-cleaner\" -P build\n            chmod a+x build/termux-elf-cleaner\n            build/termux-elf-cleaner --api-level 30 ./build/uv_run_tests\n            build/termux-elf-cleaner --api-level 30 ./build/uv_run_tests_a\n\n            adb shell \"su 0 setenforce 0\" # to allow some syscalls like link, chmod, etc.\n\n            ## Push the build and test fixtures to the device\n            adb push build /data/local/tmp\n            adb shell mkdir /data/local/tmp/build/test\n            adb push test/fixtures /data/local/tmp/build/test\n            echo \"::endgroup::\"\n\n            ## Run the tests\n            file build/uv_run_tests_a\n            adb shell \"cd /data/local/tmp/build && env UV_TEST_TIMEOUT_MULTIPLIER=5 ./uv_run_tests_a\"\n\n  build-macos:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      fail-fast: false\n      matrix:\n        os: [macos-15, macos-15-intel]\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Envinfo\n        run: npx envinfo\n      - name: Disable Firewall\n        run: |\n          /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate\n          sudo defaults write /Library/Preferences/com.apple.alf globalstate -int 0\n          /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate\n      - name: Setup\n        run: |\n          brew install ninja automake libtool\n      - name: Configure\n        run: |\n          cmake -B build -DBUILD_TESTING=ON -G Ninja\n      - name: Build\n        run: |\n          cmake --build build\n          ls -lh\n      - name: platform_output\n        run: |\n          ./build/uv_run_tests platform_output\n      - name: platform_output_a\n        run: |\n          ./build/uv_run_tests_a platform_output\n      - name: Test\n        if: ${{ matrix.os == 'macos-15' || matrix.os == 'macos-15-intel' }}\n        run: |\n          cd build && sudo UV_RUN_AS_ROOT=1 ctest -V\n      - name: Test\n        if: ${{ matrix.os != 'macos-15' && matrix.os != 'macos-15-intel' }}\n        run: |\n          cd build && ctest -V\n      - name: Autotools configure\n        if: always()\n        run: |\n          ./autogen.sh\n          mkdir build-auto\n          (cd build-auto && ../configure)\n          make -C build-auto -j4\n\n  build-ios:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      fail-fast: false\n      matrix:\n        os: [macos-15]\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Configure\n        run: |\n          cmake -B build-ios -GXcode -DCMAKE_SYSTEM_NAME:STRING=iOS -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED:BOOL=NO -DCMAKE_CONFIGURATION_TYPES:STRING=Release\n      - name: Build\n        run: |\n          cmake --build build-ios\n          ls -lh build-ios\n\n  build-cross-qemu:\n    runs-on: ubuntu-24.04\n    name: build-cross-qemu-${{ matrix.config.target }}\n\n    strategy:\n      fail-fast: false\n      matrix:\n        config:\n          - {target: arm,                 toolchain: gcc-arm-linux-gnueabi,       cc: arm-linux-gnueabi-gcc,      qemu: qemu-arm      }\n          - {target: armhf,               toolchain: gcc-arm-linux-gnueabihf,     cc: arm-linux-gnueabihf-gcc,    qemu: qemu-arm      }\n          - {target: aarch64,             toolchain: gcc-aarch64-linux-gnu,       cc: aarch64-linux-gnu-gcc,      qemu: qemu-aarch64  }\n          - {target: riscv64,             toolchain: gcc-riscv64-linux-gnu,       cc: riscv64-linux-gnu-gcc,      qemu: qemu-riscv64  }\n          - {target: ppc,                 toolchain: gcc-powerpc-linux-gnu,       cc: powerpc-linux-gnu-gcc,      qemu: qemu-ppc      }\n          - {target: ppc64,               toolchain: gcc-powerpc64-linux-gnu,     cc: powerpc64-linux-gnu-gcc,    qemu: qemu-ppc64    }\n          - {target: ppc64le,             toolchain: gcc-powerpc64le-linux-gnu,   cc: powerpc64le-linux-gnu-gcc,  qemu: qemu-ppc64le  }\n          - {target: s390x,               toolchain: gcc-s390x-linux-gnu,         cc: s390x-linux-gnu-gcc,        qemu: qemu-s390x    }\n          - {target: mips,                toolchain: gcc-mips-linux-gnu,          cc: mips-linux-gnu-gcc,         qemu: qemu-mips     }\n          - {target: mips64,              toolchain: gcc-mips64-linux-gnuabi64,   cc: mips64-linux-gnuabi64-gcc,  qemu: qemu-mips64   }\n          - {target: mipsel,              toolchain: gcc-mipsel-linux-gnu,        cc: mipsel-linux-gnu-gcc,       qemu: qemu-mipsel   }\n          - {target: mips64el,            toolchain: gcc-mips64el-linux-gnuabi64, cc: mips64el-linux-gnuabi64-gcc,qemu: qemu-mips64el }\n          - {target: arm (u64 slots),     toolchain: gcc-arm-linux-gnueabi,       cc: arm-linux-gnueabi-gcc,      qemu: qemu-arm      }\n          - {target: aarch64 (u64 slots), toolchain: gcc-aarch64-linux-gnu,       cc: aarch64-linux-gnu-gcc,      qemu: qemu-aarch64  }\n          - {target: ppc (u64 slots),     toolchain: gcc-powerpc-linux-gnu,       cc: powerpc-linux-gnu-gcc,      qemu: qemu-ppc      }\n          - {target: ppc64 (u64 slots),   toolchain: gcc-powerpc64-linux-gnu,     cc: powerpc64-linux-gnu-gcc,    qemu: qemu-ppc64    }\n\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Install qemu and ${{ matrix.config.toolchain }}\n        run: |\n          sudo apt update\n          sudo apt install qemu-user qemu-user-binfmt ${{ matrix.config.toolchain }} -y\n      - name: Configure with ${{ matrix.config.cc }}\n        run: |\n          cmake -B build -DBUILD_TESTING=ON -DQEMU=ON -DCMAKE_C_COMPILER=${{ matrix.config.cc }}\n      - name: Build\n        run: |\n          cmake --build build\n          ls -lh build\n      - name: Test\n        run: |\n          ${{ matrix.config.qemu }} build/uv_run_tests_a\n",
+  ".github/workflows/CI-win.yml": "name: CI-win\n\non:\n  pull_request:\n    paths:\n      - '**'\n      - '!docs/**'\n      - '!src/unix/**'\n      - '!.**'\n      - '.github/workflows/CI-win.yml'\n  push:\n    branches:\n      - v[0-9].*\n      - master\n\npermissions: read-all\n\njobs:\n  build-windows:\n    runs-on: windows-${{ matrix.config.server }}\n    name: build-${{ join(matrix.config.*, '-') }}\n    strategy:\n      fail-fast: false\n      matrix:\n        config:\n          - {toolchain: Visual Studio 17 2022, arch: Win32, server: 2022}\n          - {toolchain: Visual Studio 17 2022, arch: x64, server: 2022}\n          - {toolchain: Visual Studio 17 2022, arch: x64, server: 2022, config: ASAN}\n          - {toolchain: Visual Studio 17 2022, arch: x64, server: 2022, config: UBSAN}\n          - {toolchain: Visual Studio 17 2022, arch: arm64, server: 2022}\n          - {toolchain: Visual Studio 18 2026, arch: x64, server: 2025}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Build\n        run:\n          cmake -S . -B build -DBUILD_TESTING=ON\n            -G \"${{ matrix.config.toolchain }}\" -A ${{ matrix.config.arch }}\n            ${{ matrix.config.config == 'ASAN' && '-DASAN=on -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded' || '' }}\n\n          cmake --build build --config RelWithDebInfo\n\n          ${{ matrix.config.config == 'ASAN' && 'Copy-Item -Path \"build\\\\*.exe\" -Destination \"build\\\\RelWithDebInfo\\\\\"' || '' }}\n\n          ${{ matrix.config.config == 'ASAN' && 'Copy-Item -Path \"build\\\\*.dll\" -Destination \"build\\\\RelWithDebInfo\\\\\"' || '' }}\n\n          ls -l build\n          \n          ls -l build\\\\RelWithDebInfo\n      - name: Enable NTFS last access updates\n        if: ${{ matrix.config.arch != 'arm64' }}\n        run: fsutil behavior set disablelastaccess 0\n      - name: Label the work drive\n        if: ${{ matrix.config.arch != 'arm64' }}\n        # fs_event_watch_smb_loopback skips unless the volume label is longer\n        # than 3 characters; don't leave that to the runner image.\n        run: Set-Volume -DriveLetter (Get-Location).Drive.Name -NewFileSystemLabel libuv-ci\n      - name: platform_output_a\n        if: ${{ matrix.config.arch != 'arm64' }}\n        shell: cmd\n        run:\n          build\\\\RelWithDebInfo\\\\uv_run_tests_a.exe platform_output\n      - name: platform_output\n        if: ${{ matrix.config.arch != 'arm64' }}\n        shell: cmd\n        run:\n          build\\\\RelWithDebInfo\\\\uv_run_tests.exe platform_output\n      - name: Test\n        # only valid with libuv-master with the fix for\n        # https://github.com/libuv/leps/blob/master/005-windows-handles-not-fd.md\n        if: ${{ matrix.config.config != 'ASAN' && matrix.config.arch != 'arm64' }}\n        shell: cmd\n        run:\n          cd build\n\n          ctest -C RelWithDebInfo -V\n      - name: Test only static\n        if: ${{ matrix.config.config == 'ASAN' && matrix.config.arch != 'arm64' }}\n        shell: cmd\n        run:\n          build\\\\RelWithDebInfo\\\\uv_run_tests_a.exe\n      - name: Test AppContainer\n        if: ${{ matrix.config.arch != 'arm64' }}\n        shell: cmd\n        run:\n          build\\\\RelWithDebInfo\\\\uv_run_appcontainer.exe build\\\\RelWithDebInfo\\\\${{ matrix.config.config == 'ASAN' && 'uv_run_tests_a.exe' || 'uv_run_tests.exe' }}\n\n  build-mingw:\n    # Note: Using ubuntu-26.04 early (before it becomes ubuntu-latest)\n    # for access to a newer mingw for #5181.\n    # Can change back to ubuntu-latest once it means 26.04 or later.\n    runs-on: ubuntu-26.04\n    name: build-mingw-${{ matrix.config.arch }}\n    strategy:\n      fail-fast: false\n      matrix:\n        config:\n          - {arch: i686,   server: 2022, libgcc: dw2 }\n          - {arch: x86_64, server: 2022, libgcc: seh }\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Install mingw32 environment\n        run: |\n          sudo apt update\n          sudo apt install mingw-w64 ninja-build -y\n      - name: Build\n        run: |\n          cmake -B build -G Ninja -DHOST_ARCH=${{ matrix.config.arch }} -DBUILD_TESTING=ON -DCMAKE_TOOLCHAIN_FILE=cmake-toolchains/cross-mingw32.cmake\n          cmake --build build\n          cmake --install build --prefix \"`pwd`/build/usr\"\n          mkdir -p build/usr/test build/usr/bin\n          cp -av test/fixtures build/usr/test\n          cp -av build/uv_run_tests_a.exe build/uv_run_tests.exe build/uv_run_appcontainer.exe \\\n             build/uv_run_tests_a_no_ext build/uv_run_tests_no_ext \\\n             `${{ matrix.config.arch }}-w64-mingw32-gcc -print-file-name=libgcc_s_${{ matrix.config.libgcc }}-1.dll` \\\n             `${{ matrix.config.arch }}-w64-mingw32-gcc -print-file-name=libwinpthread-1.dll` \\\n             `${{ matrix.config.arch }}-w64-mingw32-gcc -print-file-name=libatomic-1.dll` \\\n             build/usr/bin\n      - name: Upload build artifacts\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: mingw-${{ matrix.config.arch }}\n          path: build/usr/**/*\n          retention-days: 2\n\n  test-mingw:\n    runs-on: windows-${{ matrix.config.server }}\n    name: test-mingw-${{ matrix.config.arch }}\n    needs: build-mingw\n    strategy:\n      fail-fast: false\n      matrix:\n        config:\n          - {arch: i686,   server: 2022}\n          - {arch: x86_64, server: 2022}\n    steps:\n      - name: Download build artifacts\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8\n        with:\n          name: mingw-${{ matrix.config.arch }}\n      - name: Enable NTFS last access updates\n        run: fsutil behavior set disablelastaccess 0\n      - name: Label the work drive\n        # fs_event_watch_smb_loopback skips unless the volume label is longer\n        # than 3 characters; don't leave that to the runner image.\n        run: Set-Volume -DriveLetter (Get-Location).Drive.Name -NewFileSystemLabel libuv-ci\n      - name: Test\n        shell: cmd\n        run: |\n          bin\\uv_run_tests_a.exe\n      - name: Test\n        shell: cmd\n        run: |\n          bin\\uv_run_tests.exe\n      - name: Test AppContainer\n        shell: cmd\n        run: |\n          bin\\uv_run_appcontainer.exe bin\\uv_run_tests.exe\n",
+  ".github/workflows/sanitizer.yml": "name: Sanitizer checks\n\non:\n  pull_request:\n    paths:\n      - '**'\n      - '!docs/**'\n      - '!.**'\n      - '.github/workflows/sanitizer.yml'\n  push:\n    branches:\n      - v[0-9].*\n      - master\n\npermissions: read-all\n\njobs:\n  sanitizers-linux:\n    runs-on: ubuntu-22.04\n    strategy:\n      matrix:\n        config:\n          - name: ASAN\n            flags: -DASAN=ON -DCMAKE_BUILD_TYPE=Debug\n          - name: MSAN\n            flags: -DMSAN=ON -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=clang\n          - name: TSAN\n            flags: -DTSAN=ON -DCMAKE_BUILD_TYPE=Release\n          - name: UBSAN\n            flags: -DUBSAN=ON -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=clang\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Setup\n        run: |\n          sudo apt-get install ninja-build\n      - name: Envinfo\n        run: npx envinfo\n\n      # [AM]SAN fail on newer kernels due to a bigger PIE slide\n      - name: Disable ASLR\n        run: |\n          sudo sysctl -w kernel.randomize_va_space=0\n\n      - name: Build ${{ matrix.config.name }}\n        run: |\n          cmake -B build -G Ninja -DBUILD_TESTING=ON ${{ matrix.config.flags }}\n          cmake --build build\n\n      - name: Test ${{ matrix.config.name }}\n        run: |\n          # Note: path must be absolute because some tests chdir.\n          # TSan exits with an error when it can't find the file.\n          if [ \"${{ matrix.config.name }}\" = \"TSAN\" ]; then\n            env TSAN_OPTIONS=\"suppressions=$PWD/tsansupp.txt\" ./build/uv_run_tests_a\n          else\n            ./build/uv_run_tests_a\n          fi\n\n  sanitizers-macos:\n    runs-on: macos-15\n    strategy:\n      matrix:\n        config:\n          - name: ASAN\n            flags: -DASAN=ON -DCMAKE_BUILD_TYPE=Debug\n          - name: TSAN\n            flags: -DTSAN=ON -DCMAKE_BUILD_TYPE=Release\n          - name: UBSAN\n            flags: -DUBSAN=ON -DCMAKE_BUILD_TYPE=Debug\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n\n      - name: Envinfo\n        run: npx envinfo\n\n      - name: Build ${{ matrix.config.name }}\n        run: |\n          cmake -B build -DBUILD_TESTING=ON ${{ matrix.config.flags }}\n          cmake --build build\n      - name: Test ${{ matrix.config.name }}\n        run: ./build/uv_run_tests_a\n\n  sanitizers-windows:\n    runs-on: windows-2022\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Setup\n        run: |\n          choco install ninja\n\n      # Note: clang shipped with VS2022 has an issue where the UBSAN runtime doesn't link.\n      - name: Install LLVM and Clang\n        uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0 # v2\n        with:\n          version: \"17\"\n\n      - name: Envinfo\n        run: npx envinfo\n\n      - name: UBSAN Build\n        run: |\n          cmake -B build-ubsan -G Ninja -DBUILD_TESTING=ON -DUBSAN=ON -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=clang\n          cmake --build build-ubsan\n      - name: UBSAN Test\n        run: |\n          ./build-ubsan/uv_run_tests_a\n",
+  "CONTRIBUTING.md": "",
+  "README.md": "\n## Versioning\n\nStarting with version 1.0.0 libuv follows the [semantic versioning](https://semver.org/)\nscheme. The API change and backwards compatibility rules are those indicated by\nSemVer. libuv will keep a stable ABI across major releases.\n"
+ },
+ "contents_skipped": [
+  "ChangeLog"
+ ]
+}

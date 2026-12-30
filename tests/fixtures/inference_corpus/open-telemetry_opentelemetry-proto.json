@@ -1,0 +1,171 @@
+{
+ "full_name": "open-telemetry/opentelemetry-proto",
+ "set": "held-out-2",
+ "fetched": "2026-12-29",
+ "default_branch": "main",
+ "language": "Makefile",
+ "languages": {
+  "Makefile": 12573,
+  "Python": 4634,
+  "Dockerfile": 541
+ },
+ "topics": [
+  "opentelemetry"
+ ],
+ "tags": [
+  "v1.12.0",
+  "v1.11.1",
+  "v1.11.0",
+  "v1.10.0",
+  "v1.9.0",
+  "v1.8.0",
+  "v1.7.0",
+  "v1.6.0",
+  "v1.5.0",
+  "v1.4.0",
+  "v1.3.2",
+  "v1.3.1",
+  "v1.3.0",
+  "v1.2.0",
+  "v1.1.0",
+  "v1.0.0",
+  "v0.20.0",
+  "v0.19.0",
+  "v0.18.0",
+  "v0.17.0",
+  "v0.16.0",
+  "v0.15.0",
+  "v0.14.0",
+  "v0.13.0",
+  "v0.12.0",
+  "v0.11.0",
+  "v0.10.0",
+  "v0.9.0",
+  "v0.8.0",
+  "v0.7.0"
+ ],
+ "readme_bytes": 11083,
+ "community": {
+  "security_url": null,
+  "contributing_url": true
+ },
+ "tree_truncated": false,
+ "tree_total": 94,
+ "tree_dropped": {},
+ "tree_dirs": [
+  ".agents",
+  ".github",
+  ".vscode",
+  "docs",
+  "examples",
+  "opentelemetry"
+ ],
+ "tree_paths": [
+  ".agents",
+  ".gitattributes",
+  ".github",
+  ".github/CODEOWNERS",
+  ".github/copilot-instructions.md",
+  ".github/renovate.json5",
+  ".github/workflows",
+  ".github/workflows/build-check.yaml",
+  ".github/workflows/codeql.yml",
+  ".github/workflows/fossa.yml",
+  ".github/workflows/ossf-scorecard.yml",
+  ".github/workflows/stale-pr",
+  ".github/workflows/zizmor.yml",
+  ".gitignore",
+  ".lychee.toml",
+  ".markdownlint.yaml",
+  ".vscode",
+  "CHANGELOG.md",
+  "CONTRIBUTING.md",
+  "LICENSE",
+  "Makefile",
+  "README.md",
+  "RELEASING.md",
+  "VERSION",
+  "buf.yaml",
+  "dependencies.Dockerfile",
+  "docs",
+  "docs/design-goals.md",
+  "examples",
+  "opentelemetry",
+  "opentelemetry/proto/collector/logs/v1/logs_service.proto",
+  "opentelemetry/proto/collector/metrics/v1/metrics_service.proto",
+  "opentelemetry/proto/collector/profiles/v1development/profiles_service.proto",
+  "opentelemetry/proto/collector/trace/v1/trace_service.proto",
+  "opentelemetry/proto/common/v1/common.proto",
+  "opentelemetry/proto/logs/v1/logs.proto",
+  "opentelemetry/proto/metrics/v1/metrics.proto",
+  "opentelemetry/proto/processcontext/v1development/process_context.proto",
+  "opentelemetry/proto/profiles/v1development/profiles.proto",
+  "opentelemetry/proto/resource/v1/resource.proto",
+  "opentelemetry/proto/trace/v1/trace.proto",
+  "package-lock.json",
+  "package.json"
+ ],
+ "labels": {
+  "memory-safety": {
+   "verdict": "wrong",
+   "why": "Only .proto definitions and scripts"
+  },
+  "type-safety": {
+   "verdict": "wrong",
+   "why": "Only .proto definitions and scripts; the .proto files are schemas"
+  },
+  "test-driven": {
+   "verdict": "wrong",
+   "why": "No public statement or history that tests come before the code"
+  },
+  "documentation-first": {
+   "verdict": "unclear",
+   "why": "Design documents (OTEPs) come first, but live in open-telemetry/opentelemetry-specification"
+  },
+  "dependency-pinning": {
+   "verdict": "supported",
+   "why": "package-lock.json at the root and dependencies.Dockerfile fix the tools"
+  },
+  "semantic-versioning": {
+   "verdict": "unclear",
+   "why": "README.md lists what will not change from 1.0.0, but does not give a rule for major, minor and patch"
+  },
+  "reproducible-builds": {
+   "verdict": "wrong",
+   "why": "No claim or check of bit-for-bit identical output"
+  },
+  "infrastructure-as-code": {
+   "verdict": "wrong",
+   "why": "No definitions that provision infrastructure"
+  },
+  "devsecops": {
+   "verdict": "supported",
+   "why": "codeql.yml and zizmor.yml run on push and pull_request"
+  },
+  "api-first": {
+   "verdict": "supported",
+   "why": "opentelemetry/proto/** is the contract from which clients and servers are generated"
+  },
+  "behavior-driven-development": {
+   "verdict": "wrong",
+   "why": "No executable Given-When-Then examples"
+  },
+  "continuous-integration": {
+   "verdict": "supported",
+   "why": "build-check.yaml generates code for each language on push and pull_request"
+  }
+ },
+ "contents_fetched": "2026-12-29",
+ "contents": {
+  ".github/workflows/build-check.yaml": "name: Build Check\n\non:\n  push:\n    branches: [ main ]\n  pull_request:\n    branches: [ main ]\n\npermissions:\n  contents: read\n\njobs:\n  docker-pull:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Checkout Repo\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Run docker pull\n        run: make docker-pull\n\n  gen-cpp:\n    needs: docker-pull\n    runs-on: ubuntu-latest\n    steps:\n      - name: Checkout Repo\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Generate C++\n        run: make gen-cpp\n\n  gen-csharp:\n    needs: docker-pull\n    runs-on: ubuntu-latest\n    steps:\n      - name: Checkout Repo\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Generate C#\n        run: make gen-csharp\n\n  gen-go:\n    needs: docker-pull\n    runs-on: ubuntu-latest\n    steps:\n      - name: Checkout Repo\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Generate GoLang\n        run: make gen-go\n\n  gen-java:\n    needs: docker-pull\n    runs-on: ubuntu-latest\n    steps:\n      - name: Checkout Repo\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Generate Java\n        run: make gen-java\n\n  gen-objc:\n    needs: docker-pull\n    runs-on: ubuntu-latest\n    steps:\n      - name: Checkout Repo\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Generate ObjC\n        run: make gen-objc\n\n  gen-openapi:\n    needs: docker-pull\n    runs-on: ubuntu-latest\n    steps:\n      - name: Checkout Repo\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Generate OpenAPI\n        run: make gen-openapi\n\n  gen-php:\n    needs: docker-pull\n    runs-on: ubuntu-latest\n    steps:\n      - name: Checkout Repo\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Generate PhP\n        run: make gen-php\n\n  gen-python:\n    needs: docker-pull\n    runs-on: ubuntu-latest\n    steps:\n      - name: Checkout Repo\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Generate Python\n        run: make gen-python\n\n  gen-ruby:\n    needs: docker-pull\n    runs-on: ubuntu-latest\n    steps:\n      - name: Checkout Repo\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Generate Ruby\n        run: make gen-ruby\n    \n  gen-kotlin:\n    needs: docker-pull\n    runs-on: ubuntu-latest\n    steps:\n      - name: Checkout Repo\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Generate Kotlin\n        run: make gen-kotlin\n\n  breaking-change:\n    needs: docker-pull\n    runs-on: ubuntu-latest\n    steps:\n      - name: Checkout Repo\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      # breaking-change checks against last published release which is determined\n      # using the last published tag\n      - name: Get tags\n        run: git fetch --tags origin\n      - name: Run make breaking-change with json output to annotate PR\n        # Formats JSON output into Github workflow commands\n       # https://docs.github.com/en/actions/using-workflows/workflow-commands-for-github-actions#setting-an-error-message\n        run: >\n          BUF_FLAGS=\"--error-format json\" make -s breaking-change\n          | jq -rs '.[] | \"::error file=\\(.path),line=\\(.start_line),endLine=\\(.end_line),title=Buf detected breaking change \\(.type)::\\(.message)\"'\n          ; (exit ${PIPESTATUS[0]})\n\n  markdown-link-check:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Checkout Repo\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n\n      - name: run markdown-link-check\n        run: make markdown-link-check\n\n  markdownlint:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Checkout Repo\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n\n      - name: run markdownlint\n        run: make markdownlint\n\n  markdown-toc-check:\n    runs-on: ubuntu-latest\n    steps:\n      - name: check out code\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n\n      - name: install dependencies\n        run: npm ci --ignore-scripts\n\n      - name: run markdown-toc\n        run: make markdown-toc-check\n",
+  ".github/workflows/codeql.yml": "name: CodeQL\n\non:\n  pull_request:\n    branches:\n      - main\n  push:\n    branches:\n      - main\n  schedule:\n    - cron: \"47 8 * * 4\"  # weekly at 08:47 UTC on Thursday\n\npermissions:\n  contents: read\n\njobs:\n  analyze:\n    name: Analyze GitHub Actions\n    permissions:\n      contents: read\n      actions: read  # for github/codeql-action/init to get workflow details\n      security-events: write  # for github/codeql-action/analyze to upload SARIF results\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n\n      - name: Initialize CodeQL\n        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7\n        with:\n          languages: actions\n\n      - name: Perform CodeQL analysis\n        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7\n        with:\n          category: \"/language:actions\"\n",
+  ".github/workflows/fossa.yml": "name: FOSSA scanning\n\non:\n  push:\n    branches:\n      - main\n\npermissions: {}\n\njobs:\n  fossa:\n    permissions:\n      contents: read # for actions/checkout\n    uses: open-telemetry/shared-workflows/.github/workflows/fossa.yml@510d5ed428bc56302cac0bf9ac0c61fb14174dbe # v0.29.0\n    secrets:\n      FOSSA_API_KEY: ${{ secrets.FOSSA_API_KEY }}\n",
+  ".github/workflows/ossf-scorecard.yml": "name: OSSF Scorecard\n\non:\n  push:\n    branches:\n      - main\n  schedule:\n    - cron: \"13 4 * * 4\" # once a week\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  analysis:\n    permissions:\n      contents: read # for actions/checkout\n      id-token: write # for Scorecard to publish results\n      security-events: write # for the SARIF upload to code scanning\n    uses: open-telemetry/shared-workflows/.github/workflows/scorecard.yml@510d5ed428bc56302cac0bf9ac0c61fb14174dbe # v0.29.0\n",
+  ".github/workflows/zizmor.yml": "name: Zizmor\n\non:\n  push:\n    branches: [main]\n  pull_request:\n  schedule:\n    - cron: '49 18 * * 4' # weekly at 18:49 UTC on Thursday\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  zizmor:\n    permissions:\n      contents: read # for actions/checkout\n      security-events: write # for zizmor to upload SARIF results\n    uses: open-telemetry/shared-workflows/.github/workflows/zizmor.yml@510d5ed428bc56302cac0bf9ac0c61fb14174dbe # v0.29.0\n",
+  "CHANGELOG.md": "",
+  "CONTRIBUTING.md": "",
+  "README.md": "\n(See [Versioning and Stability](https://github.com/open-telemetry/opentelemetry-specification/blob/a08d1f92f62acd4aafe4dfaa04ae7bf28600d49e/specification/versioning-and-stability.md)\nfor definition of maturity levels).",
+  "package.json": "{\n  \"private\": true,\n  \"devDependencies\": {\n    \"doctoc\": \"2.5.0\"\n  }\n}\n"
+ },
+ "contents_skipped": []
+}
