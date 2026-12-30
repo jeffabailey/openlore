@@ -375,6 +375,78 @@ fn a_test_command_nobody_runs_proves_no_continuous_integration() {
     );
 }
 
+/// ```gherkin
+/// Scenario Outline: A repo that runs its OWN test script shows CI
+///   Given a repo's workflow runs <a command> on every change
+///   When a signed-out visitor opens its page
+///   Then continuous-integration is inferred only where the command runs the
+///     repo's test suite
+///   Examples: ./runtest --verbose | nub run test | mvn package |
+///     ./setup-tests.sh | shellcheck scripts/test.sh | mvn package -DskipTests
+/// ```
+///
+/// ADR-015 D2 I2b: a step that runs a script of the repo whose WHOLE name says
+/// it runs the tests is continuous integration; a script that prepares a run,
+/// a script another program merely reads, and a build told to skip its tests
+/// are not.
+#[test]
+fn a_repo_that_runs_its_own_test_script_shows_continuous_integration() {
+    let world = ReviewWorld::new();
+    let running = |name: &str, command: &str| {
+        a_repo(name).files(&["src/main.rs"]).file(
+            ".github/workflows/ci.yml",
+            &format!(
+                "name: ci\non:\n  push:\njobs:\n  verify:\n    \
+                 runs-on: ubuntu-latest\n    steps:\n      - run: {command}\n"
+            ),
+        )
+    };
+    let rows = vec![
+        fires(
+            "the repo's own test script",
+            running("runs-its-own-script", "./runtest --verbose"),
+            "/.github/workflows/ci.yml",
+        ),
+        fires(
+            "a task runner's test task",
+            running("runs-a-task", "nub run test"),
+            "/.github/workflows/ci.yml",
+        ),
+        fires(
+            "a Maven goal that runs the test phase",
+            running("runs-a-maven-phase", "mvn -B package"),
+            "/.github/workflows/ci.yml",
+        ),
+        silent(
+            "a script that PREPARES a test run",
+            running("prepares-a-run", "./setup-tests.sh"),
+        ),
+        silent(
+            "a test script another program reads",
+            running("reads-a-script", "shellcheck scripts/test.sh"),
+        ),
+        silent(
+            "a build told to skip its tests",
+            running("skips-its-tests", "mvn package -DskipTests"),
+        ),
+    ];
+
+    let failures = judge(&world, rows, "continuous-integration");
+
+    assert!(
+        failures.is_empty(),
+        "WHAT: {} repos running their own scripts were judged wrongly for \
+         continuous-integration.\n\
+         WHY: a step that runs a script whose whole name says it runs the \
+         tests IS continuous integration, while a script that prepares a run, \
+         one another program only reads, and a build told to skip its tests \
+         are not (ADR-015 D2 I2b).\n\
+         HOW: read the PROGRAM each command starts and its whole name.\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
 // =============================================================================
 // D2 I2 row: type-safety from a strict root tsconfig
 // =============================================================================
@@ -459,6 +531,85 @@ fn typescript_counts_for_type_safety_only_with_a_strict_root_tsconfig() {
          `strict`.\n{}",
         failures.len(),
         failures.join("\n")
+    );
+}
+
+/// ```gherkin
+/// Scenario: A strict setting in a shared tsconfig shows type-safety
+///   Given a TypeScript repo whose root tsconfig extends a shared base
+///     And that base sets "strict": true
+///   When a signed-out visitor opens its page
+///   Then type-safety is inferred, linking the base that SETS strict
+///     And the scan still reads the contents in ONE request
+/// ```
+///
+/// ADR-015 D2 I2b: the root `tsconfig` may set `strict` nowhere itself and
+/// inherit it from a file of the same repo that this scan read. A base nobody
+/// read could decide the setting either way, so it stays silent.
+#[test]
+fn a_strict_setting_in_a_shared_tsconfig_shows_type_safety_with_its_link() {
+    let world = ReviewWorld::new();
+    let a_typescript_repo = |name: &str| {
+        a_repo(name)
+            .language_bytes(&[("TypeScript", 80_000u64), ("CSS", 20_000)])
+            .files(&["src/main.ts"])
+    };
+    let strict = "{\n  \"compilerOptions\": {\n    \"strict\": true\n  }\n}\n";
+    let rows = vec![
+        fires(
+            "a root that extends a shared base",
+            a_typescript_repo("typed-by-a-base")
+                .file(
+                    "tsconfig.json",
+                    "{\n  \"extends\": \"./.configs/tsconfig.base.json\",\n  \
+                     \"include\": [\"src\"]\n}\n",
+                )
+                .file(".configs/tsconfig.base.json", strict),
+            "/.configs/tsconfig.base.json",
+        ),
+        silent(
+            "a base from a package nobody read",
+            a_typescript_repo("typed-by-a-package").file(
+                "tsconfig.json",
+                "{\n  \"extends\": \"@tsconfig/strictest/tsconfig.json\"\n}\n",
+            ),
+        ),
+        silent(
+            "a base this scan does not read",
+            a_typescript_repo("typed-by-a-deep-base")
+                .file(
+                    "tsconfig.json",
+                    "{\n  \"extends\": \"./packages/web/tsconfig.base.json\"\n}\n",
+                )
+                .file("packages/web/tsconfig.base.json", strict),
+        ),
+    ];
+
+    let before_graphql = graphql_reads(&world);
+    let failures = judge(&world, rows, "type-safety");
+
+    assert!(
+        failures.is_empty(),
+        "WHAT: {} TypeScript repos with a shared tsconfig were judged \
+         wrongly for type-safety, or showed it without linking the file that \
+         sets `strict`.\n\
+         WHY: the root tsconfig inherits `strict` from a base of the same \
+         repo that was read, and the link opens the file that SETS it \
+         (ADR-015 D2 I2b); a base from a package, or one this scan did not \
+         read, could decide the setting and so says nothing.\n\
+         HOW: resolve `extends` over the files that were read, and source the \
+         signal at the file that sets `strict`.\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert_eq!(
+        graphql_reads(&world) - before_graphql,
+        3,
+        "WHAT: three page views read the contents in a different number of \
+         requests.\n\
+         WHY: reading a shared tsconfig adds a PATH to the one contents \
+         query, never a request (ADR-015 D3, I2b).\n\
+         HOW: ask for every wanted path in the single query."
     );
 }
 
