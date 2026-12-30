@@ -39,6 +39,11 @@ pub const STATIC_TYPE_SAFE_LANGUAGES: [&str; 11] = [
     "rust", "haskell", "ocaml", "scala", "kotlin", "go", "swift", "elm", "f#", "c#", "java",
 ];
 
+/// TypeScript, which is statically typed only as far as its compiler is told
+/// to be (ADR-015 D2): it counts with a strict root `tsconfig`, and not
+/// otherwise. Lowercase, like the rest of the admitted names.
+pub const TYPESCRIPT: &str = "typescript";
+
 /// The languages whose share evidences memory-safety (ADR-015 D2): the seeded
 /// definition asks for STATIC safety with no data races, which only Rust gives
 /// among the languages GitHub counts. A garbage-collected language is not it
@@ -84,25 +89,6 @@ const FOLDER_INTRODUCTIONS: [&str; 3] = ["index", "readme", "template"];
 /// contract (ADR-015 D2). Deeper ones describe one module of the repo.
 const CONTRACT_MAX_FOLDERS: usize = 2;
 
-/// Scanners a workflow file may be named for (ADR-015 D2, the I1 remainder of
-/// devsecops): until I2 reads what a workflow RUNS, only a file named for a
-/// known scanner counts.
-const SCANNER_WORKFLOW_NAMES: [&str; 13] = [
-    "codeql",
-    "trivy",
-    "zizmor",
-    "scorecard",
-    "semgrep",
-    "snyk",
-    "gitleaks",
-    "trufflehog",
-    "cargo-deny",
-    "cargo_deny",
-    "osv-scanner",
-    "dependency-review",
-    "grype",
-];
-
 /// Detect the bounded public signals a real repo exhibits from its
 /// [`RepoFacts`]. PURE + total.
 ///
@@ -114,10 +100,13 @@ pub fn detect_signals(facts: &RepoFacts) -> Vec<Signal> {
     let mut signals: Vec<Signal> = [
         detect_memory_safety_language(facts),
         detect_dependency_manifest_pinned(facts),
+        crate::content_rules::detect_semantic_versioning(facts),
         detect_design_documents(facts),
+        crate::content_rules::detect_continuous_integration(facts),
         detect_static_type_safety_language(facts),
         detect_infrastructure_as_code(facts),
-        detect_security_supply_chain(facts),
+        crate::content_rules::detect_reproducible_builds(facts),
+        crate::content_rules::detect_security_supply_chain(facts),
         detect_contract_first_schema(facts),
         detect_bdd_feature_specs(facts),
     ]
@@ -128,7 +117,7 @@ pub fn detect_signals(facts: &RepoFacts) -> Vec<Signal> {
     signals
 }
 
-fn repo_blob_url(facts: &RepoFacts, path: &str) -> String {
+pub(crate) fn repo_blob_url(facts: &RepoFacts, path: &str) -> String {
     let branch = facts.default_branch.as_deref().unwrap_or("HEAD");
     format!(
         "{}/blob/{branch}/{path}",
@@ -224,13 +213,29 @@ fn detect_memory_safety_language(facts: &RepoFacts) -> Option<Signal> {
 }
 
 /// type-safety (ADR-015 D2): statically typed languages are 50% or more of
-/// the code, together. TypeScript counts from I2 only.
+/// the code, together. TypeScript counts only where the ROOT `tsconfig` was
+/// read and turns the compiler's strict checks on (I2) — and then the
+/// inference links that `tsconfig`, because it is the file that decided the
+/// rule (ADR-015 D2, evidence links for content rules).
 fn detect_static_type_safety_language(facts: &RepoFacts) -> Option<Signal> {
-    let share = language_share(facts, &STATIC_TYPE_SAFE_LANGUAGES)?;
+    let strict_typescript = crate::content_rules::strict_typescript_config(facts);
+    let mut admitted = STATIC_TYPE_SAFE_LANGUAGES.to_vec();
+    if strict_typescript.is_some() {
+        admitted.push(TYPESCRIPT);
+    }
+    let share = language_share(facts, &admitted)?;
+    let counted_typescript = share
+        .counted
+        .iter()
+        .any(|language| language.eq_ignore_ascii_case(TYPESCRIPT));
+    let source_url = match strict_typescript.filter(|_| counted_typescript) {
+        Some(tsconfig) => repo_blob_url(facts, tsconfig),
+        None => facts.source_url.clone(),
+    };
     Some(Signal {
         kind: SignalKind::StaticTypeSafetyLanguage,
         value: share.evidence(),
-        source_url: facts.source_url.clone(),
+        source_url,
     })
 }
 
@@ -314,23 +319,6 @@ fn detect_infrastructure_as_code(facts: &RepoFacts) -> Option<Signal> {
     Some(Signal {
         kind: SignalKind::InfrastructureAsCodeManifest,
         value: format!("infrastructure-as-code manifest ({path})"),
-        source_url: repo_blob_url(facts, path),
-    })
-}
-
-/// devsecops, as far as I1 can read it (ADR-015 D2): a workflow file named
-/// for a known scanner. `SECURITY.md` and an update bot are not checks in the
-/// pipeline; what a workflow RUNS is I2's read.
-fn detect_security_supply_chain(facts: &RepoFacts) -> Option<Signal> {
-    let path = find_tree_path(facts, |path| {
-        path.starts_with(".github/workflows/")
-            && SCANNER_WORKFLOW_NAMES
-                .iter()
-                .any(|scanner| file_stem(path).contains(scanner))
-    })?;
-    Some(Signal {
-        kind: SignalKind::SecuritySupplyChainConfig,
-        value: format!("security scanner workflow ({path})"),
         source_url: repo_blob_url(facts, path),
     })
 }
@@ -504,9 +492,36 @@ mod tests {
         // C and C++ accept unsafe casts, so they are not in the list.
         let unsafe_casts = facts_with(&[("C", 90_000), ("Rust", 10_000)], &[]);
         assert!(!kinds(&unsafe_casts).contains(&SignalKind::StaticTypeSafetyLanguage));
-        // TypeScript counts from I2 only.
-        let typescript = facts_with(&[("TypeScript", 80_000), ("CSS", 20_000)], &[]);
+        // MIGRATED from I1 ("TypeScript does not count for type-safety until
+        // I2 ships", ADR-015 D2): TypeScript counts now, but only where the
+        // root tsconfig was READ and its compiler is strict.
+        let typescript = facts_with(
+            &[("TypeScript", 80_000), ("CSS", 20_000)],
+            &["tsconfig.json"],
+        );
         assert!(!kinds(&typescript).contains(&SignalKind::StaticTypeSafetyLanguage));
+        let strictly_typed = RepoFacts {
+            contents: crate::FileContents::Read(std::collections::BTreeMap::from([(
+                "tsconfig.json".to_string(),
+                "{\"compilerOptions\": {\"strict\": true}}".to_string(),
+            )])),
+            ..facts_with(
+                &[("TypeScript", 80_000), ("CSS", 20_000)],
+                &["tsconfig.json"],
+            )
+        };
+        assert_eq!(
+            value_of(&strictly_typed, SignalKind::StaticTypeSafetyLanguage),
+            Some("TypeScript is 80% of the code".to_string())
+        );
+        // The inference links the file that decided it (ADR-015 D2).
+        assert_eq!(
+            detect_signals(&strictly_typed)
+                .into_iter()
+                .find(|s| s.kind == SignalKind::StaticTypeSafetyLanguage)
+                .map(|s| s.source_url),
+            Some("https://github.com/acme/widget/blob/main/tsconfig.json".to_string())
+        );
     }
 
     /// ADR-015 D2, Place: a lockfile counts at the root only, and
@@ -674,31 +689,11 @@ mod tests {
         }
     }
 
-    /// ADR-015 D2: until I2 reads what a workflow runs, only a workflow named
-    /// for a known scanner shows a check in the pipeline.
+    /// ADR-015 D2, Silence (MIGRATED from I1, where these rules had no
+    /// evidence to read): with the file CONTENTS unread, the rules that read
+    /// them say nothing — however much the old rules read into these paths.
     #[test]
-    fn devsecops_reads_a_workflow_named_for_a_scanner_and_nothing_else() {
-        let scanned = facts_with(&[], &[".github/workflows/codeql.yml"]);
-        assert!(kinds(&scanned).contains(&SignalKind::SecuritySupplyChainConfig));
-        for refused in [
-            "SECURITY.md",
-            ".github/dependabot.yml",
-            "renovate.json",
-            "deny.toml",
-            ".github/workflows/ci.yml",
-        ] {
-            let facts = facts_with(&[], &[refused]);
-            assert!(
-                !kinds(&facts).contains(&SignalKind::SecuritySupplyChainConfig),
-                "{refused}"
-            );
-        }
-    }
-
-    /// ADR-015 D2: the philosophies whose I1 rule is silence show nothing,
-    /// however much the old rules read into these files.
-    #[test]
-    fn the_philosophies_without_an_i1_rule_stay_silent() {
+    fn the_rules_that_read_file_contents_stay_silent_until_the_contents_are_read() {
         let tempting = facts_with(
             &[("Rust", 95_000), ("Shell", 5_000)],
             &[
@@ -817,7 +812,7 @@ mod tests {
                 language_bytes,
                 tree_paths,
                 tree_truncated: truncated,
-                cargo_lock_url: None,
+                ..Default::default()
             };
             let mapping = crate::load_mapping(crate::EMBEDDED_MAPPING_YAML)
                 .expect("embedded SSOT mapping parses");

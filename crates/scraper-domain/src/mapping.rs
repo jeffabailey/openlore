@@ -178,23 +178,23 @@ fn signal_kind_for_description(description: &str) -> Option<SignalKind> {
         "A folder of documents agreed before the code (rfcs, proposals, specs, specifications, openspec), at the root or in docs/ (ADR-015 D2)" => {
             Some(SignalKind::DocsPresentAndSubstantial)
         }
-        "The owner declares test-driven as a repo topic; tests in CI mean continuous-integration, which is I2's signal (ADR-015 D2)" => {
+        "A workflow that runs on push, pull_request or merge_group has a step that runs a known test command (ADR-015 D2)" => {
             Some(SignalKind::TestRatioOrCiMatrix)
         }
-        "The owner declares semantic-versioning as a repo topic; reading version tags and the repo's own promise is I2's rule (ADR-015 D2)" => Some(SignalKind::SemverAndChangelog),
+        "Three or more released version tags, and a stated SemVer policy or a release tool that applies it (ADR-015 D2)" => Some(SignalKind::SemverAndChangelog),
         "Rust is 50% or more of the code, by the bytes GitHub counted (ADR-015 D2)" => {
             Some(SignalKind::MemorySafetyLanguage)
         }
-        "Statically typed languages are 50% or more of the code, together (ADR-015 D2)" => {
+        "Statically typed languages are 50% or more of the code, together; TypeScript counts with a strict root tsconfig (ADR-015 D2)" => {
             Some(SignalKind::StaticTypeSafetyLanguage)
         }
         "A Terraform, Bicep, Pulumi, Kustomize or Helm manifest outside tests, examples, docs and vendored code (ADR-015 D2)" => {
             Some(SignalKind::InfrastructureAsCodeManifest)
         }
-        "The owner declares reproducible-builds as a repo topic; a Nix flake fixes the inputs, not the output (ADR-015 D2)" => {
+        "A workflow sets SOURCE_DATE_EPOCH or runs diffoscope (ADR-015 D2)" => {
             Some(SignalKind::ReproducibleBuildConfig)
         }
-        "A workflow file named for a known scanner; what a workflow runs is I2's read (ADR-015 D2)" => {
+        "A workflow step runs a known security scanner (ADR-015 D2)" => {
             Some(SignalKind::SecuritySupplyChainConfig)
         }
         "An OpenAPI file, a lexicon, or .proto files with a root buf.yaml or in a root proto/ or api/ folder (ADR-015 D2)" => {

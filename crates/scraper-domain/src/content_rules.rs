@@ -1,0 +1,591 @@
+//! `content_rules` — the rules that read what a file HOLDS (ADR-015 D2, I2).
+//!
+//! The path rules in [`detect`](crate::detect) read the file LIST: where a
+//! file is, and what it is called. These rules read the file's CONTENTS, which
+//! is what lets them meet a definition a name cannot: a workflow that RUNS
+//! tests, a step that RUNS a scanner, a compiler that really is strict, a
+//! promise the project really made.
+//!
+//! Every rule here obeys the three general conditions, Silence above all: a
+//! file that was not read says NOTHING (ADR-015 D2). The contents are a
+//! [`FileContents`](crate::FileContents), so "not read" is a different fact
+//! from "read and empty", and no rule can confuse them.
+//!
+//! PURE + total: `RepoFacts` in, at most one `Signal` per rule out.
+
+use ports::{Signal, SignalKind};
+
+use crate::repo_facts::RepoFacts;
+use crate::tsconfig;
+use crate::version_tag;
+use crate::workflow::Workflow;
+
+/// Where GitHub Actions keeps the workflows a repo runs.
+const WORKFLOW_FOLDER: &str = ".github/workflows/";
+
+/// The root file whose compiler settings decide whether TypeScript counts
+/// (ADR-015 D2). A package's own `tsconfig` configures that package.
+const ROOT_TSCONFIG: &str = "tsconfig.json";
+
+/// Test commands a workflow step may run (ADR-015 §8: "Test commands are
+/// known" is an assumption that fails — a repo with its own script is MISSED,
+/// which costs a philosophy, not a false claim).
+///
+/// Matched as whole words inside one command, so `cargo build && cargo test`
+/// runs tests and `make test-fixtures` does not.
+pub const TEST_COMMANDS: [&str; 40] = [
+    "cargo test",
+    "cargo nextest",
+    "cargo llvm-cov",
+    "npm test",
+    "npm run test",
+    "yarn test",
+    "pnpm test",
+    "pnpm run test",
+    "bun test",
+    "deno test",
+    "go test",
+    "gotestsum",
+    "pytest",
+    "py.test",
+    "unittest",
+    "tox",
+    "nox",
+    "mvn test",
+    "mvn verify",
+    "gradle test",
+    "gradlew test",
+    "gradle check",
+    "gradlew check",
+    "dotnet test",
+    "rspec",
+    "rake test",
+    "mix test",
+    "swift test",
+    "ctest",
+    "bazel test",
+    "make test",
+    "make check",
+    "jest",
+    "vitest",
+    "phpunit",
+    "cabal test",
+    "stack test",
+    "sbt test",
+    "meson test",
+    "flutter test",
+];
+
+/// Security scanners a workflow step may RUN by name (ADR-015 D2, devsecops).
+pub const SCANNER_COMMANDS: [&str; 20] = [
+    "cargo deny",
+    "cargo-deny",
+    "cargo audit",
+    "cargo-audit",
+    "trivy",
+    "zizmor",
+    "semgrep",
+    "snyk",
+    "gitleaks",
+    "trufflehog",
+    "osv-scanner",
+    "grype",
+    "bandit",
+    "checkov",
+    "tfsec",
+    "npm audit",
+    "pip-audit",
+    "govulncheck",
+    "codeql",
+    "sonar-scanner",
+];
+
+/// Security scanners a workflow step may run as an ACTION, by the
+/// `owner/repo` it uses — so a SHA-pinned action is the same scanner
+/// (ADR-015 D2, devsecops).
+pub const SCANNER_ACTIONS: [&str; 16] = [
+    "github/codeql-action",
+    "aquasecurity/trivy-action",
+    "aquasecurity/tfsec-action",
+    "ossf/scorecard-action",
+    "zizmorcore/zizmor-action",
+    "semgrep/semgrep-action",
+    "returntocorp/semgrep-action",
+    "snyk/actions",
+    "gitleaks/gitleaks-action",
+    "trufflesecurity/trufflehog",
+    "embarkstudios/cargo-deny-action",
+    "google/osv-scanner-action",
+    "actions/dependency-review-action",
+    "anchore/scan-action",
+    "bridgecrewio/checkov-action",
+    "rustsec/audit-check",
+];
+
+/// Release tools that apply semantic versioning for a repo, as an action
+/// (ADR-015 D2, semantic-versioning).
+const RELEASE_TOOL_ACTIONS: [&str; 5] = [
+    "googleapis/release-please-action",
+    "google-github-actions/release-please-action",
+    "cycjimmy/semantic-release-action",
+    "changesets/action",
+    "google-github-actions/release-please",
+];
+
+/// The same tools, run as a command.
+const RELEASE_TOOL_COMMANDS: [&str; 4] = [
+    "semantic-release",
+    "release-please",
+    "changeset publish",
+    "changeset version",
+];
+
+/// A release tool's own configuration file: committing it is how a repo says
+/// the tool releases it (ADR-015 D2).
+const RELEASE_TOOL_CONFIGS: [&str; 8] = [
+    ".changeset/config.json",
+    "release-please-config.json",
+    ".release-please-manifest.json",
+    ".releaserc",
+    ".releaserc.json",
+    ".releaserc.yaml",
+    ".releaserc.yml",
+    "release.config.js",
+];
+
+/// The root documents a project states its versioning policy in, in the order
+/// a reader would look (ADR-015 D2).
+const PROMISE_STEMS: [&str; 3] = ["readme", "contributing", "changelog"];
+
+/// Words that make a sentence about SemVer a DENIAL (ADR-015 D2: "a sentence
+/// that denies it does not count").
+const DENIALS: [&str; 8] = [
+    "does not",
+    "do not",
+    "doesn't",
+    "don't",
+    "not follow",
+    "no semver",
+    "instead of",
+    "rather than",
+];
+
+/// How a project names the policy semantic-versioning asks for.
+const SEMVER_MENTIONS: [&str; 2] = ["semantic versioning", "semver"];
+
+/// The environment variable that fixes a build's timestamps
+/// (ADR-015 D2, reproducible-builds).
+const SOURCE_DATE_EPOCH: &str = "SOURCE_DATE_EPOCH";
+
+/// The tool that COMPARES two builds, which is how a repo shows the output is
+/// reproducible rather than the inputs pinned (ADR-015 D2).
+const DIFFOSCOPE: &str = "diffoscope";
+
+/// continuous-integration (ADR-015 D2, I2): a workflow that runs on `push`,
+/// `pull_request` or `merge_group` has a step that RUNS a known test command.
+///
+/// `TestRatioOrCiMatrix` is this signal from I2 on: tests in CI show
+/// continuous integration, which is what they show (ADR-015 D2).
+pub fn detect_continuous_integration(facts: &RepoFacts) -> Option<Signal> {
+    let (path, _) = workflows(facts).find(|(_, workflow)| {
+        workflow.runs_on_every_change() && workflow.runs_a_command(runs_a_test)
+    })?;
+    Some(Signal {
+        kind: SignalKind::TestRatioOrCiMatrix,
+        value: format!("workflow runs tests on every change ({path})"),
+        source_url: crate::detect::repo_blob_url(facts, path),
+    })
+}
+
+/// devsecops (ADR-015 D2, I2): a workflow STEP runs a known scanner. From I2 a
+/// workflow merely NAMED for a scanner proves nothing — a file name is not a
+/// check in the pipeline.
+pub fn detect_security_supply_chain(facts: &RepoFacts) -> Option<Signal> {
+    let (path, _) = workflows(facts).find(|(_, workflow)| {
+        workflow.uses_an_action(|action| SCANNER_ACTIONS.contains(&action))
+            || workflow.runs_a_command(runs_a_scanner)
+    })?;
+    Some(Signal {
+        kind: SignalKind::SecuritySupplyChainConfig,
+        value: format!("workflow step runs a security scanner ({path})"),
+        source_url: crate::detect::repo_blob_url(facts, path),
+    })
+}
+
+/// reproducible-builds (ADR-015 D2, I2): a workflow sets `SOURCE_DATE_EPOCH`
+/// or runs `diffoscope`. A Nix flake fixes the inputs, not the output, and a
+/// comment fixes nothing.
+pub fn detect_reproducible_builds(facts: &RepoFacts) -> Option<Signal> {
+    let (path, _) = workflows(facts).find(|(_, workflow)| {
+        workflow.sets_env(SOURCE_DATE_EPOCH)
+            || workflow.runs_a_command(|command| runs(command, DIFFOSCOPE))
+    })?;
+    Some(Signal {
+        kind: SignalKind::ReproducibleBuildConfig,
+        value: format!("workflow fixes the build output ({path})"),
+        source_url: crate::detect::repo_blob_url(facts, path),
+    })
+}
+
+/// semantic-versioning (ADR-015 D2, I2): three or more released version tags,
+/// AND either the root README, CONTRIBUTING or CHANGELOG saying the project
+/// follows SemVer, or a release tool that applies it. Either half alone
+/// promises nothing — `v3.12.1` tags are just numbers, and a promise with one
+/// release is a plan.
+pub fn detect_semantic_versioning(facts: &RepoFacts) -> Option<Signal> {
+    if !version_tag::releases_are_versioned(&facts.tags) {
+        return None;
+    }
+    let path = semver_promise(facts)?;
+    Some(Signal {
+        kind: SignalKind::SemverAndChangelog,
+        value: format!("version tags and a stated SemVer policy ({path})"),
+        source_url: crate::detect::repo_blob_url(facts, &path),
+    })
+}
+
+/// The root `tsconfig` that earns TypeScript its place among the statically
+/// typed languages, when the repo commits one and its compiler is strict
+/// (ADR-015 D2, I2). `None` means TypeScript does not count — including when
+/// the file was never read, which is silence, not laxity.
+pub fn strict_typescript_config(facts: &RepoFacts) -> Option<&'static str> {
+    let text = facts.contents.text_at(ROOT_TSCONFIG)?;
+    tsconfig::is_strict(text).then_some(ROOT_TSCONFIG)
+}
+
+/// The file that carries the repo's SemVer promise: a root document that says
+/// so, a release tool's configuration, or a workflow step that runs one.
+fn semver_promise(facts: &RepoFacts) -> Option<String> {
+    for stem in PROMISE_STEMS {
+        let promised = facts
+            .contents
+            .paths()
+            .filter(|path| !path.contains('/') && crate::repo_path::file_stem(path) == stem)
+            .find(|path| {
+                facts
+                    .contents
+                    .text_at(path)
+                    .is_some_and(promises_semantic_versioning)
+            });
+        if let Some(path) = promised {
+            return Some(path.to_string());
+        }
+    }
+    if let Some(path) = facts
+        .contents
+        .paths()
+        .find(|path| RELEASE_TOOL_CONFIGS.contains(&path.to_lowercase().as_str()))
+    {
+        return Some(path.to_string());
+    }
+    let (path, _) = workflows(facts).find(|(_, workflow)| {
+        workflow.uses_an_action(|action| RELEASE_TOOL_ACTIONS.contains(&action))
+            || workflow.runs_a_command(runs_a_release_tool)
+    })?;
+    Some(path.to_string())
+}
+
+/// Whether `text` states that the project follows SemVer (ADR-015 D2). A
+/// sentence that DENIES it does not count, so each mention is read in the
+/// sentence it stands in.
+fn promises_semantic_versioning(text: &str) -> bool {
+    text.to_lowercase()
+        .split(['.', '!', '?', '\n'])
+        .filter(|sentence| {
+            SEMVER_MENTIONS
+                .iter()
+                .any(|mention| sentence.contains(mention))
+        })
+        .any(|sentence| !DENIALS.iter().any(|denial| sentence.contains(denial)))
+}
+
+/// The workflows whose contents were READ, in path order, each parsed as a
+/// runner reads it. A workflow that was not read is not here, and a file that
+/// is not a workflow does not become one (ADR-015 D2, Silence).
+fn workflows(facts: &RepoFacts) -> impl Iterator<Item = (&str, Workflow)> {
+    facts
+        .contents
+        .paths()
+        .filter(|path| {
+            path.starts_with(WORKFLOW_FOLDER)
+                && matches!(crate::repo_path::extension(path).as_str(), "yml" | "yaml")
+        })
+        .filter_map(|path| {
+            let text = facts.contents.text_at(path)?;
+            Some((path, Workflow::parse(text)?))
+        })
+}
+
+/// Whether a command runs one of the known test commands.
+fn runs_a_test(command: &str) -> bool {
+    TEST_COMMANDS.iter().any(|test| runs(command, test))
+}
+
+/// Whether a command runs one of the known scanners.
+fn runs_a_scanner(command: &str) -> bool {
+    SCANNER_COMMANDS
+        .iter()
+        .any(|scanner| runs(command, scanner))
+}
+
+/// Whether a command runs one of the known release tools.
+fn runs_a_release_tool(command: &str) -> bool {
+    RELEASE_TOOL_COMMANDS.iter().any(|tool| runs(command, tool))
+}
+
+/// Wrapper words a command may be started THROUGH, which do not change what
+/// it runs (`uv run pytest`, `bundle exec rspec`, `nix develop -c cargo
+/// test`). Anything else before a phrase means the phrase is an ARGUMENT, not
+/// the program: `rmz -f /opt/hostedtoolcache/CodeQL` deletes a directory, it
+/// does not run CodeQL (ADR-015 D2, found on the labelled corpus 2026-12-29).
+const WRAPPERS: [&str; 18] = [
+    "sudo", "env", "time", "nice", "timeout", "retry", "xvfb-run", "npx", "bunx", "pnpx", "uv",
+    "poetry", "pipenv", "bundle", "exec", "run", "nix", "develop",
+];
+
+/// Whether `command` really RUNS `phrase` — as the program it starts, not as
+/// one of its arguments. PURE.
+///
+/// The words are compared by their base name, so `./gradlew test` and
+/// `/usr/bin/pytest` run what they look like; everything before the phrase
+/// must be a wrapper, a `VAR=value` assignment or a flag, so a path that
+/// merely NAMES a tool is not that tool running.
+fn runs(command: &str, phrase: &str) -> bool {
+    let words: Vec<String> = command
+        .split_whitespace()
+        .map(|word| base_name(word).to_lowercase())
+        .collect();
+    let wanted: Vec<String> = phrase.split_whitespace().map(str::to_lowercase).collect();
+    if wanted.is_empty() || words.len() < wanted.len() {
+        return false;
+    }
+    (0..=words.len() - wanted.len()).any(|at| {
+        words[at..at + wanted.len()] == wanted[..]
+            && words[..at].iter().all(|word| is_a_wrapper(word))
+    })
+}
+
+/// A word without the path it was written with.
+fn base_name(word: &str) -> &str {
+    word.rsplit('/').next().unwrap_or(word)
+}
+
+/// Whether a word before a command's program may stand there: a wrapper, an
+/// environment assignment, or a flag of one of those.
+fn is_a_wrapper(word: &str) -> bool {
+    WRAPPERS.contains(&word)
+        || word.starts_with('-')
+        || word.contains('=')
+        || word == "nix-shell"
+        || word == "pipefail"
+        || word == "python"
+        || word == "python3"
+        || word == "set"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::file_contents::FileContents;
+    use std::collections::BTreeMap;
+
+    fn facts_with(files: &[(&str, &str)], tags: &[&str]) -> RepoFacts {
+        RepoFacts {
+            source_url: "https://github.com/acme/widget".to_string(),
+            default_branch: Some("main".to_string()),
+            tags: tags.iter().map(|t| (*t).to_string()).collect(),
+            contents: FileContents::Read(
+                files
+                    .iter()
+                    .map(|(path, text)| ((*path).to_string(), (*text).to_string()))
+                    .collect::<BTreeMap<_, _>>(),
+            ),
+            ..Default::default()
+        }
+    }
+
+    const CI: &str = "name: ci\non:\n  push:\njobs:\n  verify:\n    \
+                      runs-on: ubuntu-latest\n    steps:\n      - run: cargo test --locked\n";
+
+    /// ADR-015 D2, Silence: contents that were NOT READ fire no content rule,
+    /// whatever the paths say. This is the §7 law `pageIsProved` at the unit
+    /// the rules are written in.
+    #[test]
+    fn contents_that_were_not_read_fire_no_content_rule() {
+        let unread = RepoFacts {
+            source_url: "https://github.com/acme/widget".to_string(),
+            tags: ["v1.0.0", "v1.1.0", "v1.2.0"].map(String::from).to_vec(),
+            tree_paths: vec![".github/workflows/ci.yml".to_string()],
+            contents: FileContents::NotRead,
+            ..Default::default()
+        };
+        assert_eq!(detect_continuous_integration(&unread), None);
+        assert_eq!(detect_security_supply_chain(&unread), None);
+        assert_eq!(detect_reproducible_builds(&unread), None);
+        assert_eq!(detect_semantic_versioning(&unread), None);
+        assert_eq!(strict_typescript_config(&unread), None);
+    }
+
+    /// ADR-015 D2: the workflow must run on every change AND run a test
+    /// command; the signal names the workflow a reader can open.
+    #[test]
+    fn continuous_integration_names_the_workflow_that_runs_the_tests() {
+        let facts = facts_with(&[(".github/workflows/ci.yml", CI)], &[]);
+        let signal = detect_continuous_integration(&facts).expect("the rule fires");
+        assert_eq!(signal.kind, SignalKind::TestRatioOrCiMatrix);
+        assert_eq!(
+            signal.source_url,
+            "https://github.com/acme/widget/blob/main/.github/workflows/ci.yml"
+        );
+        assert!(signal.value.contains(".github/workflows/ci.yml"));
+        // A file outside the workflow folder is not a workflow, whatever it
+        // holds.
+        let elsewhere = facts_with(&[("ci.yml", CI)], &[]);
+        assert_eq!(detect_continuous_integration(&elsewhere), None);
+    }
+
+    /// ADR-015 D2: devsecops reads what a step RUNS. The I1 rule — a workflow
+    /// FILE NAMED for a scanner — is migrated away here: the name alone no
+    /// longer fires.
+    #[test]
+    fn devsecops_reads_the_step_not_the_file_name() {
+        let named_only = facts_with(
+            &[(
+                ".github/workflows/codeql.yml",
+                "on: push\njobs:\n  scan:\n    steps:\n      \
+                 - run: echo \"we should add codeql one day\"\n",
+            )],
+            &[],
+        );
+        assert_eq!(detect_security_supply_chain(&named_only), None);
+        for runs in [
+            "      - uses: github/codeql-action/analyze@v3\n",
+            "      - uses: aquasecurity/trivy-action@18f2510ee396bbf400402947b394f2dd8c586769\n",
+            "      - run: cargo deny check advisories\n",
+        ] {
+            let facts = facts_with(
+                &[(
+                    ".github/workflows/security.yml",
+                    &format!("on: push\njobs:\n  scan:\n    steps:\n{runs}"),
+                )],
+                &[],
+            );
+            let signal = detect_security_supply_chain(&facts)
+                .unwrap_or_else(|| panic!("{runs} is a scanner step"));
+            assert!(signal
+                .source_url
+                .ends_with("/.github/workflows/security.yml"));
+        }
+    }
+
+    /// ADR-015 D2: either half of semantic-versioning alone promises nothing,
+    /// and the inference names the file that carries the promise.
+    #[test]
+    fn semantic_versioning_needs_the_tags_and_the_promise_together() {
+        let promise =
+            "# estuary\n\nThis project follows [Semantic Versioning](https://semver.org).\n";
+        let three = ["v1.0.0", "v1.1.0", "v1.2.0"];
+        let both = facts_with(&[("README.md", promise)], &three);
+        let signal = detect_semantic_versioning(&both).expect("the rule fires");
+        assert!(signal.source_url.ends_with("/README.md"), "{signal:?}");
+        // Tags alone, promise alone, and a denial.
+        assert_eq!(
+            detect_semantic_versioning(&facts_with(&[("README.md", "# estuary\n")], &three)),
+            None
+        );
+        assert_eq!(
+            detect_semantic_versioning(&facts_with(&[("README.md", promise)], &["v1.0.0"])),
+            None
+        );
+        assert_eq!(
+            detect_semantic_versioning(&facts_with(
+                &[(
+                    "README.md",
+                    "# estuary\n\nThis project does not follow semver: releases are dated.\n"
+                )],
+                &three
+            )),
+            None
+        );
+        // A release tool applies the policy without a sentence about it.
+        let tooled = facts_with(
+            &[(".changeset/config.json", "{\n  \"commit\": false\n}\n")],
+            &three,
+        );
+        assert!(detect_semantic_versioning(&tooled)
+            .is_some_and(|signal| signal.source_url.ends_with("/.changeset/config.json")));
+    }
+
+    /// ADR-015 D2: the promise is read in the sentence it stands in.
+    #[test]
+    fn a_sentence_that_denies_semver_is_not_a_promise() {
+        for promised in [
+            "This project follows [Semantic Versioning](https://semver.org).",
+            "Releases are SemVer.\n",
+            "We adhere to semantic versioning for all public APIs.",
+            "Versioning: semver. Dates: ISO 8601.",
+        ] {
+            assert!(promises_semantic_versioning(promised), "{promised}");
+        }
+        for denied in [
+            "This project does not follow semver: releases are dated.",
+            "We don't use semantic versioning; we ship weekly.",
+            "Dates instead of semver.",
+            "A changelog, but no versions at all.",
+            "",
+        ] {
+            assert!(!promises_semantic_versioning(denied), "{denied}");
+        }
+    }
+
+    /// A known command is matched as whole words: the word boundary is what
+    /// keeps `make test-fixtures` from passing as `make test`.
+    #[test]
+    fn a_known_command_is_matched_as_whole_words() {
+        for runs_tests in [
+            "cargo test --locked",
+            "CARGO TEST",
+            "uv run pytest -q",
+            "bundle exec rspec spec/",
+            "./gradlew test --no-daemon",
+            "nix develop -c cargo nextest run",
+        ] {
+            assert!(runs_a_test(runs_tests), "{runs_tests}");
+        }
+        assert!(!runs_a_scanner("rmz -f /opt/hostedtoolcache/CodeQL"));
+        for runs_nothing in [
+            "make test-fixtures",
+            "cargo build --tests",
+            "cp pytest.ini /tmp",
+            "ls",
+            "cargo testimonial",
+            // A path that NAMES a tool is not that tool running (found on the
+            // labelled corpus 2026-12-29).
+            "rm -rf /opt/hostedtoolcache/go/test",
+        ] {
+            assert!(!runs_a_test(runs_nothing), "{runs_nothing}");
+        }
+    }
+
+    /// ADR-015 D2: TypeScript counts only with a strict ROOT tsconfig, and
+    /// never from a package's own.
+    #[test]
+    fn typescript_counts_only_on_a_strict_root_tsconfig() {
+        let strict = "{\n  \"compilerOptions\": {\n    \"strict\": true\n  }\n}\n";
+        assert_eq!(
+            strict_typescript_config(&facts_with(&[("tsconfig.json", strict)], &[])),
+            Some("tsconfig.json")
+        );
+        assert_eq!(
+            strict_typescript_config(&facts_with(&[("packages/web/tsconfig.json", strict)], &[])),
+            None
+        );
+        assert_eq!(
+            strict_typescript_config(&facts_with(
+                &[("tsconfig.json", "{\"compilerOptions\":{\"strict\":false}}")],
+                &[]
+            )),
+            None
+        );
+    }
+}

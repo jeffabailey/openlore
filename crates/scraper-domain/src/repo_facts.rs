@@ -5,6 +5,8 @@
 //! GitHub answers into, and the sole input of
 //! [`detect_signals`](crate::detect_signals). PURE: a plain value, no I/O.
 
+use crate::file_contents::FileContents;
+
 /// The structured facts signal detection reads out of a real public repo.
 ///
 /// The effect shell (`adapter-github::client::parse_repo_facts`) reshapes the
@@ -43,4 +45,14 @@ pub struct RepoFacts {
     /// `Some(url)` means a lockfile sits at the repo root, which is what
     /// dependency-pinning asks for (ADR-015 D2, Place).
     pub cargo_lock_url: Option<String>,
+    /// The version tags the repo published, from `GET /repos/{o}/{r}/tags`, in
+    /// the order GitHub served them. Three or more RELEASED versions are half
+    /// of what semantic-versioning asks for (ADR-015 D2); an empty list is
+    /// silence, never "no releases".
+    pub tags: Vec<String>,
+    /// What the files the scan asked for HOLD (ADR-015 D3). `NotRead` when no
+    /// contents were read at all — no token, or the one request failed — and
+    /// then every content rule is silent. A file the read skipped is absent
+    /// from the map, which is the same silence for that file alone.
+    pub contents: FileContents,
 }

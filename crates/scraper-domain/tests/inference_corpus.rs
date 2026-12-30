@@ -18,7 +18,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use scraper_domain::{derive_candidates, detect_signals, load_mapping, RepoFacts};
+use scraper_domain::{derive_candidates, detect_signals, load_mapping, FileContents, RepoFacts};
 
 /// Inferences the labels call wrong that are accepted ANYWAY, each with its
 /// reason. Ideally empty, and empty today: an entry here is a claim the
@@ -39,6 +39,19 @@ struct CorpusRepo {
     tree_truncated: bool,
     #[serde(default)]
     tree_paths: Vec<String>,
+    /// The version tags GitHub served for the repo (ADR-015 D2).
+    #[serde(default)]
+    tags: Vec<String>,
+    /// What each file the contents read asked for HOLDS (ADR-015 D3).
+    /// `None` = the recording read no contents at all, which is
+    /// `FileContents::NotRead` and silences every content rule.
+    contents: Option<BTreeMap<String, String>>,
+    /// The wanted files the recording did NOT read — too large, binary, or
+    /// past a limit (ADR-015 D3). They are absent from `contents`, and this
+    /// list is what says so; the harness checks the two agree, so a fixture
+    /// cannot quietly feed a rule a file the real read would have skipped.
+    #[serde(default)]
+    contents_skipped: Vec<String>,
     labels: BTreeMap<String, Label>,
 }
 
@@ -60,6 +73,17 @@ impl CorpusRepo {
             .map(|(name, bytes)| (name.clone(), *bytes))
             .collect();
         language_bytes.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        for skipped in &self.contents_skipped {
+            assert!(
+                !self
+                    .contents
+                    .as_ref()
+                    .is_some_and(|files| files.contains_key(skipped)),
+                "{}: {skipped} is recorded as skipped AND as read; a file the \
+                 read skipped is not evidence (ADR-015 D3)",
+                self.full_name
+            );
+        }
         RepoFacts {
             source_url: format!("https://github.com/{}", self.full_name),
             default_branch: self.default_branch.clone(),
@@ -68,6 +92,11 @@ impl CorpusRepo {
             tree_paths: self.tree_paths.clone(),
             tree_truncated: self.tree_truncated,
             cargo_lock_url: None,
+            tags: self.tags.clone(),
+            contents: match self.contents.clone() {
+                None => FileContents::NotRead,
+                Some(files) => FileContents::Read(files),
+            },
         }
     }
 

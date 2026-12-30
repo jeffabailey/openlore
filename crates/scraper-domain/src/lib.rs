@@ -22,20 +22,29 @@
 
 #![forbid(unsafe_code)]
 
+mod content_rules;
 mod derive;
 mod detect;
+mod file_contents;
 mod mapping;
 mod people;
 mod person_repos;
 mod repo_facts;
 mod repo_path;
+mod shell_run;
 mod target;
+mod tsconfig;
+mod version_tag;
+mod workflow;
+mod yaml_node;
 
 #[cfg(test)]
 mod proptest_strategies;
 
+pub use content_rules::{SCANNER_ACTIONS, SCANNER_COMMANDS, TEST_COMMANDS};
 pub use derive::derive_candidates;
 pub use detect::{detect_signals, MEMORY_SAFE_LANGUAGES, STATIC_TYPE_SAFE_LANGUAGES};
+pub use file_contents::FileContents;
 pub use mapping::{
     load_mapping, MappingEntry, MappingError, SignalPredicateMapping, EMBEDDED_MAPPING_YAML,
     EMBODIES_PHILOSOPHY,
@@ -46,6 +55,7 @@ pub use person_repos::{
 };
 pub use repo_facts::RepoFacts;
 pub use target::normalize_target;
+pub use workflow::{Workflow, EVERY_CHANGE_TRIGGERS};
 
 // Re-export the shared value types so consumers can reach the whole derivation
 // vocabulary through `scraper_domain::` without also importing `ports::`.
@@ -248,16 +258,19 @@ mod tests {
 
     #[test]
     fn multiple_signals_for_one_predicate_collapse_into_one_candidate() {
-        // US-SCR-002 Example 4: two TestRatioOrCiMatrix signals collapse into a
-        // single test-driven candidate listing BOTH signals + BOTH evidence URLs.
+        // US-SCR-002 Example 4: two TestRatioOrCiMatrix signals collapse into
+        // ONE candidate listing BOTH signals + BOTH evidence URLs. MIGRATED
+        // (ADR-015 D2): that kind now proposes continuous-integration — tests
+        // in CI show continuous integration, which is what they show.
         let s1 = Signal {
             kind: SignalKind::TestRatioOrCiMatrix,
-            value: "test/source ratio 0.61".to_string(),
-            source_url: "https://github.com/rust-lang/cargo/tree/master/tests".to_string(),
+            value: "workflow runs tests on every change (.github/workflows/test.yml)".to_string(),
+            source_url: "https://github.com/rust-lang/cargo/blob/master/.github/workflows/test.yml"
+                .to_string(),
         };
         let s2 = Signal {
             kind: SignalKind::TestRatioOrCiMatrix,
-            value: "CI runs a test matrix".to_string(),
+            value: "workflow runs tests on every change (.github/workflows/ci.yml)".to_string(),
             source_url: "https://github.com/rust-lang/cargo/blob/master/.github/workflows/ci.yml"
                 .to_string(),
         };
@@ -269,7 +282,10 @@ mod tests {
             "two signals for one predicate -> one candidate"
         );
         let candidate = &candidates[0];
-        assert_eq!(candidate.object, "org.openlore.philosophy.test-driven");
+        assert_eq!(
+            candidate.object,
+            "org.openlore.philosophy.continuous-integration"
+        );
         assert_eq!(candidate.predicate, EMBODIES_PHILOSOPHY);
         assert_eq!(candidate.subject, SUBJECT);
         assert_eq!(
