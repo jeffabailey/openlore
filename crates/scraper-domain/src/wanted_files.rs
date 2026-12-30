@@ -260,6 +260,8 @@ mod tests {
             "package.json",
         ] {
             assert!(!is_a_wanted_tsconfig(other), "{other}");
+            // `package.json` is read for another rule.
+            assert_eq!(is_a_wanted_file(other), other == "package.json", "{other}");
         }
     }
 

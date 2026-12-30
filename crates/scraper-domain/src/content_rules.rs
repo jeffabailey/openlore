@@ -1612,6 +1612,8 @@ mod tests {
             "mvn install '-Dmaven.test.skip=true'",
             "./gradlew build --exclude-task test",
             "./gradlew build --exclude-task=test",
+            "./gradlew build -x check",
+            "./gradlew --no-daemon build -x test",
             "./gradlew build -x :app:test",
             "./gradlew build -x ':server:test' -x :client:test",
             // The value of an option names a module, a profile or a file.
@@ -1657,6 +1659,19 @@ mod tests {
                 "{build}"
             );
             assert!(fires(build, &["src/commonTest/kotlin/A.kt"]), "{build}");
+        }
+        for folder in [
+            "tests",
+            "jvmTests",
+            "integration-test",
+            "integration-tests",
+            "it_test",
+            "it_tests",
+        ] {
+            assert!(
+                fires("mvn verify", &[&format!("{folder}/A.java")]),
+                "{folder}"
+            );
         }
         for named in ["mvn test", "./gradlew test", "make check", "cargo test"] {
             assert!(fires(named, &["src/main/java/App.java"]), "{named}");
