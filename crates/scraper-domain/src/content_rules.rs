@@ -723,7 +723,7 @@ mod laws {
             let _ = crate::tsconfig::is_strict(&text);
             let _ = crate::tsconfig::without_comments(&text);
             let _ = crate::version_tag::is_released_version(&text);
-            let _ = crate::version_tag::releases_are_versioned(&[text.clone()]);
+            let _ = crate::version_tag::releases_are_versioned(std::slice::from_ref(&text));
             let _ = crate::yaml_node::Node::parse(&text);
             // A file that holds the text is read by every content rule, and
             // none of them may panic on it either.
