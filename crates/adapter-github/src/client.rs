@@ -264,7 +264,8 @@ pub fn parse_git_tree(body: &serde_json::Value) -> Option<(Vec<String>, bool)> {
 }
 
 /// Parse a `GET /repos/{o}/{r}/languages` 200 body (`{"Rust": 12000, ...}`)
-/// into language names ordered by descending byte count (ADR-093). PURE.
+/// into languages with their byte counts, largest first (ADR-093). A language
+/// with no bytes measures nothing and is left out. PURE.
 pub fn parse_languages(body: &serde_json::Value) -> Vec<(String, u64)> {
     let Some(obj) = body.as_object() else {
         return Vec::new();
@@ -272,6 +273,7 @@ pub fn parse_languages(body: &serde_json::Value) -> Vec<(String, u64)> {
     let mut pairs: Vec<(String, u64)> = obj
         .iter()
         .filter_map(|(k, v)| Some((k.clone(), v.as_u64()?)))
+        .filter(|(_, bytes)| *bytes > 0)
         .collect();
     pairs.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     pairs
@@ -1533,7 +1535,8 @@ mod tests {
         assert_eq!(paths, vec!["flake.nix", "SECURITY.md"]);
         assert!(parse_git_tree(&serde_json::json!({"full_name": "o/r"})).is_none());
 
-        let langs = parse_languages(&serde_json::json!({"Rust": 100, "TypeScript": 400}));
+        let langs =
+            parse_languages(&serde_json::json!({"Rust": 100, "TypeScript": 400, "Java": 0}));
         assert_eq!(
             langs,
             vec![("TypeScript".to_string(), 400), ("Rust".to_string(), 100)]
