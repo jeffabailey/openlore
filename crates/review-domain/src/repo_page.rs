@@ -13,8 +13,8 @@ use ports::claim_domain::authority::{requirement, ClaimShape, Requirement};
 use ports::claim_domain::identity_link::is_reserved_predicate;
 use ports::claim_domain::{bare_did, ClaimLineage, RetractionIndex};
 use ports::{
-    CandidateClaim, GithubError, NetworkResultRowRaw, RankedContributor, RawContributor,
-    RepoProfile,
+    CandidateClaim, GithubError, HarvestCoverage, NetworkResultRowRaw, RankedContributor,
+    RawContributor, RepoProfile,
 };
 use scraper_domain::select_contributors;
 
@@ -46,6 +46,12 @@ pub struct RepoCard {
     /// Where the repo itself lives.
     pub html_url: String,
     pub inferred: Inferred,
+    /// What the page must say about how completely the scan read the repo's
+    /// files, when there is something to say (ADR-015 D3). `None` when every
+    /// read came back whole, when GitHub listed no files at all (there is
+    /// nothing to warn about), and when the scan did not finish at all — then
+    /// the section says so itself.
+    pub scan_notice: Option<&'static str>,
     /// The people GitHub says write the code. No philosophy is ever
     /// attached to one of them: an inference is nobody's belief (ADR-014
     /// §7).
@@ -253,6 +259,27 @@ pub fn details_outcome(error: &GithubError) -> DetailsOutcome {
     }
 }
 
+/// What the page says when GitHub listed only part of a repo's files
+/// (ADR-015 D3). A reader who sees fewer philosophies than they expect is
+/// owed the reason.
+pub const FILE_LIST_CUT_SHORT_NOTICE: &str =
+    "GitHub lists only part of this repo's files, so some philosophies may be missing.";
+
+/// The notice a harvest's coverage owes a reader, if any (ADR-015 D3). PURE.
+///
+/// A complete read has nothing to say, and a repo GitHub lists no files for
+/// has nothing to warn about: the few root probes ran, and what they prove is
+/// shown. `ContentsNotRead` is reachable only from I2, which adds its own
+/// notice with the content read it describes.
+pub fn scan_notice(coverage: HarvestCoverage) -> Option<&'static str> {
+    match coverage {
+        HarvestCoverage::FileListCutShort => Some(FILE_LIST_CUT_SHORT_NOTICE),
+        HarvestCoverage::Complete
+        | HarvestCoverage::FileListUnavailable
+        | HarvestCoverage::ContentsNotRead => None,
+    }
+}
+
 /// Project the candidates the pure derivation made from public signals into
 /// what the inferred section shows, in the order the derivation produced
 /// them. PURE.
@@ -297,10 +324,12 @@ fn push_date(pushed_at: Option<&String>) -> Option<String> {
 pub fn repo_card(
     profile: &RepoProfile,
     inferred: Inferred,
+    scan_notice: Option<&'static str>,
     contributors: Contributors,
 ) -> RepoCard {
     RepoCard {
         contributors,
+        scan_notice,
         html_url: format!("https://github.com/{}", profile.facts.full_name),
         full_name: profile.facts.full_name.clone(),
         owner_login: profile.facts.owner_login.clone(),
@@ -589,6 +618,7 @@ mod tests {
         repo_card(
             &profile(full_name),
             Inferred::Scanned(Vec::new()),
+            None,
             Contributors::Listed(Vec::new()),
         )
     }
@@ -715,6 +745,7 @@ mod tests {
                     ..profile("priyaraman/tidepool")
                 },
                 Inferred::Unavailable,
+                None,
                 Contributors::Unavailable,
             )
             .last_push_date
@@ -750,6 +781,7 @@ mod tests {
                     ..profile("priyaraman/tidepool")
                 },
                 Inferred::Unavailable,
+                None,
                 Contributors::Unavailable,
             );
             assert_eq!(card.homepage, None, "{unsafe_url}");
@@ -764,6 +796,7 @@ mod tests {
                 ..profile("priyaraman/tidepool")
             },
             Inferred::Unavailable,
+            None,
             Contributors::Unavailable,
         );
         assert_eq!(
@@ -825,6 +858,7 @@ mod tests {
         let failed = repo_card(
             &profile("priyaraman/tidepool"),
             Inferred::Unavailable,
+            None,
             Contributors::Listed(Vec::new()),
         );
         assert_eq!(CompleteScan::of(failed), None);
@@ -842,6 +876,7 @@ mod tests {
             repo_card(
                 &profile("priyaraman/tidepool"),
                 Inferred::Scanned(Vec::new()),
+                None,
                 contributors,
             )
         };

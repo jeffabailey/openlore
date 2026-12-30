@@ -110,6 +110,7 @@ mod tests {
                 owner_avatar_url: None,
             },
             Inferred::Scanned(Vec::new()),
+            None,
             Contributors::Listed(Vec::new()),
         )
     }

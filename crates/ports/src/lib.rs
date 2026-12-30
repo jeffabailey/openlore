@@ -109,9 +109,9 @@ pub use peer_storage::{
 
 pub use github::{
     AccountRepoListing, CandidateClaim, CandidateClaimError, GithubAccountProfile, GithubError,
-    ListedRepo, ListingExtent, OwnedRepo, PersonProfile, PublicActivitySummary, PublicOrg,
-    RawContributor, RepoFacts, RepoOwnerKind, Signal, SignalKind, SocialAccount, TargetKind,
-    LISTING_PAGE_LIMIT, LISTING_PAGE_SIZE,
+    Harvest, HarvestCoverage, ListedRepo, ListingExtent, OwnedRepo, PersonProfile,
+    PublicActivitySummary, PublicOrg, RawContributor, RepoFacts, RepoOwnerKind, Signal, SignalKind,
+    SocialAccount, TargetKind, LISTING_PAGE_LIMIT, LISTING_PAGE_SIZE,
 };
 
 pub use repo_profile::RepoProfile;
@@ -588,9 +588,10 @@ pub trait GithubPort: Send + Sync {
     /// Public-data-only (WD-51 / I-SCR-2).
     async fn resolve_target(&self, target: &str) -> Result<TargetKind, GithubError>;
 
-    /// Harvest the bounded public-signal set for a repo. Returns
-    /// already-fetched [`Signal`]s ready for `derive_candidates`.
-    async fn harvest_repo(&self, owner: &str, repo: &str) -> Result<Vec<Signal>, GithubError>;
+    /// Harvest the bounded public-signal set for a repo: the
+    /// already-fetched [`Signal`]s ready for `derive_candidates`, and how
+    /// completely their evidence was read (ADR-015 D3).
+    async fn harvest_repo(&self, owner: &str, repo: &str) -> Result<Harvest, GithubError>;
 
     /// Read a repo's public contributors list: exactly ONE
     /// `GET /repos/{o}/{r}/contributors?per_page=100` (anonymous contributors

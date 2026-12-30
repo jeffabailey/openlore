@@ -2025,7 +2025,10 @@ async fn propose_candidates(
 ) -> Result<Vec<ports::CandidateClaim>, GithubError> {
     let kind = github.resolve_target(target).await?;
     let signals = match &kind {
-        TargetKind::Repo { owner, repo } => github.harvest_repo(owner, repo).await?,
+        // Only the signals are read here: this viewer shows what was
+        // inferred, and the coverage belongs to the page that says what was
+        // read (ADR-015 D3).
+        TargetKind::Repo { owner, repo } => github.harvest_repo(owner, repo).await?.signals,
         // US-CPI-005: `resolve_target` already made the one `/users/{user}` read;
         // a person scrape crawls nothing further and derives no repo-level
         // signals (WD-64), so no second request is made.

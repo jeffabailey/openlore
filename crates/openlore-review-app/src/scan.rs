@@ -791,13 +791,13 @@ async fn scan_repo(
     let Some((owner, name)) = repo.full_name.split_once('/') else {
         return Ok(ScanCounts::default());
     };
-    let signals = app
+    let harvest = app
         .github
         .harvest_repo(owner, name)
         .await
         .map_err(|error| failed(app, &error))?;
     let subject = format!("github:{}", repo.full_name);
-    let derived = derive_candidates(&subject, &signals, &app.mapping)
+    let derived = derive_candidates(&subject, &harvest.signals, &app.mapping)
         .iter()
         .map(|candidate| suggestion_from_candidate(candidate, &repo.full_name))
         .collect();

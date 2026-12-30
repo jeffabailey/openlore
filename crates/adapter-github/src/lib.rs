@@ -43,9 +43,9 @@
 
 use async_trait::async_trait;
 use ports::{
-    AccountRepoListing, AuthorityFile, GithubAccountProfile, GithubError, GithubPort,
-    ListingExtent, OwnedRepo, PersonProfile, ProbeOutcome, PublicActivitySummary, PublicOrg,
-    RateBudget, RawContributor, RepoFacts, RepoObservation, RepoProfile, Signal, SocialAccount,
+    AccountRepoListing, AuthorityFile, GithubAccountProfile, GithubError, GithubPort, Harvest,
+    HarvestCoverage, ListingExtent, OwnedRepo, PersonProfile, ProbeOutcome, PublicActivitySummary,
+    PublicOrg, RateBudget, RawContributor, RepoFacts, RepoObservation, RepoProfile, SocialAccount,
     TargetKind,
 };
 
@@ -301,7 +301,7 @@ impl GithubPort for GithubAdapter {
     /// `GET {base}/repos/{owner}/{repo}` and reshape the response's
     /// `signals[]` into typed `Signal`s (the derivation is the pure
     /// `scraper-domain`'s job — the adapter only fetches + reshapes).
-    async fn harvest_repo(&self, owner: &str, repo: &str) -> Result<Vec<Signal>, GithubError> {
+    async fn harvest_repo(&self, owner: &str, repo: &str) -> Result<Harvest, GithubError> {
         let target = format!("{owner}/{repo}");
         let path = format!("/repos/{owner}/{repo}");
         let body = match self.take_resolved_repo(&path) {
@@ -332,18 +332,27 @@ impl GithubPort for GithubAdapter {
         // is the same root lockfile a listed `Cargo.lock` would be, and a 404
         // is a total answer, never an error.
         let tree_ref = facts.default_branch.as_deref().unwrap_or("HEAD");
-        if let Some((tree_paths, tree_truncated)) =
+        let coverage = if let Some((tree_paths, tree_truncated)) =
             self.fetch_git_tree(owner, repo, tree_ref).await?
         {
             facts.tree_paths = tree_paths;
             facts.tree_truncated = tree_truncated;
+            if tree_truncated {
+                HarvestCoverage::FileListCutShort
+            } else {
+                HarvestCoverage::Complete
+            }
         } else {
             facts.cargo_lock_url = self.content_exists(owner, repo, "Cargo.lock").await?;
-        }
+            HarvestCoverage::FileListUnavailable
+        };
         // How much of the code each language is (ADR-015 D2, Share). An empty
         // answer leaves every share rule silent.
         facts.language_bytes = self.fetch_languages(owner, repo).await?;
-        Ok(scraper_domain::detect_signals(&facts))
+        Ok(Harvest {
+            signals: scraper_domain::detect_signals(&facts),
+            coverage,
+        })
     }
 
     /// ONE public `GET /repos/{o}/{r}/contributors?per_page=100` (DDD-2) —

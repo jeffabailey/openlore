@@ -142,11 +142,17 @@ fn inferred_row(philosophy: &InferredPhilosophy) -> Markup {
 }
 
 /// The inferred section: ONE section, with no section inside it (ADR-014 D9).
-fn inferred_section(inferred: &Inferred) -> Markup {
+/// When the scan read only part of the repo's files, the section says so:
+/// a reader who sees fewer philosophies than they expect is owed the reason
+/// (ADR-015 D3).
+fn inferred_section(inferred: &Inferred, scan_notice: Option<&'static str>) -> Markup {
     html! {
         section aria-label=(INFERRED_HEADING) {
             h2 { (INFERRED_HEADING) }
             p { (NOBODY_CLAIMED_NOTICE) }
+            @if let Some(notice) = scan_notice {
+                p role="status" { (notice) }
+            }
             @match inferred {
                 Inferred::Unavailable => p role="status" { (SCAN_UNAVAILABLE_NOTICE) },
                 Inferred::Scanned(philosophies) if philosophies.is_empty() => {
@@ -295,7 +301,7 @@ pub fn repo_page_with_nav(view: &RepoPageView<'_>, nav: NavChrome<'_>) -> String
             @match view.state {
                 RepoPageState::Found(card) => {
                     (details_section(card))
-                    (inferred_section(&card.inferred))
+                    (inferred_section(&card.inferred, card.scan_notice))
                     (people_section(&card.contributors, view.claims))
                     (claims_section(view.claims))
                 },
@@ -335,6 +341,7 @@ mod tests {
 
     fn card_of(inferred: Inferred, contributors: Contributors) -> RepoCard {
         RepoCard {
+            scan_notice: None,
             contributors,
             full_name: "priyaraman/tidepool".to_string(),
             owner_login: "priyaraman".to_string(),

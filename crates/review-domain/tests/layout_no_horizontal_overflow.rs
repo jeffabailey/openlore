@@ -33,6 +33,7 @@ const LONG_REPO: &str = "a-very-long-organisation-login-here/reusable-workflows-
 fn long_repo_card() -> RepoCard {
     let unbroken = "w".repeat(120);
     RepoCard {
+        scan_notice: None,
         full_name: LONG_REPO.to_string(),
         owner_login: "a-very-long-organisation-login-here".to_string(),
         description: Some(unbroken.clone()),

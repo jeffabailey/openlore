@@ -13,13 +13,13 @@ use std::time::Duration;
 
 use hyper::StatusCode;
 use ports::{
-    GithubError, GithubPort, IndexQueryError, IndexQueryPort, NetworkSearchResultRaw,
-    RawContributor, SearchDimension, Signal,
+    GithubError, GithubPort, Harvest, IndexQueryError, IndexQueryPort, NetworkSearchResultRaw,
+    RawContributor, SearchDimension,
 };
 use review_domain::repo_page::{
     claims_about, contributors_from, contributors_outcome, details_outcome, inferred_from,
-    repo_card, repo_named_by, scan_key, CompleteScan, Contributors, DetailsOutcome, Inferred,
-    RepoClaims, RepoPageState, ScanRefusal,
+    repo_card, repo_named_by, scan_key, scan_notice, CompleteScan, Contributors, DetailsOutcome,
+    Inferred, RepoClaims, RepoPageState, ScanRefusal,
 };
 use review_domain::views::{self, NavChrome, RepoPageView};
 use scraper_domain::{derive_candidates, SignalPredicateMapping};
@@ -72,11 +72,17 @@ async fn inferred_within(
     limit: Duration,
     subject: &str,
     mapping: &SignalPredicateMapping,
-    harvest: impl Future<Output = Result<Vec<Signal>, GithubError>>,
-) -> Inferred {
+    harvest: impl Future<Output = Result<Harvest, GithubError>>,
+) -> (Inferred, Option<&'static str>) {
     match tokio::time::timeout(limit, harvest).await {
-        Ok(Ok(signals)) => inferred_from(&derive_candidates(subject, &signals, mapping)),
-        Ok(Err(_)) | Err(_) => Inferred::Unavailable,
+        Ok(Ok(harvest)) => (
+            inferred_from(&derive_candidates(subject, &harvest.signals, mapping)),
+            // What the reader is owed about how completely the files were
+            // read (ADR-015 D3). A harvest that did not come back says so
+            // itself, and carries no notice.
+            scan_notice(harvest.coverage),
+        ),
+        Ok(Err(_)) | Err(_) => (Inferred::Unavailable, None),
     }
 }
 
@@ -200,7 +206,7 @@ async fn scan(
     // independent of each other, so a visitor waits for the slowest, not
     // for their sum (ADR-014 D4). Each carries its own step limit.
     let subject = format!("github:{full_name}");
-    let (inferred, contributors, claims) = tokio::join!(
+    let ((inferred, scan_notice), contributors, claims) = tokio::join!(
         inferred_within(
             step_limit,
             &subject,
@@ -213,7 +219,7 @@ async fn scan(
         ),
         published_claims_of(step_limit, ports.index, &full_name),
     );
-    let card = repo_card(&profile, inferred, contributors);
+    let card = repo_card(&profile, inferred, scan_notice, contributors);
     // Only a finished scan is held; a scan that did not finish is read
     // again on the next visit (ADR-014 D5).
     if let Some(complete) = CompleteScan::of(card.clone()) {
@@ -277,10 +283,19 @@ fn not_found(nav: NavChrome<'_>) -> Reply {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ports::{HarvestCoverage, Signal};
 
     fn mapping() -> SignalPredicateMapping {
         scraper_domain::load_mapping(scraper_domain::EMBEDDED_MAPPING_YAML)
             .expect("the embedded SSOT mapping")
+    }
+
+    /// A harvest that read everything, carrying `signals`.
+    fn complete_harvest(signals: Vec<Signal>) -> Harvest {
+        Harvest {
+            signals,
+            coverage: HarvestCoverage::Complete,
+        }
     }
 
     fn cargo_lock_signal() -> Signal {
@@ -351,7 +366,7 @@ mod tests {
     async fn a_harvest_that_outruns_its_limit_is_a_scan_that_did_not_finish() {
         let slow = async {
             tokio::time::sleep(Duration::from_secs(30)).await;
-            Ok(vec![cargo_lock_signal()])
+            Ok(complete_harvest(vec![cargo_lock_signal()]))
         };
         let outran = inferred_within(
             Duration::from_millis(20),
@@ -360,7 +375,7 @@ mod tests {
             slow,
         )
         .await;
-        assert_eq!(outran, Inferred::Unavailable);
+        assert_eq!(outran, (Inferred::Unavailable, None));
 
         let failed = inferred_within(
             SCAN_STEP_LIMIT,
@@ -369,20 +384,21 @@ mod tests {
             async { Err(GithubError::Network("connection refused".to_string())) },
         )
         .await;
-        assert_eq!(failed, Inferred::Unavailable);
+        assert_eq!(failed, (Inferred::Unavailable, None));
     }
 
     /// A harvest that answers within the limit yields exactly what its
     /// signals gave; one that answers nothing yields a finished, empty scan.
     #[tokio::test]
     async fn a_harvest_within_the_limit_yields_what_its_signals_gave() {
-        let scanned = inferred_within(
+        let (scanned, notice) = inferred_within(
             SCAN_STEP_LIMIT,
             "github:priyaraman/tidepool",
             &mapping(),
-            async { Ok(vec![cargo_lock_signal()]) },
+            async { Ok(complete_harvest(vec![cargo_lock_signal()])) },
         )
         .await;
+        assert_eq!(notice, None, "a complete read owes the reader no notice");
         let Inferred::Scanned(philosophies) = scanned else {
             panic!("a harvest inside its limit finished");
         };
@@ -398,10 +414,28 @@ mod tests {
                 SCAN_STEP_LIMIT,
                 "github:priyaraman/estuary",
                 &mapping(),
-                async { Ok(Vec::new()) }
+                async { Ok(complete_harvest(Vec::new())) }
             )
             .await,
-            Inferred::Scanned(Vec::new())
+            (Inferred::Scanned(Vec::new()), None)
+        );
+        // ADR-015 D3: a file list GitHub cut short still infers what it read,
+        // and the page says that some philosophies may be missing.
+        assert_eq!(
+            inferred_within(
+                SCAN_STEP_LIMIT,
+                "github:priyaraman/leviathan",
+                &mapping(),
+                async {
+                    Ok(Harvest {
+                        signals: vec![cargo_lock_signal()],
+                        coverage: HarvestCoverage::FileListCutShort,
+                    })
+                }
+            )
+            .await
+            .1,
+            Some(review_domain::repo_page::FILE_LIST_CUT_SHORT_NOTICE)
         );
     }
 

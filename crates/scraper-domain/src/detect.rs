@@ -319,14 +319,11 @@ fn detect_dependency_manifest_pinned(facts: &RepoFacts) -> Option<Signal> {
 /// folder must hold a DOCUMENT: a folder of pictures is no written contract.
 fn is_design_document(path: &str) -> bool {
     let folders = directories(path);
-    let names_a_design_folder = |segment: &&str| {
-        DESIGN_DOC_FOLDERS.contains(&segment.to_lowercase().as_str())
-    };
+    let names_a_design_folder =
+        |segment: &&str| DESIGN_DOC_FOLDERS.contains(&segment.to_lowercase().as_str());
     let placed = match folders.as_slice() {
         [first, ..] if names_a_design_folder(first) => true,
-        [first, second, ..] if first.eq_ignore_ascii_case("docs") => {
-            names_a_design_folder(second)
-        }
+        [first, second, ..] if first.eq_ignore_ascii_case("docs") => names_a_design_folder(second),
         _ => false,
     };
     placed && DOC_EXTENSIONS.contains(&extension(path).as_str())

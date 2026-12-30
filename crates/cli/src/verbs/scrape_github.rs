@@ -390,9 +390,13 @@ pub(crate) fn scrape_repo_into_store(
     runtime: &tokio::runtime::Runtime,
     target: &RepoTarget<'_>,
 ) -> Result<RepoScrape> {
+    // The CLI proposes; it keeps no queue to withdraw from, so it reads the
+    // harvest's signals and leaves its coverage to the review app (ADR-015
+    // D3/D4).
     let signals = runtime
         .block_on(wiring.github.harvest_repo(target.owner, target.repo))
-        .map_err(anyhow::Error::from)?;
+        .map_err(anyhow::Error::from)?
+        .signals;
     let subject = format!("github:{}/{}", target.owner, target.repo);
     let contributors = record_repo_contributors(wiring, runtime, target, &subject)?;
     // The mapping is the embedded SSOT snapshot — a parse failure is a

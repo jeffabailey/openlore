@@ -123,6 +123,48 @@ pub enum SignalKind {
 }
 
 // -----------------------------------------------------------------------------
+// Harvest — the signals of one repo, and how completely they were read
+// -----------------------------------------------------------------------------
+
+/// What a harvest of one repo produced (ADR-015 D3): the signals its public
+/// evidence supports, and how completely that evidence was read.
+///
+/// The coverage travels WITH the signals because what an absent signal means
+/// depends on it: a file missing from a complete file list is not there, and
+/// a file missing from a list GitHub cut short proves nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Harvest {
+    pub signals: Vec<Signal>,
+    pub coverage: HarvestCoverage,
+}
+
+/// How completely a harvest read the evidence its rules need (ADR-015 D3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HarvestCoverage {
+    /// Every read the rules need came back whole.
+    Complete,
+    /// GitHub listed only part of the repo's files (`truncated: true`), so a
+    /// path that is missing may still be there.
+    FileListCutShort,
+    /// GitHub listed no files at all (an empty repo); the few single-file
+    /// probes ran instead.
+    FileListUnavailable,
+    /// The file CONTENTS could not be read (no token, or the read failed).
+    /// Reached only from I2, where content rules exist.
+    ContentsNotRead,
+}
+
+impl HarvestCoverage {
+    /// Whether the harvest read everything its rules need. Only a complete
+    /// harvest may withdraw a suggestion nothing supports any more: every
+    /// other coverage is the model's `Partial`, and withdraws nothing
+    /// (ADR-015 D4).
+    pub fn is_complete(self) -> bool {
+        matches!(self, Self::Complete)
+    }
+}
+
+// -----------------------------------------------------------------------------
 // CandidateClaim — a PROPOSAL purely derived from one or more Signals
 // -----------------------------------------------------------------------------
 
