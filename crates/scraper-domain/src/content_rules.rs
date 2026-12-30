@@ -208,7 +208,7 @@ const HEDGES: [&str; 19] = [
 ];
 
 /// The policy words whose BARE form is also an instruction (`follow semver`),
-/// which states nothing about this project when it opens the line.
+/// which states nothing about this project unless a subject stands before it.
 const BARE_POLICY_WORDS: [&str; 4] = ["follow", "adhere", "comply", "respect"];
 
 /// How a project SAYS the policy is its own (ADR-015 D2). A link, a badge or
@@ -409,30 +409,57 @@ fn is_hedged(sentence: &str) -> bool {
         .filter_map(|mark| sentence[named_at..].find(mark))
         .min()
         .map_or(sentence.len(), |end| named_at + end);
-    words_of(&sentence[..clause_end])
+    // A clause with a subject of its own stands alone; "we plan, eventually,
+    // to follow semver" does not.
+    let clause_start = sentence[..named_at]
+        .rfind(',')
+        .map(|comma| comma + 1)
+        .filter(|start| names_a_subject(&words_of(&sentence[*start..named_at])))
+        .unwrap_or(0);
+    words_of(&sentence[clause_start..clause_end])
         .iter()
         .any(|word| HEDGES.contains(word))
+}
+
+/// Who may keep a project's policy: the people of it, or the project itself.
+const SUBJECTS: [&str; 16] = [
+    "we",
+    "i",
+    "project",
+    "library",
+    "package",
+    "packages",
+    "crate",
+    "crates",
+    "module",
+    "modules",
+    "release",
+    "releases",
+    "version",
+    "versions",
+    "tags",
+    "maintainers",
+];
+
+/// Whether any of `words` names who keeps the policy. PURE.
+fn names_a_subject(words: &[&str]) -> bool {
+    words.iter().any(|word| SUBJECTS.contains(word))
 }
 
 /// Whether a sentence STATES that the project keeps the policy (ADR-015 D2).
 /// PURE.
 ///
-/// A bare `follow semver` opening a line is an INSTRUCTION or an option under
+/// A bare `follow semver` with nobody named before it is an INSTRUCTION or an option under
 /// discussion, not a statement about this project: a release policy that
 /// weighs "Follow semver. Bump major versions frequently" against other
 /// options promises nothing (found on the labelled corpus, 2026-12-30). An
 /// inflected form (`follows`, `adheres`) states something wherever it stands.
 fn states_the_policy(sentence: &str) -> bool {
-    let mut words = words_of(sentence)
-        .into_iter()
-        // `1. Please follow semver` is the same instruction.
-        .skip_while(|word| {
-            matches!(*word, "please" | "always") || word.chars().all(|c| c.is_ascii_digit())
-        });
-    let opens_with_one = words
-        .next()
-        .is_some_and(|word| POLICY_WORDS.contains(&word) && !BARE_POLICY_WORDS.contains(&word));
-    opens_with_one || words.any(|word| POLICY_WORDS.contains(&word))
+    let words = words_of(sentence);
+    words.iter().enumerate().any(|(at, word)| {
+        POLICY_WORDS.contains(word)
+            && (!BARE_POLICY_WORDS.contains(word) || names_a_subject(&words[..at]))
+    })
 }
 
 /// The words of a sentence, as whole words.
@@ -824,7 +851,7 @@ fn holds_tests(facts: &RepoFacts) -> bool {
     facts.tree_paths.iter().any(|path| {
         crate::repo_path::directories(path).iter().any(|folder| {
             let lowercase = folder.to_lowercase();
-            lowercase.starts_with("test")
+            matches!(lowercase.as_str(), "test" | "tests")
                 || folder.ends_with("Test")
                 || folder.ends_with("Tests")
                 || lowercase.ends_with("-test")
@@ -900,6 +927,11 @@ fn runs_a_test_task(command: &str) -> bool {
         return false;
     }
     let runs = tasks_after(&words, program).any(|word| {
+        // Gradle names the task of one project `:app:test`.
+        let word = match builds_through_check {
+            true => word.rsplit(':').next().unwrap_or(word),
+            false => word,
+        };
         names_a_test_task(word)
             || (checks_the_suite && word == "check")
             || (builds_through_check && word == "build")
@@ -1388,6 +1420,9 @@ mod tests {
             "This project follows Semantic Versioning and will continue to do so.",
             "We follow semver, so a minor release may add features.",
             "We always follow semver.",
+            // A hedge in another clause is about something else.
+            "If you depend on this crate, we follow semantic versioning.",
+            "Because the API may change, this project follows Semantic Versioning.",
         ] {
             assert!(promises_semantic_versioning(promised), "{promised}");
         }
@@ -1414,6 +1449,10 @@ mod tests {
             "If you follow semver, pin the major version.",
             "1. Follow semantic versioning when choosing the version.",
             "Please follow semver.",
+            "Step 1: Follow semantic versioning when choosing the version.",
+            "First, follow semver.",
+            "If you cut a release, follow semver.",
+            "We plan, eventually, to follow semver.",
             "Always follow semver.",
             "",
         ] {
@@ -1603,7 +1642,14 @@ mod tests {
         ] {
             assert!(!fires(build, &["src/main/java/App.java"]), "{build}");
             assert!(
-                !fires(build, &["docs/test.md", "src/latest/App.java"]),
+                !fires(
+                    build,
+                    &[
+                        "docs/testing/test.md",
+                        "testdata/a.json",
+                        "src/latest/App.java"
+                    ]
+                ),
                 "{build}"
             );
             assert!(
@@ -1654,6 +1700,7 @@ mod tests {
             "pnpm --filter app test",
             "yarn workspace app test:unit",
             "make build tests",
+            "./gradlew :app:test",
             "make -s test",
             "make -j4 check",
             "./gradlew clean check",
