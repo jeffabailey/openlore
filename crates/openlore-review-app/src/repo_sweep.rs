@@ -82,8 +82,9 @@ pub(crate) async fn sweep_with(
         }
     };
     // A held card of a repo whose name is gone may not be shown again. A
-    // name that still serves a public repo keeps its card: the card is of
-    // the repo that IS there.
+    // name that still serves a public repo keeps its card until the card
+    // expires, even when another repo took the name: both are public, and
+    // dropping every public card at each sweep would spend the scan budget.
     for action in &actions {
         if !matches!(action, RepoSweepAction::DeleteOtherThan { .. }) {
             cards.forget(&card_key(action.full_name()));

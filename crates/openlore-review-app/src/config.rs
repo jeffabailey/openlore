@@ -345,7 +345,6 @@ fn scan_concurrency(value: Option<&str>) -> Result<usize, ConfigError> {
     })
 }
 
-/// The clock seam's offset: whole seconds up to a week (pure, total).
 /// Whole seconds a test seam names, from one second to a day.
 fn whole_seconds(name: &'static str, value: &str) -> Result<u64, ConfigError> {
     const RANGE: RangeInclusive<u64> = 1..=86_400;
@@ -360,6 +359,7 @@ fn whole_seconds(name: &'static str, value: &str) -> Result<u64, ConfigError> {
         })
 }
 
+/// The clock seam's offset: whole seconds up to a week (pure, total).
 fn clock_skew(value: &str) -> Result<u64, ConfigError> {
     value
         .parse::<u64>()

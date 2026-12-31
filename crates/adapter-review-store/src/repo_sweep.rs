@@ -905,4 +905,35 @@ mod tests {
         );
         assert_eq!(columns_holding(&store, WATCHED).len(), 6);
     }
+
+    /// ADR-016 D8 and section 4: once GitHub says that a linked repo is not
+    /// public, no table keeps its name, so the suggestion whose evidence
+    /// links to it goes, although it is about a repo that stays public.
+    /// Everything else about the public repo stays.
+    #[test]
+    fn a_suggestion_that_links_to_a_repo_gone_private_goes_and_its_siblings_stay() {
+        let store = ReviewStore::open_in_memory(DataKey::generate()).unwrap();
+        seed(&store, PRIYA, 1, &[(WATCHED, 5)]);
+        let before = columns_holding(&store, WATCHED).len();
+        let mut linking = suggestion_about(WATCHED);
+        linking.key.object = "test-driven".into();
+        linking.evidence = vec!["https://github.com/acme/tool/blob/main/README.md".into()];
+        store.add_pending_from_import(PRIYA, 5, &[linking]).unwrap();
+        assert!(!columns_holding(&store, "acme/tool").is_empty(), "setup");
+
+        let counts = store
+            .apply_sweep(&[RepoSweepAction::DeleteEverything {
+                full_name: "acme/tool".to_string(),
+            }])
+            .unwrap();
+        assert_eq!(
+            counts,
+            SweptCounts {
+                suggestions_deleted: 1,
+                ..SweptCounts::default()
+            }
+        );
+        assert!(columns_holding(&store, "acme/tool").is_empty());
+        assert_eq!(columns_holding(&store, WATCHED).len(), before);
+    }
 }

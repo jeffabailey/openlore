@@ -1256,3 +1256,76 @@ fn a_github_that_hangs_at_start_deletes_nothing_and_the_app_still_serves() {
     then_it_is_all_still_hers(&mut priya, WATCHED);
     then_it_is_all_still_hers(&mut priya, KEPT);
 }
+
+// Not covered here, and why: a suggestion whose EVIDENCE names another repo
+// cannot be made through the public surface. Every inference the scan writes
+// cites the repo it is about (`https://github.com/{owner}/{name}/blob/...`),
+// and the only text a person can aim at another repo is a claim she composes
+// by hand — which the gate already refuses unless that repo is public, and
+// which leaves no suggestion row a page names. The store tests own this law.
+
+/// ```gherkin
+/// Scenario: A claim she published about a repo that goes private
+///   Given Priya published a claim about her own repo
+///   When GitHub calls that repo private and the app sweeps at start
+///   Then her claim is still in her own PDS
+///   And her profile offers the retract link without naming the repo
+///   And confirming the retraction writes it to her PDS
+///   And no table of the app's store holds the name
+/// ```
+#[test]
+fn a_published_claim_stays_hers_to_retract_after_the_sweep() {
+    let world = given_her_app();
+    let mut priya = given_a_queue_about_both(&world);
+    when_previews_approval(&mut priya, suggestion_about(TIDEPOOL));
+    let published = when_confirms_publish(&mut priya).clone();
+    assert!(
+        published.text().contains("at://"),
+        "setup: her claim must be published:\n{}",
+        published.text()
+    );
+    let hers = claims_in_pds(&world, Persona::Priya).len();
+    assert!(hers >= 1, "setup: her record is in her own PDS");
+
+    when_github_calls_it_private(&world, TIDEPOOL);
+    let world = when_the_app_sweeps_at_start(world);
+
+    let mut priya = given_signed_in(&world, Persona::Priya);
+    when_opens_profile(&mut priya, Persona::Priya);
+    let profile = priya.page.clone();
+    show("her profile after the sweep", &profile);
+    assert_eq!(
+        claims_in_pds(&world, Persona::Priya).len(),
+        hers,
+        "the app deletes its own copy, never her record"
+    );
+    assert!(
+        !profile.text().contains(&TIDEPOOL.full()),
+        "the page must not name a repo that is not public:\n{}",
+        profile.text()
+    );
+    let key = profile
+        .html
+        .split("/retract?claim=")
+        .nth(1)
+        .and_then(|rest| rest.split(['"', '&']).next())
+        .unwrap_or_else(|| {
+            panic!(
+                "she must still be offered the retract link:\n{}",
+                profile.html
+            )
+        })
+        .to_string();
+
+    priya.open(&format!("/retract?claim={key}"));
+    let done = priya.press("Confirm retraction").clone();
+
+    assert_eq!(done.status, 200, "{}", done.text());
+    assert_eq!(
+        claims_in_pds(&world, Persona::Priya).len(),
+        hers + 1,
+        "confirming writes the retraction to her own PDS:\n{}",
+        done.text()
+    );
+    then_no_table_holds(world, &TIDEPOOL.full());
+}

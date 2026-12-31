@@ -201,7 +201,12 @@ fn read_json(value: &serde_json::Value, field: Option<&str>, found: &mut BTreeSe
 /// Every repo name a stored suggestion KEY names: its first element is a
 /// claim subject, the rest is free text (`adapter_review_store::plans`).
 pub fn names_in_suggestion_key(stored: &str) -> BTreeSet<RepoName> {
-    names_in_json(stored)
+    let Ok(key) = serde_json::from_str::<serde_json::Value>(stored) else {
+        return names_in_free_text(stored);
+    };
+    let mut found = BTreeSet::new();
+    read_json(&key, Some(SUBJECT_FIELDS[0]), &mut found);
+    found
 }
 
 #[cfg(test)]
@@ -216,6 +221,30 @@ mod tests {
 
     fn named(full: &[&str]) -> BTreeSet<RepoName> {
         full.iter().map(|full| name(full)).collect()
+    }
+
+    /// A stored key is `[subject, predicate, object]`: the first element is
+    /// read as a subject, in every form a subject takes, and the others are
+    /// free text, where `CI/CD` names nothing.
+    #[test]
+    fn a_suggestion_key_names_the_repo_of_its_subject_only() {
+        for subject in [
+            "github:tidal-labs/streamline",
+            "GitHub:Tidal-Labs%2FStreamline.git",
+            "https://github.com/tidal-labs/streamline",
+        ] {
+            let key = serde_json::json!([subject, "embodies", "CI/CD"]).to_string();
+            assert_eq!(
+                names_in_suggestion_key(&key),
+                named(&["tidal-labs/streamline"]),
+                "{subject}"
+            );
+        }
+        assert_eq!(
+            names_in_suggestion_key("github:tidal-labs/streamline"),
+            named(&["tidal-labs/streamline"]),
+            "a key that is not JSON is still read"
+        );
     }
 
     /// GitHub answered about every name in `names`, serving `public` under
