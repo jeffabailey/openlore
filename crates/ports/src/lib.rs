@@ -110,8 +110,9 @@ pub use peer_storage::{
 pub use github::{
     AccountRepoListing, CandidateClaim, CandidateClaimError, GithubAccountProfile, GithubError,
     Harvest, HarvestCoverage, ListedRepo, ListingExtent, OwnedRepo, PersonProfile,
-    PublicActivitySummary, PublicOrg, RawContributor, RepoFacts, RepoOwnerKind, Signal, SignalKind,
-    SocialAccount, TargetKind, LISTING_PAGE_LIMIT, LISTING_PAGE_SIZE,
+    PublicActivitySummary, PublicOrg, PublicRepo, RawContributor, RepoFacts, RepoName,
+    RepoOwnerKind, Signal, SignalKind, SocialAccount, TargetKind, LISTING_PAGE_LIMIT,
+    LISTING_PAGE_SIZE, PUBLIC_REPOS_PER_REQUEST,
 };
 
 pub use repo_profile::RepoProfile;
@@ -689,6 +690,25 @@ pub trait GithubPort: Send + Sync {
         owner: &str,
         name: &str,
     ) -> Result<RepoObservation, GithubError>;
+
+    /// The repos GitHub says are PUBLIC, by the name asked for (ADR-016 D1).
+    ///
+    /// ONE `POST /graphql` per [`PUBLIC_REPOS_PER_REQUEST`] names, each name
+    /// travelling as a GraphQL VARIABLE so a repo whose name carries a quote
+    /// or a brace cannot rewrite the query. A repo answers only when GitHub
+    /// serves `visibility: PUBLIC`, `isPrivate: false`, a positive
+    /// `databaseId` and a `nameWithOwner` that is the name asked for: a
+    /// null, an absent field, any other value, an error for that alias or a
+    /// repo answering under another name is simply MISSING from the map.
+    ///
+    /// The map is therefore never a promise about the names it omits, and
+    /// an error is never a partial answer: a failed request is
+    /// [`GithubError`], never an empty map, so a caller cannot read "GitHub
+    /// did not answer" as "no repo is public" without saying so.
+    async fn public_repos(
+        &self,
+        names: &[RepoName],
+    ) -> Result<std::collections::BTreeMap<RepoName, PublicRepo>, GithubError>;
 
     /// The rate budget GitHub reported on the most recent response, if any
     /// (ADR-076 §2: a scan reads it before each repo).

@@ -18,6 +18,7 @@ pub mod link_plan;
 pub mod network_claim;
 pub mod ownership;
 pub mod plans;
+pub mod public_repo;
 pub mod published;
 pub mod reconcile;
 /// public-repo-page (ADR-014): the public repo page's projection and states.

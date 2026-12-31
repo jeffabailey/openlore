@@ -487,6 +487,110 @@ pub fn contents_variables(owner: &str, repo: &str, expressions: &[String]) -> se
     serde_json::Value::Object(variables)
 }
 
+/// One public-repo gate query: the text, and which alias stands for which
+/// name (ADR-016 D1). PURE.
+pub struct PublicReposQuery {
+    pub query: String,
+    /// `(alias, name)` in the order the names were asked about.
+    pub aliases: Vec<(String, ports::RepoName)>,
+}
+
+/// Build the ONE GraphQL question the gate asks: for each name, is GitHub
+/// serving a public repo under exactly that name (ADR-016 D1)? PURE.
+///
+/// Every owner and name travels as a VARIABLE, never as query text, so a
+/// repo whose name carries a quote or a brace cannot rewrite the question.
+pub fn public_repos_query(names: &[ports::RepoName]) -> PublicReposQuery {
+    let mut declarations = String::new();
+    let mut fields = String::new();
+    let mut aliases = Vec::with_capacity(names.len());
+    for (index, name) in names.iter().enumerate() {
+        let alias = format!("r{index}");
+        if index > 0 {
+            declarations.push_str(", ");
+        }
+        declarations.push_str(&format!("$o{index}: String!, $n{index}: String!"));
+        fields.push_str(&format!(
+            "    {alias}: repository(owner: $o{index}, name: $n{index}) \
+{{ databaseId nameWithOwner visibility isPrivate }}\n"
+        ));
+        aliases.push((alias, name.clone()));
+    }
+    PublicReposQuery {
+        query: format!("query PublicRepos({declarations}) {{\n{fields}}}\n"),
+        aliases,
+    }
+}
+
+/// The variables one public-repo gate query travels with. PURE.
+pub fn public_repos_variables(names: &[ports::RepoName]) -> serde_json::Value {
+    let mut variables = serde_json::Map::new();
+    for (index, name) in names.iter().enumerate() {
+        variables.insert(format!("o{index}"), serde_json::json!(name.owner()));
+        variables.insert(format!("n{index}"), serde_json::json!(name.name()));
+    }
+    serde_json::Value::Object(variables)
+}
+
+/// Read one public-repo gate answer (ADR-016 D1). PURE + total.
+///
+/// A name reaches the map ONLY when its alias carries, together: a positive
+/// `databaseId`, a `nameWithOwner` that is the name asked for (letter case
+/// aside — a renamed repo does not answer for its old name), `visibility`
+/// exactly `PUBLIC`, and `isPrivate` exactly `false`. A null, an absent
+/// field, another value or another name leaves the name OUT, which is what
+/// "not known to be public" is.
+///
+/// An alias GitHub reported an error for is left out too: `errors` are read
+/// per path, so one bad alias never hides the repos GitHub did answer for.
+pub fn read_public_repos(
+    body: &serde_json::Value,
+    aliases: &[(String, ports::RepoName)],
+) -> std::collections::BTreeMap<ports::RepoName, ports::PublicRepo> {
+    let failed = aliases_with_errors(body);
+    let data = body.get("data");
+    let mut public = std::collections::BTreeMap::new();
+    for (alias, name) in aliases {
+        if failed.contains(alias.as_str()) {
+            continue;
+        }
+        let Some(repo) = data.and_then(|data| data.get(alias)) else {
+            continue;
+        };
+        let Some(repo_id) = repo.get("databaseId").and_then(serde_json::Value::as_u64) else {
+            continue;
+        };
+        let Some(full_name) = text(repo, "nameWithOwner") else {
+            continue;
+        };
+        let public_visibility = repo
+            .get("visibility")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|visibility| visibility == "PUBLIC");
+        let not_private = repo.get("isPrivate").and_then(serde_json::Value::as_bool) == Some(false);
+        if repo_id == 0 || !public_visibility || !not_private || !name.is_named_by(&full_name) {
+            continue;
+        }
+        public.insert(name.clone(), ports::PublicRepo { repo_id, full_name });
+    }
+    public
+}
+
+/// The aliases GitHub reported an error for, read from each error's `path`.
+fn aliases_with_errors(body: &serde_json::Value) -> std::collections::BTreeSet<&str> {
+    body.get("errors")
+        .and_then(serde_json::Value::as_array)
+        .map(|errors| {
+            errors
+                .iter()
+                .filter_map(|error| error.get("path").and_then(serde_json::Value::as_array))
+                .flatten()
+                .filter_map(serde_json::Value::as_str)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Parse `GET /repos/{o}/{r}/tags` into the tag names it lists (ADR-015 D2).
 /// PURE + total: a body that is not an array of named tags lists nothing.
 pub fn parse_tags(body: &serde_json::Value) -> Vec<String> {

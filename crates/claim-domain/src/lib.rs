@@ -33,10 +33,13 @@ mod decode;
 // github-did-identity-link (ADR-084/085): the link's pure rules — bio proof,
 // check verdicts, link predicate.
 pub mod identity_link;
+
 mod normalize;
 mod provenance;
 mod record_json;
 mod references;
+/// One GitHub repository named the way every reader compares it (ADR-016 D1).
+pub mod repo_name;
 mod retraction;
 mod sign;
 mod validate_counter_claim;

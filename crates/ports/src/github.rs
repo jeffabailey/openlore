@@ -482,6 +482,30 @@ impl AccountRepoListing {
 /// authority gate that decides from them, re-exported for the port.
 pub use claim_domain::authority::{RepoFacts, RepoOwnerKind};
 
+/// One GitHub repository named the way the gate compares it (ADR-016 D1):
+/// defined by the naming rules the authority gate already owns.
+pub use claim_domain::repo_name::RepoName;
+
+/// What GitHub said about one repo the gate asked about (ADR-016 D1).
+///
+/// Only a repo GitHub serves as `visibility: PUBLIC` **and** `isPrivate:
+/// false`, under the very name that was asked for, is answered with one of
+/// these. Every other answer — a null, an absent field, another name,
+/// another value, an error for that alias — is the absence of a
+/// `PublicRepo`, which is why the gate's answer is a map and not a list of
+/// verdicts: a name that is missing from it is not known to be public.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicRepo {
+    /// GitHub's immutable numeric id (`databaseId`): a rename keeps it.
+    pub repo_id: u64,
+    /// `nameWithOwner` exactly as GitHub spells it — the only spelling a
+    /// page may print.
+    pub full_name: String,
+}
+
+/// Repos one gate request asks GitHub about (ADR-016 D1).
+pub const PUBLIC_REPOS_PER_REQUEST: usize = 100;
+
 /// One entry of a profile's social accounts (ADR-ADR-002), as
 /// [`crate::GithubPort::read_social_accounts`] serves it: defined by the
 /// proof rules that decide from it, re-exported for the port.

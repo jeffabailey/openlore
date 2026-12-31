@@ -41,6 +41,8 @@
 #![allow(dead_code)] // probe arms + client helpers used via probe()/harvest; live paths land Phase 03/04
 #![forbid(unsafe_code)]
 
+use std::collections::BTreeMap;
+
 use async_trait::async_trait;
 use ports::{
     AccountRepoListing, AuthorityFile, GithubAccountProfile, GithubError, GithubPort, Harvest,
@@ -553,6 +555,21 @@ impl GithubPort for GithubAdapter {
         Ok(client::observed_repo(facts, authority_file))
     }
 
+    /// ADR-016 D1. Asks about at most [`ports::PUBLIC_REPOS_PER_REQUEST`]
+    /// names per request and joins the answers; one failed request fails the
+    /// whole answer, so a later batch's silence can never read as "the
+    /// earlier names are all that is public".
+    async fn public_repos(
+        &self,
+        names: &[ports::RepoName],
+    ) -> Result<BTreeMap<ports::RepoName, ports::PublicRepo>, GithubError> {
+        let mut public = BTreeMap::new();
+        for batch in names.chunks(ports::PUBLIC_REPOS_PER_REQUEST) {
+            public.extend(self.public_repos_answer(batch).await?);
+        }
+        Ok(public)
+    }
+
     fn last_rate_budget(&self) -> Option<RateBudget> {
         self.last_rate_budget.lock().ok().and_then(|slot| *slot)
     }
@@ -843,6 +860,47 @@ impl GithubAdapter {
         }
         let target = format!("{owner}/{repo}");
         Err(classify_refusal(response, &target).await)
+    }
+
+    /// The ONE gate read (ADR-016 D1): `POST {base}/graphql` asking, for
+    /// each name, whether GitHub serves a public repo under exactly it.
+    ///
+    /// Every name travels as a GraphQL VARIABLE. Unlike the contents read,
+    /// a failure here is an ERROR and never an empty answer: an empty map
+    /// means "GitHub answered, and none of these is public", which a caller
+    /// would show pages by. Without a token GraphQL answers 401, so no token
+    /// is `TokenRejected` — the gate then confirms nothing and every name
+    /// stays hidden.
+    async fn public_repos_answer(
+        &self,
+        names: &[ports::RepoName],
+    ) -> Result<BTreeMap<ports::RepoName, ports::PublicRepo>, GithubError> {
+        let Some(authorization) = self.auth.authorization_header() else {
+            return Err(GithubError::TokenRejected);
+        };
+        let request = client::public_repos_query(names);
+        let client = client::build_client()
+            .map_err(|e| GithubError::Network(format!("could not build HTTP client: {e}")))?;
+        let response = client
+            .post(format!("{}/graphql", self.api_base))
+            .header(reqwest::header::AUTHORIZATION, authorization)
+            .json(&serde_json::json!({
+                "query": request.query,
+                "variables": client::public_repos_variables(names),
+            }))
+            .send()
+            .await
+            .map_err(|e| GithubError::Network(format!("public repo gate: {e}")))?;
+        // The token never reaches a log: only the answer is read.
+        let status = response.status();
+        if !status.is_success() {
+            let target = format!("{} repo names", names.len());
+            return Err(classify_refusal(response, &target).await);
+        }
+        let body = response.json::<serde_json::Value>().await.map_err(|e| {
+            GithubError::ApiShape(format!("public repo gate body was not JSON: {e}"))
+        })?;
+        Ok(client::read_public_repos(&body, &request.aliases))
     }
 
     /// The ONE contents read of a scan (ADR-015 D3): `POST {base}/graphql`

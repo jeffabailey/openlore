@@ -550,7 +550,7 @@ fn github_requirement(subject: &str, path: &str) -> Requirement {
 
 /// A GitHub login: 1-39 ASCII letters, digits or hyphens, not starting or
 /// ending with a hyphen.
-fn is_github_login(login: &str) -> bool {
+pub(crate) fn is_github_login(login: &str) -> bool {
     (1..=39).contains(&login.len())
         && login.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
         && !login.starts_with('-')
@@ -559,7 +559,7 @@ fn is_github_login(login: &str) -> bool {
 
 /// A GitHub repo name: 1-100 ASCII letters, digits, `-`, `_` or `.`, other
 /// than `.` and `..`.
-fn is_github_repo_name(name: &str) -> bool {
+pub(crate) fn is_github_repo_name(name: &str) -> bool {
     (1..=100).contains(&name.len())
         && name
             .chars()
