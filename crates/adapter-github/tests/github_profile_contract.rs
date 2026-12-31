@@ -208,3 +208,65 @@ async fn the_resolved_account_is_only_for_the_user_resolved() {
 
     assert_eq!(adapter.resolved_account("hubot"), None);
 }
+
+// =============================================================================
+// Reads that never guess a repo is public (ADR-016 D1)
+// =============================================================================
+
+/// A `200` repo body, with `private` as given (`None` leaves it out).
+fn repo_body(private: Option<serde_json::Value>) -> serde_json::Value {
+    let mut body = serde_json::json!({
+        "id": 9_100,
+        "full_name": "acme/lures",
+        "default_branch": "main",
+        "owner": {"id": 42, "login": "acme", "type": "Organization"},
+    });
+    if let Some(private) = private {
+        body["private"] = private;
+    }
+    body
+}
+
+/// The server's token may read a repo the public cannot, so both the repo
+/// read and the scan's harvest refuse a body served as private, and refuse
+/// one that does not say, before anything else is asked about the repo.
+#[tokio::test]
+async fn a_repo_read_or_harvest_refuses_private_and_never_guesses() {
+    let path = "/repos/acme/lures";
+    let private = Some(serde_json::json!(true));
+    for unsaid in [
+        None,
+        Some(serde_json::json!("false")),
+        Some(serde_json::Value::Null),
+    ] {
+        let github = FakeProfiles::serve(vec![(path, repo_body(unsaid.clone()))]);
+        let adapter = github.adapter();
+        assert!(
+            matches!(
+                adapter.read_repo("acme", "lures").await,
+                Err(ports::GithubError::ApiShape(_))
+            ),
+            "read_repo guessed for {unsaid:?}"
+        );
+        assert!(
+            matches!(
+                adapter.harvest_repo("acme", "lures").await,
+                Err(ports::GithubError::ApiShape(_))
+            ),
+            "harvest_repo guessed for {unsaid:?}"
+        );
+        assert_eq!(github.asked(), [path, path], "nothing more was asked");
+    }
+    let github = FakeProfiles::serve(vec![(path, repo_body(private))]);
+    let adapter = github.adapter();
+    assert!(matches!(
+        adapter.read_repo("acme", "lures").await,
+        Err(ports::GithubError::NotPublic { .. })
+    ));
+    assert!(matches!(
+        adapter.harvest_repo("acme", "lures").await,
+        Err(ports::GithubError::NotPublic { .. })
+    ));
+    let github = FakeProfiles::serve(vec![(path, repo_body(Some(serde_json::json!(false))))]);
+    assert!(github.adapter().read_repo("acme", "lures").await.is_ok());
+}

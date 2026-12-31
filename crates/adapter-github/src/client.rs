@@ -1029,6 +1029,15 @@ pub fn parse_repo_read(body: &serde_json::Value) -> Result<ports::RepoFacts, Str
     })
 }
 
+/// Whether a `GET /repos/{o}/{r}` body calls the repo private. A body
+/// whose `private` is missing or not a boolean is refused: nothing here may
+/// guess that a repo is public (ADR-014 D3, ADR-016 D1). PURE.
+pub fn is_served_private(body: &serde_json::Value) -> Result<bool, String> {
+    body.get("private")
+        .and_then(serde_json::Value::as_bool)
+        .ok_or_else(|| "the repo body has no boolean `private`".to_string())
+}
+
 /// What a `GET /repos/{o}/{r}` body says a repo IS (ADR-014 D3): either a
 /// public repo the page may show, or one GitHub served as private — which
 /// only the server's own token can see, so no public page shows it. The two
@@ -1051,10 +1060,7 @@ const UNIDENTIFIED_LICENSE: &str = "NOASSERTION";
 /// never guesses that a repo is public. A licence GitHub could not identify
 /// (`NOASSERTION`) and a blank website are carried as none. PURE.
 pub fn parse_repo_profile(body: &serde_json::Value) -> Result<RepoProfileRead, String> {
-    let Some(private) = body.get("private").and_then(serde_json::Value::as_bool) else {
-        return Err("the repo body has no boolean `private`".to_string());
-    };
-    if private {
+    if is_served_private(body)? {
         return Ok(RepoProfileRead::Private);
     }
     let facts = parse_repo_read(body)?;

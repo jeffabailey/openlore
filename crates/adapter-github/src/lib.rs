@@ -311,7 +311,8 @@ impl GithubPort for GithubAdapter {
         };
         // Public data only (I-SCR-2): the token may read a repo the public
         // cannot, and one may turn private between two reads.
-        if is_private_refusal(&body) {
+        // A body that does not say is refused, never guessed (ADR-016 D1).
+        if client::is_served_private(&body).map_err(GithubError::ApiShape)? {
             return Err(GithubError::NotPublic { target });
         }
         // The returned signals are ENTIRELY the product of REAL detection over
@@ -514,12 +515,16 @@ impl GithubPort for GithubAdapter {
 
     /// `GET {base}/repos/{owner}/{name}`: one request, at most one same-host
     /// redirect (a renamed or transferred repo, [`Self::send_get`]); the
-    /// facts are read from the final body. 404 is `NotFound`, 403 a rate limit.
+    /// facts are read from the final body. 404 is `NotFound`, 403 a rate
+    /// limit, and a body served as private is `NotPublic` (ADR-016 D1).
     async fn read_repo(&self, owner: &str, name: &str) -> Result<RepoFacts, GithubError> {
         let target = format!("{owner}/{name}");
         let body = self
             .get_public(&format!("/repos/{target}"), &target)
             .await?;
+        if client::is_served_private(&body).map_err(GithubError::ApiShape)? {
+            return Err(GithubError::NotPublic { target });
+        }
         client::parse_repo_read(&body).map_err(GithubError::ApiShape)
     }
 

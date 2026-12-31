@@ -1712,6 +1712,9 @@ fn resolve_or_harvest_response(
         200,
         serde_json::json!({
             "target": target_json,
+            // GitHub states it on every `/repos` body, and the adapter reads
+            // no body that does not (ADR-016 D1).
+            "private": false,
             "language": language_json,
             "html_url": html_url,
             // ADR-015 D2: the topics the owner declared. Empty for every
