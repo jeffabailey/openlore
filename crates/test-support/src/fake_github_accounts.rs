@@ -1842,15 +1842,37 @@ fn public_repos_answer(state: &GhState, variables: &serde_json::Value) -> serde_
             data.insert(alias, serde_json::Value::Null);
             continue;
         }
-        let found = accounts
-            .get(&owner.to_ascii_lowercase())
-            .and_then(|account| {
-                account
-                    .repos
-                    .iter()
-                    .find(|repo| repo.name.eq_ignore_ascii_case(name))
-                    .map(|repo| (account, repo))
-            });
+        // GitHub's `repository(owner:, name:)` follows renames and transfers
+        // (`followRenames` is true by default): the old name answers with the
+        // repo's CURRENT `nameWithOwner` and the same `databaseId`. A repo
+        // that really holds the asked name wins over a redirect to it.
+        let look_up = |owner: &str, name: &str| {
+            accounts
+                .get(&owner.to_ascii_lowercase())
+                .and_then(|account| {
+                    account
+                        .repos
+                        .iter()
+                        .find(|repo| repo.name.eq_ignore_ascii_case(name))
+                        .map(|repo| (account, repo))
+                })
+        };
+        let mut found = look_up(owner, name);
+        if found.is_none() {
+            let redirects = state.repo_redirects.lock().unwrap();
+            let mut path = format!("{owner}/{name}").to_ascii_lowercase();
+            for _ in 0..5 {
+                let Some(next) = redirects.get(&path).cloned() else {
+                    break;
+                };
+                let (next_owner, next_name) = next.split_once('/').unwrap_or((&next, ""));
+                found = look_up(next_owner, next_name);
+                if found.is_some() {
+                    break;
+                }
+                path = next.to_ascii_lowercase();
+            }
+        }
         let Some((account, repo)) = found else {
             errors.push(serde_json::json!({
                 "type": "NOT_FOUND",
@@ -3073,6 +3095,44 @@ mod tests {
         gh.clear_forbidden_in_graphql();
         let answer = public_repos_answer(&gh.state, &question);
         assert!(answered(&answer, "r0").is_some(), "{answer}");
+    }
+
+    #[test]
+    fn the_gate_follows_a_rename_the_way_github_does() {
+        let gh = FakeGithubAccounts::start(vec![priya()]);
+        let id = gh.repo_id_of("priyaraman", "tidepool").expect("an id");
+        gh.rename_repo("priyaraman", "tidepool", "tidewatch");
+
+        // The old name answers with the CURRENT name and the same id.
+        let old_name = asked_about(&[("priyaraman", "tidepool")]);
+        let answer = public_repos_answer(&gh.state, &old_name);
+        let served = answered(&answer, "r0").expect("an answer for the old name");
+        assert_eq!(
+            served["nameWithOwner"],
+            serde_json::json!("priyaraman/tidewatch")
+        );
+        assert_eq!(served["databaseId"], serde_json::json!(id));
+        assert_eq!(served["visibility"], serde_json::json!("PUBLIC"));
+
+        // The repo that really holds the name wins over the redirect to it.
+        gh.put_repo("priyaraman", GithubRepo::owned("tidepool").id(id + 991));
+        let reused = public_repos_answer(&gh.state, &old_name);
+        let served = answered(&reused, "r0").expect("an answer for the new repo");
+        assert_eq!(
+            served["nameWithOwner"],
+            serde_json::json!("priyaraman/tidepool")
+        );
+        assert_eq!(served["databaseId"], serde_json::json!(id + 991));
+
+        // What the renamed repo is now applies under its old name too.
+        gh.make_private_in_graphql("priyaraman", "tidewatch");
+        let private = public_repos_answer(
+            &gh.state,
+            &asked_about(&[("priyaraman", "tidewatch"), ("priyaraman", "quill")]),
+        );
+        let served = answered(&private, "r0").expect("an answer for the new name");
+        assert_eq!(served["isPrivate"], serde_json::json!(true));
+        assert_eq!(error_type(&private, "r1").as_deref(), Some("NOT_FOUND"));
     }
 
     #[test]

@@ -298,6 +298,18 @@ fn publicly_as(repo: Repo, id: u64) -> GithubRepo {
         .with_cargo_lock()
 }
 
+/// Driftwood exactly as the fixture serves it: the three suggestions she
+/// declined, published and left pending all come from these facts, so a
+/// scenario that takes the repo away and brings it back serves it like this.
+fn hers_in_every_state_as_the_fixture_has_it() -> GithubRepo {
+    GithubRepo::owned(HERS_IN_EVERY_STATE.name)
+        .stars(12)
+        .pushed_at("2025-03-14T00:00:00Z")
+        .with_docs()
+        .with_semver_and_changelog()
+        .with_cargo_lock()
+}
+
 /// What her scan suggests about such a repo.
 fn suggestion_about(repo: Repo) -> Suggestion {
     suggestion_of(repo, Philosophy::DependencyPinning)
@@ -1120,10 +1132,21 @@ fn suggestions_in_every_state_go_and_come_back_only_as_new() {
     let hers = claims_in_pds(&world, Persona::Priya).len();
     assert!(hers >= 1, "setup: her record is in her own PDS");
 
-    when_github_calls_it_private(&world, HERS_IN_EVERY_STATE);
+    // The repo keeps its facts on the way out and on the way back: only its
+    // visibility changes, as it does on GitHub.
+    world.github.put_repo(
+        HERS_IN_EVERY_STATE.owner,
+        hers_in_every_state_as_the_fixture_has_it().details(RepoDisplay {
+            private: true,
+            ..RepoDisplay::default()
+        }),
+    );
     let world = when_the_app_sweeps_at_start(world);
     let world = then_no_table_holds_and_carries_on(world, HERS_IN_EVERY_STATE.name);
-    when_github_serves_it_publicly_again(&world, HERS_IN_EVERY_STATE);
+    world.github.put_repo(
+        HERS_IN_EVERY_STATE.owner,
+        hers_in_every_state_as_the_fixture_has_it(),
+    );
     let world = when_the_app_sweeps_at_start(world);
 
     let mut priya = world.browser();
