@@ -18,7 +18,7 @@ use review_domain::failed_write::FailedWrite;
 use review_domain::plans::{
     counter_plan, plan_expires_at, restore_counter_plan, rfc3339_utc, PlanError,
 };
-use review_domain::public_repo::claim_record_repos;
+use review_domain::public_repo::{claim_record_repos, ClaimRepos};
 use review_domain::views::{self, live_published_claim, CounterComposeView, CounterPreviewView};
 use review_ports::PlanKind;
 
@@ -26,13 +26,15 @@ use crate::executor::execute_counter;
 use crate::http::{App, PageRequest, Reply};
 use crate::limiter::unix_now_secs;
 use crate::routes::confirm::take_confirmed_plan;
-use crate::routes::review::not_found;
+use crate::routes::review::{confirmed_public, not_found};
 use crate::routes::signin::{csrf_token_for, current_session, field, signed_in_post, to_landing};
 
 const SELF_COUNTER_NOTICE: &str =
     "You cannot publish a counter-claim against your own claim. Use Retract on your profile instead.";
 const BLANK_REASON_NOTICE: &str =
     "Enter a reason explaining why you disagree (1 to 1000 characters).";
+const REASON_NAMES_HIDDEN_REPO_NOTICE: &str =
+    "Your reason names a repo that is not public, or that we could not check. Take the repo out of your reason and try again.";
 const EXPIRED_NOTICE: &str =
     "This preview has expired. Nothing was published; open Counter this claim again.";
 const NOT_PREPARED_NOTICE: &str =
@@ -114,6 +116,19 @@ pub(crate) async fn counter_preview(app: &App, request: &PageRequest) -> Reply {
         return not_found();
     }
     let back_path = format!("/@{}", identity.verified_handle);
+    // The reason is printed back and published, so it is held to the same
+    // rule. The page does not repeat it (I-PUB-1: its writer included).
+    if !confirmed_public(app, &ClaimRepos::of(&target.subject, &[&reason])).await {
+        return Reply::page(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            views::counter_refused_page(
+                "Nothing was published",
+                REASON_NAMES_HIDDEN_REPO_NOTICE,
+                None,
+                &back_path,
+            ),
+        );
+    }
     let now = unix_now_secs();
     let plan = match counter_plan(
         &session.owner_did,
@@ -235,12 +250,7 @@ pub(crate) async fn confirm_counter(app: &App, request: &PageRequest) -> Reply {
 /// about a repo GitHub has not just called public is simply not found:
 /// the page cannot name the repo, and nobody learns that it exists.
 async fn shown(app: &App, target: &UnsignedClaim) -> bool {
-    let repos = claim_record_repos(target);
-    let answer = app
-        .public_repos
-        .for_claims(app.github.as_ref(), std::slice::from_ref(&repos))
-        .await;
-    repos.shows(&answer)
+    confirmed_public(app, &claim_record_repos(target)).await
 }
 
 /// Resolve `author_did` and fetch the live published claim `target_cid` from

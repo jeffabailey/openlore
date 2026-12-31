@@ -621,6 +621,50 @@ fn countering_a_claim_about_a_hidden_repo_is_not_found_at_every_step() {
 }
 
 /// ```gherkin
+/// Scenario: A counter-claim's reason names a private repo
+///   Given Priya published a claim about a public repo
+///   When Dmitri writes a reason that links to a private one
+///   Then he is told to take the repo out, on a page that does not name it
+///   And nothing was written to his PDS
+///   But a reason that links to a public repo is previewed
+/// ```
+#[test]
+fn a_counter_reason_that_names_a_hidden_repo_is_refused() {
+    let world = ReviewWorld::new();
+    let (_secret, public) = given_priya_published_about_both_keys(&world, privately());
+    let mut dmitri = given_signed_in(&world, Persona::Dmitri);
+    let csrf = csrf_token(&dmitri);
+    let author = Persona::Priya.did().to_string();
+    let mut previews = |reason: &str| {
+        dmitri
+            .post(
+                "/counter/preview",
+                &[
+                    ("csrf", &csrf),
+                    ("target", &public),
+                    ("author", &author),
+                    ("reason", reason),
+                ],
+            )
+            .clone()
+    };
+
+    let link = SECRET_SUBJECT.replace("github:", "https://github.com/");
+    let refused = previews(&format!("The unsafe block is at {link}"));
+    assert_eq!(refused.status, 422, "{}", refused.text());
+    then_the_name_is_nowhere(&refused);
+    assert!(
+        refused.shows("Take the repo out of your reason"),
+        "{}",
+        refused.text()
+    );
+
+    let allowed = previews("See https://github.com/priyaraman/tidepool\nIt has no tests");
+    assert_eq!(allowed.status, 200, "{}", allowed.text());
+    assert!(claims_in_pds(&world, Persona::Dmitri).is_empty());
+}
+
+/// ```gherkin
 /// Scenario: The author retracts a claim about a repo nobody may name
 ///   Given Priya published a claim about a repo GitHub calls private
 ///   When Priya, signed in, opens the retract preview for it and confirms

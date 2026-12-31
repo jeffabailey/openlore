@@ -279,11 +279,12 @@ pub fn shows_path(answer: &PublicRepoAnswer, path: &str) -> bool {
 /// (ADR-016 D2).
 ///
 /// A page built from the record itself — the counter pages, the retract
-/// preview — prints the subject and the object, and either can carry a
-/// GitHub address. One owner for that rule, so a second page cannot read
+/// preview — prints the subject and the object, and a counter-claim its
+/// reason too; each can carry a GitHub address. One owner for that rule, so a second page cannot read
 /// one text fewer than the first.
 pub fn claim_record_repos(claim: &UnsignedClaim) -> ClaimRepos {
-    ClaimRepos::of(&claim.subject, &[claim.object.as_str()])
+    let reason = claim.reason.as_deref().unwrap_or_default();
+    ClaimRepos::of(&claim.subject, &[claim.object.as_str(), reason])
 }
 
 /// What `subject` names (ADR-016 D2). PURE and total.
@@ -337,15 +338,49 @@ pub fn repos_in_text(text: &str) -> TextRepos {
     let mut found = TextRepos::default();
     let read = as_a_browser_reads(text);
     addresses_in(&read, &mut found);
-    // A browser drops a tab or a line break inside an address, so a link
-    // that carries one still leads to the repo. Prose has spaces, and there
-    // a line break ends the address instead.
-    if !read.contains(' ') && read.contains(['\t', '\n', '\r']) {
-        addresses_in(&read.replace(['\t', '\n', '\r'], ""), &mut found);
+    if let Some(joined) = joined_as_an_address(&read) {
+        addresses_in(&joined, &mut found);
     }
     found.repos.sort();
     found.repos.dedup();
     found
+}
+
+/// The text with the tabs and line breaks a browser drops from an address
+/// left out; `None` when there are none to drop.
+///
+/// A text that is one address loses every one of them, as it would in a
+/// link. In prose a line break ends a sentence, and joining all lines would
+/// read `github.com/owner/name` and the next line's first word as one name.
+/// There only the breaks beside a slash go: they split the path between its
+/// segments, where the name itself still stands whole.
+fn joined_as_an_address(text: &str) -> Option<String> {
+    let is_break = |c: char| matches!(c, '\t' | '\n' | '\r');
+    if !text.contains(is_break) {
+        return None;
+    }
+    let start = text.trim_start_matches(|c: char| c <= ' ');
+    let is_link = start
+        .get(..4)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("http"));
+    if is_link || !text.contains(' ') {
+        return Some(text.replace(is_break, ""));
+    }
+    let mut joined = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(is_break) {
+        let (before, from) = rest.split_at(at);
+        let after = from.trim_start_matches(is_break);
+        let breaks = &from[..from.len() - after.len()];
+        joined.push_str(before);
+        // A tab never ends a sentence, so it always goes.
+        if breaks.contains(['\n', '\r']) && !joined.ends_with('/') && !after.starts_with('/') {
+            joined.push('\n');
+        }
+        rest = after;
+    }
+    joined.push_str(rest);
+    Some(joined)
 }
 
 /// The text as a browser resolves the address in it: percent-encoding
@@ -384,27 +419,42 @@ fn addresses_in(text: &str, found: &mut TextRepos) {
             if let Some(path) = path_after_host(&text[end..]) {
                 read_address(path, found);
             }
+            // Such a text never shows, whatever else it names.
+            if found.unreadable {
+                return;
+            }
         }
     }
     for start in occurrences(&lowered, "github:") {
         let rest = &text[start + "github:".len()..];
-        match scheme_path_names(&first_word(rest)) {
-            SubjectNames::Repos(names) => found.repos.extend(names),
-            SubjectNames::Never => found.unreadable = true,
-            SubjectNames::NoRepo => {}
+        let names = address_end(rest).map(|whole| scheme_path_names(&first_word(whole)));
+        match names {
+            Some(SubjectNames::Repos(names)) => found.repos.extend(names),
+            Some(SubjectNames::NoRepo) => {}
+            Some(SubjectNames::Never) | None => {
+                found.unreadable = true;
+                return;
+            }
         }
     }
 }
 
 /// The whole host name that ends at `end`: `gist.github.com`, not only the
-/// `github.com` it ends in.
+/// `github.com` it ends in. No more of a longer name than shows that it is
+/// not one of [`GITHUB_HOSTS`], so a hostile text is not read over and over.
 fn host_ending_at(lowered: &str, end: usize) -> &str {
-    let start = lowered[..end]
-        .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '.'))
-        .map_or(0, |at| {
-            at + lowered[at..].chars().next().map_or(1, char::len_utf8)
-        });
-    lowered[start..end].trim_start_matches('.')
+    let longest = GITHUB_HOSTS
+        .iter()
+        .map(|host| host.len())
+        .max()
+        .unwrap_or(0);
+    let length = lowered.as_bytes()[..end]
+        .iter()
+        .rev()
+        .take(longest + 1)
+        .take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.'))
+        .count();
+    lowered[end - length..end].trim_start_matches('.')
 }
 
 /// What follows a host, up to its path: a full stop that ends the host name
@@ -427,7 +477,10 @@ fn path_after_host(rest: &str) -> Option<&str> {
 /// Read one GitHub address's path into `found`: the repo it names, or that
 /// it names something unreadable.
 fn read_address(path: &str, found: &mut TextRepos) {
-    let whole = address_end(path);
+    let Some(whole) = address_end(path) else {
+        found.unreadable = true;
+        return;
+    };
     // `/public/repo/../../owner/name` leads to `owner/name`. Nothing honest
     // is written that way, so it is not resolved: it never shows.
     if whole
@@ -437,7 +490,7 @@ fn read_address(path: &str, found: &mut TextRepos) {
         found.unreadable = true;
         return;
     }
-    let path = first_word(path);
+    let path = first_word(whole);
     let path = collapsed_slashes(path.trim_start_matches('/'));
     // `api.github.com/repos/{owner}/{name}` carries one more segment.
     let path = path.strip_prefix("repos/").unwrap_or(&path).to_string();
@@ -457,12 +510,19 @@ fn read_address(path: &str, found: &mut TextRepos) {
     }
 }
 
-/// The whole address, its query and fragment included.
-fn address_end(text: &str) -> &str {
-    let end = text
-        .find(|c: char| c.is_whitespace() || matches!(c, '"' | '<' | '>'))
-        .unwrap_or(text.len());
-    &text[..end]
+/// The longest address read. GitHub refuses a longer one, and a bound keeps
+/// a hostile text of many addresses from being read to its end for each.
+const MAX_ADDRESS_BYTES: usize = 8 * 1024;
+
+/// The whole address, its query and fragment included; `None` when it is
+/// longer than [`MAX_ADDRESS_BYTES`].
+fn address_end(text: &str) -> Option<&str> {
+    text.char_indices()
+        .take_while(|(at, _)| *at <= MAX_ADDRESS_BYTES)
+        .find(|(_, c)| c.is_whitespace() || matches!(c, '"' | '<' | '>'))
+        .map(|(at, _)| at)
+        .or((text.len() <= MAX_ADDRESS_BYTES).then_some(text.len()))
+        .map(|end| &text[..end])
 }
 
 /// The repo `owner/name` names, with ordinary trailing punctuation dropped
@@ -1022,6 +1082,12 @@ mod tests {
             "https://github.com/acme/sec\tret",
             "https://github.com/acme/sec\r\nret",
             "https://git\nhub.com/acme/secret",
+            "https://github.com/acme/sec\nret?tab=a b",
+            // The second review of 2026-12-30: the same, inside prose.
+            "evidence: https://api.github.com/repos\t/acme/secret",
+            "see https://api.github.com/repos\r\n/acme/secret for it",
+            "see github.com/acme/\nsecret for it",
+            "see github.com/acme/sec\tret for it",
         ] {
             let names = ClaimRepos::of("", &[text]).repos;
             assert!(names.contains(&repo("acme/secret")), "{text:?}: {names:?}");
@@ -1030,6 +1096,38 @@ mod tests {
             repos_in_text("the code: github.com/priyaraman/tidepool\nand more").repos,
             vec![repo("priyaraman/tidepool")]
         );
+    }
+
+    /// Every page reads every claim through the gate, so no text may take
+    /// long: neither one long host name nor thousands of addresses.
+    #[test]
+    fn a_hostile_text_is_read_in_little_time() {
+        let long_host = format!("{}github.com", "a".repeat(1_000)).repeat(1_000);
+        let many = "github.com/".repeat(100_000);
+        let many_schemes = "github:a".repeat(100_000);
+        let started = std::time::Instant::now();
+        for text in [&long_host, &many, &many_schemes] {
+            let _ = repos_in_text(text);
+        }
+        let took = started.elapsed();
+        assert!(took < std::time::Duration::from_secs(10), "{took:?}");
+    }
+
+    /// An address too long to read never shows, on either side of the bound.
+    #[test]
+    fn an_address_longer_than_the_bound_is_unreadable() {
+        let of_length = |n: usize| {
+            let start = "priyaraman/tidepool?";
+            format!("github.com/{start}{}", "x".repeat(n - start.len()))
+        };
+        assert!(!repos_in_text(&of_length(MAX_ADDRESS_BYTES)).unreadable);
+        assert!(repos_in_text(&of_length(MAX_ADDRESS_BYTES + 1)).unreadable);
+        let ended = format!("{} and more", of_length(MAX_ADDRESS_BYTES));
+        assert_eq!(
+            repos_in_text(&ended).repos,
+            vec![repo("priyaraman/tidepool")]
+        );
+        assert!(!repos_in_text(&ended).unreadable);
     }
 
     /// `:443/name` with no second part is the scp form of account `443`.
