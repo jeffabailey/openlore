@@ -55,7 +55,10 @@ const WATCHED: Repo = STREAMLINE;
 /// tells a deletion apart from an app that lost everything.
 const KEPT: Repo = CARGO;
 /// The name GitHub serves the watched repo under after its owner renames it.
-const RENAMED: Repo = Repo::new("tidal-labs", "streamline-rs");
+const RENAMED: Repo = Repo::new("tidal-labs", "current-rs");
+/// Her OWN repo, ticked on her account choice, after its owner renames it.
+/// Neither name holds the other, so the store law can tell them apart.
+const HER_RENAMED: Repo = Repo::new("priyaraman", "reefwatch");
 /// A neighbour whose name begins with another's: deleting `acme/tool` must
 /// not touch `acme/tool-kit`.
 const TOOL: Repo = Repo::new("acme", "tool");
@@ -356,6 +359,18 @@ fn then_no_table_holds(world: ReviewWorld, name: &str) {
     );
 }
 
+/// THEN the store still holds `name`: nothing was deleted. The inverse of the
+/// law above, for the answers that are no answer at all.
+fn then_the_store_still_holds(world: ReviewWorld, name: &str) {
+    let ReviewWorld { app, .. } = world;
+    let state = app.stop_keeping_state();
+    let held = store::columns_holding(&state.path().join("data"), name);
+    assert!(
+        !held.is_empty(),
+        "GitHub gave no definite answer, so the store must still hold {name:?}"
+    );
+}
+
 /// The same law, with the story carrying on: the app is started again on the
 /// store that was read (on NEW ports, so a browser of the old app is done).
 fn then_no_table_holds_and_carries_on(world: ReviewWorld, name: &str) -> ReviewWorld {
@@ -458,10 +473,19 @@ fn a_repo_github_no_longer_knows_leaves_the_store() {
 fn a_renamed_repo_carries_on_under_the_new_name_and_leaves_the_old_one() {
     let world = given_her_app();
     let mut priya = given_a_queue_about_both(&world);
+    when_saves_choice(&mut priya, Account::Priyaraman, &[TIDEPOOL, KELP]);
+    assert!(
+        ticked_repos(&priya.page.clone(), Account::Priyaraman).contains(&KELP.full()),
+        "setup: she ticked her own repo:\n{}",
+        priya.page.text()
+    );
 
     world
         .github
         .rename_repo(WATCHED.owner, WATCHED.name, RENAMED.name);
+    world
+        .github
+        .rename_repo(KELP.owner, KELP.name, HER_RENAMED.name);
     let world = when_the_app_sweeps_at_start(world);
     let world = then_no_table_holds_and_carries_on(world, &WATCHED.full());
 
@@ -484,6 +508,18 @@ fn a_renamed_repo_carries_on_under_the_new_name_and_leaves_the_old_one() {
         !queue_names(&mut priya, WATCHED),
         "the suggestion under the old name is gone:\n{}",
         priya.page.text()
+    );
+    let choose = when_opens_choose_repos(&mut priya).clone();
+    let ticked = ticked_repos(&choose, Account::Priyaraman);
+    assert!(
+        ticked.contains(&HER_RENAMED.full()),
+        "her tick on a repo of her own account follows it to the new name:\n\
+         {ticked:?}\n{}",
+        choose.text()
+    );
+    assert!(
+        !ticked.contains(&KELP.full()),
+        "and nothing stays ticked under the old name:\n{ticked:?}"
     );
 
     // The old name is a repo anybody may now take: served publicly again, it
@@ -776,6 +812,20 @@ fn a_refused_token_deletes_nothing() {
     world.github.reject_token(false);
     then_it_is_all_still_hers(&mut priya, WATCHED);
     then_it_is_all_still_hers(&mut priya, KEPT);
+
+    // The sweep itself survived the refused token: the SAME running app
+    // deletes the next repo GitHub stops calling public.
+    when_github_calls_it_private(&world, WATCHED);
+    let deadline = Instant::now() + DEADLINE;
+    while !world.app.logs().contains(SWEPT_EVENT) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert!(
+        world.app.logs().contains(SWEPT_EVENT),
+        "once the token is accepted again the periodic sweep deletes:\n{}",
+        world.app.logs()
+    );
+    then_it_is_all_still_hers(&mut priya, KEPT);
 }
 
 /// ```gherkin
@@ -873,18 +923,37 @@ fn a_difference_in_letter_case_only_is_not_a_rename() {
         .rename_repo(WATCHED.owner, WATCHED.name, "Streamline");
     let world = when_the_app_sweeps_at_start(world);
 
-    let mut priya = world.browser();
-    when_signs_in(&mut priya, Persona::Priya);
-    assert!(
-        queue_names(&mut priya, WATCHED) || priya.page.text().contains("Streamline"),
-        "letter case alone is not a rename, so her suggestion stays:\n{}",
-        priya.page.text()
-    );
     assert!(
         !world.app.logs().contains(SWEPT_EVENT),
         "letter case alone deletes nothing:\n{}",
         world.app.logs()
     );
+    then_the_store_still_holds(world, &WATCHED.full());
+}
+
+/// ```gherkin
+/// Scenario: An answer without the fields deletes nothing
+///   Given Priya's queue holds suggestions about streamline and cargo
+///   When GitHub answers for streamline without visibility or isPrivate and
+///     the app sweeps at start
+///   Then nothing is deleted: her suggestion and her import are still held
+/// ```
+#[test]
+fn an_answer_without_the_fields_deletes_nothing() {
+    let world = given_her_app();
+    let _priya = given_a_queue_about_both(&world);
+
+    world
+        .github
+        .omit_graphql_visibility_fields(WATCHED.owner, WATCHED.name);
+    let world = when_the_app_sweeps_at_start(world);
+
+    assert!(
+        !world.app.logs().contains(SWEPT_EVENT),
+        "an answer without the fields is no answer, so nothing is deleted:\n{}",
+        world.app.logs()
+    );
+    then_the_store_still_holds(world, &WATCHED.full());
 }
 
 // =============================================================================
@@ -996,11 +1065,27 @@ fn the_sweep_line_counts_rows_and_names_nothing() {
             "no log line carries {secret:?}:\n{logs}"
         );
     }
-    assert!(
-        swept[0].chars().any(|c| c.is_ascii_digit()),
-        "the line says how many rows were deleted:\n{}",
-        swept[0]
-    );
+    let line: serde_json::Value = serde_json::from_str(swept[0])
+        .unwrap_or_else(|e| panic!("the sweep line must be one JSON object: {e}\n{}", swept[0]));
+    let fields = line
+        .as_object()
+        .unwrap_or_else(|| panic!("the sweep line must be one JSON object:\n{}", swept[0]));
+    for kind in ["suggestion", "import"] {
+        let counted = fields
+            .iter()
+            .find(|(name, _)| name.to_ascii_lowercase().contains(kind));
+        let (name, value) = counted.unwrap_or_else(|| {
+            panic!(
+                "the line must count the deleted {kind}s in a field of its own:\n{}",
+                swept[0]
+            )
+        });
+        assert!(
+            value.as_u64().is_some(),
+            "{name} must be a whole number of rows, not {value}:\n{}",
+            swept[0]
+        );
+    }
 }
 
 /// ```gherkin
