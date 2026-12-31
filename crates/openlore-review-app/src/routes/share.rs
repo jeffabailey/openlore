@@ -36,6 +36,12 @@ const NOT_PREPARED_NOTICE: &str =
 const EXPIRED_NOTICE: &str =
     "This preview has expired. Nothing was posted; open Share on Bluesky… again.";
 
+/// What a post whose text addresses a repo the gate did not confirm is
+/// told (ADR-016 D3, I-PUB-1). It names no repo, so the page itself tells
+/// nobody which one.
+const REPO_NOT_PUBLIC_NOTICE: &str = "Your post links a repo GitHub does not call public right \
+     now. Nothing was posted; take the link out and press Post to Bluesky again.";
+
 /// Open the share preview: the draft, its profile link, and the Post button.
 pub(crate) async fn share_preview(app: &App, request: &PageRequest) -> Reply {
     let Some((cookie, session)) = current_session(app, request) else {
@@ -90,6 +96,19 @@ pub(crate) async fn share_preview(app: &App, request: &PageRequest) -> Reply {
     )
 }
 
+/// Whether every repo `texts` address is one GitHub just called public
+/// (ADR-016 D3). The app's own draft names philosophies and no repo, so
+/// this is about what the owner typed; the rule is the same either way,
+/// and an address nobody can read never passes.
+async fn addresses_public_repos_only(app: &App, texts: &[&str]) -> bool {
+    let repos = ClaimRepos::of("", texts);
+    let answer = app
+        .public_repos
+        .for_claims(app.github.as_ref(), std::slice::from_ref(&repos))
+        .await;
+    repos.shows(&answer)
+}
+
 /// The claims a share page may render: the gate answers once for every
 /// repo any of them names, and a claim it did not confirm is dropped
 /// before the draft or the listing is built (ADR-016 D3).
@@ -137,6 +156,14 @@ pub(crate) async fn confirm_share(app: &App, request: &PageRequest) -> Reply {
     let Ok(plan) = restore_share_plan(confirmed.owner_did(), &confirmed.stored) else {
         return not_found();
     };
+    // ADR-016 D3, I-PUB-1: the text comes back from the owner's own
+    // textarea, and the repo may have turned private since the preview.
+    // Nothing reaches a PDS, and nothing is named, unless the gate
+    // confirms every repo the post addresses.
+    let text = field(&request.form, "text").unwrap_or_default();
+    if !addresses_public_repos_only(app, &[&text, plan.draft().text()]).await {
+        return unavailable(StatusCode::UNPROCESSABLE_ENTITY, REPO_NOT_PUBLIC_NOTICE);
+    }
     let Some(spent_at) = app.share_allowance.try_spend(confirmed.owner_did()) else {
         return unavailable(StatusCode::TOO_MANY_REQUESTS, views::SHARE_LIMIT_NOTICE);
     };

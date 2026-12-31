@@ -663,3 +663,36 @@ fn a_share_draft_leaves_out_a_claim_about_a_hidden_repo() {
         page.text()
     );
 }
+
+/// ```gherkin
+/// Scenario: A post naming a repo GitHub does not call public is refused
+///   Given Priya verified her GitHub account and published about tidepool
+///   When she opens Share on Bluesky…, puts the address of a repo GitHub
+///     calls private in the text, and presses Post to Bluesky
+///   Then nothing is posted and the answer names the repo nowhere
+/// ```
+///
+/// ADR-016 D3: the text comes back from her own textarea after the
+/// preview, so the repo may have turned private in between. The gate
+/// answers again before anything reaches a PDS.
+#[test]
+fn a_post_naming_a_repo_that_is_not_public_is_not_posted() {
+    let world = ReviewWorld::new();
+    let mut priya = given_github_verified(&world, Persona::Priya);
+    given_priya_published_about_both_keys(&world, privately());
+
+    priya.open("/share");
+    priya.fill(
+        "text",
+        &format!("Look at https://github.com/priyaraman/{SECRET} too."),
+    );
+    let page = priya.press("Post to Bluesky").clone();
+
+    assert_eq!(page.status, 422, "{}", page.text());
+    then_the_name_is_nowhere(&page);
+    assert!(
+        posts_in_pds(&world, Persona::Priya).is_empty(),
+        "nothing may be posted:\n{}",
+        page.text()
+    );
+}
