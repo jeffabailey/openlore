@@ -30,7 +30,7 @@ mod review_app;
 use std::collections::BTreeSet;
 
 use openlore_test_support::{GithubRepo, RepoDisplay};
-use review_app::app::{show_queue_evidence, show_repos_read};
+use review_app::app::{show_queue_evidence, show_repos_read, TEST_FAULT_VAR};
 use review_app::repos_and_accounts::repos::*;
 use review_app::repos_and_accounts::*;
 use review_app::{html, *};
@@ -118,6 +118,10 @@ const UNTICK_IT: Meaning = Meaning {
     any_of: &["untick"],
 };
 
+/// How soon GitHub's budget resets, so a scan paused for it is picked up
+/// again while she waits.
+const BUDGET_RESETS_IN_SECS: u64 = 4;
+
 /// Every fixed label the log may carry for GitHub being unreachable.
 const OUTAGE_LABELS: [&str; 4] = ["network", "unreachable", "offline", "no_network"];
 
@@ -138,6 +142,36 @@ fn streamline_as_served() -> GithubRepo {
     GithubRepo::owned(THE_ONE_GITHUB_DROPS.name)
         .stars(60)
         .with_semver_and_changelog()
+}
+
+/// GIVEN her world, with GitHub's answer about a repo remembered for no time
+/// at all: a repo served publicly again is seen as public on the next read.
+fn given_a_world_that_remembers_no_answer() -> ReviewWorld {
+    rra_world_with_settings(|settings| {
+        settings
+            .extra_env
+            .push((TEST_FAULT_VAR.to_string(), "gate_holds_nothing".to_string()));
+    })
+}
+
+/// WHEN GitHub's budget resets and the run that was paused ends — picked up
+/// by the app itself at the reset, or by her if it is still waiting. Returns
+/// the status it ended on; every wait has a deadline.
+fn when_the_budget_resets_and_the_run_ends(browser: &mut Browser) -> String {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let status = scan_status(browser);
+        let waiting = status == "rate_limited" || status == "running";
+        if !waiting {
+            return status;
+        }
+        if std::time::Instant::now() > deadline {
+            // It never picked itself up: she presses the action her queue
+            // offers, and the run must finish all the same.
+            return when_scan_finishes(browser);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
 }
 
 /// GIVEN the owner, with no GitHub account of her own, imported `repos` in
@@ -559,6 +593,9 @@ fn a_repo_passed_over_is_not_read_again_when_she_picks_the_scan_up() {
         &[FIRST_GOOD, THE_ONE_GITHUB_DROPS, AFTER_IT, LAST_OF_ALL],
     );
     when_github_stops_serving(&world, THE_ONE_GITHUB_DROPS, NoLongerServed::Removed);
+    // GitHub's budget resets in a few seconds, and runs out once the scan has
+    // read two repos: the pause it leaves really passes while she waits.
+    world.github.set_reset_in(BUDGET_RESETS_IN_SECS);
     world.github.budget_runs_low_after_repos(2, 120);
 
     let (paused_status, read_before) = when_scans(&world, &mut browser);
@@ -577,7 +614,8 @@ fn a_repo_passed_over_is_not_read_again_when_she_picks_the_scan_up() {
 
     world.github.set_remaining(4_990);
     let before_pick_up = github_mark(&world);
-    let (status, read) = when_she_picks_the_run_up(&world, &mut browser);
+    let status = when_the_budget_resets_and_the_run_ends(&mut browser);
+    let read = repos_read_since(&world, before_pick_up);
 
     show_repos_read("the run she picked up", &read);
     then_the_run_finished(&status, "picking the paused run up");
@@ -605,7 +643,10 @@ fn a_repo_passed_over_is_not_read_again_when_she_picks_the_scan_up() {
 /// ```
 #[test]
 fn her_suggestions_about_a_repo_github_dropped_are_still_hers() {
-    let world = rra_world();
+    // Her queue asks GitHub afresh whether a repo is public, so what she sees
+    // once it is public again is what her queue holds, not what GitHub said a
+    // few minutes ago.
+    let world = given_a_world_that_remembers_no_answer();
     let mut browser = given_she_imported(&world, &[FIRST_GOOD, THE_ONE_GITHUB_DROPS, AFTER_IT]);
     given_scanned(&world, &mut browser);
     let hers = phrases_about(&mut browser, THE_ONE_GITHUB_DROPS);

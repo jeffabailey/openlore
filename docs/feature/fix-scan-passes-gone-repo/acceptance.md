@@ -171,11 +171,11 @@ None.
 P2
 
 ```text
-A scan over four imports passes the removed second one over, pauses when GitHub budget runs out, and she picks it up
+A scan over four imports passes the removed second one over, pauses when GitHub budget runs out, and the budget then resets
 ```
 
 ```text
-The run she picked up reads the last import, and GitHub receives no request at all for the removed repo from the moment she picks the run up
+The run that was paused ends finished, reads the last import, and GitHub receives no request at all for the removed repo from the moment the pause ended
 ```
 
 ```text

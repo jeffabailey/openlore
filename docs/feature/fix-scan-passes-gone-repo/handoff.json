@@ -82,8 +82,8 @@
 "test": "a_repo_passed_over_is_not_read_again_when_she_picks_the_scan_up",
 "test_path": "tests/acceptance/review_app_scan_passes_gone_repo.rs"
 },
-"expected": "F72",
-"stimulus": "F48",
+"expected": "F75",
+"stimulus": "F74",
 "user_result": "F73"
 },
 {
@@ -148,7 +148,7 @@
 },
 "counters": {
 "E": 8,
-"F": 73,
+"F": 75,
 "P": 6,
 "S": 1
 },
@@ -329,7 +329,6 @@
 "F45": "The run reads the import after it and finishes",
 "F46": "A run already stuck at a repo she lost finishes instead of stopping at it for ever",
 "F47": "Picking the run up starts a fresh scan and spends another of her daily scans",
-"F48": "A scan over four imports passes the removed second one over, pauses when GitHub budget runs out, and she picks it up",
 "F5": "The queue says that a chosen repo was skipped and how to take it out, for an import and for a repo of an account, and names no repo that GitHub does not call public",
 "F51": "The passed-over repo is dropped from her choice instead of only from this scan",
 "F52": "GitHub is rate-limiting the app when she scans two imported repos",
@@ -354,8 +353,9 @@
 "F7": "A scan that a GitHub error ends logs a fixed label for the error and no repo name",
 "F70": "She knows a repo was left out and how her kind of repo is taken out, and nobody learns which repo it was",
 "F71": "The line names the right way out and a second line names the wrong one",
-"F72": "The run she picked up reads the last import, and GitHub receives no request at all for the removed repo from the moment she picks the run up",
 "F73": "She does not pay a second time, in budget or in waiting, for a repo already known to be gone",
+"F74": "A scan over four imports passes the removed second one over, pauses when GitHub budget runs out, and the budget then resets",
+"F75": "The run that was paused ends finished, reads the last import, and GitHub receives no request at all for the removed repo from the moment the pause ended",
 "F8": "Skipping a repo withdraws no pending suggestion",
 "F9": "A scan passes over a repo that GitHub no longer serves publicly and reads the repos after it"
 },
