@@ -373,6 +373,7 @@ pub(crate) async fn handle(app: &Arc<App>, route: PageRoute, request: &PageReque
                 identity: app.identity.as_ref(),
                 repos: app.repo_listing.as_ref(),
                 github: app.github.as_ref(),
+                gate: &app.public_repos,
             };
             profile::profile(ports, &request.path, viewer_session).await
         }

@@ -15,13 +15,15 @@ use ports::{
     GithubAccountProfile, GithubPort, IdentityLookupError, IdentityLookupPort, RepoListingPort,
     ResolvedIdentity,
 };
+use review_domain::public_repo::PublicRepoAnswer;
 use review_domain::views::{
-    self, profile_subject, published_claims, ClaimAuthority, GithubProfileCard, ProfileContent,
-    ProfileSubject, ProfileView, PublishedClaim, VerifiedGithubCard,
+    self, claim_repos_of, profile_subject, published_claims, ClaimAuthority, GithubProfileCard,
+    ProfileContent, ProfileSubject, ProfileView, PublishedClaim, VerifiedGithubCard,
 };
 
 use crate::http::Reply;
 use crate::proof_sources::{observation_of, read_with_ports};
+use crate::public_repo_gate::PublicRepoGate;
 
 /// The only ports the profile reads through (all public read-only; no review-store).
 #[derive(Clone, Copy)]
@@ -29,6 +31,9 @@ pub(crate) struct ProfilePorts<'a> {
     pub(crate) identity: &'a dyn IdentityLookupPort,
     pub(crate) repos: &'a dyn RepoListingPort,
     pub(crate) github: &'a dyn GithubPort,
+    /// The public-repo gate (ADR-016 D1): no claim, no "Repos owned" row
+    /// and no authority lookup names a repo without it.
+    pub(crate) gate: &'a PublicRepoGate,
 }
 
 /// Signed-in viewer context passed to the public profile so it can render the
@@ -57,10 +62,14 @@ pub(crate) async fn profile(
     match resolved {
         Ok(identity) => {
             let content = read_published(ports.repos, &identity).await;
+            // ADR-016 D3: the gate answers once for every repo this page
+            // could name, before anything of a claim is rendered or looked
+            // up. An answer that does not carry a name hides it.
+            let answer = gate_answer(ports, &content).await;
             let (authorities, github_card) = match &content {
                 ProfileContent::Claims(claims) => {
                     let (authorities, verified_profile, any_indeterminate) =
-                        inspect_claim_authorities(ports, &identity.did, claims).await;
+                        inspect_claim_authorities(ports, &identity.did, claims, &answer).await;
                     let card = build_github_card(ports, verified_profile, any_indeterminate).await;
                     (authorities, card)
                 }
@@ -87,6 +96,7 @@ pub(crate) async fn profile(
                 &content,
                 &authorities,
                 &github_card,
+                &answer,
                 nav,
             )
         }
@@ -110,6 +120,8 @@ pub(crate) async fn profile(
                 &ProfileContent::DirectoryUnreachable,
                 &empty,
                 &card,
+                // Nothing was read, so nothing was asked: no name shows.
+                &PublicRepoAnswer::nothing(),
                 nav,
             )
         }
@@ -140,10 +152,26 @@ pub(crate) async fn read_published(
 /// degrades to `Indeterminate` on GitHub outage without failing the profile.
 /// Also returns the first owner-verified `GithubAccountProfile` (reused for
 /// the live GitHub card with zero duplicate `/users/{login}` calls, ADR-093).
+/// What the gate says about every repo this profile could name
+/// (ADR-016 D1). One request for the whole page.
+async fn gate_answer(ports: ProfilePorts<'_>, content: &ProfileContent) -> PublicRepoAnswer {
+    let ProfileContent::Claims(claims) = content else {
+        return PublicRepoAnswer::nothing();
+    };
+    let mut names: Vec<ports::RepoName> = claims
+        .iter()
+        .flat_map(|claim| claim_repos_of(claim).names().cloned().collect::<Vec<_>>())
+        .collect();
+    names.sort();
+    names.dedup();
+    ports.gate.public(ports.github, &names).await
+}
+
 async fn inspect_claim_authorities(
     ports: ProfilePorts<'_>,
     author_did: &str,
     claims: &[PublishedClaim],
+    answer: &PublicRepoAnswer,
 ) -> (
     BTreeMap<String, ClaimAuthority>,
     Option<GithubAccountProfile>,
@@ -154,6 +182,11 @@ async fn inspect_claim_authorities(
     let mut any_indeterminate = false;
     for claim in claims {
         if results.contains_key(&claim.subject) {
+            continue;
+        }
+        // ADR-016 D3: a claim the page will not show is not looked up
+        // either. Its authority could only label a row that never appears.
+        if !claim_repos_of(claim).shows(answer) {
             continue;
         }
         let shape = ClaimShape {
@@ -248,6 +281,7 @@ fn page(
     content: &ProfileContent,
     authorities: &BTreeMap<String, ClaimAuthority>,
     github_card: &GithubProfileCard,
+    gate: &PublicRepoAnswer,
     nav: views::NavChrome<'_>,
 ) -> Reply {
     Reply::page(
@@ -260,6 +294,7 @@ fn page(
                 content,
                 authorities,
                 github_card,
+                gate,
             },
             nav,
         ),

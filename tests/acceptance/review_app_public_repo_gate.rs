@@ -301,6 +301,132 @@ fn a_github_subject_that_names_nothing_never_shows() {
     }
 }
 
+/// ADR-016 D3: what `/@{handle}` says instead of the claims it left out.
+const PROFILE_HIDDEN_NOTICE: &str =
+    "Some claims are hidden because their repos are not public or could not be checked";
+/// ADR-016 D3: how such a claim reads to its own author.
+const UNNAMED_REPO_CLAIM: &str = "A repo that is not public";
+
+/// GIVEN Priya published one claim about the secret repo and one about
+/// tidepool, and GitHub serves the secret repo as `details` says.
+fn given_priya_published_about_both(world: &ReviewWorld, details: RepoDisplay) {
+    given_github_serves_the_secret(world, details);
+    for suggestion in [
+        Suggestion::new("priyaraman", SECRET, Philosophy::MemorySafety),
+        Suggestion::new("priyaraman", "tidepool", Philosophy::DependencyPinning),
+    ] {
+        let value = self_attested_claim_value(Persona::Priya.did(), suggestion, 8_000, &[]);
+        seed_claim_record(&world.atproto, Persona::Priya.did(), value, None);
+    }
+}
+
+/// ```gherkin
+/// Scenario: A profile hides a claim about a repo that is not public
+///   Given Priya published a claim about a private repo and one about
+///     a public one
+///   When anybody else opens her profile
+///   Then her public claim shows, the private name is nowhere, and the
+///     page says some claims are hidden, with no name and no count
+/// ```
+#[test]
+fn a_profile_hides_a_claim_about_a_repo_that_is_not_public() {
+    let world = ReviewWorld::new();
+    given_priya_published_about_both(
+        &world,
+        RepoDisplay {
+            private: true,
+            ..RepoDisplay::default()
+        },
+    );
+
+    let mut reader = world.browser();
+    when_opens_profile(&mut reader, Persona::Priya);
+    let page = reader.page.clone();
+
+    assert_eq!(page.status, 200, "{}", page.text());
+    then_the_name_is_nowhere(&page);
+    assert!(
+        page.shows("priyaraman/tidepool"),
+        "the public claim must still show:\n{}",
+        page.text()
+    );
+    assert!(
+        page.shows(PROFILE_HIDDEN_NOTICE),
+        "the page must say some claims are hidden:\n{}",
+        page.text()
+    );
+    assert!(
+        !page.shows(UNNAMED_REPO_CLAIM),
+        "only the author sees a row for it:\n{}",
+        page.text()
+    );
+}
+
+/// ```gherkin
+/// Scenario: GitHub answers nothing, so the profile names no repo
+///   Given Priya published claims about two repos
+///   And GitHub answers nothing
+///   When anybody else opens her profile
+///   Then neither name shows and the page says some claims are hidden
+/// ```
+#[test]
+fn a_profile_names_no_repo_while_github_answers_nothing() {
+    let world = ReviewWorld::new();
+    given_priya_published_about_both(&world, RepoDisplay::default());
+    world
+        .github
+        .set_graphql_trouble(Some(openlore_test_support::GraphqlTrouble::Unavailable));
+
+    let mut reader = world.browser();
+    when_opens_profile(&mut reader, Persona::Priya);
+    let page = reader.page.clone();
+
+    then_the_name_is_nowhere(&page);
+    then_no_name_of(&page, "tidepool");
+    assert!(page.shows(PROFILE_HIDDEN_NOTICE), "{}", page.text());
+}
+
+/// ```gherkin
+/// Scenario: The author can still retract a claim nobody may name
+///   Given Priya published a claim about a repo that is not public
+///   When Priya opens her own profile, signed in
+///   Then she sees "A repo that is not public" with the retract link
+///   And the repo is named nowhere in the answer, links included
+/// ```
+#[test]
+fn the_author_sees_a_nameless_row_she_can_still_retract() {
+    let world = ReviewWorld::new();
+    given_priya_published_about_both(
+        &world,
+        RepoDisplay {
+            private: true,
+            ..RepoDisplay::default()
+        },
+    );
+
+    let mut priya = given_signed_in(&world, Persona::Priya);
+    when_opens_profile(&mut priya, Persona::Priya);
+    let page = priya.page.clone();
+
+    assert_eq!(page.status, 200, "{}", page.text());
+    then_the_name_is_nowhere(&page);
+    assert!(
+        page.shows(UNNAMED_REPO_CLAIM),
+        "the author must see the row:\n{}",
+        page.text()
+    );
+    assert!(
+        page.html.contains("/retract?claim="),
+        "she must still be able to take the claim back:\n{}",
+        page.html
+    );
+    assert!(
+        !page.shows(PROFILE_HIDDEN_NOTICE),
+        "she sees the row itself, so no notice is needed:\n{}",
+        page.text()
+    );
+}
+
 /// ```gherkin
 /// Scenario: An outage hides a held card, and does not drop it
 ///   Given a visitor opened tidepool's page, so its scan is held

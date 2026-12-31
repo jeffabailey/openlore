@@ -5,8 +5,62 @@ use std::collections::{BTreeMap, BTreeSet};
 use maud::{html, Markup};
 
 use super::*;
+use crate::public_repo::{subject_names, ClaimRepos, PublicRepoAnswer, SubjectNames};
 use crate::published::PublishedClaim;
 use ports::{GithubAccountProfile, PublicOrg, SocialAccount};
+
+/// ADR-016 D3: what a profile says instead of the claims it left out. It
+/// names no repo and gives no count, so nobody can read a private name —
+/// or how many there are — off the page.
+pub const PROFILE_HIDDEN_NOTICE: &str =
+    "Some claims are hidden because their repos are not public or could not be checked";
+
+/// ADR-016 D3: how a claim about a repo that is not public reads to its own
+/// author. It names nothing; the retract link beside it still works.
+pub const UNNAMED_REPO_CLAIM: &str = "A repo that is not public";
+
+/// Every repo the profile's rendering of `claim` names (ADR-016 D2): the
+/// card prints the subject and the object, and either can carry an address.
+pub fn claim_repos_of(claim: &PublishedClaim) -> ClaimRepos {
+    ClaimRepos::of(&claim.subject, &[claim.object.as_str()])
+}
+
+/// One row of a profile's claims, once the gate has answered (ADR-016 D3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProfileClaimRow<'a> {
+    /// GitHub just said every repo this claim names is public: it reads as
+    /// it is.
+    Named(&'a PublishedClaim),
+    /// A claim about a repo the gate did not confirm, shown to its own
+    /// author alone: no name, no philosophy, only the way to take it back.
+    Unnamed(&'a PublishedClaim),
+}
+
+/// Which claims a profile renders, and whether it left any out
+/// (ADR-016 D3). PURE.
+///
+/// A claim whose every repo GitHub just called public reads as it is. Any
+/// other claim is hidden — the repo's own owner included (I-PUB-1). The
+/// author still gets an [`ProfileClaimRow::Unnamed`] row, so a claim about
+/// a repo nobody may name can still be retracted.
+pub fn profile_claim_rows<'a>(
+    claims: &'a [PublishedClaim],
+    answer: &PublicRepoAnswer,
+    viewer_is_owner: bool,
+) -> (Vec<ProfileClaimRow<'a>>, bool) {
+    let mut rows = Vec::new();
+    let mut hidden = false;
+    for claim in claims {
+        if claim_repos_of(claim).shows(answer) {
+            rows.push(ProfileClaimRow::Named(claim));
+        } else if viewer_is_owner {
+            rows.push(ProfileClaimRow::Unnamed(claim));
+        } else {
+            hidden = true;
+        }
+    }
+    (rows, hidden)
+}
 
 /// The provenance label every profile claim carries (I-BRA-5).
 pub const SELF_ATTESTED_LABEL: &str = "self-attested";
@@ -165,6 +219,45 @@ pub struct ProfileView<'a> {
     pub content: &'a ProfileContent,
     pub authorities: &'a BTreeMap<String, ClaimAuthority>,
     pub github_card: &'a GithubProfileCard,
+    /// What GitHub said, at most 5 minutes ago, about every repo this
+    /// profile would name (ADR-016 D1). An empty answer hides every claim
+    /// that names a repo, which is what an outage must do.
+    pub gate: &'a PublicRepoAnswer,
+}
+
+/// One rendered row of a profile's claims (ADR-016 D3).
+fn profile_row(
+    row: &ProfileClaimRow<'_>,
+    owner_did: &str,
+    viewer_is_owner: bool,
+    authorities: &BTreeMap<String, ClaimAuthority>,
+) -> Markup {
+    match row {
+        ProfileClaimRow::Named(claim) => profile_card(
+            claim,
+            owner_did,
+            viewer_is_owner,
+            authorities
+                .get(&claim.subject)
+                .copied()
+                .unwrap_or(ClaimAuthority::NotApplicable),
+        ),
+        ProfileClaimRow::Unnamed(claim) => unnamed_claim_card(claim),
+    }
+}
+
+/// The author's own claim about a repo the gate did not confirm
+/// (ADR-016 D3): nothing of the claim is printed — not the repo, not the
+/// philosophy, which could itself carry an address — and the only thing
+/// offered is the way to take the claim back. The link carries the record
+/// key, which names no repo.
+fn unnamed_claim_card(claim: &PublishedClaim) -> Markup {
+    html! {
+        article {
+            h2 { (UNNAMED_REPO_CLAIM) }
+            p { a href=(format!("/retract?claim={}", claim.rkey)) { (RETRACT_LABEL) } }
+        }
+    }
 }
 
 fn profile_card(
@@ -204,9 +297,10 @@ fn profile_card(
 /// public `ClaimAuthority` (ADR-011, preserving I-BRA-5).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProfileSummary<'a> {
-    /// Distinct `owner/name` repos from published claims whose authority is
-    /// `OwnerVerified`, sorted deterministically.
-    pub owned_repos: Vec<&'a str>,
+    /// Distinct repos from published claims whose authority is
+    /// `OwnerVerified` AND which GitHub just called public, as GitHub
+    /// spells them, sorted deterministically (ADR-016 D3).
+    pub owned_repos: Vec<String>,
     /// Distinct philosophy slugs across all published claims on the profile,
     /// sorted deterministically.
     pub philosophies: Vec<&'a str>,
@@ -216,15 +310,27 @@ impl<'a> ProfileSummary<'a> {
     pub fn from_claims(
         claims: &'a [PublishedClaim],
         authorities: &BTreeMap<String, ClaimAuthority>,
+        answer: &PublicRepoAnswer,
     ) -> Self {
         let mut owned_repos = BTreeSet::new();
         let mut philosophies = BTreeSet::new();
         for claim in claims {
+            // A philosophy slug is the app's own vocabulary and names no
+            // repo, so it is summarised whatever the gate said.
             philosophies.insert(philosophy_slug(&claim.object));
-            if claim.subject.starts_with("github:")
-                && authorities.get(&claim.subject).copied() == Some(ClaimAuthority::OwnerVerified)
-            {
-                owned_repos.insert(repo_path(&claim.subject));
+            if authorities.get(&claim.subject).copied() != Some(ClaimAuthority::OwnerVerified) {
+                continue;
+            }
+            // ADR-016 D3: "Repos owned" is a list of names, so the gate
+            // decides it too — for the owner as for anybody else. The name
+            // printed is GitHub's own spelling.
+            let SubjectNames::Repos(names) = subject_names(&claim.subject) else {
+                continue;
+            };
+            for name in names {
+                if let Some(shown) = answer.shown(&name) {
+                    owned_repos.insert(shown.full_name().to_string());
+                }
             }
         }
         Self {
@@ -353,17 +459,13 @@ pub fn profile_page_with_nav(view: &ProfileView<'_>, nav: NavChrome<'_>) -> Stri
                 },
                 ProfileContent::Claims(claims) => {
                     (github_profile_card_section(view.github_card))
-                    (profile_summary_section(&ProfileSummary::from_claims(claims, view.authorities)))
-                    @for claim in claims {
-                        (profile_card(
-                            claim,
-                            view.owner_did,
-                            view.viewer_is_owner,
-                            view.authorities
-                                .get(&claim.subject)
-                                .copied()
-                                .unwrap_or(ClaimAuthority::NotApplicable),
-                        ))
+                    (profile_summary_section(&ProfileSummary::from_claims(claims, view.authorities, view.gate)))
+                    @let (rows, hidden) = profile_claim_rows(claims, view.gate, view.viewer_is_owner);
+                    @for row in &rows {
+                        (profile_row(row, view.owner_did, view.viewer_is_owner, view.authorities))
+                    }
+                    @if hidden {
+                        p role="status" { (PROFILE_HIDDEN_NOTICE) }
                     }
                     @if view.viewer_is_owner {
                         p { a href="/share" { (SHARE_LABEL) } }
@@ -391,6 +493,90 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
+    /// The gate's answer when GitHub calls every repo these claims name
+    /// public — what the pages of this module used to assume (ADR-016 D1).
+    fn gate_confirming(claims: &[PublishedClaim]) -> PublicRepoAnswer {
+        let public = claims
+            .iter()
+            .flat_map(|claim| claim_repos_of(claim).names().cloned().collect::<Vec<_>>())
+            .map(|name| {
+                let full_name = name.full_name();
+                (
+                    name,
+                    ports::PublicRepo {
+                        repo_id: 1,
+                        full_name,
+                    },
+                )
+            })
+            .collect();
+        PublicRepoAnswer::of(public)
+    }
+
+    /// ADR-016 D3: a claim about a repo the gate did not confirm is hidden
+    /// from everybody — and its author still sees a nameless row with the
+    /// retract link, so the claim can be taken back.
+    #[test]
+    fn a_claim_about_an_unconfirmed_repo_is_hidden_and_only_its_author_can_retract_it() {
+        let claims = vec![PublishedClaim {
+            subject: "github:priyaraman/moonlight".to_string(),
+            object: "org.openlore.philosophy.test-driven".to_string(),
+            confidence_bp: 8_000,
+            rkey: "r1".to_string(),
+        }];
+        let content = ProfileContent::Claims(claims.clone());
+        let authorities = BTreeMap::new();
+        let card = GithubProfileCard::NotLinked;
+        let silent = PublicRepoAnswer::nothing();
+
+        let (rows, hidden) = profile_claim_rows(&claims, &silent, false);
+        assert!(rows.is_empty(), "{rows:?}");
+        assert!(hidden, "the page must say something is hidden");
+        let (rows, hidden) = profile_claim_rows(&claims, &silent, true);
+        assert_eq!(rows, vec![ProfileClaimRow::Unnamed(&claims[0])]);
+        assert!(!hidden, "the owner sees a row, so no notice is needed");
+        assert_eq!(
+            profile_claim_rows(&claims, &gate_confirming(&claims), false).0,
+            vec![ProfileClaimRow::Named(&claims[0])]
+        );
+
+        for viewer_is_owner in [false, true] {
+            let html = profile_page(&ProfileView {
+                handle: "priyaraman.bsky.social",
+                owner_did: "did:plc:priya",
+                viewer_is_owner,
+                content: &content,
+                authorities: &authorities,
+                github_card: &card,
+                gate: &silent,
+            });
+            assert!(!html.contains("moonlight"), "{html}");
+            // ADR-016 D3 hides the claim and the "Repos owned" row, not the
+            // philosophy summary: a slug is this app's own vocabulary and
+            // names no repo. The claim's own row carries no slug either
+            // way, because an object can carry an address.
+            assert!(
+                !html.contains("org.openlore.philosophy.test-driven"),
+                "{html}"
+            );
+            assert_eq!(
+                html.contains(UNNAMED_REPO_CLAIM),
+                viewer_is_owner,
+                "only the author sees the nameless row:\n{html}"
+            );
+            assert_eq!(
+                html.contains(RETRACT_LABEL),
+                viewer_is_owner,
+                "the author can still retract it:\n{html}"
+            );
+            assert_eq!(
+                html.contains(PROFILE_HIDDEN_NOTICE),
+                !viewer_is_owner,
+                "{html}"
+            );
+        }
+    }
+
     proptest! {
         /// Universe: profile contents and viewers. Every shown claim is
         /// labelled self-attested, never unverified; the owner's call to
@@ -413,7 +599,8 @@ mod tests {
             let content = ProfileContent::Claims(claims.clone());
             let empty = BTreeMap::new();
             let card = GithubProfileCard::NotLinked;
-            let html = profile_page(&ProfileView { handle: "priyaraman.bsky.social", owner_did: "did:plc:priya", viewer_is_owner, content: &content, authorities: &empty, github_card: &card });
+            let gate = gate_confirming(&claims);
+            let html = profile_page(&ProfileView { handle: "priyaraman.bsky.social", owner_did: "did:plc:priya", viewer_is_owner, content: &content, authorities: &empty, github_card: &card, gate: &gate });
             prop_assert_eq!(html.matches("<article>").count(), claims.len());
             prop_assert_eq!(html.matches(SELF_ATTESTED_LABEL).count(), claims.len());
             prop_assert!(!html.contains("unverified"));
@@ -441,6 +628,7 @@ mod tests {
                 content: &content,
                 authorities: &empty,
                 github_card: &card,
+                gate: &PublicRepoAnswer::nothing(),
             });
             assert!(html.contains(notice));
             assert!(!html.contains("<article>"));
@@ -493,8 +681,19 @@ mod tests {
             ClaimAuthority::Indeterminate,
         );
 
-        let summary = ProfileSummary::from_claims(&claims, &authorities);
-        assert_eq!(summary.owned_repos, vec!["priyaraman/tidepool"]);
+        let gate = gate_confirming(&claims);
+        let summary = ProfileSummary::from_claims(&claims, &authorities, &gate);
+        assert_eq!(
+            summary.owned_repos,
+            vec!["priyaraman/tidepool".to_string()]
+        );
+        // ADR-016 D3: a repo GitHub did not just call public is not named
+        // under "Repos owned" either, however verified its owner is.
+        assert!(
+            ProfileSummary::from_claims(&claims, &authorities, &PublicRepoAnswer::nothing())
+                .owned_repos
+                .is_empty()
+        );
         assert_eq!(
             summary.philosophies,
             vec!["dependency-pinning", "memory-safety", "test-driven"]
@@ -509,6 +708,7 @@ mod tests {
             content: &content,
             authorities: &authorities,
             github_card: &card,
+            gate: &gate,
         });
         assert!(html.contains(r#"class="profile-summary""#), "{html}");
         assert!(html.contains("Repos owned"), "{html}");

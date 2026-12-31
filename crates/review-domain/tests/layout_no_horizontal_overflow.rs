@@ -17,6 +17,7 @@ use review_domain::repo_page::{
     Contributors, Inferred, InferredPhilosophy, InferredSignal, RepoCard, RepoClaims,
     RepoPageState, ScanRefusal,
 };
+use review_domain::public_repo::PublicRepoAnswer;
 use review_domain::signin::PermissionMode;
 use review_domain::views::*;
 use review_ports::{Suggestion, SuggestionKey};
@@ -170,6 +171,22 @@ fn all_rendered_pages() -> Vec<(&'static str, String)> {
     let suggestion = sample_suggestion();
     let mut authorities = BTreeMap::new();
     authorities.insert(claim.subject.clone(), ClaimAuthority::OwnerVerified);
+    // ADR-016 D3: a profile renders a claim only while the gate confirms
+    // every repo it names, so the widest page needs that answer.
+    let gate = PublicRepoAnswer::of(
+        claim_repos_of(&claim)
+            .names()
+            .map(|name| {
+                (
+                    name.clone(),
+                    ports::PublicRepo {
+                        repo_id: 1,
+                        full_name: name.full_name(),
+                    },
+                )
+            })
+            .collect(),
+    );
     let content = ProfileContent::Claims(vec![claim]);
     let gh_profile = GithubAccountProfile::new(PersonProfile {
         id: 776_901,
@@ -221,6 +238,7 @@ fn all_rendered_pages() -> Vec<(&'static str, String)> {
         content: &content,
         authorities: &authorities,
         github_card: &github_card,
+        gate: &gate,
     };
 
     let draft = ClaimDraft {
