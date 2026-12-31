@@ -503,6 +503,19 @@ pub struct ScanCache {
 }
 
 impl ScanCache {
+    /// The cache without the scan for `key` (ADR-016 D3): the gate says
+    /// the repo is not public, so its card may not be shown again. PURE.
+    #[must_use]
+    pub fn without(self, key: &str) -> Self {
+        Self {
+            held: self
+                .held
+                .into_iter()
+                .filter(|held| held.key != key)
+                .collect(),
+        }
+    }
+
     /// The scan for `key` while it is younger than the time it was held for;
     /// an older one is never shown. PURE.
     pub fn fresh(&self, key: &str, now: u64) -> Option<&RepoCard> {

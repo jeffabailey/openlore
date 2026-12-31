@@ -1025,47 +1025,74 @@ fn a_renamed_repo_shows_claims_about_its_current_name() {
 }
 
 /// ```gherkin
-/// Scenario Outline: The claims do not depend on GitHub
+/// Scenario: The claims show while no scan may run, if GitHub still answers
 ///   Given Dmitri published a claim about tidepool
-///   And GitHub is <trouble>
+///   And the public scans are held back by the request floor
 ///   When a visitor opens tidepool's page
-///   Then the answer is 503 with <notice>, and his claim still shows
-///   And no part that needs GitHub shows
+///   Then the answer is 503 "Busy, try again later" and his claim shows
+///   And no part that needs a scan shows
 /// ```
+///
+/// ADR-016 D3 narrowed this: a claim names the repo, so it shows only
+/// while the gate says the repo is public. The floor stops a SCAN, not the
+/// gate's one question, so the claims still show here. GitHub answering
+/// nothing at all is the next scenario.
 #[test]
-fn published_claims_show_while_github_cannot_be_asked() {
-    type Trouble = fn(&ReviewWorld);
-    let troubles: [(&str, &str, Trouble); 2] = [
-        ("unreachable", GITHUB_SILENT, |w| w.github.set_offline(true)),
-        ("held back by the floor", BUSY, |w| {
-            w.github.set_remaining(299);
-            let other = when_opens(w, FERRITE);
-            assert_eq!(other.status, 200, "{}", other.text());
-        }),
-    ];
-    for (trouble, notice, begin) in troubles {
-        let (world, _index) = given_published(vec![dmitris_claim()]);
-        begin(&world);
+fn published_claims_show_while_no_scan_may_run() {
+    let (world, _index) = given_published(vec![dmitris_claim()]);
+    world.github.set_remaining(299);
+    let other = when_opens(&world, FERRITE);
+    assert_eq!(other.status, 200, "{}", other.text());
 
-        let page = when_opens(&world, TIDEPOOL);
+    let page = when_opens(&world, TIDEPOOL);
 
-        then_served(&page, 503, notice);
-        let claims = text_of(&page, CLAIMS);
+    then_served(&page, 503, BUSY);
+    let claims = text_of(&page, CLAIMS);
+    assert!(claims.contains("reproducible-builds"), "{claims}");
+    assert!(claims.contains(Persona::Dmitri.did()), "{claims}");
+    for absent in ["Repository details", INFERRED_HEADING, PEOPLE] {
         assert!(
-            claims.contains("reproducible-builds"),
-            "{trouble}: {claims}"
+            !page.html.contains(&format!("aria-label=\"{absent}\"")),
+            "{absent:?} needs a scan"
         );
-        assert!(
-            claims.contains(Persona::Dmitri.did()),
-            "{trouble}: {claims}"
-        );
-        for absent in ["Repository details", INFERRED_HEADING, PEOPLE] {
-            assert!(
-                !page.html.contains(&format!("aria-label=\"{absent}\"")),
-                "{trouble}: {absent:?} needs GitHub"
-            );
-        }
     }
+}
+
+/// ```gherkin
+/// Scenario: GitHub answers nothing, so the page names nothing
+///   Given Dmitri published a claim about tidepool
+///   And GitHub is unreachable
+///   When a visitor opens tidepool's page
+///   Then the answer is 503, the claims are unavailable
+///   And the page names the repo nowhere
+/// ```
+///
+/// ADR-016 D3 (I-PUB-1) changes ADR-014 D6 here: the gate cannot say that
+/// the repo is public, so nothing of it may be printed — not its claims,
+/// not its name, not the page's own title.
+#[test]
+fn a_page_names_nothing_while_github_answers_nothing() {
+    let (world, _index) = given_published(vec![dmitris_claim()]);
+    world.github.set_offline(true);
+
+    let page = when_opens(&world, TIDEPOOL);
+
+    then_served(&page, 503, GITHUB_SILENT);
+    assert!(
+        !page.html.contains("tidepool"),
+        "the page must name the repo nowhere:\n{}",
+        page.html
+    );
+    assert!(
+        page.shows(CLAIMS_UNAVAILABLE),
+        "the claims cannot be shown, and the page says so:\n{}",
+        page.text()
+    );
+    assert!(
+        !page.shows("reproducible-builds"),
+        "a claim names the repo, so it waits for the gate:\n{}",
+        page.text()
+    );
 }
 
 /// ```gherkin

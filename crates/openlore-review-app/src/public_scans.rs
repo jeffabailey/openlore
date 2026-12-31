@@ -84,6 +84,15 @@ impl PublicRepoScans {
     }
 }
 
+impl PublicRepoScans {
+    /// Drop the held scan of `key` (ADR-016 D3): the gate says the repo is
+    /// not public, so the card may not be shown again.
+    pub(crate) fn forget(&self, key: &str) {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        state.cache = std::mem::take(&mut state.cache).without(key);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use review_domain::budget::{GITHUB_REMAINING_FLOOR, PUBLIC_REPO_SCANS_PER_HOUR};

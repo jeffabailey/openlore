@@ -186,10 +186,11 @@ mod tests {
         /// property holds of what a reader really gets.
         #[test]
         fn a_rendered_search_page_never_carries_a_name_github_did_not_confirm(
-            // The names carry a fixed prefix so that a short random word
-            // cannot match the page's own static text ("object" holds "bj").
-            owner in "own[a-z0-9-]{0,6}[a-z0-9]",
-            name in "rep[a-z0-9-]{0,6}[a-z0-9]",
+            // The names carry a prefix no word of the page's own static
+            // text starts with, so a short random word cannot match it
+            // ("object" holds "bj", "Repository" holds "repo").
+            owner in "qxown[a-z0-9-]{0,4}[a-z0-9]",
+            name in "qxrep[a-z0-9-]{0,4}[a-z0-9]",
             form in 0usize..9,
             in_object: bool,
         ) {

@@ -65,21 +65,27 @@ fn given_github_serves_the_secret(world: &ReviewWorld, details: RepoDisplay) {
 /// THEN the private name is nowhere in the response: not in the body, the
 /// title or the preview tags, not in a header, not in a cookie.
 fn then_the_name_is_nowhere(page: &Page) {
+    then_no_name_of(page, SECRET);
+}
+
+/// THEN `name` is nowhere in the WHOLE response.
+fn then_no_name_of(page: &Page, name: &str) {
+    let name = name.to_ascii_lowercase();
     assert!(
-        !page.html.to_ascii_lowercase().contains(SECRET),
-        "the body must not carry {SECRET:?}:\n{}",
+        !page.html.to_ascii_lowercase().contains(&name),
+        "the body must not carry {name:?}:\n{}",
         page.html
     );
-    for (name, value) in &page.headers {
+    for (header, value) in &page.headers {
         assert!(
-            !value.to_ascii_lowercase().contains(SECRET),
-            "header {name} must not carry {SECRET:?}: {value}"
+            !value.to_ascii_lowercase().contains(&name),
+            "header {header} must not carry {name:?}: {value}"
         );
     }
     for cookie in &page.set_cookies {
         assert!(
-            !cookie.to_ascii_lowercase().contains(SECRET),
-            "a cookie must not carry {SECRET:?}: {cookie}"
+            !cookie.to_ascii_lowercase().contains(&name),
+            "a cookie must not carry {name:?}: {cookie}"
         );
     }
 }
@@ -293,6 +299,57 @@ fn a_github_subject_that_names_nothing_never_shows() {
         );
         assert!(page.shows(HIDDEN_NOTICE), "{subject}: {}", page.text());
     }
+}
+
+/// ```gherkin
+/// Scenario: An outage hides a held card, and does not drop it
+///   Given a visitor opened tidepool's page, so its scan is held
+///   And GitHub then answers nothing at all
+///   When a visitor opens the page again
+///   Then the answer is 503 "GitHub is not answering", naming no repo
+///   And the card is still held: once GitHub answers again the page shows
+///       it without asking GitHub for a new scan
+/// ```
+///
+/// ADR-016 D8: silence is not evidence. "GitHub says the repo is not
+/// public" may drop the card; "GitHub did not answer" may only hide it.
+#[test]
+fn an_outage_hides_a_held_card_without_dropping_it() {
+    let (world, _index) = given_the_index_holds(Vec::new());
+    given_github_serves_the_secret(&world, RepoDisplay::default());
+    let held = when_opens(&world, "/repo/priyaraman/tidepool");
+    assert_eq!(held.status, 200, "{}", held.text());
+    let reads_while_held = repo_reads(&world);
+
+    world
+        .github
+        .set_graphql_trouble(Some(openlore_test_support::GraphqlTrouble::Unavailable));
+    let during = when_opens(&world, "/repo/priyaraman/tidepool");
+
+    assert_eq!(during.status, 503, "{}", during.text());
+    assert!(
+        during.shows(GITHUB_SILENT),
+        "the page must say GitHub is not answering:\n{}",
+        during.text()
+    );
+    then_no_name_of(&during, "tidepool");
+
+    // GitHub answers again. No new scan may have run for the details to
+    // show, so the card the outage left alone is the only source.
+    world.github.set_graphql_trouble(None);
+    let after = when_opens(&world, "/repo/priyaraman/tidepool");
+
+    assert_eq!(after.status, 200, "{}", after.text());
+    assert!(
+        after.shows("priyaraman/tidepool"),
+        "the held card must show again:\n{}",
+        after.text()
+    );
+    assert_eq!(
+        repo_reads(&world),
+        reads_while_held,
+        "a held card the outage kept asks GitHub for no new scan"
+    );
 }
 
 /// ```gherkin

@@ -27,14 +27,53 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ports::{PublicRepo, RepoName};
 
+/// What GitHub said about ONE name (ADR-016 D1, D8).
+///
+/// Showing needs [`RepoVerdict::Public`], so hiding stays the default for
+/// the other two. The two are kept apart because what may FOLLOW differs:
+/// a definite "not public" is evidence, so a held card may be dropped and a
+/// row deleted (ADR-016 D8); no answer is no evidence, so the page hides
+/// the name and keeps what it holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RepoVerdict {
+    /// GitHub said, at most 5 minutes ago, that the repo is public.
+    Public(ShownRepo),
+    /// GitHub answered about this name and did not call it public: it is
+    /// private, missing, or something else nobody may see.
+    NotPublic,
+    /// GitHub was not asked, or did not answer: an outage, a rate limit, a
+    /// refused token, an unreadable name.
+    Unanswered,
+}
+
+impl RepoVerdict {
+    /// The repo a page may name, or nothing. Every caller that only has to
+    /// HIDE uses this; the two hiding cases read alike here on purpose.
+    pub fn public(&self) -> Option<&ShownRepo> {
+        match self {
+            Self::Public(shown) => Some(shown),
+            Self::NotPublic | Self::Unanswered => None,
+        }
+    }
+
+    /// Whether GitHub said outright that this repo is not public — the only
+    /// verdict that may drop what OpenLore holds (ADR-016 D8).
+    pub fn is_definitely_not_public(&self) -> bool {
+        matches!(self, Self::NotPublic)
+    }
+}
+
 /// What GitHub said, at most 5 minutes ago, about the names that were asked
 /// about (ADR-016 D1).
 ///
-/// A name that is absent is not known to be public — which is also what a
-/// failed request looks like, since a failure never becomes an answer
-/// ([`PublicRepoAnswer::nothing`]).
+/// A name that is absent from `public` is not known to be public — which is
+/// also what a failed request looks like, since a failure never becomes an
+/// answer ([`PublicRepoAnswer::nothing`]). `answered` records which names
+/// GitHub really answered about, so a caller that must act on a definite
+/// "not public" can tell it from silence ([`PublicRepoAnswer::verdict`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PublicRepoAnswer {
+    answered: BTreeSet<RepoName>,
     public: BTreeMap<RepoName, PublicRepo>,
 }
 
@@ -45,9 +84,29 @@ impl PublicRepoAnswer {
         Self::default()
     }
 
-    /// The answer GitHub gave, by the name asked for.
+    /// The answer GitHub gave, by the name asked for: it answered about
+    /// exactly these names, and called every one of them public.
     pub fn of(public: BTreeMap<RepoName, PublicRepo>) -> Self {
-        Self { public }
+        Self {
+            answered: public.keys().cloned().collect(),
+            public,
+        }
+    }
+
+    /// What GitHub answered about `answered`, of which `public` are public.
+    /// A name in `answered` that is not in `public` got a definite "not
+    /// public"; a name in neither got no answer at all.
+    pub fn about(answered: BTreeSet<RepoName>, public: BTreeMap<RepoName, PublicRepo>) -> Self {
+        Self { answered, public }
+    }
+
+    /// What GitHub said about this one name (ADR-016 D1, D8).
+    pub fn verdict(&self, name: &RepoName) -> RepoVerdict {
+        match self.shown(name) {
+            Some(shown) => RepoVerdict::Public(shown),
+            None if self.answered.contains(name) => RepoVerdict::NotPublic,
+            None => RepoVerdict::Unanswered,
+        }
     }
 
     /// Whether GitHub said this repo is public.
@@ -418,11 +477,15 @@ impl GateMemory {
     /// What is still fresh at `now`, for the names asked about: the answer
     /// so far, and the names GitHub must still be asked about.
     pub fn fresh(&self, names: &[RepoName], now: u64) -> (PublicRepoAnswer, Vec<RepoName>) {
+        let mut answered = BTreeSet::new();
         let mut public = BTreeMap::new();
         let mut ask = Vec::new();
         for name in names {
             match self.held.get(name) {
                 Some(held) if now.saturating_sub(held.at) < GATE_LIFETIME_SECS => {
+                    // A negative is an ANSWER too: it is held, and it is
+                    // what lets a caller drop a held card (ADR-016 D8).
+                    answered.insert(name.clone());
                     if let Some(repo) = &held.public {
                         public.insert(name.clone(), repo.clone());
                     }
@@ -430,7 +493,7 @@ impl GateMemory {
                 _ => ask.push(name.clone()),
             }
         }
-        (PublicRepoAnswer::of(public), ask)
+        (PublicRepoAnswer::about(answered, public), ask)
     }
 
     /// Hold what GitHub answered at `now` for every name it was asked about:
@@ -515,6 +578,45 @@ mod tests {
         assert!(PublicRepoAnswer::nothing()
             .shown(&repo("priyaraman/tidepool"))
             .is_none());
+    }
+
+    /// ADR-016 D1/D8: "GitHub says it is not public" and "GitHub did not
+    /// answer" both HIDE, and a caller can still tell them apart — only the
+    /// first may drop what OpenLore holds.
+    #[test]
+    fn silence_is_not_the_same_answer_as_not_public() {
+        let answered = BTreeSet::from([repo("priyaraman/tidepool"), repo("acme/secret")]);
+        let said = PublicRepoAnswer::about(
+            answered,
+            BTreeMap::from([(
+                repo("priyaraman/tidepool"),
+                PublicRepo {
+                    repo_id: 7,
+                    full_name: "priyaraman/tidepool".to_string(),
+                },
+            )]),
+        );
+        assert!(matches!(
+            said.verdict(&repo("priyaraman/tidepool")),
+            RepoVerdict::Public(_)
+        ));
+        assert_eq!(said.verdict(&repo("acme/secret")), RepoVerdict::NotPublic);
+        assert_eq!(said.verdict(&repo("acme/unasked")), RepoVerdict::Unanswered);
+        // Both hiding verdicts name nothing a page may print.
+        assert!(said.verdict(&repo("acme/secret")).public().is_none());
+        assert!(said.verdict(&repo("acme/unasked")).public().is_none());
+        // Only the definite one may drop a held card or a stored row.
+        assert!(said
+            .verdict(&repo("acme/secret"))
+            .is_definitely_not_public());
+        assert!(!said
+            .verdict(&repo("acme/unasked"))
+            .is_definitely_not_public());
+        // An outage answers nothing at all, for every name.
+        assert_eq!(
+            PublicRepoAnswer::nothing().verdict(&repo("acme/secret")),
+            RepoVerdict::Unanswered
+        );
     }
 
     /// ADR-016 D2: a page prints GitHub's own spelling, not the claim's.
@@ -628,7 +730,19 @@ mod tests {
             1_000,
         );
         let (held, ask) = memory.fresh(&names, 1_000 + GATE_LIFETIME_SECS - 1);
-        assert_eq!(held, said, "both answers stay held");
+        // ADR-016 D8: the held NEGATIVE is an answer as well, so the whole
+        // answer is no longer only the public half (`said`).
+        assert!(held.is_public(&repo("priyaraman/tidepool")));
+        assert_eq!(
+            held.shown(&repo("priyaraman/tidepool")),
+            said.shown(&repo("priyaraman/tidepool")),
+            "the public half is what GitHub gave"
+        );
+        assert_eq!(
+            held.verdict(&repo("acme/secret")),
+            RepoVerdict::NotPublic,
+            "a held negative stays a definite answer"
+        );
         assert!(ask.is_empty(), "nothing needs asking again: {ask:?}");
         let (held, ask) = memory.fresh(&names, 1_000 + GATE_LIFETIME_SECS);
         assert_eq!(held, PublicRepoAnswer::nothing());

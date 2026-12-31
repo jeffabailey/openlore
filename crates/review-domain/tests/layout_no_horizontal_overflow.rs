@@ -310,7 +310,7 @@ fn all_rendered_pages() -> Vec<(&'static str, String)> {
             "repo_page_public",
             repo_page_with_nav(
                 &RepoPageView {
-                    requested: LONG_REPO,
+                    requested: Some(LONG_REPO),
                     state: &RepoPageState::Found(Box::new(long_repo_card())),
                     claims: &long_repo_claims(),
                 },
@@ -321,7 +321,7 @@ fn all_rendered_pages() -> Vec<(&'static str, String)> {
             "repo_page_signed_in",
             repo_page_with_nav(
                 &RepoPageView {
-                    requested: LONG_REPO,
+                    requested: Some(LONG_REPO),
                     state: &RepoPageState::Found(Box::new(long_repo_card())),
                     claims: &long_repo_claims(),
                 },
@@ -332,7 +332,7 @@ fn all_rendered_pages() -> Vec<(&'static str, String)> {
             "repo_page_unavailable",
             repo_page_with_nav(
                 &RepoPageView {
-                    requested: LONG_REPO,
+                    requested: Some(LONG_REPO),
                     state: &RepoPageState::Unavailable(ScanRefusal::GithubUnreachable),
                     claims: &long_repo_claims(),
                 },
@@ -343,7 +343,7 @@ fn all_rendered_pages() -> Vec<(&'static str, String)> {
             "repo_page_people_unavailable",
             repo_page_with_nav(
                 &RepoPageView {
-                    requested: LONG_REPO,
+                    requested: Some(LONG_REPO),
                     state: &RepoPageState::Found(Box::new(RepoCard {
                         contributors: Contributors::Unavailable,
                         ..long_repo_card()

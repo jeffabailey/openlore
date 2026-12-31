@@ -24,7 +24,10 @@ use review_domain::repo_page::{
 use review_domain::views::{self, NavChrome, RepoPageView};
 use scraper_domain::{derive_candidates, SignalPredicateMapping};
 
+use review_domain::public_repo::RepoVerdict;
+
 use crate::http::Reply;
+use crate::public_repo_gate::PublicRepoGate;
 use crate::public_scans::{PublicRepoScans, ScanAdmission};
 
 /// How long one scan step may take before the page says the scan did not
@@ -37,6 +40,9 @@ pub(crate) const SCAN_STEP_LIMIT: Duration = Duration::from_secs(15);
 #[derive(Clone, Copy)]
 pub(crate) struct RepoPagePorts<'a> {
     pub(crate) github: &'a dyn GithubPort,
+    /// The public-repo gate (ADR-016 D1): no name reaches this page
+    /// without it, not even one a held card carries.
+    pub(crate) gate: &'a PublicRepoGate,
     /// The claim index, when one is configured. Read-only and public: it
     /// serves what anybody may already search at `/search` (ADR-009).
     pub(crate) index: Option<&'a dyn IndexQueryPort>,
@@ -170,7 +176,6 @@ pub(crate) async fn repo_page(
     let Some((owner, name)) = repo_named_by(path) else {
         return not_found(nav);
     };
-    let requested = format!("{owner}/{name}");
     let budget = ports
         .github
         .last_rate_budget()
@@ -179,14 +184,40 @@ pub(crate) async fn repo_page(
         // The claims are never cached: a page GitHub was already asked for
         // still searches the index live, under the name GitHub served then
         // (ADR-014 D5, D7).
-        ScanAdmission::Cached(card) => {
-            let claims = published_claims_of(step_limit, ports.index, &card.full_name).await;
-            found(&requested, *card, &claims, nav)
+        // ADR-016 D3: the gate is asked before a held card is shown.
+        ScanAdmission::Cached(card) => match gated(ports, &owner, &name).await {
+            RepoVerdict::Public(shown) => {
+                let claims = published_claims_of(step_limit, ports.index, shown.full_name()).await;
+                found(Some(shown.full_name()), *card, &claims, nav)
+            }
+            // GitHub answered, and the repo is not public. That is
+            // evidence: the page is the same 404 as a missing repo, and
+            // the card may never be shown again (ADR-016 D3, D8).
+            RepoVerdict::NotPublic => {
+                ports.scans.forget(&scan_key(&owner, &name));
+                not_found(nav)
+            }
+            // GitHub answered NOTHING. Hiding is right, dropping is not:
+            // silence is no evidence (ADR-016 D8), so the card stays held
+            // and the page says GitHub is not answering, naming no repo.
+            RepoVerdict::Unanswered => {
+                refused(
+                    ports,
+                    None,
+                    ScanRefusal::GithubUnreachable,
+                    nav,
+                    step_limit,
+                )
+                .await
+            }
+        },
+        // Nothing may be asked of GitHub for a SCAN, but the gate still
+        // decides whether this name may be printed at all (ADR-016 D3).
+        ScanAdmission::Refused(why) => {
+            let verdict = gated(ports, &owner, &name).await;
+            refused(ports, verdict.public(), why, nav, step_limit).await
         }
-        // Nothing may be asked of GitHub, so nothing names the repo but the
-        // address the visitor typed; the claims need no GitHub answer.
-        ScanAdmission::Refused(why) => refused(ports, &requested, why, nav, step_limit).await,
-        ScanAdmission::Admitted => scan(ports, (&owner, &name), &requested, nav, step_limit).await,
+        ScanAdmission::Admitted => scan(ports, (&owner, &name), nav, step_limit).await,
     }
 }
 
@@ -195,7 +226,6 @@ pub(crate) async fn repo_page(
 async fn scan(
     ports: RepoPagePorts<'_>,
     (owner, name): (&str, &str),
-    requested: &str,
     nav: NavChrome<'_>,
     step_limit: Duration,
 ) -> Reply {
@@ -207,9 +237,10 @@ async fn scan(
             // asked at all.
             Err(DetailsOutcome::Gone) => return not_found(nav),
             Err(DetailsOutcome::Unreachable) => {
+                let verdict = gated(ports, owner, name).await;
                 return refused(
                     ports,
-                    requested,
+                    verdict.public(),
                     ScanRefusal::GithubUnreachable,
                     nav,
                     step_limit,
@@ -245,14 +276,20 @@ async fn scan(
     // on the next visit (ADR-014 D5, ADR-015 D3).
     if let Some(held_for) = disclosure.held_for {
         if let Some(complete) = CompleteScan::of(card.clone()) {
-            ports.scans.store(scan_key(owner, name), complete, held_for);
+            // Held under the name GitHub served, not the one asked for: a
+            // held card may only be shown while the gate confirms its own
+            // name (ADR-016 D3), so a renamed repo's old address keeps
+            // taking the live path that follows GitHub's redirect.
+            ports
+                .scans
+                .store(scan_key(current_owner, current_name), complete, held_for);
         }
     }
-    found(requested, card, &claims, nav)
+    found(Some(&full_name), card, &claims, nav)
 }
 
 fn found(
-    requested: &str,
+    requested: Option<&str>,
     card: review_domain::repo_page::RepoCard,
     claims: &RepoClaims,
     nav: NavChrome<'_>,
@@ -270,24 +307,47 @@ fn found(
     )
 }
 
-/// The page when GitHub gave nothing: why, and the claims found under the
-/// name as typed. GitHub did not confirm that name, and the index matches a
-/// name exactly, so finding none under it proves nothing (ADR-014 D6).
+/// What the gate says about `owner/name` right now (ADR-016 D1).
+///
+/// A name no reader of GitHub's own rules can parse is a definite "not
+/// public": nobody can ever confirm it, so waiting for an answer would
+/// keep it forever.
+async fn gated(ports: RepoPagePorts<'_>, owner: &str, name: &str) -> RepoVerdict {
+    let Some(asked) = ports::RepoName::parse(owner, name) else {
+        return RepoVerdict::NotPublic;
+    };
+    ports
+        .gate
+        .public(ports.github, std::slice::from_ref(&asked))
+        .await
+        .verdict(&asked)
+}
+
+/// The page when no scan may run: why, and — only while the gate confirms
+/// the name — the claims found under it.
+///
+/// ADR-016 D3 changes ADR-014 D6 here. The claims name the repo, so they
+/// show only when GitHub has just said the repo is public. When GitHub is
+/// down the gate cannot say it, so the page names nothing and shows no
+/// claim: it says that the claims are unavailable, which is true.
 async fn refused(
     ports: RepoPagePorts<'_>,
-    requested: &str,
+    shown: Option<&review_domain::public_repo::ShownRepo>,
     refusal: ScanRefusal,
     nav: NavChrome<'_>,
     step_limit: Duration,
 ) -> Reply {
-    let claims = published_claims_of(step_limit, ports.index, requested)
-        .await
-        .possibly_incomplete();
+    let claims = match shown {
+        Some(shown) => published_claims_of(step_limit, ports.index, shown.full_name())
+            .await
+            .possibly_incomplete(),
+        None => RepoClaims::Unavailable,
+    };
     Reply::page(
         StatusCode::SERVICE_UNAVAILABLE,
         views::repo_page_with_nav(
             &RepoPageView {
-                requested,
+                requested: shown.map(review_domain::public_repo::ShownRepo::full_name),
                 state: &RepoPageState::Unavailable(refusal),
                 claims: &claims,
             },

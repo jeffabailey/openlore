@@ -273,9 +273,11 @@ fn claims_section(claims: &RepoClaims) -> Markup {
 
 /// What one visitor's view of the page holds (ADR-014 D6).
 pub struct RepoPageView<'a> {
-    /// The `owner/name` the visitor asked for, shown when no details came
-    /// back.
-    pub requested: &'a str,
+    /// The repo the visitor asked for, as GitHub spells it — `None` when
+    /// the public-repo gate did not confirm that name. A page NEVER prints
+    /// a name the gate did not confirm, its title and its links included
+    /// (ADR-016 D3, I-PUB-1).
+    pub requested: Option<&'a str>,
     /// What GitHub gave, or why it gave nothing.
     pub state: &'a RepoPageState,
     /// The claims, read live on EVERY view: they are never cached, so a
@@ -284,13 +286,19 @@ pub struct RepoPageView<'a> {
     pub claims: &'a RepoClaims,
 }
 
+/// ADR-016 D3: the heading of a page whose repo the gate did not confirm.
+/// It names no repo, so a private name cannot reach a title or a preview.
+pub const REPO_UNNAMED_HEADING: &str = "Repository";
+
 /// The public repo page (ADR-014 D6): the repo's details, what was inferred
 /// from its public signals, its people and the claims published about it —
 /// or, when GitHub could not be asked, the claims alone.
 pub fn repo_page_with_nav(view: &RepoPageView<'_>, nav: NavChrome<'_>) -> String {
     let title = match view.state {
         RepoPageState::Found(card) => card.full_name.clone(),
-        RepoPageState::Unavailable(_) => view.requested.to_string(),
+        RepoPageState::Unavailable(_) => view
+            .requested
+            .map_or_else(|| REPO_UNNAMED_HEADING.to_string(), str::to_string),
     };
     let requested = view.requested;
     page_with_nav(
@@ -307,7 +315,9 @@ pub fn repo_page_with_nav(view: &RepoPageView<'_>, nav: NavChrome<'_>) -> String
                 },
                 RepoPageState::Unavailable(refusal) => {
                     p role="alert" { (refusal_notice(*refusal)) }
-                    p { a href=(format!("https://github.com/{requested}")) { "See the repo on GitHub" } }
+                    @if let Some(requested) = requested {
+                        p { a href=(format!("https://github.com/{requested}")) { "See the repo on GitHub" } }
+                    }
                     (claims_section(view.claims))
                 },
             }
@@ -362,7 +372,7 @@ mod tests {
     fn page_of(state: &RepoPageState, claims: &RepoClaims) -> String {
         repo_page_with_nav(
             &RepoPageView {
-                requested: "priyaraman/tidepool",
+                requested: Some("priyaraman/tidepool"),
                 state,
                 claims,
             },
@@ -655,7 +665,7 @@ mod tests {
             // The same card, rendered later from the cache, is the same page.
             let again = repo_page_with_nav(
                 &RepoPageView {
-                    requested: "PriyaRaman/TidePool",
+                    requested: Some("PriyaRaman/TidePool"),
                     state: &RepoPageState::Found(Box::new(shown)),
                     claims: &claims,
                 },
