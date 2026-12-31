@@ -900,7 +900,8 @@ impl GithubAdapter {
         let body = response.json::<serde_json::Value>().await.map_err(|e| {
             GithubError::ApiShape(format!("public repo gate body was not JSON: {e}"))
         })?;
-        Ok(client::read_public_repos(&body, &request.aliases))
+        client::read_public_repos(&body, &request.aliases)
+            .map_err(|why| GithubError::ApiShape(format!("public repo gate: {why}")))
     }
 
     /// The ONE contents read of a scan (ADR-015 D3): `POST {base}/graphql`

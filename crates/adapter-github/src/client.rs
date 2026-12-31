@@ -546,9 +546,19 @@ pub fn public_repos_variables(names: &[ports::RepoName]) -> serde_json::Value {
 pub fn read_public_repos(
     body: &serde_json::Value,
     aliases: &[(String, ports::RepoName)],
-) -> std::collections::BTreeMap<ports::RepoName, ports::PublicRepo> {
+) -> Result<std::collections::BTreeMap<ports::RepoName, ports::PublicRepo>, String> {
+    // A GraphQL failure comes back as 200 with no `data`, or with an error
+    // that names no path (`RATE_LIMITED`, a bad token). That is NOT an
+    // answer: reading it as "none of these is public" would hold a
+    // five-minute negative for repos GitHub never spoke about.
+    if whole_answer_failed(body) {
+        return Err("the answer carries an error that names no repo".to_string());
+    }
+    let Some(data) = body.get("data").filter(|data| !data.is_null()) else {
+        return Err("the answer carries no `data`".to_string());
+    };
     let failed = aliases_with_errors(body);
-    let data = body.get("data");
+    let data = Some(data);
     let mut public = std::collections::BTreeMap::new();
     for (alias, name) in aliases {
         if failed.contains(alias.as_str()) {
@@ -573,7 +583,22 @@ pub fn read_public_repos(
         }
         public.insert(name.clone(), ports::PublicRepo { repo_id, full_name });
     }
-    public
+    Ok(public)
+}
+
+/// Whether the answer failed as a whole: an error that names no path
+/// belongs to the request, not to one repo.
+fn whole_answer_failed(body: &serde_json::Value) -> bool {
+    body.get("errors")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|errors| {
+            errors.iter().any(|error| {
+                !error
+                    .get("path")
+                    .and_then(serde_json::Value::as_array)
+                    .is_some_and(|path| !path.is_empty())
+            })
+        })
 }
 
 /// The aliases GitHub reported an error for, read from each error's `path`.
@@ -1407,6 +1432,128 @@ mod repo_profile_contract {
             parse_repo_profile(&nameless).expect_err("refused"),
             parse_repo_read(&nameless).expect_err("refused")
         );
+    }
+}
+
+#[cfg(test)]
+mod public_repo_gate_tests {
+    use super::*;
+
+    fn asked(full: &str) -> Vec<(String, ports::RepoName)> {
+        vec![(
+            "r0".to_string(),
+            ports::RepoName::parse_path(full).expect("a repo name"),
+        )]
+    }
+
+    /// ADR-016 D1: a repo counts only with every field right, under the
+    /// very name that was asked for.
+    // bypass: a closed set of BODY SHAPES; one case per shape IS the universe.
+    #[test]
+    fn only_a_complete_public_answer_under_the_asked_name_counts() {
+        let aliases = asked("priyaraman/tidepool");
+        let public = serde_json::json!({"data": {"r0": {
+            "databaseId": 42, "nameWithOwner": "PriyaRaman/TidePool",
+            "visibility": "PUBLIC", "isPrivate": false}}});
+        let answer = read_public_repos(&public, &aliases).expect("an answer");
+        assert_eq!(
+            answer.len(),
+            1,
+            "letter case aside, this is the repo asked for"
+        );
+        assert_eq!(
+            answer.values().next().unwrap().full_name,
+            "PriyaRaman/TidePool"
+        );
+
+        for (why, repo) in [
+            (
+                "private",
+                serde_json::json!({"databaseId": 42, "nameWithOwner": "priyaraman/tidepool", "visibility": "PUBLIC", "isPrivate": true}),
+            ),
+            (
+                "internal",
+                serde_json::json!({"databaseId": 42, "nameWithOwner": "priyaraman/tidepool", "visibility": "INTERNAL", "isPrivate": false}),
+            ),
+            (
+                "no visibility",
+                serde_json::json!({"databaseId": 42, "nameWithOwner": "priyaraman/tidepool", "isPrivate": false}),
+            ),
+            (
+                "no isPrivate",
+                serde_json::json!({"databaseId": 42, "nameWithOwner": "priyaraman/tidepool", "visibility": "PUBLIC"}),
+            ),
+            (
+                "no databaseId",
+                serde_json::json!({"nameWithOwner": "priyaraman/tidepool", "visibility": "PUBLIC", "isPrivate": false}),
+            ),
+            (
+                "another name",
+                serde_json::json!({"databaseId": 42, "nameWithOwner": "priyaraman/tidepool-2", "visibility": "PUBLIC", "isPrivate": false}),
+            ),
+            ("null", serde_json::Value::Null),
+        ] {
+            let body = serde_json::json!({"data": {"r0": repo}});
+            assert!(
+                read_public_repos(&body, &aliases)
+                    .expect("an answer")
+                    .is_empty(),
+                "{why} must not count as public"
+            );
+        }
+    }
+
+    /// The review of 2026-12-30: a 200 that carries no answer is NOT an
+    /// answer. Reading it as "not public" would hold a negative for five
+    /// minutes about repos GitHub never spoke of.
+    #[test]
+    fn a_body_that_carries_no_answer_is_an_error() {
+        let aliases = asked("priyaraman/tidepool");
+        for body in [
+            serde_json::json!({}),
+            serde_json::json!({"data": serde_json::Value::Null}),
+            serde_json::json!({"errors": [{"type": "RATE_LIMITED", "message": "quota spent"}]}),
+            serde_json::json!({"data": {"r0": serde_json::Value::Null},
+                               "errors": [{"message": "no path here"}]}),
+        ] {
+            assert!(
+                read_public_repos(&body, &aliases).is_err(),
+                "{body} is no answer"
+            );
+        }
+        // An error that names ONE repo still leaves the others readable.
+        let two = vec![
+            (
+                "r0".to_string(),
+                ports::RepoName::parse_path("priyaraman/tidepool").unwrap(),
+            ),
+            (
+                "r1".to_string(),
+                ports::RepoName::parse_path("acme/secret").unwrap(),
+            ),
+        ];
+        let body = serde_json::json!({
+            "data": {"r0": {"databaseId": 7, "nameWithOwner": "priyaraman/tidepool",
+                            "visibility": "PUBLIC", "isPrivate": false},
+                     "r1": serde_json::Value::Null},
+            "errors": [{"message": "something went wrong", "path": ["r1"]}]});
+        let answer = read_public_repos(&body, &two).expect("a partial answer");
+        assert_eq!(answer.len(), 1);
+    }
+
+    /// ADR-016 D1: every name travels as a variable, never as query text.
+    #[test]
+    fn no_repo_name_reaches_the_query_text() {
+        let names = vec![
+            ports::RepoName::parse("priyaraman", "tidepool").unwrap(),
+            ports::RepoName::parse("acme", "secret").unwrap(),
+        ];
+        let query = public_repos_query(&names);
+        assert!(!query.query.contains("tidepool"), "{}", query.query);
+        assert!(!query.query.contains("secret"), "{}", query.query);
+        let variables = public_repos_variables(&names);
+        assert_eq!(variables["o1"], "acme");
+        assert_eq!(variables["n1"], "secret");
     }
 }
 

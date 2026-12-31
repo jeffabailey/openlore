@@ -6,7 +6,9 @@
 
 use hyper::StatusCode;
 use ports::{RepoName, SearchDimension};
-use review_domain::network_claim::{network_claim_row, searched_philosophy, NetworkClaimRow};
+use review_domain::network_claim::{
+    network_claim_row, repos_named_by, searched_philosophy, shown_rows, NetworkClaimRow,
+};
 use review_domain::public_repo::ClaimRepos;
 use review_domain::views::{self, NavChrome, NavSection, SearchPageView, SearchStatus};
 
@@ -78,24 +80,12 @@ pub(crate) async fn search(app: &App, request: &PageRequest) -> Reply {
             // page says that something is hidden, and never which repo or
             // how many.
             let typed = ClaimRepos::of(trimmed, &[]);
-            let claims: Vec<ClaimRepos> = found
-                .iter()
-                .map(|row| ClaimRepos::of(&row.subject, &[]))
-                .collect();
             let mut names: Vec<RepoName> = typed.names().cloned().collect();
-            for claim in &claims {
-                names.extend(claim.names().cloned());
-            }
+            names.extend(repos_named_by(&found));
             names.sort();
             names.dedup();
             let answer = app.public_repos.public(app.github.as_ref(), &names).await;
-            let rows: Vec<NetworkClaimRow> = found
-                .iter()
-                .zip(&claims)
-                .filter(|(_, claim)| claim.shows(&answer))
-                .map(|(row, _)| row.clone())
-                .collect();
-            let hidden = rows.len() < found.len();
+            let (rows, hidden) = shown_rows(&found, &answer);
             Reply::page(
                 StatusCode::OK,
                 views::search_page_with_nav(

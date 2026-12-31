@@ -12,6 +12,7 @@ use ports::lexicon::philosophy;
 use ports::NetworkResultRowRaw;
 
 use crate::lifecycle::BASIS_POINTS;
+use crate::public_repo::{ClaimRepos, PublicRepoAnswer};
 
 /// The value the philosophy dimension of `/search` is searched for, given what
 /// a person typed (ADR-015 D6). PURE + total.
@@ -54,6 +55,50 @@ pub struct NetworkClaimRow {
     /// This claim names another with a `Counters` reference (ADR-060). A
     /// counter never withdraws what it answers; it is shown beside it.
     pub is_counter: bool,
+}
+
+impl NetworkClaimRow {
+    /// The repos THIS row's rendered texts name (ADR-016 D2, I-PUB-1).
+    ///
+    /// Every string a page prints of the row is read, not only the subject:
+    /// the object is the claim author's own text too, and an address in it
+    /// reaches the page just as surely. A caller that filters rows cannot
+    /// forget one of them, because the row decides for itself.
+    pub fn repos(&self) -> ClaimRepos {
+        ClaimRepos::of(
+            &self.subject,
+            &[self.object.as_str(), self.author_did.as_str(), &self.cid],
+        )
+    }
+}
+
+/// The rows a page may render, and whether the gate left any out
+/// (ADR-016 D3). PURE.
+///
+/// ONE function owns this filter, so the page, the property test and every
+/// later reader cannot disagree about what "shown" means.
+pub fn shown_rows(
+    rows: &[NetworkClaimRow],
+    answer: &PublicRepoAnswer,
+) -> (Vec<NetworkClaimRow>, bool) {
+    let shown: Vec<NetworkClaimRow> = rows
+        .iter()
+        .filter(|row| row.repos().shows(answer))
+        .cloned()
+        .collect();
+    let hidden = shown.len() < rows.len();
+    (shown, hidden)
+}
+
+/// Every repo the rendered texts of `rows` name, each once, in order.
+pub fn repos_named_by(rows: &[NetworkClaimRow]) -> Vec<ports::RepoName> {
+    let mut names: Vec<ports::RepoName> = rows
+        .iter()
+        .flat_map(|row| row.repos().names().cloned().collect::<Vec<_>>())
+        .collect();
+    names.sort();
+    names.dedup();
+    names
 }
 
 /// Project one raw index row into the row a page renders. PURE.
@@ -128,6 +173,59 @@ mod tests {
                 is_counter: false,
             }
         );
+    }
+
+    proptest! {
+        /// ADR-016 §4, the rendering property: for ANY claim whose rendered
+        /// texts carry a repo name in ANY of the forms it arrives in, and
+        /// an answer that does not list that repo, the rendered `/search`
+        /// page carries the name nowhere, in no letter case.
+        ///
+        /// The page is rendered by the very function the handler renders
+        /// with, from the very filter the handler filters with, so the
+        /// property holds of what a reader really gets.
+        #[test]
+        fn a_rendered_search_page_never_carries_a_name_github_did_not_confirm(
+            // The names carry a fixed prefix so that a short random word
+            // cannot match the page's own static text ("object" holds "bj").
+            owner in "own[a-z0-9-]{0,6}[a-z0-9]",
+            name in "rep[a-z0-9-]{0,6}[a-z0-9]",
+            form in 0usize..9,
+            in_object: bool,
+        ) {
+            let full = format!("{owner}/{name}");
+            let carried = match form {
+                0 => format!("github:{full}"),
+                1 => format!("GitHub:{}", full.to_ascii_uppercase()),
+                2 => format!("https://github.com/{full}"),
+                3 => format!("git@github.com:{full}.git"),
+                4 => format!("https://raw.githubusercontent.com/{full}/main/README.md"),
+                5 => format!("https://api.github.com/repos/{full}"),
+                6 => format!("https://github.com//{full}"),
+                7 => format!("https://github.com/{}", full.replace('/', "%252F")),
+                _ => format!("see github.com/{full}, there"),
+            };
+            let mut row = network_claim_row(&raw(0.5, Vec::new()));
+            if in_object {
+                row.subject = "github:priyaraman".to_string();
+                row.object = carried;
+            } else {
+                row.subject = carried;
+            }
+            let (rows, hidden) = shown_rows(std::slice::from_ref(&row), &PublicRepoAnswer::nothing());
+            prop_assert!(rows.is_empty(), "the row must be left out: {rows:?}");
+            prop_assert!(hidden, "the page must say something is hidden");
+            let page = crate::views::search_page(&crate::views::SearchPageView {
+                dimension: "subject",
+                query_value: "",
+                viewer_did: None,
+                status: crate::views::SearchStatus::Results(&rows),
+                hidden,
+            });
+            let lowered = page.to_ascii_lowercase();
+            prop_assert!(!lowered.contains(&full), "the page carries {full}:\n{page}");
+            prop_assert!(!lowered.contains(&name), "the page carries {name}:\n{page}");
+        }
     }
 
     /// ADR-060: only a `Counters` reference makes a row a counter-claim.
