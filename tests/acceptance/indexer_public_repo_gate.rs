@@ -1,4 +1,5 @@
-//! The claim index and the public-repo gate, slice P3 (ADR-016 D9, I-PUB-1/2).
+//! The claim index and the public-repo gate, slice P3 (ADR-016 D9, I-PUB-1/2,
+//! and the list settled on 2026-12-31).
 //!
 //! The promise, in the owner's words: *no private repo may ever show on
 //! openlore.space*, *if a repo gets changed to private then its data is
@@ -19,6 +20,16 @@
 //! claim that is still in the index is still served. Nothing in this file
 //! reads the index file directly.
 //!
+//! ## Obligations this file states but cannot observe yet
+//!
+//! * The 24-hour rule needs the index's own clock to be moved on, so these
+//!   scenarios set [`github_var::TEST_CLOCK_OFFSET`]. That seam does not
+//!   exist yet. When it is built it belongs under `cfg(debug_assertions)`,
+//!   beside `OPENLORE_INDEXER_TEST_FAULT`, so a release build ignores it;
+//!   the structural check that proves it is the crafter's, in the same step
+//!   that adds the reading (there is nothing to check while nothing reads
+//!   the variable).
+//!
 //! Slice P1 (the gate) and P2 (deletion in the app) own the app's pages;
 //! `review_app_public_repo_gate.rs` and `review_app_repo_deletion.rs` hold
 //! those laws. Nothing here reads a page.
@@ -29,6 +40,7 @@ use crate::indexer_network;
 
 use std::time::Duration;
 
+use chrono::{SecondsFormat, Utc};
 use indexer_live::journey::dids;
 use indexer_live::{assert_one_summary_matching, Deployment, LiveIndex, PassExit};
 use indexer_network::{recomputed_cid, self_attested_value, Author, Claim, IndexerWorld};
@@ -37,23 +49,22 @@ use openlore_test_support::{
 };
 
 // =============================================================================
-// What the pass needs to reach GitHub (ADR-016 D9)
+// What the pass needs to reach GitHub (ADR-016 D9, settled 2026-12-31)
 // =============================================================================
 
-/// The configuration the indexer does not have yet. The review app names its
-/// own GitHub settings `OPENLORE_GITHUB_API_BASE` (the `adapter-github` seam)
-/// and keeps the server token in its secrets directory as `github-token`. The
-/// indexer has no secrets directory and names every setting of its own
-/// `OPENLORE_INDEXER_*`, so these follow that family. A scenario sets BOTH
-/// these and the adapter's own seam, so no scenario here fails over the
-/// choice of a name alone.
+/// The settled configuration: *the GitHub setting names are the indexer's
+/// own*. Nothing else is set to the fake, so an index that reads only the
+/// `adapter-github` seam fails these scenarios instead of passing them.
 mod github_var {
-    /// The GitHub base address the pass asks (proposed).
+    /// The GitHub base address the pass asks.
     pub const API_BASE: &str = "OPENLORE_INDEXER_GITHUB_API_BASE";
-    /// The token the pass sends, read from SSM in production (proposed).
+    /// The token the pass sends (from SSM on Lambda).
     pub const TOKEN: &str = "OPENLORE_INDEXER_GITHUB_TOKEN";
-    /// The seam `adapter-github` already reads, set to the same values.
+    /// The `adapter-github` seam, pinned to a dead address in every scenario:
+    /// an index that reads this instead of [`API_BASE`] must not reach the
+    /// real github.com, and must not reach the fake either.
     pub const ADAPTER_API_BASE: &str = "OPENLORE_GITHUB_API_BASE";
+    /// The `adapter-github` token seam, pinned to a token GitHub would refuse.
     pub const ADAPTER_TOKEN: &str = "GITHUB_TOKEN";
     /// TEST-ONLY (proposed, debug builds only, beside
     /// `OPENLORE_INDEXER_TEST_FAULT`): how far the index's own clock is moved
@@ -65,11 +76,41 @@ mod github_var {
 /// never reach a log line or an answer, so every scenario looks for it.
 const PASS_TOKEN: &str = "github_pat_indexergatefixture_0000000000000000000000";
 
-/// A day, the span after which an unconfirmed repo's claims go (D9).
-const A_DAY: Duration = Duration::from_secs(24 * 60 * 60);
+/// Where a GitHub read goes if the pass reads the old seam instead of the
+/// settled name: a port nothing listens on. A scenario must never reach the
+/// real github.com, so the fallback is dead, not absent (absent would mean
+/// `https://api.github.com`).
+const DEAD_GITHUB: &str = "http://127.0.0.1:1";
+/// A token the real GitHub would refuse, on the dead address.
+const NOT_A_TOKEN: &str = "github_pat_this_token_is_not_valid_00000000000000000";
 
-/// How long a scenario waits for something it expects to happen.
-const DEADLINE: Duration = Duration::from_secs(10);
+/// How many seconds a day is, the span after which an unconfirmed repo's
+/// claims go (D9).
+const A_DAY_SECS: u64 = 24 * 60 * 60;
+/// An hour, used where a scenario needs a known, non-zero age.
+const AN_HOUR_SECS: u64 = 60 * 60;
+
+/// How long a scenario waits for an event it expects. The pass has already
+/// ended when a scenario looks, so this covers the collector thread only.
+const DEADLINE: Duration = Duration::from_secs(2);
+
+/// The event each pass writes about the repo names it could not confirm (D9,
+/// settled: *each pass logs how many repo names it could not confirm and the
+/// age of the oldest one, never a name*). Proposed name and fields.
+mod unconfirmed_event {
+    pub const NAME: &str = "indexer.ingest.repos_unconfirmed";
+    /// How many repo names this pass could not confirm.
+    pub const COUNT: &str = "count";
+    /// How long ago the oldest of them was last confirmed public, in seconds.
+    pub const OLDEST_AGE: &str = "oldest_age_secs";
+}
+
+/// The field a deletion of repo claims reports (ADR-016 D8: a log line says
+/// how many rows went, never a name). `indexer.ingest.author_purged` carries
+/// the same field for the ADR-082 purge, so the two are told apart by the
+/// event name.
+const CLAIMS_REMOVED: &str = "claims_removed";
+const AUTHOR_PURGED: &str = "indexer.ingest.author_purged";
 
 // =============================================================================
 // The repos and claims of the story (invented; `rust-lang/rust` is the one
@@ -109,6 +150,8 @@ const CURIO_RENAMED: Repo = Repo::new("orchardlabs", "curio-next");
 const VAULT: Repo = Repo::new("orchardlabs", "vault");
 /// GitHub answers for it without `visibility` and `isPrivate`.
 const MYSTERY: Repo = Repo::new("orchardlabs", "mystery");
+/// The name another repo takes over: same owner, same name, another id.
+const RELIC: Repo = Repo::new("orchardlabs", "relic");
 
 const BEACON_REPRODUCIBLE: Claim = Claim {
     subject: "github:orchardlabs/beacon",
@@ -145,6 +188,19 @@ const SANDPIPER_DEPENDENCY_PINNING: Claim = Claim {
     philosophy: "dependency-pinning",
     basis_points: 6600,
 };
+const RELIC_REPRODUCIBLE: Claim = Claim {
+    subject: "github:orchardlabs/relic",
+    philosophy: "reproducible-builds",
+    basis_points: 6300,
+};
+/// A second claim about the same name, composed after another repo took it.
+const RELIC_TEST_DRIVEN: Claim = Claim {
+    subject: "github:orchardlabs/relic",
+    philosophy: "test-driven",
+    basis_points: 6200,
+};
+/// When the old repo's claim was composed: long before any takeover.
+const LONG_BEFORE: &str = "2026-10-04T15:02:11Z";
 /// A claim about a GitHub ACCOUNT: it names no repo at all (ADR-016 D2), so
 /// the gate leaves it exactly as it is today.
 const ABOUT_AN_ACCOUNT: Claim = Claim {
@@ -152,6 +208,48 @@ const ABOUT_AN_ACCOUNT: Claim = Claim {
     philosophy: "local-first",
     basis_points: 5200,
 };
+/// A second claim about an account, published while GitHub is in trouble: a
+/// pass whose GitHub request failed still reads the accounts (D9, settled).
+const ALSO_ABOUT_AN_ACCOUNT: Claim = Claim {
+    subject: "github:therrera",
+    philosophy: "documentation-first",
+    basis_points: 5100,
+};
+
+// =============================================================================
+// Collected failures — a table reports every row, not only the first
+// =============================================================================
+
+/// What a scenario found wrong, one message per observation, so a table of
+/// rows reports all of its rows instead of stopping at the first.
+#[derive(Default)]
+struct Failures(Vec<String>);
+
+impl Failures {
+    fn new() -> Self {
+        Self::default()
+    }
+
+    fn check(&mut self, holds: bool, message: impl FnOnce() -> String) {
+        if !holds {
+            self.0.push(message());
+        }
+    }
+
+    fn extend(&mut self, other: Failures) {
+        self.0.extend(other.0);
+    }
+
+    /// THEN nothing was found wrong; otherwise every finding, in order.
+    fn report(self) {
+        assert!(
+            self.0.is_empty(),
+            "{} observation(s) failed:\n\n{}",
+            self.0.len(),
+            self.0.join("\n\n")
+        );
+    }
+}
 
 // =============================================================================
 // Given steps
@@ -187,15 +285,25 @@ fn given_the_index_is_live(
     LiveIndex::deploy(world, deployment_reading(github, authors))
 }
 
+/// The production posture of slice P3: the settled names carry the fake, and
+/// the old `adapter-github` seam carries a dead address and a token nobody
+/// would accept.
 fn deployment_reading(github: &FakeGithubAccounts, authors: &[Author]) -> Deployment {
-    Deployment::listing(&dids(authors))
+    with_no_way_out(Deployment::listing(&dids(authors)))
         .setting(github_var::API_BASE, github.base_url())
-        .setting(github_var::ADAPTER_API_BASE, github.base_url())
         .setting(github_var::TOKEN, PASS_TOKEN)
-        .setting(github_var::ADAPTER_TOKEN, PASS_TOKEN)
 }
 
-/// GIVEN one pass of the host timer ran and ended cleanly.
+/// No scenario may reach the real github.com: the seam `adapter-github`
+/// resolves by itself points at a dead local port, so a pass that reads it
+/// instead of the settled name gets no answer rather than a real one.
+fn with_no_way_out(deployment: Deployment) -> Deployment {
+    deployment
+        .setting(github_var::ADAPTER_API_BASE, DEAD_GITHUB)
+        .setting(github_var::ADAPTER_TOKEN, NOT_A_TOKEN)
+}
+
+/// GIVEN/WHEN the host timer fires and the pass ends cleanly.
 fn when_the_timer_fires(live: &LiveIndex) {
     let pass = live.timer_fires();
     assert_one_summary_matching(live, &pass, PassExit::Completed);
@@ -263,10 +371,25 @@ fn cid_of(value: &serde_json::Value) -> String {
 // Then steps — the three searches, the answers and the logs
 // =============================================================================
 
-/// The result rows of the three searches a person can run about `claim`:
-/// by its subject, by its object, and by its author. Returned as the JSON
-/// text of each answer's `results`, so a name can be looked for ANYWHERE in
-/// it — subject, object, evidence, reference or record path.
+/// The result rows of one search, as JSON text, so a name can be looked for
+/// ANYWHERE in it — subject, object, evidence, reference or record path.
+fn results_of(live: &LiveIndex, dimension: &str, value: &str) -> String {
+    let (status, body, _) = live.public_search(dimension, value);
+    assert_eq!(
+        status, 200,
+        "the index answered a {dimension} search\n{body}"
+    );
+    let answer: serde_json::Value = serde_json::from_str(&body).expect("a search response is JSON");
+    let results = answer["results"].clone();
+    assert!(
+        results.is_array(),
+        "a {dimension} search answers with results: {body}"
+    );
+    results.to_string()
+}
+
+/// The three searches a person can run about `claim`: by its subject, by its
+/// object, and by its author.
 fn answers_about(live: &LiveIndex, author: Author, claim: Claim) -> Vec<(String, String)> {
     [
         ("subject", claim.subject.to_string()),
@@ -274,93 +397,132 @@ fn answers_about(live: &LiveIndex, author: Author, claim: Claim) -> Vec<(String,
         ("contributor", author.did().to_string()),
     ]
     .into_iter()
-    .map(|(dimension, value)| {
-        let (status, body, _) = live.public_search(dimension, &value);
-        assert_eq!(
-            status, 200,
-            "the index answered a {dimension} search\n{body}"
-        );
-        let answer: serde_json::Value =
-            serde_json::from_str(&body).expect("a search response is JSON");
-        let results = answer["results"].clone();
-        assert!(
-            results.is_array(),
-            "a {dimension} search answers with results: {body}"
-        );
-        (dimension.to_string(), results.to_string())
-    })
+    .map(|(dimension, value)| (dimension.to_string(), results_of(live, dimension, &value)))
     .collect()
 }
 
 /// THEN nobody can reach `repo`'s name: no answer about `claim` carries it,
 /// and no line the index logged carries it. `why` names the case.
-fn then_nobody_can_reach(live: &LiveIndex, author: Author, claim: Claim, repo: Repo, why: &str) {
+fn nobody_can_reach(
+    live: &LiveIndex,
+    author: Author,
+    claim: Claim,
+    repo: Repo,
+    why: &str,
+) -> Failures {
+    let mut failures = Failures::new();
     let needle = repo.name.to_ascii_lowercase();
     for (dimension, results) in answers_about(live, author, claim) {
-        assert!(
-            !results.to_ascii_lowercase().contains(&needle),
-            "WHAT: a {dimension} search answers with `{}`.\n\
-             WHY: {why} — ADR-016 D9 lets the index serve a claim about a repo \
-             only while GitHub calls that repo public under that exact name, so \
-             no private, missing or renamed repo may ever be reachable here.\n\
-             HOW: the pass must ask GitHub about every repo a claim names \
-             (subject, object, evidence, reason) and index the claim only on a \
-             PUBLIC answer.\nThe answer was: {results}",
-            repo.full_name()
-        );
+        failures.check(!results.to_ascii_lowercase().contains(&needle), || {
+            format!(
+                "WHAT: a {dimension} search answers with `{}`.\n\
+                 WHY: {why} — ADR-016 D9 lets the index serve a claim about a repo \
+                 only while GitHub calls that repo public under that exact name, so \
+                 no private, missing or renamed repo may ever be reachable here.\n\
+                 HOW: the pass must ask GitHub about every repo a claim names \
+                 (subject, object, evidence, reason) and index the claim only on a \
+                 PUBLIC answer.\nThe answer was: {results}",
+                repo.full_name()
+            )
+        });
     }
-    then_no_log_line_names(live, repo, why);
+    failures.extend(no_log_line_names(live, repo, why));
+    failures
 }
 
 /// THEN no line the index logged names `repo` (ADR-016 D3/D8: a log line says
 /// how many rows went, never a name).
-fn then_no_log_line_names(live: &LiveIndex, repo: Repo, why: &str) {
+fn no_log_line_names(live: &LiveIndex, repo: Repo, why: &str) -> Failures {
+    let mut failures = Failures::new();
     let logs = live.dump();
-    assert!(
+    failures.check(
         !logs
             .to_ascii_lowercase()
             .contains(&repo.name.to_ascii_lowercase()),
-        "WHAT: the index logged the name `{}`.\n\
-         WHY: {why} — a log line of this path says how many rows were deleted, \
-         never a name (ADR-016 D8), so a reader of the logs cannot learn a \
-         private repo's name.\nHOW: leave every repo name out of the events of \
-         the pass.\n{logs}",
-        repo.full_name()
+        || {
+            format!(
+                "WHAT: the index logged the name `{}`.\n\
+                 WHY: {why} — a log line of this path says how many rows were \
+                 deleted, never a name (ADR-016 D8), so a reader of the logs cannot \
+                 learn a private repo's name.\nHOW: leave every repo name out of the \
+                 events of the pass.\n{logs}",
+                repo.full_name()
+            )
+        },
     );
+    failures
 }
 
 /// THEN a person reaches `claim` by all three searches.
-fn then_anyone_can_reach(live: &LiveIndex, author: Author, claim: Claim, repo: Repo) {
+fn anyone_can_reach(live: &LiveIndex, author: Author, claim: Claim, repo: Repo) -> Failures {
+    let mut failures = Failures::new();
     for (dimension, results) in answers_about(live, author, claim) {
-        assert!(
+        failures.check(
             results
                 .to_ascii_lowercase()
                 .contains(&repo.name.to_ascii_lowercase()),
-            "WHAT: a {dimension} search does not answer with the public repo `{}`.\n\
-             WHY: ADR-016 D9 removes only what GitHub does not call public; a repo \
-             GitHub calls public keeps its claims.\n\
-             HOW: index the claim whose repos GitHub confirmed.\nThe answer was: \
-             {results}",
-            repo.full_name()
+            || {
+                format!(
+                    "WHAT: a {dimension} search does not answer with the public repo \
+                     `{}`.\nWHY: ADR-016 D9 removes only what GitHub does not call \
+                     public; a repo GitHub calls public keeps its claims.\n\
+                     HOW: index the claim whose repos GitHub confirmed.\nThe answer \
+                     was: {results}",
+                    repo.full_name()
+                )
+            },
         );
     }
+    failures
+}
+
+/// THEN a person reaches a claim that names no repo (an account claim).
+fn anyone_can_reach_the_account_claim(live: &LiveIndex, author: Author, claim: Claim) -> Failures {
+    let mut failures = Failures::new();
+    for (dimension, results) in answers_about(live, author, claim) {
+        failures.check(results.contains(claim.subject), || {
+            format!(
+                "WHAT: a {dimension} search does not answer with `{}`, a claim that \
+                 names no repo.\nWHY: ADR-016 D2 asks GitHub about repos only, and \
+                 a pass whose GitHub request failed still reads the accounts (D9, \
+                 settled 2026-12-31).\nHOW: ask GitHub only about the repos a claim \
+                 names, and index the rest as before.\nThe answer was: {results}",
+                claim.subject
+            )
+        });
+    }
+    failures
 }
 
 /// THEN the pass's token reached neither an answer nor a log line.
-fn then_the_token_never_showed(live: &LiveIndex, body: &str) {
-    assert!(
-        !body.contains(PASS_TOKEN),
-        "WHAT: an answer of the index carries the pass's GitHub token.\n\
-         WHY: the token reads GitHub on OpenLore's behalf; anybody who reads it \
-         can spend its budget.\nHOW: never write the token into an answer.\n{body}"
-    );
+fn the_token_never_showed(live: &LiveIndex, body: &str) -> Failures {
+    let mut failures = Failures::new();
+    failures.check(!body.contains(PASS_TOKEN), || {
+        format!(
+            "WHAT: an answer of the index carries the pass's GitHub token.\n\
+             WHY: anybody who reads it can spend its budget.\n\
+             HOW: never write the token into an answer.\n{body}"
+        )
+    });
     let logs = live.dump();
-    assert!(
-        !logs.contains(PASS_TOKEN),
-        "WHAT: the index logged the pass's GitHub token.\n\
-         WHY: the logs are read by the operator and shipped off the host.\n\
-         HOW: never write the token into an event.\n{logs}"
-    );
+    failures.check(!logs.contains(PASS_TOKEN), || {
+        format!(
+            "WHAT: the index logged the pass's GitHub token.\n\
+             WHY: the logs are read by the operator and shipped off the host.\n\
+             HOW: never write the token into an event.\n{logs}"
+        )
+    });
+    failures
+}
+
+/// The pass events that report a deletion of repo claims: any event but the
+/// ADR-082 author purge that says how many claims went.
+fn repo_claim_deletions(live: &LiveIndex) -> Vec<serde_json::Value> {
+    live.events()
+        .into_iter()
+        .filter(|e| e["event"] != AUTHOR_PURGED)
+        .filter(|e| e.get(CLAIMS_REMOVED).and_then(|c| c.as_u64()).unwrap_or(0) >= 1)
+        .collect()
 }
 
 // =============================================================================
@@ -378,9 +540,10 @@ fn a_claim_about_a_public_repo_is_indexed() {
 
     when_the_timer_fires(&live);
 
-    then_anyone_can_reach(&live, Author::Priya, BEACON_REPRODUCIBLE, BEACON);
+    let mut failures = anyone_can_reach(&live, Author::Priya, BEACON_REPRODUCIBLE, BEACON);
     let (_, body, _) = live.public_search("object", &BEACON_REPRODUCIBLE.object());
-    then_the_token_never_showed(&live, &body);
+    failures.extend(the_token_never_showed(&live, &body));
+    failures.report();
 }
 
 /// A named guard: a claim that names no repo at all (ADR-016 D2: a GitHub
@@ -394,16 +557,7 @@ fn a_claim_that_names_no_repo_is_indexed_as_before() {
 
     when_the_timer_fires(&live);
 
-    let answers = answers_about(&live, Author::Priya, ABOUT_AN_ACCOUNT);
-    for (dimension, results) in answers {
-        assert!(
-            results.contains(ABOUT_AN_ACCOUNT.subject),
-            "WHAT: a {dimension} search lost a claim that names no repo.\n\
-             WHY: ADR-016 D2 asks GitHub about repos only; a claim about an \
-             account names none, so the gate changes nothing for it.\n\
-             HOW: ask GitHub only about the repos a claim names.\n{results}"
-        );
-    }
+    anyone_can_reach_the_account_claim(&live, Author::Priya, ABOUT_AN_ACCOUNT).report();
 }
 
 // =============================================================================
@@ -412,7 +566,7 @@ fn a_claim_that_names_no_repo_is_indexed_as_before() {
 
 /// One pass, one answer per repo: the five shapes of ADR-016 D8 that are not
 /// "public, same name", beside one repo that is public. Every row is read the
-/// same three ways.
+/// same three ways, and every row is reported.
 #[test]
 fn a_claim_about_a_repo_github_does_not_call_public_is_never_indexed() {
     let world = IndexerWorld::configured_with(&[Author::Priya]);
@@ -437,6 +591,7 @@ fn a_claim_about_a_repo_github_does_not_call_public_is_never_indexed() {
 
     when_the_timer_fires(&live);
 
+    let mut failures = Failures::new();
     for (repo, claim, why) in [
         (
             TIDEWELL,
@@ -460,9 +615,15 @@ fn a_claim_about_a_repo_github_does_not_call_public_is_never_indexed() {
             "the answer carries neither visibility nor isPrivate",
         ),
     ] {
-        then_nobody_can_reach(&live, Author::Priya, claim, repo, why);
+        failures.extend(nobody_can_reach(&live, Author::Priya, claim, repo, why));
     }
-    then_anyone_can_reach(&live, Author::Priya, BEACON_REPRODUCIBLE, BEACON);
+    failures.extend(anyone_can_reach(
+        &live,
+        Author::Priya,
+        BEACON_REPRODUCIBLE,
+        BEACON,
+    ));
+    failures.report();
 }
 
 /// A name in disguise is still the name (ADR-016 §3). One claim per spelling
@@ -508,19 +669,23 @@ fn a_private_repos_name_in_disguise_is_still_its_name() {
 
     when_the_timer_fires(&live);
 
+    let mut failures = Failures::new();
     for (claim, (_, disguise)) in claims.iter().zip(DISGUISES) {
-        then_nobody_can_reach(
+        failures.extend(nobody_can_reach(
             &live,
             Author::Priya,
             *claim,
             TIDEWELL,
             &format!("the claim names the private repo as {disguise}"),
-        );
+        ));
     }
+    failures.report();
 }
 
 /// The subject is a public repo; the private name is in one of the other
-/// texts an answer carries (ADR-016 D2 reads them all).
+/// texts an answer carries (ADR-016 D2 reads them all). The object row is
+/// read by the object the claim really carries — the private repo's address —
+/// not by the philosophy the other rows use.
 #[test]
 fn a_claim_that_names_a_private_repo_only_in_another_text_is_never_indexed() {
     let world = IndexerWorld::configured_with(&[Author::Priya]);
@@ -562,19 +727,37 @@ fn a_claim_that_names_a_private_repo_only_in_another_text_is_never_indexed() {
 
     when_the_timer_fires(&live);
 
+    let mut failures = Failures::new();
     for (claim, text) in [
         (in_reason, "reason"),
         (in_evidence, "evidence"),
         (in_object, "object"),
     ] {
-        then_nobody_can_reach(
+        failures.extend(nobody_can_reach(
             &live,
             Author::Priya,
             claim,
             TIDEWELL,
             &format!("the claim's {text} names the private repo"),
-        );
+        ));
     }
+    // The object row's own object is the address, so it is searched by that.
+    let by_its_object = results_of(&live, "object", &address);
+    failures.check(
+        !by_its_object
+            .to_ascii_lowercase()
+            .contains(&TIDEWELL.name.to_ascii_lowercase()),
+        || {
+            format!(
+                "WHAT: a search for the object `{address}` answers with `{}`.\n\
+                 WHY: the object is one of the texts ADR-016 D2 reads, and it names \
+                 a repo GitHub calls private.\nHOW: read the claim's own object, \
+                 not only its subject.\nThe answer was: {by_its_object}",
+                TIDEWELL.full_name()
+            )
+        },
+    );
+    failures.report();
 }
 
 // =============================================================================
@@ -592,25 +775,31 @@ fn a_repo_that_turns_private_between_two_passes_loses_its_claims_while_another_r
     let github = given_github_holds(&[BEACON, TIDEWELL, SANDPIPER]);
     let live = given_the_index_is_live(&world, &github, &[Author::Priya, Author::Tomas]);
     when_the_timer_fires(&live);
-    then_anyone_can_reach(&live, Author::Priya, TIDEWELL_TEST_DRIVEN, TIDEWELL);
+    anyone_can_reach(&live, Author::Priya, TIDEWELL_TEST_DRIVEN, TIDEWELL).report();
 
     github.make_private_in_graphql(TIDEWELL.owner, TIDEWELL.name);
     when_the_timer_fires(&live);
 
-    then_nobody_can_reach(
+    let mut failures = nobody_can_reach(
         &live,
         Author::Priya,
         TIDEWELL_TEST_DRIVEN,
         TIDEWELL,
         "the repo was made private between the two passes",
     );
-    then_anyone_can_reach(&live, Author::Priya, BEACON_REPRODUCIBLE, BEACON);
-    then_anyone_can_reach(
+    failures.extend(anyone_can_reach(
+        &live,
+        Author::Priya,
+        BEACON_REPRODUCIBLE,
+        BEACON,
+    ));
+    failures.extend(anyone_can_reach(
         &live,
         Author::Tomas,
         SANDPIPER_DEPENDENCY_PINNING,
         SANDPIPER,
-    );
+    ));
+    failures.report();
 }
 
 /// The owner's words: *also auto delete renamed repos that are orphaned*.
@@ -623,29 +812,125 @@ fn a_claim_under_a_renamed_repos_old_name_is_deleted() {
     let github = given_github_holds(&[BEACON, CURIO]);
     let live = given_the_index_is_live(&world, &github, &[Author::Priya]);
     when_the_timer_fires(&live);
-    then_anyone_can_reach(&live, Author::Priya, CURIO_DOCUMENTATION, CURIO);
+    anyone_can_reach(&live, Author::Priya, CURIO_DOCUMENTATION, CURIO).report();
 
     github.rename_repo(CURIO.owner, CURIO.name, CURIO_RENAMED.name);
     when_the_timer_fires(&live);
 
-    then_nobody_can_reach(
+    let mut failures = nobody_can_reach(
         &live,
         Author::Priya,
         CURIO_DOCUMENTATION,
         CURIO,
         "the repo was renamed, so nothing is public under the old name",
     );
-    then_anyone_can_reach(&live, Author::Priya, BEACON_REPRODUCIBLE, BEACON);
+    failures.extend(anyone_can_reach(
+        &live,
+        Author::Priya,
+        BEACON_REPRODUCIBLE,
+        BEACON,
+    ));
+    failures.report();
+}
+
+/// A name taken over by ANOTHER repo (D9, settled 2026-12-31: *a reused name:
+/// the old claims stay out*). The name's row records GitHub's `repo_id` and
+/// the time of the pass that saw the new one; from then on a claim about the
+/// name is indexed only if it was composed after that time, so the pass that
+/// deleted the old claims does not take them in again from the account. An
+/// author who means the new repo can publish again.
+#[test]
+fn a_name_taken_over_by_another_repo_keeps_the_old_claims_out_and_takes_a_new_one() {
+    let world = IndexerWorld::configured_with(&[Author::Priya]);
+    // The old repo's claim, composed long before any takeover.
+    given_published_with_texts(&world, Author::Priya, RELIC_REPRODUCIBLE, |value| {
+        value["composedAt"] = serde_json::json!(LONG_BEFORE);
+    });
+    world.publishes_self_attested(Author::Priya, &[BEACON_REPRODUCIBLE]);
+    let github = given_github_holds(&[BEACON, RELIC]);
+    let live = at_offset(&world, &github, 0);
+    when_the_timer_fires(&live);
+    anyone_can_reach(&live, Author::Priya, RELIC_REPRODUCIBLE, RELIC).report();
+    let deletions_before = repo_claim_deletions(&live).len();
+
+    // The repo is gone, and another public repo takes the same owner/name.
+    // The fake gives a new repo its own id, so the name now answers with
+    // another `repo_id`.
+    github.remove_repo(RELIC.owner, RELIC.name);
+    github.put_repo(RELIC.owner, GithubRepo::owned(RELIC.name));
+    when_the_timer_fires(&live);
+
+    let mut failures = Failures::new();
+    let deletions = repo_claim_deletions(&live);
+    failures.check(deletions.len() > deletions_before, || {
+        format!(
+            "WHAT: no pass event reports a deleted claim after another repo took \
+             the name `{}`.\n\
+             WHY: ADR-016 D9 (settled 2026-12-31) remembers GitHub's repo_id per \
+             name, and another repo_id means the old claims are deleted; D8 has \
+             the pass say how many rows went.\n\
+             HOW: compare the remembered repo_id with the answer, delete what \
+             belongs to the old one, and report the count (never a name).\n{}",
+            RELIC.full_name(),
+            live.dump()
+        )
+    });
+    failures.extend(nobody_can_reach(
+        &live,
+        Author::Priya,
+        RELIC_REPRODUCIBLE,
+        RELIC,
+        "another repo took the name, so the old repo's claim is deleted",
+    ));
+
+    // The record is still in her account, and one more pass must not take it
+    // back in: it was composed before the pass that saw the new repo.
+    when_the_timer_fires(&live);
+    failures.extend(nobody_can_reach(
+        &live,
+        Author::Priya,
+        RELIC_REPRODUCIBLE,
+        RELIC,
+        "a claim composed before the takeover stays out, pass after pass",
+    ));
+    failures.extend(anyone_can_reach(
+        &live,
+        Author::Priya,
+        BEACON_REPRODUCIBLE,
+        BEACON,
+    ));
+    // One process holds the index file.
+    live.stop();
+
+    // She publishes again, meaning the repo that holds the name now: composed
+    // after the pass that saw it, so the next pass indexes it.
+    let after_the_takeover =
+        (Utc::now() + chrono::Duration::seconds(1)).to_rfc3339_opts(SecondsFormat::Secs, true);
+    given_published_with_texts(&world, Author::Priya, RELIC_TEST_DRIVEN, move |value| {
+        value["composedAt"] = serde_json::json!(after_the_takeover);
+    });
+    let later = at_offset(&world, &github, AN_HOUR_SECS);
+    when_the_timer_fires(&later);
+
+    failures.extend(anyone_can_reach(
+        &later,
+        Author::Priya,
+        RELIC_TEST_DRIVEN,
+        RELIC,
+    ));
+    failures.report();
 }
 
 // =============================================================================
-// No answer: nothing is deleted, and nothing new is added
+// No answer: nothing is deleted, nothing new about a repo is added, and the
+// accounts are still read
 // =============================================================================
 
 /// Every way GitHub can fail to answer (ADR-016 D8, last two rows). Each row
 /// gets its own index, because a deletion cannot be undone: what the first
-/// pass indexed stays, and a claim about a repo nobody could confirm is not
-/// added.
+/// pass indexed stays, a claim about a repo nobody could confirm is not
+/// added, and a claim that names no repo is still indexed (D9, settled:
+/// *a pass whose GitHub request failed still reads the accounts*).
 #[test]
 fn an_answer_github_cannot_give_deletes_nothing_and_adds_no_new_repo_claim() {
     #[derive(Clone, Copy)]
@@ -667,11 +952,11 @@ fn an_answer_github_cannot_give_deletes_nothing_and_adds_no_new_repo_claim() {
         ),
         (
             Trouble::ControlRepoMissing,
-            "the control repo rust-lang/rust comes back NOT_FOUND",
+            "the control repo comes back NOT_FOUND",
         ),
         (
             Trouble::ControlRepoNotPublic,
-            "the control repo rust-lang/rust is not called public",
+            "the control repo is not called public",
         ),
         (
             Trouble::GraphqlTrouble(GraphqlTrouble::Unavailable),
@@ -687,17 +972,26 @@ fn an_answer_github_cannot_give_deletes_nothing_and_adds_no_new_repo_claim() {
         ),
     ];
 
+    let mut failures = Failures::new();
     for (trouble, why) in rows {
         let world = IndexerWorld::configured_with(&[Author::Priya, Author::Tomas]);
         world.publishes_self_attested(Author::Priya, &[BEACON_REPRODUCIBLE]);
         let github = given_github_holds(&[BEACON, SANDPIPER]);
         let live = given_the_index_is_live(&world, &github, &[Author::Priya, Author::Tomas]);
         when_the_timer_fires(&live);
-        then_anyone_can_reach(&live, Author::Priya, BEACON_REPRODUCIBLE, BEACON);
+        failures.extend(anyone_can_reach(
+            &live,
+            Author::Priya,
+            BEACON_REPRODUCIBLE,
+            BEACON,
+        ));
 
-        // Tomas publishes while GitHub is in trouble: nobody can confirm his
-        // repo, so his claim waits instead of being indexed.
-        world.publishes_self_attested(Author::Tomas, &[SANDPIPER_DEPENDENCY_PINNING]);
+        // Tomás publishes two claims while GitHub is in trouble: one names his
+        // repo, which nobody can confirm, and one names an account only.
+        world.publishes_self_attested(
+            Author::Tomas,
+            &[SANDPIPER_DEPENDENCY_PINNING, ALSO_ABOUT_AN_ACCOUNT],
+        );
         match trouble {
             Trouble::Silent => github.set_offline(true),
             Trouble::TokenRefused => github.reject_token(true),
@@ -711,15 +1005,26 @@ fn an_answer_github_cannot_give_deletes_nothing_and_adds_no_new_repo_claim() {
         }
         live.timer_fires();
 
-        then_anyone_can_reach(&live, Author::Priya, BEACON_REPRODUCIBLE, BEACON);
-        then_nobody_can_reach(
+        failures.extend(anyone_can_reach(
+            &live,
+            Author::Priya,
+            BEACON_REPRODUCIBLE,
+            BEACON,
+        ));
+        failures.extend(nobody_can_reach(
             &live,
             Author::Tomas,
             SANDPIPER_DEPENDENCY_PINNING,
             SANDPIPER,
             &format!("{why}, so no repo is confirmed and no new claim about one is indexed"),
-        );
+        ));
+        failures.extend(anyone_can_reach_the_account_claim(
+            &live,
+            Author::Tomas,
+            ALSO_ABOUT_AN_ACCOUNT,
+        ));
     }
+    failures.report();
 }
 
 /// A claim that waited is indexed by the pass that can confirm its repo (D9:
@@ -732,7 +1037,7 @@ fn a_claim_that_waited_is_indexed_when_github_answers() {
     github.set_offline(true);
     let live = given_the_index_is_live(&world, &github, &[Author::Priya]);
     live.timer_fires();
-    then_nobody_can_reach(
+    let mut failures = nobody_can_reach(
         &live,
         Author::Priya,
         BEACON_REPRODUCIBLE,
@@ -743,83 +1048,217 @@ fn a_claim_that_waited_is_indexed_when_github_answers() {
     github.set_offline(false);
     when_the_timer_fires(&live);
 
-    then_anyone_can_reach(&live, Author::Priya, BEACON_REPRODUCIBLE, BEACON);
+    failures.extend(anyone_can_reach(
+        &live,
+        Author::Priya,
+        BEACON_REPRODUCIBLE,
+        BEACON,
+    ));
+    failures.report();
 }
 
+// =============================================================================
+// The 24 hours, counted from the LAST confirmation
+// =============================================================================
+
 /// D9: *claims whose repo was not confirmed for 24 hours are deleted. They
-/// come back at the next pass that confirms it.*
+/// come back at the next pass that confirms it.* The day runs from the LAST
+/// confirmation, so a second confirmation moves it on.
 #[test]
-fn claims_unconfirmed_for_a_day_are_deleted_and_come_back() {
+fn claims_unconfirmed_for_a_day_from_the_last_confirmation_are_deleted_and_come_back() {
     let world = IndexerWorld::configured_with(&[Author::Priya]);
     world.publishes_self_attested(Author::Priya, &[BEACON_REPRODUCIBLE]);
     let github = given_github_holds(&[BEACON]);
-    let live = LiveIndex::deploy(
-        &world,
-        deployment_reading(&github, &[Author::Priya]).setting(github_var::TEST_CLOCK_OFFSET, "0"),
-    );
-    when_the_timer_fires(&live);
-    then_anyone_can_reach(&live, Author::Priya, BEACON_REPRODUCIBLE, BEACON);
-    // One process holds the index file, so the first one goes before the
-    // next starts over the SAME file.
-    live.stop();
 
-    // GitHub stops answering, and a day of the index's own time goes by.
+    // Confirmed at the start, and confirmed again ten hours later.
+    let first = at_offset(&world, &github, 0);
+    when_the_timer_fires(&first);
+    anyone_can_reach(&first, Author::Priya, BEACON_REPRODUCIBLE, BEACON).report();
+    first.stop();
+
+    let ten_hours = 10 * AN_HOUR_SECS;
+    let second = at_offset(&world, &github, ten_hours);
+    when_the_timer_fires(&second);
+    anyone_can_reach(&second, Author::Priya, BEACON_REPRODUCIBLE, BEACON).report();
+    second.stop();
+
+    // Then GitHub goes quiet. A day after the FIRST confirmation is not a day
+    // after the last one, so the claim stays.
     github.set_offline(true);
-    let a_day_on = LiveIndex::deploy(
-        &world,
-        deployment_reading(&github, &[Author::Priya])
-            .setting(github_var::TEST_CLOCK_OFFSET, &A_DAY.as_secs().to_string()),
-    );
-    a_day_on.timer_fires();
+    let nearly = at_offset(&world, &github, ten_hours + A_DAY_SECS - AN_HOUR_SECS);
+    nearly.timer_fires();
+    let mut failures = anyone_can_reach(&nearly, Author::Priya, BEACON_REPRODUCIBLE, BEACON);
+    nearly.stop();
 
-    then_nobody_can_reach(
+    // A day after the LAST confirmation, it goes.
+    let a_day_on = at_offset(&world, &github, ten_hours + A_DAY_SECS + AN_HOUR_SECS);
+    a_day_on.timer_fires();
+    failures.extend(nobody_can_reach(
         &a_day_on,
         Author::Priya,
         BEACON_REPRODUCIBLE,
         BEACON,
         "the repo went a whole day without being confirmed",
-    );
+    ));
 
+    // And it comes back at the next pass that confirms the repo.
     github.set_offline(false);
     when_the_timer_fires(&a_day_on);
-
-    then_anyone_can_reach(&a_day_on, Author::Priya, BEACON_REPRODUCIBLE, BEACON);
+    failures.extend(anyone_can_reach(
+        &a_day_on,
+        Author::Priya,
+        BEACON_REPRODUCIBLE,
+        BEACON,
+    ));
+    failures.report();
 }
 
-/// An index deployed with no GitHub token can confirm nothing, so no claim
-/// that names a repo may be reachable through it. D9 says the pass NEEDS a
-/// token; it does not say whether the pass refuses to start or runs and
-/// confirms nothing, so this scenario asserts only what both readings
-/// promise a person: not one repo claim.
-#[test]
-fn an_index_with_no_github_token_serves_no_claim_about_a_repo() {
-    let world = IndexerWorld::configured_with(&[Author::Priya]);
-    world.publishes_self_attested(Author::Priya, &[BEACON_REPRODUCIBLE]);
-    let github = given_github_holds(&[BEACON]);
-    let without_a_token = Deployment::listing(&dids(&[Author::Priya]))
-        .setting(github_var::API_BASE, github.base_url())
-        .setting(github_var::ADAPTER_API_BASE, github.base_url());
+/// The same index, started again with its clock `offset` seconds on. One
+/// process holds the index file, so the caller stops the previous one first.
+fn at_offset(world: &IndexerWorld, github: &FakeGithubAccounts, offset: u64) -> LiveIndex {
+    LiveIndex::deploy(
+        world,
+        deployment_reading(github, &[Author::Priya])
+            .setting(github_var::TEST_CLOCK_OFFSET, &offset.to_string()),
+    )
+}
 
-    match LiveIndex::launch(&world, without_a_token) {
-        indexer_live::Startup::Refused(report) => {
-            // The pass refused to start: nobody can search at all, and the
-            // refusal says what is missing without naming a repo.
-            assert!(
-                !report.text().to_ascii_lowercase().contains(BEACON.name),
-                "a refusal names no repo\n{}",
-                report.dump()
-            );
-        }
-        indexer_live::Startup::Ready(live) => {
-            live.timer_fires();
-            then_nobody_can_reach(
-                &live,
-                Author::Priya,
-                BEACON_REPRODUCIBLE,
-                BEACON,
-                "the index has no GitHub token, so it can confirm no repo",
-            );
-            let _ = live.await_events_named("indexer.ingest.pass_summary", DEADLINE);
-        }
-    }
+/// D9, settled: *each pass logs how many repo names it could not confirm and
+/// the age of the oldest one, never a name* — the figure the one-hour alarm
+/// watches.
+#[test]
+fn every_pass_reports_how_many_repo_names_it_could_not_confirm_and_the_oldest_age() {
+    let world = IndexerWorld::configured_with(&[Author::Priya, Author::Tomas]);
+    world.publishes_self_attested(Author::Priya, &[BEACON_REPRODUCIBLE]);
+    world.publishes_self_attested(Author::Tomas, &[SANDPIPER_DEPENDENCY_PINNING]);
+    let github = given_github_holds(&[BEACON, SANDPIPER]);
+
+    let confirmed = at_offset(&world, &github, 0);
+    when_the_timer_fires(&confirmed);
+    let mut failures = Failures::new();
+    failures.extend(reports_unconfirmed(&confirmed, 0, 0));
+    confirmed.stop();
+
+    // GitHub goes quiet for an hour: two names, the oldest an hour old.
+    github.set_offline(true);
+    let an_hour_on = at_offset(&world, &github, AN_HOUR_SECS);
+    an_hour_on.timer_fires();
+    failures.extend(reports_unconfirmed(&an_hour_on, 2, AN_HOUR_SECS));
+    failures.extend(no_log_line_names(
+        &an_hour_on,
+        BEACON,
+        "the figure is a count and an age, never a name",
+    ));
+    failures.extend(no_log_line_names(
+        &an_hour_on,
+        SANDPIPER,
+        "the figure is a count and an age, never a name",
+    ));
+    failures.report();
+}
+
+/// THEN the last pass reported exactly `count` unconfirmed repo names, and an
+/// oldest age of at least `oldest_age_secs` (zero when `count` is zero).
+fn reports_unconfirmed(live: &LiveIndex, count: u64, oldest_age_secs: u64) -> Failures {
+    let mut failures = Failures::new();
+    let reports = live.await_events_named(unconfirmed_event::NAME, DEADLINE);
+    let Some(last) = reports.last().cloned() else {
+        failures.check(false, || {
+            format!(
+                "WHAT: no pass wrote `{}`.\n\
+                 WHY: ADR-016 D9 (settled 2026-12-31) gives the one-hour alarm a \
+                 figure to watch: how many repo names the pass could not confirm, \
+                 and the age of the oldest.\n\
+                 HOW: emit `{}` once per pass with `{}` and `{}`, and no name.\n{}",
+                unconfirmed_event::NAME,
+                unconfirmed_event::NAME,
+                unconfirmed_event::COUNT,
+                unconfirmed_event::OLDEST_AGE,
+                live.dump()
+            )
+        });
+        return failures;
+    };
+    let reported = last[unconfirmed_event::COUNT].as_u64();
+    failures.check(reported == Some(count), || {
+        format!(
+            "WHAT: the pass reported `{}` = {reported:?}, not {count}.\n\
+             WHY: the alarm counts the repo names a pass could not confirm.\n\
+             HOW: count the names this pass asked about and did not get a PUBLIC \
+             answer for.\n{last}",
+            unconfirmed_event::COUNT
+        )
+    });
+    let age = last[unconfirmed_event::OLDEST_AGE].as_u64();
+    failures.check(
+        age.map(|seen| {
+            if count == 0 {
+                seen == 0
+            } else {
+                seen >= oldest_age_secs
+            }
+        }) == Some(true),
+        || {
+            format!(
+                "WHAT: the pass reported `{}` = {age:?}, not {} or more.\n\
+                 WHY: the age is counted from when the oldest unconfirmed name was \
+                 last confirmed public (D9, settled), and it is what tells a blip \
+                 from an outage.\nHOW: keep the last confirmation per name and \
+                 report the oldest age.\n{last}",
+                unconfirmed_event::OLDEST_AGE,
+                if count == 0 { 0 } else { oldest_age_secs }
+            )
+        },
+    );
+    failures
+}
+
+// =============================================================================
+// No token configured (D9, settled: that is "GitHub does not answer")
+// =============================================================================
+
+/// D9, settled: *no token configured is "GitHub does not answer". The indexer
+/// starts and runs, adds no repo claim, says so in the log, and the 24-hour
+/// rule applies.*
+#[test]
+fn an_index_with_no_github_token_runs_and_serves_no_claim_about_a_repo() {
+    let world = IndexerWorld::configured_with(&[Author::Priya]);
+    world.publishes_self_attested(Author::Priya, &[BEACON_REPRODUCIBLE, ABOUT_AN_ACCOUNT]);
+    let github = given_github_holds(&[BEACON]);
+    let live = LiveIndex::deploy(
+        &world,
+        with_no_way_out(Deployment::listing(&dids(&[Author::Priya])))
+            .setting(github_var::API_BASE, github.base_url()),
+    );
+
+    when_the_timer_fires(&live);
+
+    let mut failures = nobody_can_reach(
+        &live,
+        Author::Priya,
+        BEACON_REPRODUCIBLE,
+        BEACON,
+        "the index has no GitHub token, so GitHub does not answer",
+    );
+    failures.extend(anyone_can_reach_the_account_claim(
+        &live,
+        Author::Priya,
+        ABOUT_AN_ACCOUNT,
+    ));
+    let logs = live.dump();
+    failures.check(logs.to_ascii_lowercase().contains("token"), || {
+        format!(
+            "WHAT: nothing in the log says the GitHub token is missing.\n\
+             WHY: D9 (settled 2026-12-31) has the indexer run without one and SAY \
+             so, otherwise an operator sees an index that quietly serves no repo \
+             claim.\nHOW: write one event when the token is not configured, naming \
+             no repo.\n{logs}"
+        )
+    });
+    failures.extend(no_log_line_names(
+        &live,
+        BEACON,
+        "the missing-token line names no repo",
+    ));
+    failures.report();
 }

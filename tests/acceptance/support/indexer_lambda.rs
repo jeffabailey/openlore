@@ -233,6 +233,8 @@ pub enum ObjectTrouble {
     PublishFails,
     /// Only the pass record cannot be written.
     PassRecordCannotBeWritten,
+    /// Only the deletion of the older versions fails (ADR-016 D9).
+    OlderVersionsCannotBeDeleted,
 }
 
 /// The Lambda environment variables (one place to rename; DISTILL-proposed
@@ -368,6 +370,7 @@ pub enum BucketRequest {
     PutLastPass,
     GetLastPass,
     WriteProbe,
+    DeleteOlderVersions,
 }
 
 /// One ordered log across the bucket and the event lines, so a scenario can pin
@@ -403,6 +406,7 @@ pub mod step {
     pub const PUBLISH: &str = "bucket: publish";
     pub const RECORD: &str = "bucket: record";
     pub const SUMMARY: &str = "event: indexer.ingest.pass_summary";
+    pub const DELETE_OLDER_VERSIONS: &str = "bucket: delete older versions";
 }
 
 #[derive(Default)]
@@ -455,11 +459,13 @@ impl BucketState {
             | (Some(ObjectTrouble::HeadFails), BucketRequest::Head)
             | (Some(ObjectTrouble::DownloadsFail), BucketRequest::Get)
             | (Some(ObjectTrouble::PublishFails), BucketRequest::Publish)
-            | (Some(ObjectTrouble::PassRecordCannotBeWritten), BucketRequest::PutLastPass) => {
-                Some(IndexObjectError::Unavailable {
-                    detail: "service unavailable (fake)".to_string(),
-                })
-            }
+            | (Some(ObjectTrouble::PassRecordCannotBeWritten), BucketRequest::PutLastPass)
+            | (
+                Some(ObjectTrouble::OlderVersionsCannotBeDeleted),
+                BucketRequest::DeleteOlderVersions,
+            ) => Some(IndexObjectError::Unavailable {
+                detail: "service unavailable (fake)".to_string(),
+            }),
             _ => None,
         }
     }
@@ -767,6 +773,22 @@ impl IndexObjectWritePort for FakeIndexBucket {
         state.last_pass = Some(last.clone());
         Ok(())
     }
+
+    /// A versioned bucket keeping only what is current (ADR-016 D9). The
+    /// request is recorded in order, so a scenario can pin that the new file
+    /// was stored BEFORE anything older was deleted.
+    async fn delete_older_versions(&self) -> Result<u64, IndexObjectError> {
+        self.timeline.add(step::DELETE_OLDER_VERSIONS.to_string());
+        let mut state = self.state.lock().unwrap();
+        state.requests.push(BucketRequest::DeleteOlderVersions);
+        if let Some(err) = state.refusal(BucketRequest::DeleteOlderVersions) {
+            return Err(err);
+        }
+        let before = state.history.len();
+        let current = state.current.clone();
+        state.history = current.into_iter().collect();
+        Ok((before - state.history.len()) as u64)
+    }
 }
 
 /// A write port for a no-publish run. The write probe still reaches the bucket,
@@ -814,6 +836,10 @@ impl IndexObjectWritePort for ForbiddenWrites {
     }
 
     async fn put_last_pass(&self, _last: &LastPass) -> Result<(), IndexObjectError> {
+        Err(self.attempted())
+    }
+
+    async fn delete_older_versions(&self) -> Result<u64, IndexObjectError> {
         Err(self.attempted())
     }
 }

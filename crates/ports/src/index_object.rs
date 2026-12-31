@@ -155,6 +155,14 @@ pub trait IndexObjectWritePort: Send + Sync {
 
     /// Write `index/last-pass.json` (unconditional).
     async fn put_last_pass(&self, last: &LastPass) -> Result<(), IndexObjectError>;
+
+    /// Delete every version of the index object but the current one, and say
+    /// how many went (ADR-016 D9, settled 2026-12-31). The pass calls it ONCE
+    /// the new file is stored, and only after a pass that deleted a claim: a
+    /// claim about a repo that must not show is worth more than a rollback
+    /// copy, so this goes before the retention of ADR-090 §2. A failure fails
+    /// the pass, which says so, and the next pass tries again.
+    async fn delete_older_versions(&self) -> Result<u64, IndexObjectError>;
 }
 
 /// What the pass compares before and after a run (D-STZ-8): the claim count,
