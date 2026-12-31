@@ -263,6 +263,11 @@ fn all_rendered_pages() -> Vec<(&'static str, String)> {
         confidence_bp: 2500,
         is_counter: false,
     }];
+    let search_found = review_domain::search_query::SearchFindings {
+        dimension: "subject",
+        rows: search_hits,
+        ..review_domain::search_query::SearchFindings::default()
+    };
 
     let choices = vec![
         "org.openlore.philosophy.documentation-first".to_string(),
@@ -280,8 +285,7 @@ fn all_rendered_pages() -> Vec<(&'static str, String)> {
                     dimension: "subject",
                     query_value: "github:jeffabailey/reusable-workflows-and-infrastructure",
                     viewer_did: None,
-                    hidden: false,
-                    status: SearchStatus::Results(&search_hits),
+                    status: SearchStatus::Answered(&search_found),
                 },
                 public(Some(NavSection::Search)),
             ),
@@ -293,8 +297,7 @@ fn all_rendered_pages() -> Vec<(&'static str, String)> {
                     dimension: "subject",
                     query_value: "github:jeffabailey/reusable-workflows-and-infrastructure",
                     viewer_did: Some(OWNER),
-                    hidden: false,
-                    status: SearchStatus::Results(&search_hits),
+                    status: SearchStatus::Answered(&search_found),
                 },
                 signed_in(Some(NavSection::Search)),
             ),

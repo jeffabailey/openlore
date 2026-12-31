@@ -76,6 +76,11 @@ impl RepoVerdict {
 pub struct PublicRepoAnswer {
     answered: BTreeSet<RepoName>,
     public: BTreeMap<RepoName, PublicRepo>,
+    /// GitHub answered the name with a public repo under ANOTHER name: it
+    /// was renamed or transferred (ADR-016 D8). The name asked for is NOT
+    /// public — nothing here ever shows a repo — but the name GitHub gave
+    /// instead is what a search must look for (ADR-009 S2).
+    elsewhere: BTreeMap<RepoName, PublicRepo>,
 }
 
 impl PublicRepoAnswer {
@@ -91,14 +96,38 @@ impl PublicRepoAnswer {
         Self {
             answered: public.keys().cloned().collect(),
             public,
+            elsewhere: BTreeMap::new(),
         }
+    }
+
+    /// The same answer, plus the names GitHub answered with a public repo
+    /// under another name (ADR-016 D8). A name in `elsewhere` stays absent
+    /// from `public`, so nothing it names shows; only a search reads it, to
+    /// look for the repo under the name GitHub gave (ADR-009 S2).
+    #[must_use]
+    pub fn and_elsewhere(mut self, elsewhere: BTreeMap<RepoName, PublicRepo>) -> Self {
+        self.elsewhere = elsewhere;
+        self
+    }
+
+    /// The repo GitHub named INSTEAD of `name` — its current name, when the
+    /// one asked for was renamed or transferred. `None` otherwise.
+    pub fn renamed(&self, name: &RepoName) -> Option<ShownRepo> {
+        self.elsewhere.get(name).map(|repo| ShownRepo {
+            full_name: repo.full_name.clone(),
+            repo_id: repo.repo_id,
+        })
     }
 
     /// What GitHub answered about `answered`, of which `public` are public.
     /// A name in `answered` that is not in `public` got a definite "not
     /// public"; a name in neither got no answer at all.
     pub fn about(answered: BTreeSet<RepoName>, public: BTreeMap<RepoName, PublicRepo>) -> Self {
-        Self { answered, public }
+        Self {
+            answered,
+            public,
+            elsewhere: BTreeMap::new(),
+        }
     }
 
     /// What GitHub said about this one name (ADR-016 D1, D8).
@@ -306,6 +335,47 @@ pub fn subject_names(subject: &str) -> SubjectNames {
         (false, true) => SubjectNames::NoRepo,
         (false, false) => SubjectNames::Repos(found.repos),
     }
+}
+
+/// The GitHub ACCOUNT one typed text names (ADR-009 S3): `login`,
+/// `@login`, `github:login`, or a `github.com/login` address with or
+/// without a scheme, `www.`, or a trailing slash. PURE and total.
+///
+/// `None` when the text names a repo (two path segments), a longer path, or
+/// a host that is not GitHub's. It lives beside [`subject_names`] because it
+/// reads the SAME addresses by the same host list: a second reader could
+/// call `notgithub.com/login` an account while this one refuses it.
+pub fn github_account_named(text: &str) -> Option<String> {
+    let read = as_a_browser_reads(text.trim());
+    let read = read.trim().trim_start_matches('@').to_string();
+    if let Some(path) = github_scheme_path(&read) {
+        return account_of_path(path);
+    }
+    let rest = without_scheme(&read);
+    let Some((host, path)) = rest.split_once('/') else {
+        return account_of_path(rest);
+    };
+    GITHUB_HOSTS
+        .contains(&host.to_ascii_lowercase().as_str())
+        .then(|| account_of_path(path.trim_end_matches('/')))
+        .flatten()
+}
+
+/// The one path segment that names an account, or `None`.
+fn account_of_path(path: &str) -> Option<String> {
+    (!path.contains('/') && is_account_path(path)).then(|| path.to_string())
+}
+
+/// The text without an `http://` or `https://` scheme, in any letter case.
+fn without_scheme(read: &str) -> &str {
+    ["https://", "http://"]
+        .into_iter()
+        .find_map(|scheme| {
+            read.get(..scheme.len())
+                .filter(|head| head.eq_ignore_ascii_case(scheme))
+                .map(|_| &read[scheme.len()..])
+        })
+        .unwrap_or(read)
 }
 
 /// What the path of a `github:` subject names: a repo, an account, or
@@ -689,6 +759,10 @@ pub const GATE_MAX_NAMES: usize = 5_000;
 struct HeldAnswer {
     at: u64,
     public: Option<PublicRepo>,
+    /// The public repo GitHub named instead of this name (ADR-016 D8): held
+    /// beside the negative, because losing it on the way out of the memory
+    /// would turn a rename back into "nothing is there" (ADR-009 S2).
+    elsewhere: Option<PublicRepo>,
 }
 
 /// The gate's 5-minute memory, as a VALUE (ADR-016 D1). PURE.
@@ -709,6 +783,7 @@ impl GateMemory {
     pub fn fresh(&self, names: &[RepoName], now: u64) -> (PublicRepoAnswer, Vec<RepoName>) {
         let mut answered = BTreeSet::new();
         let mut public = BTreeMap::new();
+        let mut elsewhere = BTreeMap::new();
         let mut ask = Vec::new();
         for name in names {
             match self.held.get(name) {
@@ -719,11 +794,17 @@ impl GateMemory {
                     if let Some(repo) = &held.public {
                         public.insert(name.clone(), repo.clone());
                     }
+                    if let Some(repo) = &held.elsewhere {
+                        elsewhere.insert(name.clone(), repo.clone());
+                    }
                 }
                 _ => ask.push(name.clone()),
             }
         }
-        (PublicRepoAnswer::about(answered, public), ask)
+        (
+            PublicRepoAnswer::about(answered, public).and_elsewhere(elsewhere),
+            ask,
+        )
     }
 
     /// Hold what GitHub answered at `now` for every name it was asked about:
@@ -734,6 +815,7 @@ impl GateMemory {
             let fresh = HeldAnswer {
                 at: now,
                 public: answer.public.get(name).cloned(),
+                elsewhere: answer.elsewhere.get(name).cloned(),
             };
             // An answer ASKED FOR EARLIER never replaces a later one. A gate
             // request still in flight while a scan finds the repo gone would

@@ -215,13 +215,19 @@ mod tests {
             }
             let (rows, hidden) = shown_rows(std::slice::from_ref(&row), &PublicRepoAnswer::nothing());
             prop_assert!(rows.is_empty(), "the row must be left out: {rows:?}");
+            // The page is rendered from the one description a route builds.
             prop_assert!(hidden, "the page must say something is hidden");
+            let found = crate::search_query::SearchFindings {
+                dimension: "subject",
+                rows,
+                hidden,
+                ..crate::search_query::SearchFindings::default()
+            };
             let page = crate::views::search_page(&crate::views::SearchPageView {
                 dimension: "subject",
                 query_value: "",
                 viewer_did: None,
-                status: crate::views::SearchStatus::Results(&rows),
-                hidden,
+                status: crate::views::SearchStatus::Answered(&found),
             });
             let lowered = page.to_ascii_lowercase();
             prop_assert!(!lowered.contains(&full), "the page carries {full}:\n{page}");

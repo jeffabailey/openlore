@@ -222,6 +222,15 @@ pub fn bluesky_profile_ref(url: &str) -> Option<BlueskyProfileRef> {
     profile_subject(segment).map(BlueskyProfileRef)
 }
 
+/// The Bluesky profile a person TYPED into a search box (ADR-009 S3): the
+/// admitted link, with or without its scheme, because nobody types one.
+/// Everything else about the form stays [`bluesky_profile_ref`]'s rule, so
+/// the host literals keep their one home.
+pub fn typed_bluesky_profile(typed: &str) -> Option<BlueskyProfileRef> {
+    let typed = typed.trim();
+    bluesky_profile_ref(typed).or_else(|| bluesky_profile_ref(&format!("https://{typed}")))
+}
+
 /// Steps 1 and 2: the part of the candidate admission reads, or `None` when
 /// the candidate as given is over the byte cap or holds any non-ASCII byte.
 fn retained_part(candidate: &str) -> Option<&str> {
@@ -298,6 +307,59 @@ pub fn bluesky_links_of(accounts: &[SocialAccount]) -> Vec<BlueskyProfileRef> {
         .filter_map(|account| bluesky_profile_ref(&account.url))
         .filter(|link| seen.insert(link.subject().to_string()))
         .take(BLUESKY_LINK_LIMIT)
+        .collect()
+}
+
+/// One person a GitHub profile's PUBLIC side names (ADR-009 S4). A handle
+/// still needs the directory; a DID names its person already.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum NamedPerson {
+    Did(String),
+    /// A handle, lowercased: the one subject a resolution is spent on.
+    Handle(String),
+}
+
+impl NamedPerson {
+    /// The DID or handle as the page reads it back.
+    pub fn subject(&self) -> &str {
+        match self {
+            Self::Did(subject) | Self::Handle(subject) => subject,
+        }
+    }
+}
+
+/// Which people the PUBLIC side of ONE GitHub profile names (ADR-009 S4).
+///
+/// The same two sources, read by the same rules, as a proof CHECK reads —
+/// but the author is not known beforehand here, so the question is "whom
+/// does this profile name?" rather than "does it name this DID?". Hence one
+/// function beside [`check_link_with_social`] and not a second reading of
+/// the bio: the bio's DID tokens, then the admitted Bluesky profile links,
+/// each subject once, in profile order.
+///
+/// Bounded by [`BLUESKY_LINK_LIMIT`] per source, so a crowded profile buys
+/// no more resolver requests than one proof check does. PURE and total.
+pub fn people_named_by(
+    observation: &GithubObservation,
+    accounts: &[SocialAccount],
+) -> Vec<NamedPerson> {
+    let mut seen = BTreeSet::new();
+    let bio = observation.bio.as_deref().unwrap_or_default();
+    let from_bio = did_tokens(bio)
+        .into_iter()
+        .take(BLUESKY_LINK_LIMIT)
+        .map(|did| NamedPerson::Did(did.to_string()));
+    let from_links = bluesky_links_of(accounts).into_iter().map(|link| {
+        match (link.named_did(), link.handle()) {
+            (Some(did), _) => NamedPerson::Did(did.to_string()),
+            (None, Some(handle)) => NamedPerson::Handle(handle.to_string()),
+            // `BlueskyProfileRef` is one or the other by construction.
+            (None, None) => NamedPerson::Handle(link.subject().to_string()),
+        }
+    });
+    from_bio
+        .chain(from_links)
+        .filter(|person| seen.insert(person.subject().to_string()))
         .collect()
 }
 

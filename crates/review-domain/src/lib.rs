@@ -25,6 +25,8 @@ pub mod reconcile;
 pub mod repo_page;
 pub mod repo_scope;
 pub mod repo_sweep;
+/// What a person typed into the search box, read (ADR-009 S1–S6).
+pub mod search_query;
 pub mod selection;
 pub mod session;
 pub mod share;

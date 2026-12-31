@@ -55,6 +55,8 @@ const OUTCOME_REGION: &str = ".outcome";
 
 pub use crate::network_claim::{network_claim_row, NetworkClaimRow};
 
+pub use crate::search_query::{SearchFindings, SearchNothing, SearchWayOn};
+
 pub use crate::published::{
     live_published_claim, profile_subject, published_claims, ProfileSubject, PublishedClaim,
 };
