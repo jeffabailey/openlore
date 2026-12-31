@@ -279,5 +279,12 @@ name = "review_app_repo_page"
 path = "../../tests/acceptance/review_app_repo_page.rs"
 harness = true
 
+# public-repo-gate P1 (ADR-016 D1 to D3): no page names a repo GitHub has
+# not just said is public (I-PUB-1).
+[[test]]
+name = "review_app_public_repo_gate"
+path = "../../tests/acceptance/review_app_public_repo_gate.rs"
+harness = true
+
 [lints]
 workspace = true

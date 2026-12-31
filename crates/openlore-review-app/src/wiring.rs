@@ -45,6 +45,7 @@ use crate::config::{
 };
 use crate::http::{self, App, Surface};
 use crate::limiter::{ScanLimiter, ShareAllowance};
+use crate::public_repo_gate::PublicRepoGate;
 use crate::public_scans::PublicRepoScans;
 use crate::routes::github::VerifyAttempts;
 
@@ -873,6 +874,7 @@ fn app(wired: Wired) -> App {
         scan_limiter,
         scope_locks: ScopeLocks::default(),
         page_reads: PageReads::default(),
+        public_repos: PublicRepoGate::default(),
         public_scans: PublicRepoScans::default(),
     }
 }

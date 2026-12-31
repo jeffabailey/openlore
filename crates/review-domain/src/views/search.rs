@@ -12,6 +12,12 @@ pub const SEARCH_PATH: &str = "/search";
 pub const SEARCH_UNAVAILABLE_NOTICE: &str =
     "Network search is temporarily unavailable; live /@handle profiles still work.";
 
+/// ADR-016 D3: what the page says instead of the rows the public-repo gate
+/// left out. It names no repo and counts none: a number per repo would say
+/// how many claims a private repo carries.
+pub const SEARCH_HIDDEN_NOTICE: &str =
+    "Some results are hidden because their repos are not public or could not be checked.";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SearchStatus<'a> {
     Idle,
@@ -24,9 +30,14 @@ pub enum SearchStatus<'a> {
 
 pub struct SearchPageView<'a> {
     pub dimension: &'a str,
+    /// What the box reads back. A repo name the public-repo gate did not
+    /// confirm never reaches it, so no page of this app carries one
+    /// (ADR-016 I-PUB-1).
     pub query_value: &'a str,
     pub viewer_did: Option<&'a str>,
     pub status: SearchStatus<'a>,
+    /// The gate left at least one row out (ADR-016 D3).
+    pub hidden: bool,
 }
 
 pub fn search_page(view: &SearchPageView<'_>) -> String {
@@ -64,7 +75,11 @@ pub fn search_page_with_nav(view: &SearchPageView<'_>, nav: NavChrome<'_>) -> St
                     p role="alert" { (msg) }
                 }
                 SearchStatus::Results(rows) if rows.is_empty() => {
-                    p { "No matching claims found." }
+                    @if view.hidden {
+                        p role="note" { (SEARCH_HIDDEN_NOTICE) }
+                    } @else {
+                        p { "No matching claims found." }
+                    }
                 }
                 SearchStatus::Results(rows) => {
                     @for row in rows {
@@ -85,6 +100,14 @@ pub fn search_page_with_nav(view: &SearchPageView<'_>, nav: NavChrome<'_>) -> St
                             }
                         }
                     }
+                }
+            }
+            @if view.hidden {
+                @match view.status {
+                    SearchStatus::Results(rows) if !rows.is_empty() => {
+                        p role="note" { (SEARCH_HIDDEN_NOTICE) }
+                    }
+                    _ => {}
                 }
             }
             p { a href="/" { (APP_NAME) } }

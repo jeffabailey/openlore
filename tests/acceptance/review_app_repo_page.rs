@@ -1172,14 +1172,17 @@ fn a_repo_in_a_search_result_opens_its_page() {
 ///   When a visitor searches for it
 ///   Then the result shows and nothing links to a repo page
 /// ```
+///
+/// ADR-016 D2 narrowed this outline: a `github:` subject that names neither
+/// an account nor a repo (`github:owner/repo/issues`,
+/// `github:-owner/repo`) no longer shows AT ALL, because an unreadable name
+/// is not a safe name. That is
+/// `review_app_public_repo_gate::a_github_subject_that_names_nothing_never_shows`.
+/// The subjects left here are the ones that still show: an account, which is
+/// public on GitHub, and a subject outside GitHub.
 #[test]
 fn a_search_result_about_no_repo_links_to_no_repo_page() {
-    for subject in [
-        "github:priyaraman",
-        "github:priyaraman/tidepool/issues",
-        "github:-priyaraman/tidepool",
-        "npm:priyaraman/tidepool",
-    ] {
+    for subject in ["github:priyaraman", "npm:priyaraman/tidepool"] {
         let (world, _index) = given_published(vec![IndexedRow::by(
             Persona::Dmitri,
             "bafyreinorepo",

@@ -799,6 +799,12 @@ struct GhState {
     /// while the REST reads still say public: the repo was made private
     /// between the two reads (ADR-015 D3, I-SCR-2).
     graphql_private: Mutex<std::collections::BTreeSet<String>>,
+    /// ADR-016 D1: what the gate's `visibility` field reads for a repo,
+    /// where a scenario pins it (`INTERNAL`, a value nobody has seen yet).
+    graphql_visibility: Mutex<std::collections::BTreeMap<String, String>>,
+    /// ADR-016 D1: the repos whose gate answer LACKS `visibility` and
+    /// `isPrivate` — the answer a page must never read as public.
+    graphql_without_fields: Mutex<std::collections::BTreeSet<String>>,
     /// The `query` text of every GraphQL request, in arrival order — so a
     /// scenario can count the requests and read what was asked.
     graphql_queries: Mutex<Vec<String>>,
@@ -1472,6 +1478,26 @@ impl FakeGithubAccounts {
             .insert(format!("{owner}/{name}").to_ascii_lowercase());
     }
 
+    /// ADR-016 D1: what the gate's `visibility` field reads for this repo.
+    /// `INTERNAL` is the one an enterprise serves; anything that is not
+    /// exactly `PUBLIC` leaves the repo hidden.
+    pub fn set_graphql_visibility(&self, owner: &str, name: &str, visibility: &str) {
+        self.state.graphql_visibility.lock().unwrap().insert(
+            format!("{owner}/{name}").to_ascii_lowercase(),
+            visibility.to_string(),
+        );
+    }
+
+    /// ADR-016 D1: GitHub answers for this repo WITHOUT `visibility` and
+    /// `isPrivate` — a shape the gate must read as "not known to be public".
+    pub fn omit_graphql_visibility_fields(&self, owner: &str, name: &str) {
+        self.state
+            .graphql_without_fields
+            .lock()
+            .unwrap()
+            .insert(format!("{owner}/{name}").to_ascii_lowercase());
+    }
+
     /// ADR-015 D3: the commit that lands the instant GitHub has answered the
     /// file list — the repo as it is afterwards. The version the tree named
     /// stays readable by its sha, as git keeps a commit.
@@ -1678,6 +1704,56 @@ pub const GRAPHQL_PATH: &str = "/graphql";
 /// string is a parse error, which is exactly what a path joined raw produces.
 /// Without an `Authorization` header the answer is `401`: GraphQL needs a
 /// token (ADR-015 D3).
+/// Answer one public-repo gate query (ADR-016 D1): for every `o{i}`/`n{i}`
+/// pair in the variables, the repo GitHub serves under exactly that name, or
+/// `null`. Faithful to GitHub: a repo nobody registered, like a private repo
+/// seen by a token that cannot read it, is `null` — the gate is never told
+/// which of the two it is.
+fn public_repos_answer(state: &GhState, variables: &serde_json::Value) -> serde_json::Value {
+    let accounts = state.accounts.lock().unwrap();
+    let pinned = state.graphql_visibility.lock().unwrap();
+    let without_fields = state.graphql_without_fields.lock().unwrap();
+    let private_now = state.graphql_private.lock().unwrap();
+    let mut data = serde_json::Map::new();
+    let mut index = 0usize;
+    while let (Some(owner), Some(name)) = (
+        variables.get(format!("o{index}")).and_then(|v| v.as_str()),
+        variables.get(format!("n{index}")).and_then(|v| v.as_str()),
+    ) {
+        let alias = format!("r{index}");
+        index += 1;
+        let found = accounts
+            .get(&owner.to_ascii_lowercase())
+            .and_then(|account| {
+                account
+                    .repos
+                    .iter()
+                    .find(|repo| repo.name.eq_ignore_ascii_case(name))
+                    .map(|repo| (account, repo))
+            });
+        let Some((account, repo)) = found else {
+            data.insert(alias, serde_json::Value::Null);
+            continue;
+        };
+        let full_name = format!("{}/{}", account.login, repo.name);
+        let key = full_name.to_ascii_lowercase();
+        let private = repo.details.private || private_now.contains(&key);
+        let mut answer = serde_json::Map::new();
+        answer.insert("databaseId".to_string(), serde_json::json!(repo.id));
+        answer.insert("nameWithOwner".to_string(), serde_json::json!(full_name));
+        if !without_fields.contains(&key) {
+            let visibility = pinned
+                .get(&key)
+                .cloned()
+                .unwrap_or_else(|| if private { "PRIVATE" } else { "PUBLIC" }.to_string());
+            answer.insert("visibility".to_string(), serde_json::json!(visibility));
+            answer.insert("isPrivate".to_string(), serde_json::json!(private));
+        }
+        data.insert(alias, serde_json::Value::Object(answer));
+    }
+    serde_json::json!({ "data": data })
+}
+
 async fn graphql(state: &GhState, req: HttpRequest) -> HttpResponse {
     let seq = state.seq.fetch_add(1, Ordering::SeqCst) + 1;
     state.requests.lock().unwrap().push(GithubRequest {
@@ -1763,6 +1839,13 @@ async fn graphql(state: &GhState, req: HttpRequest) -> HttpResponse {
                 .expect("build malformed answer")
         }
         _ => {}
+    }
+
+    // ADR-016 D1: the public-repo gate asks ONE question about up to 100
+    // names at once, each name travelling as a variable. It is a wholly
+    // different question from the contents read, so it is answered apart.
+    if query.starts_with("query PublicRepos") {
+        return json_with_headers(200, &public_repos_answer(state, &variables), &headers);
     }
 
     let asked = match parse_graphql(&query, &variables) {

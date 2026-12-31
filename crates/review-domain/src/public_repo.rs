@@ -260,6 +260,94 @@ fn is_account_path(path: &str) -> bool {
         && !path.ends_with('-')
 }
 
+/// How long one gate answer, positive or negative, may be reused
+/// (ADR-016 D1).
+pub const GATE_LIFETIME_SECS: u64 = 300;
+
+/// How many names the gate remembers at once; the one answered longest ago
+/// goes first (ADR-016 D1).
+pub const GATE_MAX_NAMES: usize = 5_000;
+
+/// What GitHub said about one name, and when.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct HeldAnswer {
+    at: u64,
+    public: Option<PublicRepo>,
+}
+
+/// The gate's 5-minute memory, as a VALUE (ADR-016 D1). PURE.
+///
+/// It holds negatives as well as positives, so a repo nobody may see is not
+/// asked about once per page. A FAILED request is never stored: only an
+/// answer GitHub actually gave reaches [`GateMemory::stored`], which is why
+/// an outage cannot fill the memory with "not public" and then keep a repo
+/// hidden after GitHub comes back.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GateMemory {
+    held: BTreeMap<RepoName, HeldAnswer>,
+}
+
+impl GateMemory {
+    /// What is still fresh at `now`, for the names asked about: the answer
+    /// so far, and the names GitHub must still be asked about.
+    pub fn fresh(&self, names: &[RepoName], now: u64) -> (PublicRepoAnswer, Vec<RepoName>) {
+        let mut public = BTreeMap::new();
+        let mut ask = Vec::new();
+        for name in names {
+            match self.held.get(name) {
+                Some(held) if now.saturating_sub(held.at) < GATE_LIFETIME_SECS => {
+                    if let Some(repo) = &held.public {
+                        public.insert(name.clone(), repo.clone());
+                    }
+                }
+                _ => ask.push(name.clone()),
+            }
+        }
+        (PublicRepoAnswer::of(public), ask)
+    }
+
+    /// Hold what GitHub answered at `now` for every name it was asked about:
+    /// the repos it named public, and a negative for each other name.
+    #[must_use]
+    pub fn stored(
+        mut self,
+        asked: &[RepoName],
+        answer: &BTreeMap<RepoName, PublicRepo>,
+        now: u64,
+    ) -> Self {
+        for name in asked {
+            self.held.insert(
+                name.clone(),
+                HeldAnswer {
+                    at: now,
+                    public: answer.get(name).cloned(),
+                },
+            );
+        }
+        while self.held.len() > GATE_MAX_NAMES {
+            let Some(oldest) = self
+                .held
+                .iter()
+                .min_by_key(|(name, held)| (held.at, (*name).clone()))
+                .map(|(name, _)| name.clone())
+            else {
+                break;
+            };
+            self.held.remove(&oldest);
+        }
+        self
+    }
+
+    /// How many names are held.
+    pub fn len(&self) -> usize {
+        self.held.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.held.is_empty()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -393,6 +481,46 @@ mod tests {
         let claim = ClaimRepos::of("github:acme/secret", &["https://github.com/acme/secret"]);
         assert!(!claim.shows(&PublicRepoAnswer::nothing()));
         assert!(claim.shows(&answer(&[("acme/secret", 1)])));
+    }
+
+    /// ADR-016 D1: an answer is reused for 5 minutes and no longer, a
+    /// negative as well as a positive.
+    #[test]
+    fn an_answer_is_reused_for_five_minutes_and_no_longer() {
+        let names = vec![repo("priyaraman/tidepool"), repo("acme/secret")];
+        let said = answer(&[("priyaraman/tidepool", 7)]);
+        let memory = GateMemory::default().stored(
+            &names,
+            &BTreeMap::from([(
+                repo("priyaraman/tidepool"),
+                PublicRepo {
+                    repo_id: 7,
+                    full_name: "priyaraman/tidepool".to_string(),
+                },
+            )]),
+            1_000,
+        );
+        let (held, ask) = memory.fresh(&names, 1_000 + GATE_LIFETIME_SECS - 1);
+        assert_eq!(held, said, "both answers stay held");
+        assert!(ask.is_empty(), "nothing needs asking again: {ask:?}");
+        let (held, ask) = memory.fresh(&names, 1_000 + GATE_LIFETIME_SECS);
+        assert_eq!(held, PublicRepoAnswer::nothing());
+        assert_eq!(ask, names, "a stale answer is asked about again");
+    }
+
+    /// ADR-016 D1: the memory holds at most 5,000 names, the one answered
+    /// longest ago going first.
+    #[test]
+    fn the_memory_holds_at_most_five_thousand_names() {
+        let mut memory = GateMemory::default();
+        let first = repo("owner0/repo0");
+        for n in 0..=GATE_MAX_NAMES {
+            let name = RepoName::parse(&format!("owner{n}"), &format!("repo{n}")).expect("a name");
+            memory = memory.stored(&[name], &BTreeMap::new(), 1_000 + n as u64);
+        }
+        assert_eq!(memory.len(), GATE_MAX_NAMES);
+        let (_, ask) = memory.fresh(std::slice::from_ref(&first), 1_000);
+        assert_eq!(ask, vec![first], "the oldest answer went first");
     }
 
     proptest! {

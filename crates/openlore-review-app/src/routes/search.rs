@@ -5,8 +5,9 @@
 //! unset or unreachable.
 
 use hyper::StatusCode;
-use ports::SearchDimension;
+use ports::{RepoName, SearchDimension};
 use review_domain::network_claim::{network_claim_row, searched_philosophy, NetworkClaimRow};
+use review_domain::public_repo::ClaimRepos;
 use review_domain::views::{self, NavChrome, NavSection, SearchPageView, SearchStatus};
 
 use crate::http::{App, PageRequest, Reply};
@@ -39,6 +40,7 @@ pub(crate) async fn search(app: &App, request: &PageRequest) -> Reply {
                     query_value: "",
                     viewer_did,
                     status: SearchStatus::Idle,
+                    hidden: false,
                 },
                 nav,
             ),
@@ -53,6 +55,7 @@ pub(crate) async fn search(app: &App, request: &PageRequest) -> Reply {
                     query_value: trimmed,
                     viewer_did,
                     status: SearchStatus::Unavailable(views::SEARCH_UNAVAILABLE_NOTICE),
+                    hidden: false,
                 },
                 nav,
             ),
@@ -69,15 +72,39 @@ pub(crate) async fn search(app: &App, request: &PageRequest) -> Reply {
     };
     match client.search(dimension, &searched, None).await {
         Ok(raw) => {
-            let rows: Vec<NetworkClaimRow> = raw.results.iter().map(network_claim_row).collect();
+            let found: Vec<NetworkClaimRow> = raw.results.iter().map(network_claim_row).collect();
+            // ADR-016 D3: a row about a repo GitHub has not just called
+            // public is left out, and so is the repo name in the box. The
+            // page says that something is hidden, and never which repo or
+            // how many.
+            let typed = ClaimRepos::of(trimmed, &[]);
+            let claims: Vec<ClaimRepos> = found
+                .iter()
+                .map(|row| ClaimRepos::of(&row.subject, &[]))
+                .collect();
+            let mut names: Vec<RepoName> = typed.names().cloned().collect();
+            for claim in &claims {
+                names.extend(claim.names().cloned());
+            }
+            names.sort();
+            names.dedup();
+            let answer = app.public_repos.public(app.github.as_ref(), &names).await;
+            let rows: Vec<NetworkClaimRow> = found
+                .iter()
+                .zip(&claims)
+                .filter(|(_, claim)| claim.shows(&answer))
+                .map(|(row, _)| row.clone())
+                .collect();
+            let hidden = rows.len() < found.len();
             Reply::page(
                 StatusCode::OK,
                 views::search_page_with_nav(
                     &SearchPageView {
                         dimension: dim_name,
-                        query_value: trimmed,
+                        query_value: if typed.shows(&answer) { trimmed } else { "" },
                         viewer_did,
                         status: SearchStatus::Results(&rows),
+                        hidden,
                     },
                     nav,
                 ),
@@ -91,6 +118,7 @@ pub(crate) async fn search(app: &App, request: &PageRequest) -> Reply {
                     query_value: trimmed,
                     viewer_did,
                     status: SearchStatus::Unavailable(views::SEARCH_UNAVAILABLE_NOTICE),
+                    hidden: false,
                 },
                 nav,
             ),

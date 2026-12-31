@@ -32,6 +32,7 @@ use tokio::sync::Semaphore;
 
 use crate::admin;
 use crate::limiter::{ScanLimiter, ShareAllowance};
+use crate::public_repo_gate::PublicRepoGate;
 use crate::public_scans::PublicRepoScans;
 use crate::routes::github::VerifyAttempts;
 use crate::routes::signin;
@@ -125,6 +126,9 @@ pub(crate) struct App {
     /// The public repo pages scanned recently and the hour's public
     /// allowance (ADR-014 D5).
     pub(crate) public_scans: PublicRepoScans,
+    /// What GitHub said about repo names in the last 5 minutes: the gate
+    /// every page passes a repo name through (ADR-016 D1, I-PUB-1).
+    pub(crate) public_repos: PublicRepoGate,
 }
 
 /// The static public routes.
