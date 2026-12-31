@@ -158,13 +158,8 @@ async fn gate_answer(ports: ProfilePorts<'_>, content: &ProfileContent) -> Publi
     let ProfileContent::Claims(claims) = content else {
         return PublicRepoAnswer::nothing();
     };
-    let mut names: Vec<ports::RepoName> = claims
-        .iter()
-        .flat_map(|claim| claim_repos_of(claim).names().cloned().collect::<Vec<_>>())
-        .collect();
-    names.sort();
-    names.dedup();
-    ports.gate.public(ports.github, &names).await
+    let repos: Vec<_> = claims.iter().map(claim_repos_of).collect();
+    ports.gate.for_claims(ports.github, &repos).await
 }
 
 async fn inspect_claim_authorities(

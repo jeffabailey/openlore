@@ -25,9 +25,6 @@ use review_app::repos_and_accounts::repos::*;
 use review_app::repos_and_accounts::*;
 use review_app::*;
 
-/// The pinned line for a published claim the draft does not quote.
-const NOT_COUNTED_LINE: &str = "not counted: authority not proven";
-
 /// SA-1
 /// ```gherkin
 /// @driving_port @real-io @uc-21 @adr-086-8 @p-oos-2 @s-oos-8 @contract-shape:unbounded-preservation
@@ -36,7 +33,8 @@ const NOT_COUNTED_LINE: &str = "not counted: authority not proven";
 ///   And she then transferred kelp to tidal-labs
 ///   When she opens the share preview, which looks again at her bio and at who owns each repo
 ///   Then the draft names test-driven and not dependency-pinning
-///   And the page lists kelp's claim as "not counted: authority not proven"
+///   And the page names kelp nowhere, because GitHub no longer serves a
+///     public repo under that name (ADR-016 D3, I-PUB-1)
 ///   And nothing has been posted
 /// ```
 #[test]
@@ -70,9 +68,15 @@ fn priyas_share_post_names_only_claims_about_repos_she_still_owns() {
     assert!(draft.contains("test-driven"), "{draft}");
     assert!(!draft.contains("dependency-pinning"), "{draft}");
     let page = browser.page.text();
+    // Changed 2026-12-30 for ADR-016 D3 / I-PUB-1. This used to assert the
+    // page LISTS kelp's claim as "not counted: authority not proven",
+    // naming the repo. After the transfer GitHub serves no public repo
+    // under `priyaraman/kelp`, so no page of this app may name it — the
+    // claim is left out of the listing instead. What the scenario is about
+    // is unchanged and still asserted above: the draft does not quote it.
     assert!(
-        page.contains(NOT_COUNTED_LINE) && page.contains(&KELP.full()),
-        "kelp's claim is listed as not counted:\n{page}"
+        !page.contains(&KELP.full()),
+        "a name GitHub no longer serves as public may not show:\n{page}"
     );
     assert!(
         posts_in_pds(&world, Persona::Priya).is_empty(),

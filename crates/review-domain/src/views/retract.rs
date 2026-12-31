@@ -6,6 +6,7 @@ use maud::html;
 use super::*;
 use crate::failed_write::FailedWrite;
 use crate::plans::RetractPlan;
+use crate::public_repo::{claim_record_repos, PublicRepoAnswer};
 use ports::claim_domain::identity_link::is_reserved_predicate;
 use ports::claim_domain::UnsignedClaim;
 
@@ -30,6 +31,10 @@ pub struct RetractPreview<'a> {
     /// The claim `plan` retracts: the headline names it by its own fields,
     /// since a link's retraction restates none of them (U-39).
     pub retracted: &'a UnsignedClaim,
+    /// What GitHub just said about every repo the headline would name
+    /// (ADR-016 D3, I-PUB-1). The owner may always take their claim back;
+    /// the page may not name the repo unless the gate confirmed it.
+    pub gate: &'a PublicRepoAnswer,
     pub csrf_token: &'a str,
     pub profile_path: &'a str,
 }
@@ -39,7 +44,7 @@ pub fn retract_preview_page(view: &RetractPreview<'_>) -> String {
         "Retract this claim?",
         html! {
             h1 { "Retract this claim?" }
-            p { (retracted_headline(view.retracted)) }
+            p { (retracted_headline(view.retracted, view.gate)) }
             p { strong { (RETRACTION_NOTICE) } }
             p {
                 "The retraction is added at " code { (view.plan.at_uri()) }
@@ -52,10 +57,14 @@ pub fn retract_preview_page(view: &RetractPreview<'_>) -> String {
     )
 }
 
-/// The claim being retracted: an identity link as its record's own triple
-/// (it names no repo or philosophy), any other claim by its headline.
-fn retracted_headline(claim: &UnsignedClaim) -> Markup {
-    if is_reserved_predicate(&claim.predicate) {
+/// The claim being retracted: nothing but its kind when the gate did not
+/// confirm every repo it names (ADR-016 D3), an identity link as its
+/// record's own triple (it names no repo or philosophy), any other claim
+/// by its headline.
+fn retracted_headline(claim: &UnsignedClaim, gate: &PublicRepoAnswer) -> Markup {
+    if !claim_record_repos(claim).shows(gate) {
+        html! { (UNNAMED_REPO_CLAIM) }
+    } else if is_reserved_predicate(&claim.predicate) {
         html! { code { (claim.subject) " " (claim.predicate) " " (claim.object) } }
     } else {
         claim_headline(&claim.subject, &claim.object)
@@ -157,6 +166,7 @@ mod tests {
             let html = retract_preview_page(&RetractPreview {
                 plan: &retraction,
                 retracted: link.claim(),
+                gate: &PublicRepoAnswer::nothing(),
                 csrf_token: "csrf",
                 profile_path: "/@priya.example",
             });

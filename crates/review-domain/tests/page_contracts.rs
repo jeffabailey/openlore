@@ -464,6 +464,7 @@ fn the_retract_pages_show_the_retraction_and_lead_back_to_the_profile() {
         &retract_preview_page(&RetractPreview {
             plan: &retraction,
             retracted: publish.claim(),
+            gate: &gate_confirming(publish.claim()),
             csrf_token: CSRF,
             profile_path: PROFILE_PATH,
         }),
@@ -1328,4 +1329,25 @@ fn about_page_is_linked_from_top_nav_and_explains_openlore() {
         signed_in_html.contains(r#"<nav class="workspace-nav" aria-label="Workspace">"#),
         "{signed_in_html}"
     );
+}
+
+/// ADR-016 D3: what the gate says when GitHub just called every repo this
+/// record names public — the answer these page contracts assume.
+fn gate_confirming(
+    claim: &ports::claim_domain::UnsignedClaim,
+) -> review_domain::public_repo::PublicRepoAnswer {
+    let public = review_domain::public_repo::claim_record_repos(claim)
+        .names()
+        .map(|name| {
+            let full_name = name.full_name();
+            (
+                name.clone(),
+                ports::PublicRepo {
+                    repo_id: 1,
+                    full_name,
+                },
+            )
+        })
+        .collect();
+    review_domain::public_repo::PublicRepoAnswer::of(public)
 }

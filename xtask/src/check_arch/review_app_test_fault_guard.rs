@@ -22,6 +22,8 @@ const REVIEW_APP_TEST_FAULT_TOKENS: &[&str] = &[
     "refuse_mark_repo_read_after_first",
     "RefuseMarkRepoReadAfterFirst",
     "refuse_record_account_checks",
+    "gate_holds_nothing",
+    "GateHoldsNothing",
     "RefuseRecordAccountChecks",
 ];
 

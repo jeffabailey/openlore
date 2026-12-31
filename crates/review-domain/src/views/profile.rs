@@ -683,10 +683,7 @@ mod tests {
 
         let gate = gate_confirming(&claims);
         let summary = ProfileSummary::from_claims(&claims, &authorities, &gate);
-        assert_eq!(
-            summary.owned_repos,
-            vec!["priyaraman/tidepool".to_string()]
-        );
+        assert_eq!(summary.owned_repos, vec!["priyaraman/tidepool".to_string()]);
         // ADR-016 D3: a repo GitHub did not just call public is not named
         // under "Repos owned" either, however verified its owner is.
         assert!(

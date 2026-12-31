@@ -54,6 +54,9 @@ pub(crate) enum TestFault {
     /// The store refuses to record a run's account checks, every time a scan
     /// asks it to; every other read and write behaves normally.
     RefuseRecordAccountChecks,
+    /// The public-repo gate holds no answer, as if every one were already 5
+    /// minutes old: it can only make the gate ask more, never show more.
+    GateHoldsNothing,
 }
 
 /// In a release build the type has no values: a release binary cannot hold
@@ -342,6 +345,7 @@ fn test_fault(value: &str) -> Result<TestFault, ConfigError> {
         "refuse_mark_repo_read" => Ok(TestFault::RefuseMarkRepoRead),
         "refuse_mark_repo_read_after_first" => Ok(TestFault::RefuseMarkRepoReadAfterFirst),
         "refuse_record_account_checks" => Ok(TestFault::RefuseRecordAccountChecks),
+        "gate_holds_nothing" => Ok(TestFault::GateHoldsNothing),
         _ => Err(ConfigError::Invalid {
             name: TEST_FAULT_VAR,
             reason: "not a known test fault",
@@ -734,6 +738,7 @@ mod tests {
                 ("refuse_mark_repo_read", TestFault::RefuseMarkRepoRead),
                 ("refuse_mark_repo_read_after_first", TestFault::RefuseMarkRepoReadAfterFirst),
                 ("refuse_record_account_checks", TestFault::RefuseRecordAccountChecks),
+                ("gate_holds_nothing", TestFault::GateHoldsNothing),
             ];
             let names = std::iter::once(value.as_str()).chain(known.iter().map(|(name, _)| *name));
             for named in names {

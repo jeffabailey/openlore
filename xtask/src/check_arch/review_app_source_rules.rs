@@ -93,6 +93,7 @@ const PUBLIC_PAGE_HANDLERS: &[(&str, &[&str])] = &[(
         "review_domain",
         "scraper_domain",
         "crate::http::Reply",
+        "crate::public_repo_gate",
         "crate::public_scans",
     ],
 )];

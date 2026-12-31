@@ -14,15 +14,29 @@
 use std::sync::{Mutex, PoisonError};
 
 use ports::{GithubPort, RepoName};
-use review_domain::public_repo::{GateMemory, PublicRepoAnswer};
+use review_domain::public_repo::{ClaimRepos, GateMemory, PublicRepoAnswer};
 
 use crate::limiter::unix_now;
 
 /// What GitHub has said about repo names in the last 5 minutes.
 #[derive(Default)]
-pub(crate) struct PublicRepoGate(Mutex<GateMemory>);
+pub(crate) struct PublicRepoGate {
+    memory: Mutex<GateMemory>,
+    /// The `gate_holds_nothing` test fault: every answer is used once and
+    /// dropped. Always `false` in a release build.
+    holds_nothing: bool,
+}
 
 impl PublicRepoGate {
+    /// A gate that asks GitHub every time (the test fault).
+    #[cfg(debug_assertions)]
+    pub(crate) fn holding_nothing() -> Self {
+        Self {
+            holds_nothing: true,
+            ..Self::default()
+        }
+    }
+
     /// Which of `names` GitHub says are public right now (ADR-016 D1).
     ///
     /// A name answered less than 5 minutes ago is not asked about again. A
@@ -53,10 +67,57 @@ impl PublicRepoGate {
             *memory = held_now.stored(&ask, &answer, now);
         }
         let (fresh, _) = self.memory().fresh(names, now);
+        if self.holds_nothing {
+            *self.memory() = GateMemory::default();
+        }
         fresh
     }
 
+    /// One answer for every repo the texts of `claims` could name
+    /// (ADR-016 D3). The ONE place a page turns "what I am about to
+    /// render" into the gate's single question: load the names, ask once,
+    /// then partition the rows with the answer. A page that asks per row
+    /// would ask GitHub per row, and a page that builds its own name list
+    /// can forget a text; both are why this lives here and not in a route.
+    pub(crate) async fn for_claims(
+        &self,
+        github: &dyn GithubPort,
+        claims: &[ClaimRepos],
+    ) -> PublicRepoAnswer {
+        let mut names: Vec<RepoName> = claims
+            .iter()
+            .flat_map(|claim| claim.names().cloned().collect::<Vec<_>>())
+            .collect();
+        names.sort();
+        names.dedup();
+        self.public(github, &names).await
+    }
+
+    /// The gate's clock: when a read that may be held starts.
+    pub(crate) fn now(&self) -> u64 {
+        unix_now()
+    }
+
+    /// Hold what a LIVE details read just said: GitHub served this repo with
+    /// `private: false` (ADR-014 D3), which is the gate's own question
+    /// already answered. The next view inside the 5 minutes then asks
+    /// nothing (ADR-016 D1). Only a finished read may be held: a caller
+    /// whose harvest answered "private" holds nothing. `asked_at` is when the
+    /// read STARTED, so a slow scan does not stretch the 5 minutes.
+    pub(crate) fn hold_served(&self, repo: ports::PublicRepo, asked_at: u64) {
+        if self.holds_nothing {
+            return;
+        }
+        let Some(name) = RepoName::parse_path(&repo.full_name) else {
+            return;
+        };
+        let answer = std::collections::BTreeMap::from([(name.clone(), repo)]);
+        let mut memory = self.memory();
+        let held = std::mem::take(&mut *memory);
+        *memory = held.stored(&[name], &answer, asked_at);
+    }
+
     fn memory(&self) -> std::sync::MutexGuard<'_, GateMemory> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.memory.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

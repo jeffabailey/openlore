@@ -646,6 +646,7 @@ fn store_faults(fault: TestFault) -> StoreFaults {
             scan_write: Some(ScanWriteFault::RefuseMarkRepoReadAfterFirst),
             ..StoreFaults::none()
         },
+        TestFault::GateHoldsNothing => StoreFaults::none(),
         TestFault::RefuseRecordAccountChecks => StoreFaults {
             scan_write: Some(ScanWriteFault::RefuseRecordAccountChecks),
             ..StoreFaults::none()
@@ -816,6 +817,21 @@ async fn bind(
     Ok((bind(config.listen).await?, bind(config.admin_listen).await?))
 }
 
+/// The public-repo gate, holding nothing when the test fault says so.
+#[cfg(debug_assertions)]
+fn public_repo_gate(fault: Option<TestFault>) -> PublicRepoGate {
+    match fault {
+        Some(TestFault::GateHoldsNothing) => PublicRepoGate::holding_nothing(),
+        _ => PublicRepoGate::default(),
+    }
+}
+
+/// A release build knows no test fault: its gate is the gate.
+#[cfg(not(debug_assertions))]
+fn public_repo_gate(_fault: Option<TestFault>) -> PublicRepoGate {
+    PublicRepoGate::default()
+}
+
 /// The app the listeners serve: the static surface, rendered once, and the
 /// driven ports the pages use.
 fn app(wired: Wired) -> App {
@@ -874,7 +890,7 @@ fn app(wired: Wired) -> App {
         scan_limiter,
         scope_locks: ScopeLocks::default(),
         page_reads: PageReads::default(),
-        public_repos: PublicRepoGate::default(),
+        public_repos: public_repo_gate(wired.config.test_fault),
         public_scans: PublicRepoScans::default(),
     }
 }

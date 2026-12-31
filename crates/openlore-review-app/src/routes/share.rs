@@ -12,10 +12,11 @@ use std::collections::BTreeSet;
 use hyper::StatusCode;
 use ports::ResolvedIdentity;
 use review_domain::plans::{plan_expires_at, rfc3339_utc};
+use review_domain::public_repo::ClaimRepos;
 use review_domain::share::{
     compose_post, quote_permitted, restore_share_plan, SharePostPlan, ShareQuote,
 };
-use review_domain::views::{self, ProfileContent, PublishedClaim, SharePreview};
+use review_domain::views::{self, claim_repos_of, ProfileContent, PublishedClaim, SharePreview};
 use review_ports::PlanKind;
 
 use crate::executor::execute_share;
@@ -57,6 +58,10 @@ pub(crate) async fn share_preview(app: &App, request: &PageRequest) -> Reply {
             views::PDS_UNREACHABLE_NOTICE,
         );
     };
+    // ADR-016 D3, I-PUB-1: a claim about a repo GitHub has not just called
+    // public is left out of the draft AND out of the "not counted" list
+    // beside it, which would otherwise print the name.
+    let published = shown_claims(app, &published).await;
     let mut checks = PublishChecks::new(app, &identity.did);
     let quote = quote_now(&published, &mut checks).await;
     let plan = match quote.plan(&profile_url(app, &identity)) {
@@ -83,6 +88,23 @@ pub(crate) async fn share_preview(app: &App, request: &PageRequest) -> Reply {
         None,
         quote.not_counted(),
     )
+}
+
+/// The claims a share page may render: the gate answers once for every
+/// repo any of them names, and a claim it did not confirm is dropped
+/// before the draft or the listing is built (ADR-016 D3).
+async fn shown_claims(app: &App, published: &[PublishedClaim]) -> Vec<PublishedClaim> {
+    let repos: Vec<ClaimRepos> = published.iter().map(claim_repos_of).collect();
+    let answer = app
+        .public_repos
+        .for_claims(app.github.as_ref(), &repos)
+        .await;
+    published
+        .iter()
+        .zip(&repos)
+        .filter(|(_, repos)| repos.shows(&answer))
+        .map(|(claim, _)| claim.clone())
+        .collect()
 }
 
 /// The share quote (P-OOS-2): each distinct repo of `published` checked

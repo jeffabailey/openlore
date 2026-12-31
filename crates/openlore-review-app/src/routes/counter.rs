@@ -18,6 +18,7 @@ use review_domain::failed_write::FailedWrite;
 use review_domain::plans::{
     counter_plan, plan_expires_at, restore_counter_plan, rfc3339_utc, PlanError,
 };
+use review_domain::public_repo::claim_record_repos;
 use review_domain::views::{self, live_published_claim, CounterComposeView, CounterPreviewView};
 use review_ports::PlanKind;
 
@@ -63,6 +64,9 @@ pub(crate) async fn counter_form(app: &App, request: &PageRequest) -> Reply {
         Ok(found) => found,
         Err(reply) => return reply,
     };
+    if !shown(app, &target).await {
+        return not_found();
+    }
     let back_path = format!("/@{}", identity.verified_handle);
     Reply::page(
         StatusCode::OK,
@@ -106,6 +110,9 @@ pub(crate) async fn counter_preview(app: &App, request: &PageRequest) -> Reply {
         Ok(found) => found,
         Err(reply) => return reply,
     };
+    if !shown(app, &target).await {
+        return not_found();
+    }
     let back_path = format!("/@{}", identity.verified_handle);
     let now = unix_now_secs();
     let plan = match counter_plan(
@@ -189,6 +196,11 @@ pub(crate) async fn confirm_counter(app: &App, request: &PageRequest) -> Reply {
     let Ok(plan) = restore_counter_plan(confirmed.owner_did(), &confirmed.stored) else {
         return not_found();
     };
+    // The repo may have gone private between the preview and this press.
+    // Nothing is written to a PDS before the gate confirms it again.
+    if !shown(app, plan.claim()).await {
+        return not_found();
+    }
     match execute_counter(
         app.repo_write.as_ref(),
         app.repo_read.as_ref(),
@@ -216,6 +228,19 @@ pub(crate) async fn confirm_counter(app: &App, request: &PageRequest) -> Reply {
             )
         }
     }
+}
+
+/// Whether a counter page may render this claim at all (ADR-016 D3,
+/// I-PUB-1). A counter page is about ANOTHER person's claim, so a claim
+/// about a repo GitHub has not just called public is simply not found:
+/// the page cannot name the repo, and nobody learns that it exists.
+async fn shown(app: &App, target: &UnsignedClaim) -> bool {
+    let repos = claim_record_repos(target);
+    let answer = app
+        .public_repos
+        .for_claims(app.github.as_ref(), std::slice::from_ref(&repos))
+        .await;
+    repos.shows(&answer)
 }
 
 /// Resolve `author_did` and fetch the live published claim `target_cid` from

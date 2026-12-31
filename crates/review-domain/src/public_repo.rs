@@ -25,6 +25,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ports::claim_domain::UnsignedClaim;
 use ports::{PublicRepo, RepoName};
 
 /// What GitHub said about ONE name (ADR-016 D1, D8).
@@ -240,6 +241,17 @@ impl ClaimRepos {
     }
 }
 
+/// Every repo a page's rendering of one published record names
+/// (ADR-016 D2).
+///
+/// A page built from the record itself — the counter pages, the retract
+/// preview — prints the subject and the object, and either can carry a
+/// GitHub address. One owner for that rule, so a second page cannot read
+/// one text fewer than the first.
+pub fn claim_record_repos(claim: &UnsignedClaim) -> ClaimRepos {
+    ClaimRepos::of(&claim.subject, &[claim.object.as_str()])
+}
+
 /// What `subject` names (ADR-016 D2). PURE and total.
 ///
 /// `github:` in any letter case is read as GitHub; a GitHub address in any
@@ -436,14 +448,13 @@ fn percent_decoded(text: &str) -> String {
     out
 }
 
-/// Whether a one-segment `github:` path names an account. A repo name is
-/// the strictest of the two rules GitHub has, so a path that is not a
-/// readable login is `Never`, not an account.
+/// Whether a one-segment `github:` path names an account; any other path is
+/// `Never`. A login may END in a hyphen: GitHub refuses one today, but
+/// older accounts have it, and their owners must still read their own link.
 fn is_account_path(path: &str) -> bool {
     (1..=39).contains(&path.len())
         && path.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
         && !path.starts_with('-')
-        && !path.ends_with('-')
 }
 
 /// How long one gate answer, positive or negative, may be reused

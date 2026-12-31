@@ -201,14 +201,7 @@ pub(crate) async fn repo_page(
             // silence is no evidence (ADR-016 D8), so the card stays held
             // and the page says GitHub is not answering, naming no repo.
             RepoVerdict::Unanswered => {
-                refused(
-                    ports,
-                    None,
-                    ScanRefusal::GithubUnreachable,
-                    nav,
-                    step_limit,
-                )
-                .await
+                refused(ports, None, ScanRefusal::GithubUnreachable, nav, step_limit).await
             }
         },
         // Nothing may be asked of GitHub for a SCAN, but the gate still
@@ -229,6 +222,7 @@ async fn scan(
     nav: NavChrome<'_>,
     step_limit: Duration,
 ) -> Reply {
+    let asked_at = ports.gate.now();
     let profile =
         match details_within(step_limit, ports.github.read_repo_profile(owner, name)).await {
             Ok(profile) => profile,
@@ -270,6 +264,15 @@ async fn scan(
     let HarvestRead::Read(inferred, disclosure) = harvest else {
         return not_found(nav);
     };
+    // Both reads of this view found the repo public, so the gate need not
+    // ask again before the held card is shown (ADR-016 D1).
+    ports.gate.hold_served(
+        ports::PublicRepo {
+            repo_id: profile.facts.repo_id,
+            full_name: full_name.clone(),
+        },
+        asked_at,
+    );
     let card = repo_card(&profile, inferred, disclosure.notice, contributors);
     // Only a finished scan is held, and only one whose next answer would be
     // the same: a scan that could not read the file contents must try again

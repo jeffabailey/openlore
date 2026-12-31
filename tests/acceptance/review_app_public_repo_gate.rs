@@ -310,13 +310,35 @@ const UNNAMED_REPO_CLAIM: &str = "A repo that is not public";
 /// GIVEN Priya published one claim about the secret repo and one about
 /// tidepool, and GitHub serves the secret repo as `details` says.
 fn given_priya_published_about_both(world: &ReviewWorld, details: RepoDisplay) {
+    given_priya_published_about_both_keys(world, details);
+}
+
+/// The same, giving back the record key of the secret claim and of the
+/// public one — what a counter, a retract or a share link carries.
+fn given_priya_published_about_both_keys(
+    world: &ReviewWorld,
+    details: RepoDisplay,
+) -> (String, String) {
     given_github_serves_the_secret(world, details);
-    for suggestion in [
+    let mut keys = [
         Suggestion::new("priyaraman", SECRET, Philosophy::MemorySafety),
         Suggestion::new("priyaraman", "tidepool", Philosophy::DependencyPinning),
-    ] {
+    ]
+    .into_iter()
+    .map(|suggestion| {
         let value = self_attested_claim_value(Persona::Priya.did(), suggestion, 8_000, &[]);
-        seed_claim_record(&world.atproto, Persona::Priya.did(), value, None);
+        seed_claim_record(&world.atproto, Persona::Priya.did(), value, None)
+    });
+    let secret = keys.next().expect("the secret claim");
+    let public = keys.next().expect("the public claim");
+    (secret, public)
+}
+
+/// GIVEN GitHub serves the secret repo as private, and nothing else.
+fn privately() -> RepoDisplay {
+    RepoDisplay {
+        private: true,
+        ..RepoDisplay::default()
     }
 }
 
@@ -441,7 +463,14 @@ fn the_author_sees_a_nameless_row_she_can_still_retract() {
 /// public" may drop the card; "GitHub did not answer" may only hide it.
 #[test]
 fn an_outage_hides_a_held_card_without_dropping_it() {
-    let (world, _index) = given_the_index_holds(Vec::new());
+    // As if the visit's own answer were already 5 minutes old: a held card
+    // lives for 15, so the gate must ask again (ADR-016 D1).
+    let world = ReviewWorld::with_settings(|settings| {
+        settings.extra_env.push((
+            "REVIEW_APP_TEST_FAULT".to_string(),
+            "gate_holds_nothing".to_string(),
+        ));
+    });
     given_github_serves_the_secret(&world, RepoDisplay::default());
     let held = when_opens(&world, "/repo/priyaraman/tidepool");
     assert_eq!(held.status, 200, "{}", held.text());
@@ -505,4 +534,132 @@ fn a_counter_page_for_a_claim_about_a_hidden_repo_is_not_found() {
         .clone();
 
     then_the_name_is_nowhere(&page);
+}
+
+// =============================================================================
+// Counter, retract and share (ADR-016 D3, I-PUB-1)
+// =============================================================================
+
+/// ```gherkin
+/// Scenario: Countering a claim about a hidden repo, at every step
+///   Given Priya published a claim about a private repo and one about a
+///     public one
+///   When Dmitri, signed in, opens the counter form and posts a preview
+///     for the private one
+///   Then both answers are "not found" and name the repo nowhere
+///   And nothing was written to his PDS
+///   But the counter form for her public claim still opens
+/// ```
+#[test]
+fn countering_a_claim_about_a_hidden_repo_is_not_found_at_every_step() {
+    let world = ReviewWorld::new();
+    let (secret, public) = given_priya_published_about_both_keys(&world, privately());
+
+    let mut dmitri = given_signed_in(&world, Persona::Dmitri);
+    let csrf = csrf_token(&dmitri);
+    let author = Persona::Priya.did().to_string();
+    let form = dmitri
+        .open(&format!("/counter?target={secret}&author={author}"))
+        .clone();
+
+    assert_eq!(form.status, 404, "{}", form.text());
+    then_the_name_is_nowhere(&form);
+
+    let preview = dmitri
+        .post(
+            "/counter/preview",
+            &[
+                ("csrf", &csrf),
+                ("target", &secret),
+                ("author", &author),
+                ("reason", "The repo does not do that"),
+            ],
+        )
+        .clone();
+
+    assert_eq!(preview.status, 404, "{}", preview.text());
+    then_the_name_is_nowhere(&preview);
+    assert!(
+        claims_in_pds(&world, Persona::Dmitri).is_empty(),
+        "no counter-claim may be written for a repo nobody may name"
+    );
+
+    // The gate hides, it does not break countering: her public claim opens.
+    let allowed = dmitri
+        .open(&format!("/counter?target={public}&author={author}"))
+        .clone();
+    assert_eq!(allowed.status, 200, "{}", allowed.text());
+    assert!(
+        allowed.shows("priyaraman/tidepool"),
+        "a claim about a public repo still counters:\n{}",
+        allowed.text()
+    );
+}
+
+/// ```gherkin
+/// Scenario: The author retracts a claim about a repo nobody may name
+///   Given Priya published a claim about a repo GitHub calls private
+///   When Priya, signed in, opens the retract preview for it and confirms
+///   Then both pages name the repo nowhere
+///   And the retraction is in her PDS
+/// ```
+#[test]
+fn the_author_retracts_a_claim_about_a_hidden_repo_on_a_nameless_page() {
+    let world = ReviewWorld::new();
+    let (secret, _public) = given_priya_published_about_both_keys(&world, privately());
+
+    let mut priya = given_signed_in(&world, Persona::Priya);
+    let preview = priya.open(&format!("/retract?claim={secret}")).clone();
+
+    assert_eq!(preview.status, 200, "{}", preview.text());
+    then_the_name_is_nowhere(&preview);
+    assert!(
+        preview.shows(UNNAMED_REPO_CLAIM),
+        "the page must say which kind of claim this is:\n{}",
+        preview.text()
+    );
+
+    let before = claims_in_pds(&world, Persona::Priya).len();
+    let done = priya.press("Confirm retraction").clone();
+
+    assert_eq!(done.status, 200, "{}", done.text());
+    then_the_name_is_nowhere(&done);
+    assert_eq!(
+        claims_in_pds(&world, Persona::Priya).len(),
+        before + 1,
+        "she can still take the claim back:\n{}",
+        done.text()
+    );
+}
+
+/// ```gherkin
+/// Scenario: A share draft leaves out a claim about a hidden repo
+///   Given Priya verified her GitHub account
+///   And she published a claim about a private repo and one about a
+///     public one
+///   When she opens Share on Bluesky…
+///   Then the draft quotes her public claim and not the hidden one
+///   And the draft, the "not counted" list and every header name the
+///     private repo nowhere
+/// ```
+#[test]
+fn a_share_draft_leaves_out_a_claim_about_a_hidden_repo() {
+    let world = ReviewWorld::new();
+    let mut priya = given_github_verified(&world, Persona::Priya);
+    given_priya_published_about_both_keys(&world, privately());
+
+    let page = priya.open("/share").clone();
+
+    assert_eq!(page.status, 200, "{}", page.text());
+    then_the_name_is_nowhere(&page);
+    assert!(
+        page.text().contains("dependency-pinning"),
+        "the public claim is still hers to share:\n{}",
+        page.text()
+    );
+    assert!(
+        !page.text().contains("memory-safety"),
+        "the claim about the private repo must not be quoted:\n{}",
+        page.text()
+    );
 }

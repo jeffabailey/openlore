@@ -13,11 +13,11 @@ use ports::claim_domain::{Confidence, Did, UnsignedClaim};
 use ports::{GithubAccountProfile, PersonProfile, PublicOrg, SocialAccount};
 use review_domain::lifecycle::Tally;
 use review_domain::plans::{publish_plan, retract_plan, ClaimDraft};
+use review_domain::public_repo::PublicRepoAnswer;
 use review_domain::repo_page::{
     Contributors, Inferred, InferredPhilosophy, InferredSignal, RepoCard, RepoClaims,
     RepoPageState, ScanRefusal,
 };
-use review_domain::public_repo::PublicRepoAnswer;
 use review_domain::signin::PermissionMode;
 use review_domain::views::*;
 use review_ports::{Suggestion, SuggestionKey};
@@ -478,6 +478,7 @@ fn all_rendered_pages() -> Vec<(&'static str, String)> {
             retract_preview_page(&RetractPreview {
                 plan: &ret_plan,
                 retracted: &unsigned,
+                gate: &gate_confirming(&unsigned),
                 csrf_token: CSRF,
                 profile_path: "/@very-long-community-handle.bsky.social",
             }),
@@ -618,4 +619,25 @@ nextPage();
         report, "ALL_OK",
         "WHAT: one or more pages overflow horizontally:\n{report}"
     );
+}
+
+/// ADR-016 D3: what the gate says when GitHub just called every repo this
+/// record names public — the answer these page contracts assume.
+fn gate_confirming(
+    claim: &ports::claim_domain::UnsignedClaim,
+) -> review_domain::public_repo::PublicRepoAnswer {
+    let public = review_domain::public_repo::claim_record_repos(claim)
+        .names()
+        .map(|name| {
+            let full_name = name.full_name();
+            (
+                name.clone(),
+                ports::PublicRepo {
+                    repo_id: 1,
+                    full_name,
+                },
+            )
+        })
+        .collect();
+    review_domain::public_repo::PublicRepoAnswer::of(public)
 }

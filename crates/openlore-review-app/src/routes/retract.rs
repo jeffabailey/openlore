@@ -14,6 +14,7 @@ use review_domain::lifecycle::{retraction_step, OwnerStep};
 use review_domain::plans::{
     plan_expires_at, restore_retract_plan, retract_plan, rfc3339_utc, RetractPlan,
 };
+use review_domain::public_repo::claim_record_repos;
 use review_domain::views::{self, live_published_claim, PublishRetry, RetractPreview};
 use review_ports::{KpiTally, PlanKind, SuggestionState};
 
@@ -51,6 +52,14 @@ pub(crate) async fn retract_preview(app: &App, request: &PageRequest) -> Reply {
             return unavailable(views::PDS_UNREACHABLE_NOTICE, &profile_path(&identity))
         }
     };
+    // ADR-016 D3, I-PUB-1: the preview is the owner's own page, and she
+    // may always take her claim back — but it may name her repo only while
+    // GitHub says the repo is public. One question for this one record.
+    let repos = claim_record_repos(&original);
+    let answer = app
+        .public_repos
+        .for_claims(app.github.as_ref(), std::slice::from_ref(&repos))
+        .await;
     let now = unix_now_secs();
     let kept = retract_plan(&identity.did, &rkey, &original, &rfc3339_utc(now))
         .ok()
@@ -65,6 +74,7 @@ pub(crate) async fn retract_preview(app: &App, request: &PageRequest) -> Reply {
             views::retract_preview_page(&RetractPreview {
                 plan: &plan,
                 retracted: &original,
+                gate: &answer,
                 csrf_token: &csrf_token_for(&cookie),
                 profile_path: &profile_path(&identity),
             }),
