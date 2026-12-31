@@ -942,3 +942,52 @@ fn paused(app: &App) -> Ended {
         counts: ScanCounts::default(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A row of a picked-up plan, as the resume holds it.
+    fn carried_row(source: PlanSource) -> PlannedScanRepo {
+        PlannedScanRepo {
+            repo_id: 9,
+            full_name: "priyaraman/quill-docs".to_string(),
+            source,
+            outside_default: None,
+        }
+    }
+
+    /// Which carried row a resume NAMES in its summary: the repos of an
+    /// account whose bio check just failed are named with that reason, so
+    /// she is told why they were not read and what to do; a row whose
+    /// source she has removed meanwhile is named by nothing — she took it
+    /// out herself, and naming it would report her own removal back to her.
+    #[test]
+    fn a_resume_names_the_skips_of_an_account_that_failed_its_check_and_no_others() {
+        assert_eq!(
+            named_carried_skip(
+                &carried_row(PlanSource::Account(1)),
+                CarriedSkip::AccountUnverified
+            ),
+            Some(SkippedScanRepo {
+                repo_id: 9,
+                full_name: "priyaraman/quill-docs".to_string(),
+                source: PlanSource::Account(1),
+                reason: RepoSkipReason::AccountUnverified,
+            }),
+            "an unverified account's carried repo is named, with its reason"
+        );
+        for (source, why) in [
+            (PlanSource::Account(1), CarriedSkip::Removed),
+            (PlanSource::Imported(9), CarriedSkip::Removed),
+            // An import has no account to be unverified.
+            (PlanSource::Imported(9), CarriedSkip::AccountUnverified),
+        ] {
+            assert_eq!(
+                named_carried_skip(&carried_row(source), why),
+                None,
+                "nothing is named for {why:?} from {source:?}"
+            );
+        }
+    }
+}

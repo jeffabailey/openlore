@@ -122,12 +122,17 @@ impl PublicRepoGate {
 
     /// Hold what a LIVE read just found instead: GitHub serves nothing
     /// public under this name (it is gone, or no longer called public).
-    /// That is the gate's own question answered in the negative, and the
-    /// answer it must have — a name held public from before the repo went
-    /// would otherwise let a page name it for five more minutes, which is
-    /// exactly what GitHub has stopped disclosing (ADR-016 I-PUB-1). The
-    /// name is answered and absent from `public`, so every page fails
-    /// closed on it. `asked_at` is when the read STARTED.
+    /// That is the gate's own question answered in the negative: the name
+    /// is answered and absent from `public`, so every page fails closed on
+    /// it instead of naming, for five more minutes, a repo GitHub has
+    /// stopped disclosing (ADR-016 I-PUB-1).
+    ///
+    /// `asked_at` is when the read STARTED — both so a slow harvest does
+    /// not stretch the five minutes, and because
+    /// [`GateMemory::stored`](review_domain::public_repo::GateMemory::stored)
+    /// keeps the answer asked LATER: a gate request still in flight across
+    /// this read cannot put "public" back. What it does NOT do is reach a
+    /// page already rendering, or any other process.
     pub(crate) fn hold_refused(&self, full_name: &str, asked_at: u64) {
         if self.holds_nothing {
             return;

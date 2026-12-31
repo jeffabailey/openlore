@@ -552,6 +552,72 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
+    /// Every kind of GitHub failure, each with the fixed label a log line
+    /// carries for it. One label per kind, so two failures are never
+    /// reported as the same thing, and no label carries the target: the
+    /// target is a repo or a person, and a log line names neither
+    /// (ADR-016 I-PUB-1).
+    #[test]
+    fn every_github_failure_has_its_own_label_and_names_no_target() {
+        let target = "tidal-labs/streamline";
+        let table = [
+            (
+                GithubError::NotFound {
+                    target: target.to_string(),
+                },
+                "not_found",
+            ),
+            (
+                GithubError::NotPublic {
+                    target: target.to_string(),
+                },
+                "not_public",
+            ),
+            (
+                GithubError::RateLimited {
+                    authenticated: true,
+                },
+                "rate_limited",
+            ),
+            (GithubError::TokenRejected, "token_rejected"),
+            (
+                GithubError::Network(format!("dns failure reading {target}")),
+                "network",
+            ),
+            (
+                GithubError::Unavailable {
+                    status: 503,
+                    target: target.to_string(),
+                },
+                "unreachable",
+            ),
+            (
+                GithubError::ApiShape(format!("unexpected body for {target}")),
+                "api_shape",
+            ),
+            (
+                GithubError::ContributorsUnavailable {
+                    target: target.to_string(),
+                    reason: "too large".to_string(),
+                },
+                "contributors_unavailable",
+            ),
+        ];
+        let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+        for (error, label) in &table {
+            assert_eq!(error.label(), *label, "the label of {error:?}");
+            assert!(
+                !error.label().contains("tidal-labs") && !error.label().contains("streamline"),
+                "a label names no target: {:?}",
+                error.label()
+            );
+            assert!(seen.insert(label), "{label:?} labels two kinds of failure");
+        }
+        // Every variant is in the table: a new kind of failure gets a label
+        // of its own rather than inheriting a neighbour's.
+        assert_eq!(seen.len(), table.len());
+    }
+
     fn arb_signal() -> impl Strategy<Value = Signal> {
         (
             prop_oneof![

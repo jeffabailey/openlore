@@ -344,32 +344,74 @@ fn summary_after(head: String, counts: ScanCounts) -> String {
 /// are named and the social-accounts link comes first; the fix never asks
 /// for a pasted link to be tidied and never says a handle does not exist.
 pub fn skipped_repo_message(skipped: &SkipRow) -> String {
-    let Some(full_name) = skipped.full_name.as_deref() else {
-        return nameless_skip_message(skipped.source);
-    };
-    let (reason, fix) = match skipped.reason {
+    let wording = skip_wording(skipped.reason, skipped.source);
+    match skipped.full_name.as_deref() {
+        Some(full_name) => format!(
+            "Skipped {full_name}: {} since you chose it. {}",
+            wording.named_reason, wording.fix
+        ),
+        // The SAME reason, said without the name (ADR-016 I-PUB-1): the
+        // gate withholds which repo it was, never why it was passed over.
+        None => format!(
+            "Skipped {}: {} {}",
+            whose(skipped.source),
+            wording.nameless_reason,
+            wording.fix
+        ),
+    }
+}
+
+/// What ONE skipped repo's line says, whether or not the gate confirmed
+/// its name: why this repo was not read, in the two forms the line takes,
+/// and the one way out of her choice it has. Both forms come from the same
+/// reason, so neither can say something true only of another reason.
+struct SkipWording {
+    /// Why, after the repo's name: "archived".
+    named_reason: &'static str,
+    /// Why, standing on its own: "it is archived."
+    nameless_reason: &'static str,
+    /// What she does about it.
+    fix: String,
+}
+
+/// The only fix an unverified account's skip has: it names no repo, so a
+/// nameless line says it unchanged.
+const ACCOUNT_UNVERIFIED_FIX: &str =
+    "Add your Bluesky profile link to its GitHub social accounts, or put the DID back in its \
+     bio, then verify.";
+
+/// Why `reason` left the repo unread and what she does about it. ONE total
+/// match: a reason gets its own sentence in both forms of the line, and the
+/// way out comes from [`way_out`] alone.
+fn skip_wording(reason: RepoSkipReason, source: RepoSource) -> SkipWording {
+    let (named_reason, nameless_reason, fix) = match reason {
         RepoSkipReason::Archived => (
             "archived",
-            format!("{}, or unarchive it on GitHub.", way_out(skipped.source)),
+            "it is archived.",
+            format!("{}, or unarchive it on GitHub.", way_out(source)),
         ),
-        RepoSkipReason::Fork => ("a fork", format!("{}.", way_out(skipped.source))),
+        RepoSkipReason::Fork => ("a fork", "it is a fork.", format!("{}.", way_out(source))),
         RepoSkipReason::MissingOrTransferred => (
             "missing or owned by someone else",
-            format!("{}.", way_out(skipped.source)),
+            "it is no longer public, was removed, or has a new owner.",
+            format!("{}.", way_out(source)),
         ),
         RepoSkipReason::AccountUnverified => (
             "its account proves your DID in neither its bio nor its social accounts",
-            "Add your Bluesky profile link to its GitHub social accounts, or put the DID back \
-             in its bio, then verify."
-                .to_string(),
+            "its account proves your DID in neither its bio nor its social accounts.",
+            ACCOUNT_UNVERIFIED_FIX.to_string(),
         ),
     };
-    format!("Skipped {full_name}: {reason} since you chose it. {fix}")
+    SkipWording {
+        named_reason,
+        nameless_reason,
+        fix,
+    }
 }
 
 /// How she takes a skipped repo out of her choice: one of an account's
-/// repos is unticked on Choose repos, an import is removed there (it has
-/// no tick).
+/// repos is unticked, an import is removed on Choose repos (it has no
+/// tick). The ONE place that decides it, for every line of the page.
 fn way_out(source: RepoSource) -> &'static str {
     match source {
         RepoSource::Account(_) => "Untick it",
@@ -377,18 +419,12 @@ fn way_out(source: RepoSource) -> &'static str {
     }
 }
 
-/// What her queue says about a repo it was passed over whose name the gate
-/// did not confirm public (ADR-016 I-PUB-1): that one she chose was passed
-/// over, that GitHub no longer serves it, and the way out it has — with no
-/// name in it, her own queue included.
-fn nameless_skip_message(source: RepoSource) -> String {
+/// How a nameless line calls the repo: the one thing it may say about it
+/// is how she came to choose it.
+fn whose(source: RepoSource) -> &'static str {
     match source {
-        RepoSource::Account(_) => "Skipped a repo you chose: it is no longer public or was \
-             removed. Untick it on Choose repos."
-            .to_string(),
-        RepoSource::Imported(_) => "Skipped a repo you imported: it is no longer public or was \
-             removed. Remove it on Choose repos."
-            .to_string(),
+        RepoSource::Account(_) => "a repo you chose",
+        RepoSource::Imported(_) => "a repo you imported",
     }
 }
 
@@ -956,6 +992,119 @@ mod tests {
             tally,
             notice: None,
         })
+    }
+
+    /// Every line her queue can say about a repo a scan passed over: one
+    /// row per reason, for a repo of one of her accounts and for an import,
+    /// named and nameless. The nameless form says THAT reason without the
+    /// name — never another reason's sentence (ADR-016 I-PUB-1) — and one
+    /// way out per source, from [`way_out`] alone.
+    #[test]
+    fn a_passed_over_repo_says_its_own_reason_named_or_not() {
+        let named = "priyaraman/tidepool";
+        let table = [
+            (
+                RepoSkipReason::Archived,
+                RepoSource::Account(1),
+                "Skipped priyaraman/tidepool: archived since you chose it. Untick it, or \
+                 unarchive it on GitHub.",
+                "Skipped a repo you chose: it is archived. Untick it, or unarchive it on GitHub.",
+            ),
+            (
+                RepoSkipReason::Archived,
+                RepoSource::Imported(7),
+                "Skipped priyaraman/tidepool: archived since you chose it. Remove it on Choose \
+                 repos, or unarchive it on GitHub.",
+                "Skipped a repo you imported: it is archived. Remove it on Choose repos, or \
+                 unarchive it on GitHub.",
+            ),
+            (
+                RepoSkipReason::Fork,
+                RepoSource::Account(1),
+                "Skipped priyaraman/tidepool: a fork since you chose it. Untick it.",
+                "Skipped a repo you chose: it is a fork. Untick it.",
+            ),
+            (
+                RepoSkipReason::Fork,
+                RepoSource::Imported(7),
+                "Skipped priyaraman/tidepool: a fork since you chose it. Remove it on Choose \
+                 repos.",
+                "Skipped a repo you imported: it is a fork. Remove it on Choose repos.",
+            ),
+            (
+                RepoSkipReason::MissingOrTransferred,
+                RepoSource::Account(1),
+                "Skipped priyaraman/tidepool: missing or owned by someone else since you chose \
+                 it. Untick it.",
+                "Skipped a repo you chose: it is no longer public, was removed, or has a new \
+                 owner. Untick it.",
+            ),
+            (
+                RepoSkipReason::MissingOrTransferred,
+                RepoSource::Imported(7),
+                "Skipped priyaraman/tidepool: missing or owned by someone else since you chose \
+                 it. Remove it on Choose repos.",
+                "Skipped a repo you imported: it is no longer public, was removed, or has a new \
+                 owner. Remove it on Choose repos.",
+            ),
+            (
+                RepoSkipReason::AccountUnverified,
+                RepoSource::Account(1),
+                "Skipped priyaraman/tidepool: its account proves your DID in neither its bio nor \
+                 its social accounts since you chose it. Add your Bluesky profile link to its \
+                 GitHub social accounts, or put the DID back in its bio, then verify.",
+                "Skipped a repo you chose: its account proves your DID in neither its bio nor its \
+                 social accounts. Add your Bluesky profile link to its GitHub social accounts, or \
+                 put the DID back in its bio, then verify.",
+            ),
+            (
+                RepoSkipReason::AccountUnverified,
+                RepoSource::Imported(7),
+                "Skipped priyaraman/tidepool: its account proves your DID in neither its bio nor \
+                 its social accounts since you chose it. Add your Bluesky profile link to its \
+                 GitHub social accounts, or put the DID back in its bio, then verify.",
+                "Skipped a repo you imported: its account proves your DID in neither its bio nor \
+                 its social accounts. Add your Bluesky profile link to its GitHub social \
+                 accounts, or put the DID back in its bio, then verify.",
+            ),
+        ];
+        for (reason, source, with_name, without_name) in table {
+            let shown = SkipRow {
+                source,
+                reason,
+                full_name: Some(named.to_string()),
+            };
+            let withheld = SkipRow {
+                full_name: None,
+                ..shown.clone()
+            };
+            assert_eq!(
+                skipped_repo_message(&shown),
+                with_name,
+                "the named line of {reason:?} from {source:?}"
+            );
+            let nameless = skipped_repo_message(&withheld);
+            assert_eq!(
+                nameless, without_name,
+                "the nameless line of {reason:?} from {source:?}"
+            );
+            assert!(
+                !nameless.contains("tidepool") && !nameless.contains("priyaraman"),
+                "a nameless line names no part of the repo: {nameless:?}"
+            );
+            // The two ways out are never offered for the same repo: told
+            // the wrong one she looks for a control that is not there.
+            let wrong = match source {
+                RepoSource::Account(_) => "Remove it",
+                RepoSource::Imported(_) => "Untick it",
+            };
+            for line in [skipped_repo_message(&shown), nameless] {
+                assert!(
+                    !line.contains(wrong),
+                    "{line:?} offers {wrong:?}, the way out of another kind of repo"
+                );
+            }
+        }
     }
 
     proptest! {

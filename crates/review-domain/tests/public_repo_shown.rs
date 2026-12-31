@@ -4,17 +4,19 @@
 
 use ports::claim_domain::{Confidence, Did, UnsignedClaim};
 use ports::{PublicRepo, RepoName};
+use review_domain::lifecycle::Tally;
 use review_domain::network_claim::{repos_named_by, shown_rows, NetworkClaimRow};
 use review_domain::ownership::OwnershipRefusal;
 use review_domain::public_repo::{claim_record_repos, shows_path, PublicRepoAnswer};
 use review_domain::repo_scope::choice_keeping_hidden;
 use review_domain::views::{
-    import_removed_message, ownership_message, remove_import_confirm_page, shown_skips,
-    shown_suggestions, ImportRow, OwnershipOutcome, SkipRow,
+    import_removed_message, ownership_message, remove_import_confirm_page,
+    review_page_naming_skips, shown_skips, shown_suggestions, skipped_repo_message, GithubStep,
+    ImportRow, OwnershipOutcome, QueueView, SkipRow,
 };
 use review_ports::{
-    ImportedRepo, RepoSkipReason, RepoSource, SavedRepoChoice, SkippedScanRepo, Suggestion,
-    SuggestionKey,
+    ImportedRepo, RepoSkipReason, RepoSource, SavedRepoChoice, ScanCounts, ScanRun, ScanStatus,
+    SkippedScanRepo, Suggestion, SuggestionKey,
 };
 
 const PUBLIC: &str = "priyaraman/tidepool";
@@ -113,6 +115,75 @@ fn a_queue_keeps_the_public_cards_and_says_when_one_is_hidden() {
         shown_skips(&skips[1..], &answer),
         vec![skip_row(PUBLIC, true)]
     );
+}
+
+/// ADR-016 I-PUB-1, for every reason a repo is passed over: a skip the
+/// gate did not confirm is SAID on her queue, and no part of the repo's
+/// name — its owner, its name or the path — is anywhere on that page. The
+/// line it is said with is the one that belongs to its own reason.
+#[test]
+fn a_skip_the_gate_did_not_confirm_is_named_nowhere_on_the_queue() {
+    let answer = only_the_public_one();
+    for reason in [
+        RepoSkipReason::Archived,
+        RepoSkipReason::Fork,
+        RepoSkipReason::MissingOrTransferred,
+        RepoSkipReason::AccountUnverified,
+    ] {
+        let withheld = SkippedScanRepo {
+            reason,
+            ..skip(SECRET)
+        };
+        let rows = shown_skips(std::slice::from_ref(&withheld), &answer);
+        assert_eq!(
+            rows,
+            vec![SkipRow {
+                source: RepoSource::Account(1),
+                reason,
+                full_name: None,
+            }],
+            "the gate confirmed no name for {reason:?}"
+        );
+        let page = review_page_naming_skips(&queue_of_priya(), &rows).to_ascii_lowercase();
+        for part in [SECRET, "acme", "secret"] {
+            assert!(
+                !page.contains(part),
+                "the queue holds {part:?} of a repo the gate did not confirm, \
+                 passed over as {reason:?}:\n{page}"
+            );
+        }
+        let said = skipped_repo_message(&rows[0]);
+        assert!(
+            page.contains(&said.to_ascii_lowercase()),
+            "the nameless line of {reason:?} is said: {said:?}"
+        );
+    }
+}
+
+/// Priya's queue after a completed scan that found nothing: the page a
+/// skipped-repo line is rendered into.
+fn queue_of_priya() -> QueueView<'static> {
+    QueueView {
+        handle: "priyaraman.bsky.social",
+        csrf_token: "csrf",
+        github: GithubStep::Verified {
+            login: "priyaraman",
+        },
+        latest_scan: Some(ScanRun {
+            status: ScanStatus::Completed,
+            resume_after: None,
+            counts: ScanCounts::default(),
+            repos_read: Some(1),
+        }),
+        pending: &[],
+        tally: Tally {
+            pending: 0,
+            declined: 0,
+            published: 0,
+            retracted: 0,
+        },
+        notice: None,
+    }
 }
 
 #[test]

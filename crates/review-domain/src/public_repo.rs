@@ -731,13 +731,24 @@ impl GateMemory {
     #[must_use]
     pub fn stored(mut self, answer: &PublicRepos, now: u64) -> Self {
         for name in &answer.answered {
-            self.held.insert(
-                name.clone(),
-                HeldAnswer {
-                    at: now,
-                    public: answer.public.get(name).cloned(),
-                },
-            );
+            let fresh = HeldAnswer {
+                at: now,
+                public: answer.public.get(name).cloned(),
+            };
+            // An answer ASKED FOR EARLIER never replaces a later one. A gate
+            // request still in flight while a scan finds the repo gone would
+            // otherwise put "public" back for the rest of the five minutes,
+            // and a page would name a repo GitHub no longer calls public
+            // (ADR-016 I-PUB-1). Asked in the same second, the negative
+            // stands: the gate fails closed on a tie it cannot order.
+            let keep_held = match self.held.get(name) {
+                Some(held) => held.at > fresh.at || (held.at == fresh.at && held.public.is_none()),
+                None => false,
+            };
+            if keep_held {
+                continue;
+            }
+            self.held.insert(name.clone(), fresh);
         }
         while self.held.len() > GATE_MAX_NAMES {
             let Some(oldest) = self
@@ -796,6 +807,74 @@ mod tests {
             answered: names.iter().cloned().collect(),
             public: BTreeMap::new(),
         }
+    }
+
+    /// GitHub answered about `full` and called it public.
+    fn is_public(full: &str) -> PublicRepos {
+        let name = repo(full);
+        PublicRepos {
+            answered: [name.clone()].into(),
+            public: [(
+                name,
+                PublicRepo {
+                    repo_id: 7,
+                    full_name: full.to_string(),
+                },
+            )]
+            .into(),
+        }
+    }
+
+    /// ADR-016 I-PUB-1. Two answers about the SAME name, asked at different
+    /// moments — a page's gate request in flight across the scan's read that
+    /// found the repo gone. Whichever lands last, what is held is the one
+    /// asked LATER; asked in the same second, the negative stands.
+    #[test]
+    fn the_answer_asked_later_is_the_one_held() {
+        let name = repo("tidal-labs/streamline");
+        let held_is_public = |memory: &GateMemory, now: u64| {
+            memory
+                .fresh(std::slice::from_ref(&name), now)
+                .0
+                .is_public(&name)
+        };
+
+        // The gone-answer was asked later: it stands, whichever order the
+        // two land in.
+        let gone_last = GateMemory::default()
+            .stored(&is_public("tidal-labs/streamline"), 100)
+            .stored(&not_public(std::slice::from_ref(&name)), 110);
+        assert!(!held_is_public(&gone_last, 110), "the later gone answer");
+        let public_landed_last = GateMemory::default()
+            .stored(&not_public(std::slice::from_ref(&name)), 110)
+            .stored(&is_public("tidal-labs/streamline"), 100);
+        assert!(
+            !held_is_public(&public_landed_last, 110),
+            "an answer asked earlier does not put 'public' back"
+        );
+
+        // Asked in the same second, the gate cannot order them: it fails
+        // closed, whichever lands last.
+        for memory in [
+            GateMemory::default()
+                .stored(&is_public("tidal-labs/streamline"), 100)
+                .stored(&not_public(std::slice::from_ref(&name)), 100),
+            GateMemory::default()
+                .stored(&not_public(std::slice::from_ref(&name)), 100)
+                .stored(&is_public("tidal-labs/streamline"), 100),
+        ] {
+            assert!(!held_is_public(&memory, 100), "a tie holds the negative");
+        }
+
+        // A NEWER answer still replaces an older one: a repo called public
+        // again after it was gone shows again.
+        let public_again = GateMemory::default()
+            .stored(&not_public(std::slice::from_ref(&name)), 100)
+            .stored(&is_public("tidal-labs/streamline"), 110);
+        assert!(
+            held_is_public(&public_again, 110),
+            "the newer answer replaces the older one"
+        );
     }
 
     /// ADR-016 D1: a name the answer does not carry is not public, and an
