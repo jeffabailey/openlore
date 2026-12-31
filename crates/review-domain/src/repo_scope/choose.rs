@@ -156,6 +156,27 @@ pub fn choice_to_save(listing: &[ListedRepo], ticked: &BTreeSet<u64>) -> Vec<Sav
         .collect()
 }
 
+/// The choice to store when the gate did not confirm every repo of the
+/// account (ADR-016 D3, I-PUB-1): the ticks the form carried, for the rows
+/// she was shown, and each saved row of a repo she was NOT shown exactly as
+/// it stands. A hidden repo is neither dropped from her choice by a Save it
+/// could not carry, nor ticked behind her back.
+pub fn choice_keeping_hidden(
+    shown: &[ListedRepo],
+    ticked: &BTreeSet<u64>,
+    saved: &[SavedRepoChoice],
+) -> Vec<SavedRepoChoice> {
+    let mut choice = choice_to_save(shown, ticked);
+    let carried: BTreeSet<u64> = choice.iter().map(|row| row.repo_id).collect();
+    choice.extend(
+        saved
+            .iter()
+            .filter(|row| !carried.contains(&row.repo_id))
+            .cloned(),
+    );
+    choice
+}
+
 /// The ticked repo ids of a choice (saved, or about to be).
 pub fn ticked_ids(choice: &[SavedRepoChoice]) -> Vec<u64> {
     choice

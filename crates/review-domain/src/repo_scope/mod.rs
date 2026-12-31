@@ -31,8 +31,8 @@ use review_ports::{OutsideDefault, PlanRowStatus, SavedRepoChoice, SkippedScanRe
 use scraper_domain::DEFAULT_PERSON_REPO_COUNT;
 
 pub use choose::{
-    choice_to_save, choose_list, differs_from_default, eligible_count, ticked_ids, AccountChoice,
-    ChooseList, ChooseRow, PlannedRepo, TicksRoom,
+    choice_keeping_hidden, choice_to_save, choose_list, differs_from_default, eligible_count,
+    ticked_ids, AccountChoice, ChooseList, ChooseRow, PlannedRepo, TicksRoom,
 };
 pub use imports::{
     classify_import, import_of, import_shape, shown_import_name, ImportRefusal, ImportVerdict,

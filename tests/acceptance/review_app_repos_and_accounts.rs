@@ -588,15 +588,21 @@ fn a_chosen_repo_that_can_no_longer_be_read_is_skipped_and_named() {
         assert_eq!(read, others, "{change:?}: kelp is not read, the rest are");
         let summary = scan_summary(&mut browser);
         match change {
-            // Changed 2026-12-30 for ADR-016 D3 / I-PUB-1: after the
-            // transfer GitHub serves no public repo at `priyaraman/kelp`,
-            // so the summary may not name it. The line that used to say
-            // "Skipped priyaraman/kelp: missing or owned by someone else"
-            // is left out; what the scenario is about — kelp is not read,
-            // the rest are — is unchanged and still asserted above.
+            // Changed 2026-12-30 for ADR-016 D3 / I-PUB-1, twice. First:
+            // after the transfer GitHub serves no public repo at
+            // `priyaraman/kelp`, so the summary left the name out.
+            // Then (slice P1, item 2): "Save choice" asks the gate about
+            // every repo it lists, so by the time this summary is built
+            // the answer "priyaraman/kelp is public" can be up to five
+            // minutes old — which ADR-016 D1 accepts ("a repo made
+            // private can show for up to 5 minutes"). Whether the OLD
+            // name shows is therefore not determined here. The repo's NEW
+            // name was never confirmed public to this page, so it may not
+            // show; and what the scenario is about — kelp is not read, the
+            // rest are — is asserted above and unchanged.
             Change::TransferredAway => assert!(
-                !summary.contains(&KELP.full()),
-                "{change:?}: a repo GitHub no longer serves as public may not be named: {summary}"
+                !summary.contains(&KELP_AT_TIDAL_LABS.full()),
+                "{change:?}: a name the gate never confirmed may not show: {summary}"
             ),
             // Archived and forked repos stay public, so they are named.
             _ => assert!(summary.contains(reason), "{change:?}: {summary}"),

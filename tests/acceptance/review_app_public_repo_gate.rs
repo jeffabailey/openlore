@@ -878,3 +878,134 @@ fn a_manual_claim_is_not_published_once_the_repo_is_no_longer_public() {
         page.text()
     );
 }
+
+// =============================================================================
+// Choose repos and imports (ADR-016 D3: the gate applies to the owner too)
+// =============================================================================
+
+use review_app::repos_and_accounts::repos::{CARGO, KELP, QUILL_DOCS, STREAMLINE, TIDEPOOL};
+use review_app::repos_and_accounts::{
+    given_imported, imported_list, listed_repos, rra_world_with_settings, when_imports,
+    when_opens_choose_repos, when_saves_choice, when_submits_choice_on_open_page, Account,
+    SCAN_REPO_CAP,
+};
+
+/// The world of the repos-and-accounts feature, with the gate holding
+/// nothing: a repo that turns private is seen on the next read.
+fn given_a_world_whose_gate_holds_nothing() -> ReviewWorld {
+    rra_world_with_settings(|settings| {
+        settings.extra_env.push((
+            "REVIEW_APP_TEST_FAULT".to_string(),
+            "gate_holds_nothing".to_string(),
+        ));
+    })
+}
+
+/// "N of 10 repos chosen." — the total the choose page prints. It counts
+/// what her next scan reads, hidden repos included: a count is not a name.
+fn chosen_total(browser: &mut Browser) -> String {
+    let text = when_opens_choose_repos(browser).text();
+    let marker = format!(" of {SCAN_REPO_CAP} repos chosen");
+    let at = text
+        .find(&marker)
+        .unwrap_or_else(|| panic!("no total line on the choose page:\n{text}"));
+    text[..at]
+        .split_whitespace()
+        .last()
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// ```gherkin
+/// Scenario: Choose repos leaves out a repo that is not public
+///   Given Priya chose tidepool and quill-docs and added rust-lang/cargo
+///   And GitHub then calls tidepool, kelp and rust-lang/cargo private
+///   When she opens Choose repos
+///   Then only her public repos are named, and the import she may not be
+///     shown is a nameless row she can still remove
+///   And saving her choice keeps her tick on the hidden repo, and ticks
+///     no hidden repo she had not ticked
+///   And removing the nameless import names it nowhere and deletes it
+/// ```
+#[test]
+fn choose_repos_hides_what_is_not_public_and_keeps_its_saved_choice() {
+    let world = given_a_world_whose_gate_holds_nothing();
+    let mut priya = given_github_verified(&world, Persona::Priya);
+    given_imported(&mut priya, CARGO);
+    when_saves_choice(&mut priya, Account::Priyaraman, &[TIDEPOOL, QUILL_DOCS]);
+    assert_eq!(chosen_total(&mut priya), "3", "two repos and one import");
+
+    world
+        .github
+        .make_private_in_graphql("priyaraman", "tidepool");
+    world.github.make_private_in_graphql("priyaraman", "kelp");
+    world.github.make_private_in_graphql("rust-lang", "cargo");
+
+    let page = when_opens_choose_repos(&mut priya).clone();
+
+    assert_eq!(page.status, 200, "{}", page.text());
+    then_no_name_of(&page, &TIDEPOOL.full());
+    then_no_name_of(&page, &KELP.full());
+    then_no_name_of(&page, &CARGO.full());
+    assert!(
+        listed_repos(&page, Account::Priyaraman).contains(&QUILL_DOCS.full()),
+        "her public repos still list:\n{}",
+        page.text()
+    );
+    assert!(
+        page.offers("Remove"),
+        "the import she may not be shown is still hers to remove:\n{}",
+        page.text()
+    );
+
+    when_submits_choice_on_open_page(&mut priya, Account::Priyaraman, &[QUILL_DOCS]);
+
+    assert_eq!(
+        chosen_total(&mut priya),
+        "3",
+        "her tick on the hidden repo is kept, and the hidden repo she had \
+         not ticked is not ticked"
+    );
+
+    let remove = priya
+        .forms()
+        .into_iter()
+        .find(|form| {
+            form.buttons.iter().any(|(label, _, _)| label == "Remove")
+                && form.action.contains("imports/remove")
+        })
+        .expect("a Remove form for the nameless import");
+    let confirm = priya.submit(&remove, Some("Remove")).clone();
+    then_no_name_of(&confirm, &CARGO.full());
+    let removed = priya.press("Remove").clone();
+
+    then_no_name_of(&removed, &CARGO.full());
+    assert!(
+        !imported_list(&mut priya).contains(&CARGO.full()),
+        "the import is gone"
+    );
+}
+
+/// ```gherkin
+/// Scenario: Adding a repo the gate does not call public is refused
+///   Given GitHub does not call tidal-labs/streamline public
+///   When Priya adds it
+///   Then nothing is listed and the page says it could not be found
+/// ```
+#[test]
+fn adding_a_repo_the_gate_does_not_confirm_is_refused() {
+    let world = given_a_world_whose_gate_holds_nothing();
+    let mut priya = given_github_verified(&world, Persona::Priya);
+    world
+        .github
+        .make_private_in_graphql("tidal-labs", "streamline");
+
+    let page = when_imports(&mut priya, &STREAMLINE.full()).clone();
+
+    assert_eq!(page.status, 422, "{}", page.text());
+    assert!(
+        !imported_list(&mut priya).contains(&STREAMLINE.full()),
+        "nothing may be added for a repo the gate does not confirm:\n{}",
+        page.text()
+    );
+}

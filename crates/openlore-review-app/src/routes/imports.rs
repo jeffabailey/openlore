@@ -7,12 +7,13 @@
 
 use hyper::StatusCode;
 use ports::claim_domain::authority::RepoRead;
-use ports::{GithubError, RepoFacts};
+use ports::{GithubError, RepoFacts, RepoName};
 use review_domain::kpi::{import_refusal_event, import_removed_age_event, utc_day, KpiEvent};
+use review_domain::public_repo::{shows_path, RepoVerdict};
 use review_domain::repo_scope::{
     classify_import, import_shape, shown_import_name, ImportRefusal, ImportVerdict, SCAN_REPO_CAP,
 };
-use review_domain::views::{self, ReposNotice, IMPORT_REPO_FIELD};
+use review_domain::views::{self, ImportRow, ReposNotice, IMPORT_REPO_FIELD};
 use review_ports::{ImportRemoval, ImportedRepo, KpiTally, RepoSource, WebSession};
 
 use crate::http::{App, PageRequest, Reply};
@@ -44,21 +45,32 @@ pub(crate) async fn add_import(app: &App, request: &PageRequest) -> Reply {
         read_listings(app, owner_did, &verified, usize::from(shape.is_some())).await
     else {
         let busy = Some(ReposNotice::GithubBusy);
-        return repos_page(app, &session, &csrf_token, busy, &Listings::default());
+        return repos_page(app, &session, &csrf_token, busy, &Listings::default()).await;
     };
     let answer = match shape {
         Some((owner, name)) => Some(app.github.read_repo(owner, name).await),
         None => None,
     };
+    // ADR-016 D3, I-PUB-1: naming a repo to import uses the gate too, so
+    // nothing the gate does not confirm is ever listed — and the page that
+    // reports the refusal names only what she typed.
+    let refused_by_gate = gate_refusal(app, &typed).await;
     let notice = match app.scope_locks.hold(owner_did).await {
         Err(ScopeBusy) => Some(ReposNotice::ScopeBusy),
         Ok(scope_guard) => {
-            let settled = settle_import(app, owner_did, &typed, answer.as_ref(), &listings);
+            let settled = settle_import(
+                app,
+                owner_did,
+                &typed,
+                answer.as_ref(),
+                refused_by_gate,
+                &listings,
+            );
             drop(scope_guard);
             settled
         }
     };
-    repos_page(app, &session, &csrf_token, notice, &listings)
+    repos_page(app, &session, &csrf_token, notice, &listings).await
 }
 
 /// Under the scope: the verdict on `typed` (GitHub's `answer`, `None` for a
@@ -69,10 +81,11 @@ fn settle_import(
     owner_did: &str,
     typed: &str,
     answer: Option<&Result<RepoFacts, GithubError>>,
+    refused_by_gate: Option<ImportRefusal>,
     listings: &Listings,
 ) -> Option<ReposNotice> {
     let today = utc_day(crate::limiter::unix_now_secs());
-    match import_verdict(app, owner_did, typed, answer, listings) {
+    match import_verdict(app, owner_did, typed, answer, refused_by_gate, listings) {
         ImportVerdict::Admitted(import) => {
             let tally = KpiTally {
                 day: &today,
@@ -104,11 +117,15 @@ fn import_verdict(
     owner_did: &str,
     typed: &str,
     answer: Option<&Result<RepoFacts, GithubError>>,
+    refused_by_gate: Option<ImportRefusal>,
     listings: &Listings,
 ) -> ImportVerdict {
     let Some(answer) = answer else {
         return ImportVerdict::Refused(ImportRefusal::Shape);
     };
+    if let Some(refusal) = refused_by_gate {
+        return ImportVerdict::Refused(refusal);
+    }
     let listed: Vec<u64> = listed_accounts(app, owner_did)
         .iter()
         .map(|account| account.github_user_id)
@@ -121,6 +138,29 @@ fn import_verdict(
         &import_ids(app, owner_did),
         SCAN_REPO_CAP,
     )
+}
+
+/// Why the gate refuses the repo `typed` names, or `None` when GitHub
+/// just called it public (ADR-016 D1, D3). A definite "not public" reads
+/// as not found — a missing repo and a private one are one answer — and no
+/// answer at all reads as unreachable, which asks her to try again.
+async fn gate_refusal(app: &App, typed: &str) -> Option<ImportRefusal> {
+    let shape = import_shape(typed);
+    let Some(name) = shape
+        .map(|(owner, repo)| format!("{owner}/{repo}"))
+        .and_then(|path| RepoName::parse_path(&path))
+    else {
+        return Some(ImportRefusal::Shape);
+    };
+    let answer = app
+        .public_repos
+        .public(app.github.as_ref(), std::slice::from_ref(&name))
+        .await;
+    match answer.verdict(&name) {
+        RepoVerdict::Public(_) => None,
+        RepoVerdict::NotPublic => Some(ImportRefusal::NotFound),
+        RepoVerdict::Unanswered => Some(ImportRefusal::Unreachable),
+    }
 }
 
 /// GitHub's answer as the classification reads it: 404 (missing or
@@ -144,7 +184,7 @@ fn named_import(app: &App, owner_did: &str, request: &PageRequest) -> Option<Imp
 
 /// `POST /repos/imports/remove`: the confirm naming how many pending
 /// suggestions removing the import deletes. Nothing is deleted here.
-pub(crate) fn remove_import_confirm(app: &App, request: &PageRequest) -> Reply {
+pub(crate) async fn remove_import_confirm(app: &App, request: &PageRequest) -> Reply {
     let (cookie_value, session) = match signed_in_post(app, request) {
         Ok(signed_in) => signed_in,
         Err(refused) => return refused,
@@ -157,9 +197,14 @@ pub(crate) fn remove_import_confirm(app: &App, request: &PageRequest) -> Reply {
         &session.owner_did,
         RepoSource::Imported(import.repo_id),
     );
+    // ADR-016 D3, I-PUB-1: she may remove what she may not be shown, so the
+    // confirm keeps the repo's id and drops its name.
+    let answer =
+        crate::routes::repos::gate_answer_for(app, std::slice::from_ref(&import.full_name)).await;
+    let row = ImportRow::of(&import, shows_path(&answer, &import.full_name));
     Reply::page(
         StatusCode::OK,
-        views::remove_import_confirm_page(&import, pending, &csrf_token_for(&cookie_value)),
+        views::remove_import_confirm_page(&row, pending, &csrf_token_for(&cookie_value)),
     )
 }
 
@@ -196,7 +241,7 @@ pub(crate) async fn remove_import(app: &App, request: &PageRequest) -> Reply {
                 .kpi
                 .count(&today, import_removed_age_event(held_secs).name());
             Some(ReposNotice::ImportRemoved {
-                repo: full_name,
+                repo: Some(full_name),
                 deleted_pending,
             })
         }
@@ -223,4 +268,5 @@ async fn removal_page(
         notice,
         &listings,
     )
+    .await
 }

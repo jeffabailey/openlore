@@ -7,16 +7,18 @@
 use std::collections::BTreeSet;
 
 use hyper::StatusCode;
-use ports::{AccountRepoListing, GithubError, LISTING_PAGE_LIMIT};
+use ports::{AccountRepoListing, GithubError, ListedRepo, RepoName, LISTING_PAGE_LIMIT};
 use review_domain::budget::PageReadAdmission;
 use review_domain::kpi::{choice_saved_events, utc_day, KpiEvent};
+use review_domain::public_repo::{shows_path, PublicRepoAnswer};
 use review_domain::repo_scope::{
-    admit_save, choice_to_save, choose_list, chosen_total, default_ticks, differs_from_default,
-    eligible_count, ticked_ids, AccountChoice, ScopeAccount, Standing, SCAN_REPO_CAP,
+    admit_save, choice_keeping_hidden, choose_list, chosen_total, default_ticks,
+    differs_from_default, eligible_count, ticked_ids, AccountChoice, ScopeAccount, Standing,
+    SCAN_REPO_CAP,
 };
 use review_domain::views::{
-    self, AccountListing, AccountRepos, ListingFailure, ReposNotice, ReposView, ACCOUNT_ID_FIELD,
-    REPO_FIELD,
+    self, AccountListing, AccountRepos, ImportRow, ListingFailure, ReposNotice, ReposView,
+    ACCOUNT_ID_FIELD, REPO_FIELD,
 };
 use review_ports::{GithubLink, ImportedRepo, KpiTally, RepoSource, SavedRepoChoice, WebSession};
 
@@ -45,6 +47,7 @@ pub(crate) async fn choose_repos(app: &App, request: &PageRequest) -> Reply {
         None,
         &listings,
     )
+    .await
 }
 
 /// `POST /repos`: "Save choice" for one of the owner's verified accounts.
@@ -71,17 +74,21 @@ pub(crate) async fn save_choice(app: &App, request: &PageRequest) -> Reply {
     let csrf_token = csrf_token_of(request);
     let Some(listings) = read_listings(app, owner_did, &verified_logins(&accounts), 0).await else {
         let busy = Some(ReposNotice::GithubBusy);
-        return repos_page(app, &session, &csrf_token, busy, &Listings::default());
+        return repos_page(app, &session, &csrf_token, busy, &Listings::default()).await;
     };
     let Some(listing) = listings.listed(account_id) else {
-        return repos_page(app, &session, &csrf_token, None, &listings);
+        return repos_page(app, &session, &csrf_token, None, &listings).await;
     };
+    // ADR-016 D3, I-PUB-1: the ticks came from the rows she was SHOWN, so
+    // the Save is stored over those rows only; a repo the gate did not
+    // confirm keeps the row it already had (`choice_keeping_hidden`).
+    let shown = shown_repos(&gate_answer(app, &listing_paths(listing)).await, listing);
     // Ticks and limit are judged on listings read before the lock (N5): safe, as the store
     // re-checks the account under the scope, and the scan and every publish re-read GitHub.
     let notice = match app.scope_locks.hold(owner_did).await {
         Err(ScopeBusy) => Some(ReposNotice::ScopeBusy),
         Ok(scope_guard) => {
-            let stored = store_choice(app, owner_did, account_id, listing, &ticked, &listings);
+            let stored = store_choice(app, owner_did, account_id, &shown, &ticked, &listings);
             drop(scope_guard);
             match stored {
                 Some(notice) => notice,
@@ -89,7 +96,7 @@ pub(crate) async fn save_choice(app: &App, request: &PageRequest) -> Reply {
             }
         }
     };
-    repos_page(app, &session, &csrf_token, notice, &listings)
+    repos_page(app, &session, &csrf_token, notice, &listings).await
 }
 
 /// Under the scope: the Save of `ticked` on `listing` for the account
@@ -100,14 +107,18 @@ fn store_choice(
     app: &App,
     owner_did: &str,
     account_id: u64,
-    listing: &AccountRepoListing,
+    shown: &[ListedRepo],
     ticked: &BTreeSet<u64>,
     listings: &Listings,
 ) -> Option<Option<ReposNotice>> {
     if !is_verified(&listed_accounts(app, owner_did), account_id) {
         return None;
     }
-    let choice = choice_to_save(&listing.repos, ticked);
+    let saved = app
+        .choices_read
+        .saved_choice(owner_did, account_id)
+        .unwrap_or_default();
+    let choice = choice_keeping_hidden(shown, ticked, &saved);
     let today = utc_day(crate::limiter::unix_now_secs());
     let admitted = admit_save(
         &owner_scope(app, owner_did, listings),
@@ -125,7 +136,7 @@ fn store_choice(
         }
         Ok(reads) => {
             let events: Vec<&'static str> =
-                choice_saved_events(differs_from_default(&listing.repos, &choice))
+                choice_saved_events(differs_from_default(shown, &choice))
                     .into_iter()
                     .map(KpiEvent::name)
                     .collect();
@@ -319,7 +330,11 @@ fn listing_failure(error: &GithubError) -> ListingFailure {
 
 /// One account's section: its listing ticked as its saved choice says, or
 /// (never saved) as its default ticks within the room left say.
-fn account_listing(state: &AccountState<'_>, defaults: &[(u64, Vec<u64>)]) -> AccountListing {
+fn account_listing(
+    state: &AccountState<'_>,
+    defaults: &[(u64, Vec<u64>)],
+    answer: &PublicRepoAnswer,
+) -> AccountListing {
     match state.listing {
         None => AccountListing::NeedsReverifying,
         Some(ListingAnswer::NotAsked) => AccountListing::Unavailable(ListingFailure::Busy),
@@ -333,14 +348,98 @@ fn account_listing(state: &AccountState<'_>, defaults: &[(u64, Vec<u64>)]) -> Ac
                 AccountChoice::Saved(rows) => AccountChoice::Saved(rows),
                 _ => AccountChoice::DefaultTicks(default_ticked),
             };
-            AccountListing::Listed(choose_list(&listing.repos, choice), listing.extent)
+            // ADR-016 D3, I-PUB-1: only the repos GitHub just called
+            // public are rows of this list. The limit still counts the
+            // others (`scope_account` reads the whole listing), because a
+            // repo she cannot be shown is still read by her next scan.
+            AccountListing::Listed(
+                choose_list(&shown_repos_of(state, answer), choice),
+                listing.extent,
+            )
         }
     }
 }
 
+/// The repo a notice names from the STORE (not from what she typed).
+fn notice_repo(notice: &ReposNotice) -> Option<String> {
+    match notice {
+        ReposNotice::ImportAdded { repo } => Some(repo.clone()),
+        ReposNotice::ImportRemoved { repo, .. } => repo.clone(),
+        _ => None,
+    }
+}
+
+/// The notice with no name the gate did not just confirm (ADR-016 D3,
+/// I-PUB-1). A removal still reports itself, without the name; an "Added"
+/// line about a repo the gate no longer confirms is dropped, and the
+/// nameless row under "Repos you don't own" is what remains of it.
+fn named_notice(notice: Option<ReposNotice>, answer: &PublicRepoAnswer) -> Option<ReposNotice> {
+    match notice {
+        Some(ReposNotice::ImportAdded { repo }) if !shows_path(answer, &repo) => None,
+        Some(ReposNotice::ImportRemoved {
+            repo: Some(repo),
+            deleted_pending,
+        }) if !shows_path(answer, &repo) => Some(ReposNotice::ImportRemoved {
+            repo: None,
+            deleted_pending,
+        }),
+        other => other,
+    }
+}
+
+/// Every `owner/name` one listing holds.
+fn listing_paths(listing: &AccountRepoListing) -> Vec<String> {
+    listing
+        .repos
+        .iter()
+        .map(|listed| listed.repo.full_name.clone())
+        .collect()
+}
+
+/// What GitHub says right now about every repo a page is about to name
+/// (ADR-016 D1): one question for the whole page, never one per row.
+pub(crate) async fn gate_answer_for(app: &App, paths: &[String]) -> PublicRepoAnswer {
+    gate_answer(app, paths).await
+}
+
+async fn gate_answer(app: &App, paths: &[String]) -> PublicRepoAnswer {
+    let mut names: Vec<RepoName> = paths
+        .iter()
+        .filter_map(|path| RepoName::parse_path(path))
+        .collect();
+    names.sort();
+    names.dedup();
+    app.public_repos.public(app.github.as_ref(), &names).await
+}
+
+/// The rows of `listing` the gate confirmed public.
+fn shown_repos(answer: &PublicRepoAnswer, listing: &AccountRepoListing) -> Vec<ListedRepo> {
+    listing
+        .repos
+        .iter()
+        .filter(|listed| shows_path(answer, &listed.repo.full_name))
+        .cloned()
+        .collect()
+}
+
+/// The rows of one account's listing the gate confirmed public (none when
+/// this request has no listing of it).
+fn shown_repos_of(state: &AccountState<'_>, answer: &PublicRepoAnswer) -> Vec<ListedRepo> {
+    match state.listing {
+        Some(ListingAnswer::Listed(listing)) => listing
+            .repos
+            .iter()
+            .filter(|listed| shows_path(answer, &listed.repo.full_name))
+            .cloned()
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// The choose page from the store as it is now and this request's
-/// `listings`: rendering it asks GitHub nothing more (R3).
-pub(crate) fn repos_page(
+/// `listings`: rendering it asks GitHub nothing more about the page's own
+/// repos than the ONE gate question it opens with (R3, ADR-016 D1).
+pub(crate) async fn repos_page(
     app: &App,
     session: &WebSession,
     csrf_token: &str,
@@ -352,12 +451,29 @@ pub(crate) fn repos_page(
     let imports = listed_imports(app, &session.owner_did);
     let ids: Vec<u64> = imports.iter().map(|import| import.repo_id).collect();
     let defaults = default_ticks(&scope, &ids, SCAN_REPO_CAP);
+    // ADR-016 D1/D3: one question for every repo this page could name —
+    // every listed repo, every import, and the repo its notice speaks of.
+    let mut paths: Vec<String> = states
+        .iter()
+        .flat_map(|state| match state.listing {
+            Some(ListingAnswer::Listed(listing)) => listing_paths(listing),
+            _ => Vec::new(),
+        })
+        .collect();
+    paths.extend(imports.iter().map(|import| import.full_name.clone()));
+    paths.extend(notice.as_ref().and_then(notice_repo));
+    let answer = gate_answer(app, &paths).await;
+    let notice = named_notice(notice, &answer);
+    let rows: Vec<ImportRow> = imports
+        .iter()
+        .map(|import| ImportRow::of(import, shows_path(&answer, &import.full_name)))
+        .collect();
     let sections = states
         .iter()
         .map(|state| AccountRepos {
             github_user_id: state.link.github_user_id,
             login: &state.link.github_login,
-            listing: account_listing(state, &defaults),
+            listing: account_listing(state, &defaults, &answer),
         })
         .collect();
     let status = match &notice {
@@ -370,7 +486,7 @@ pub(crate) fn repos_page(
             &ReposView {
                 csrf_token,
                 accounts: sections,
-                imports: &imports,
+                imports: &rows,
                 chosen: chosen_total(&scope, &ids, SCAN_REPO_CAP),
                 notice,
             },

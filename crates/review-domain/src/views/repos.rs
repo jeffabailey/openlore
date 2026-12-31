@@ -108,7 +108,9 @@ pub enum ReposNotice {
     /// The import `repo` and its `deleted_pending` pending suggestions were
     /// deleted (US-RRA-009).
     ImportRemoved {
-        repo: String,
+        /// `None` when the gate did not confirm the repo: what happened is
+        /// said without a name (ADR-016 D3).
+        repo: Option<String>,
         deleted_pending: usize,
     },
     /// GitHub could not be asked now (R3); nothing changed.
@@ -127,13 +129,40 @@ impl ReposNotice {
     }
 }
 
+/// One import as the page shows it (ADR-016 D3, I-PUB-1): its name only
+/// when the gate just confirmed the repo is public. The row keeps its id
+/// and its Remove button either way, so she can still remove what she may
+/// not be shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportRow {
+    pub repo_id: u64,
+    /// `owner/name`, or `None` when the gate did not confirm it.
+    pub full_name: Option<String>,
+}
+
+impl ImportRow {
+    /// The import as the page shows it: named when `shown`, nameless when
+    /// the gate did not confirm it.
+    pub fn of(import: &ImportedRepo, shown: bool) -> Self {
+        Self {
+            repo_id: import.repo_id,
+            full_name: shown.then(|| import.full_name.clone()),
+        }
+    }
+
+    /// What the page calls it: its name, or that it is not public.
+    pub fn shown_name(&self) -> &str {
+        self.full_name.as_deref().unwrap_or(UNNAMED_REPO_CLAIM)
+    }
+}
+
 /// The choose page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReposView<'a> {
     pub csrf_token: &'a str,
     pub accounts: Vec<AccountRepos<'a>>,
     /// The public repos she named, in the order she added them.
-    pub imports: &'a [ImportedRepo],
+    pub imports: &'a [ImportRow],
     /// The repos her next scan reads: saved and default ticks and imports.
     pub chosen: usize,
     pub notice: Option<ReposNotice>,
@@ -169,10 +198,13 @@ fn over_limit_lead(refusal: LimitRefusal) -> String {
     )
 }
 
-/// AC-009.1: "rust-lang/cargo removed. Its 3 pending suggestions were deleted."
-pub fn import_removed_message(repo: &str, deleted_pending: usize) -> String {
+/// AC-009.1: "rust-lang/cargo removed. Its 3 pending suggestions were
+/// deleted." A repo the gate did not confirm is "The repo", with no name
+/// (ADR-016 D3): she still learns that the removal happened.
+pub fn import_removed_message(repo: Option<&str>, deleted_pending: usize) -> String {
     format!(
-        "{repo} removed. Its {} {} deleted.",
+        "{} removed. Its {} {} deleted.",
+        repo.unwrap_or("The repo"),
         counted(deleted_pending, "pending suggestion", "pending suggestions"),
         if deleted_pending == 1 { "was" } else { "were" }
     )
@@ -180,15 +212,11 @@ pub fn import_removed_message(repo: &str, deleted_pending: usize) -> String {
 
 /// The import removal confirm (AC-009.1): what removing `repo` deletes and
 /// what it keeps. Nothing is deleted here; Cancel goes back unchanged.
-pub fn remove_import_confirm_page(
-    import: &ImportedRepo,
-    pending: usize,
-    csrf_token: &str,
-) -> String {
+pub fn remove_import_confirm_page(import: &ImportRow, pending: usize, csrf_token: &str) -> String {
     page(
         "Remove this repo?",
         html! {
-            h1 { "Remove " (import.full_name) "?" }
+            h1 { "Remove " (import.shown_name()) "?" }
             p {
                 strong {
                     "This deletes its "
@@ -342,7 +370,7 @@ pub fn repos_page_with_nav(view: &ReposView<'_>, nav: NavChrome<'_>) -> String {
                     p role="alert" { strong { (import_refusal_message(*refusal, repo)) } }
                 }
                 Some(ReposNotice::ImportRemoved { repo, deleted_pending }) => {
-                    p role="status" { strong { (import_removed_message(repo, *deleted_pending)) } }
+                    p role="status" { strong { (import_removed_message(repo.as_deref(), *deleted_pending)) } }
                 }
                 Some(ReposNotice::GithubBusy) => {
                     p role="alert" { strong { (GITHUB_BUSY_MESSAGE) } }
@@ -467,7 +495,7 @@ pub(super) fn add_repo_form(csrf_token: &str) -> Markup {
 
 /// The repos she named that none of her accounts owns: their suggestions
 /// stay private. Each can be removed; any public repo can be added.
-fn imports_section(imports: &[ImportedRepo], csrf_token: &str) -> Markup {
+fn imports_section(imports: &[ImportRow], csrf_token: &str) -> Markup {
     html! {
         section {
             h2 { (REPOS_YOU_DONT_OWN_HEADING) }
@@ -481,7 +509,7 @@ fn imports_section(imports: &[ImportedRepo], csrf_token: &str) -> Markup {
                         form method="post" action=(REMOVE_IMPORT_PATH) {
                             (csrf_field(csrf_token))
                             input type="hidden" name=(IMPORT_REPO_FIELD) value=(import.repo_id);
-                            (import.full_name) " "
+                            (import.shown_name()) " "
                             button type="submit" { (REMOVE_IMPORT_LABEL) }
                         }
                     }
@@ -514,7 +542,7 @@ mod tests {
             ),
             (
                 ReposNotice::ImportRemoved {
-                    repo: "rust-lang/cargo".into(),
+                    repo: Some("rust-lang/cargo".into()),
                     deleted_pending: 0,
                 },
                 false,

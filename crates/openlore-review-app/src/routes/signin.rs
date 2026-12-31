@@ -288,7 +288,7 @@ pub(crate) async fn handle(app: &Arc<App>, route: PageRoute, request: &PageReque
         PageRoute::ConfirmManualClaim => manual_claim::confirm_manual_claim(app, request).await,
         PageRoute::SaveRepoChoice => repos::save_choice(app, request).await,
         PageRoute::AddImport => imports::add_import(app, request).await,
-        PageRoute::RemoveImportConfirm => imports::remove_import_confirm(app, request),
+        PageRoute::RemoveImportConfirm => imports::remove_import_confirm(app, request).await,
         PageRoute::RemoveImport => imports::remove_import(app, request).await,
         PageRoute::ConfirmForgetMe => settings::confirm_forget_me(app, request).await,
         PageRoute::ChooseRepos => repos::choose_repos(app, request).await,

@@ -255,6 +255,15 @@ impl ClaimRepos {
     }
 }
 
+/// Whether a page may name the repo at this `owner/name` path
+/// (ADR-016 D2): what a row that carries a path and no claim names — a
+/// choose-list row, an import, a saved choice, a scan summary line. One
+/// owner for the rule, so such a row cannot read one text fewer than a
+/// claim does; a path nobody can read never shows (fail closed).
+pub fn shows_path(answer: &PublicRepoAnswer, path: &str) -> bool {
+    ClaimRepos::of("", &[]).and_path(path).shows(answer)
+}
+
 /// Every repo a page's rendering of one published record names
 /// (ADR-016 D2).
 ///
