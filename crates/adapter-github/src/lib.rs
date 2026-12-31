@@ -41,8 +41,6 @@
 #![allow(dead_code)] // probe arms + client helpers used via probe()/harvest; live paths land Phase 03/04
 #![forbid(unsafe_code)]
 
-use std::collections::BTreeMap;
-
 use async_trait::async_trait;
 use ports::{
     AccountRepoListing, AuthorityFile, GithubAccountProfile, GithubError, GithubPort, Harvest,
@@ -567,12 +565,14 @@ impl GithubPort for GithubAdapter {
     async fn public_repos(
         &self,
         names: &[ports::RepoName],
-    ) -> Result<BTreeMap<ports::RepoName, ports::PublicRepo>, GithubError> {
-        let mut public = BTreeMap::new();
+    ) -> Result<ports::PublicRepos, GithubError> {
+        let mut joined = ports::PublicRepos::default();
         for batch in names.chunks(ports::PUBLIC_REPOS_PER_REQUEST) {
-            public.extend(self.public_repos_answer(batch).await?);
+            let answer = self.public_repos_answer(batch).await?;
+            joined.answered.extend(answer.answered);
+            joined.public.extend(answer.public);
         }
-        Ok(public)
+        Ok(joined)
     }
 
     fn last_rate_budget(&self) -> Option<RateBudget> {
@@ -879,7 +879,7 @@ impl GithubAdapter {
     async fn public_repos_answer(
         &self,
         names: &[ports::RepoName],
-    ) -> Result<BTreeMap<ports::RepoName, ports::PublicRepo>, GithubError> {
+    ) -> Result<ports::PublicRepos, GithubError> {
         let Some(authorization) = self.auth.authorization_header() else {
             return Err(GithubError::TokenRejected);
         };

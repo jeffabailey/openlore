@@ -25,6 +25,8 @@ unicode-segmentation = "1"
 
 [dev-dependencies]
 proptest = { workspace = true }
+# The browser's URL rules, as the judge of the repo gate's address reader.
+url = { workspace = true }
 
 [lints]
 workspace = true

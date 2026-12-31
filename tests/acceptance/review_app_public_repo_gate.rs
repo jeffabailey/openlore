@@ -301,6 +301,30 @@ fn a_github_subject_that_names_nothing_never_shows() {
     }
 }
 
+/// ```gherkin
+/// Scenario: The search box does not repeat a hidden name when search is down
+///   Given the claim index does not answer, or none is configured
+///   When someone searches a repo GitHub calls private
+///   Then the page says search is unavailable and names the repo nowhere
+///   But a public repo stays in the box, so the search can be tried again
+/// ```
+#[test]
+fn a_search_that_cannot_run_names_no_hidden_repo() {
+    let (index_down, index) = given_the_index_holds(Vec::new());
+    index.go_down();
+    for world in [index_down, ReviewWorld::new()] {
+        given_github_serves_the_secret(&world, privately());
+
+        let page = when_searches(&world, SECRET_SUBJECT);
+        assert_eq!(page.status, 503, "{}", page.text());
+        then_the_name_is_nowhere(&page);
+
+        let page = when_searches(&world, PUBLIC_SUBJECT);
+        assert_eq!(page.status, 503, "{}", page.text());
+        assert!(page.html.contains(PUBLIC_SUBJECT), "{}", page.html);
+    }
+}
+
 /// ADR-016 D3: what `/@{handle}` says instead of the claims it left out.
 const PROFILE_HIDDEN_NOTICE: &str =
     "Some claims are hidden because their repos are not public or could not be checked";

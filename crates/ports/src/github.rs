@@ -503,6 +503,19 @@ pub struct PublicRepo {
     pub full_name: String,
 }
 
+/// What GitHub said about the names the gate asked about (ADR-016 D1).
+///
+/// `answered` holds each name GitHub gave a DEFINITE answer for: public,
+/// or outright not (private, not found, renamed). A name in neither set got
+/// no answer (an error for that name alone, a field left out), and nothing
+/// may be dropped or deleted because of it (ADR-016 D8).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PublicRepos {
+    pub answered: std::collections::BTreeSet<RepoName>,
+    /// The names that are public; each is in `answered` too.
+    pub public: std::collections::BTreeMap<RepoName, PublicRepo>,
+}
+
 /// Repos one gate request asks GitHub about (ADR-016 D1).
 pub const PUBLIC_REPOS_PER_REQUEST: usize = 100;
 

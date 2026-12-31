@@ -110,7 +110,7 @@ pub use peer_storage::{
 pub use github::{
     AccountRepoListing, CandidateClaim, CandidateClaimError, GithubAccountProfile, GithubError,
     Harvest, HarvestCoverage, ListedRepo, ListingExtent, OwnedRepo, PersonProfile,
-    PublicActivitySummary, PublicOrg, PublicRepo, RawContributor, RepoFacts, RepoName,
+    PublicActivitySummary, PublicOrg, PublicRepo, PublicRepos, RawContributor, RepoFacts, RepoName,
     RepoOwnerKind, Signal, SignalKind, SocialAccount, TargetKind, LISTING_PAGE_LIMIT,
     LISTING_PAGE_SIZE, PUBLIC_REPOS_PER_REQUEST,
 };
@@ -699,16 +699,12 @@ pub trait GithubPort: Send + Sync {
     /// serves `visibility: PUBLIC`, `isPrivate: false`, a positive
     /// `databaseId` and a `nameWithOwner` that is the name asked for: a
     /// null, an absent field, any other value, an error for that alias or a
-    /// repo answering under another name is simply MISSING from the map.
+    /// repo answering under another name is MISSING from `public`; only a
+    /// definite "not public" is in `answered` ([`PublicRepos`]).
     ///
-    /// The map is therefore never a promise about the names it omits, and
-    /// an error is never a partial answer: a failed request is
-    /// [`GithubError`], never an empty map, so a caller cannot read "GitHub
-    /// did not answer" as "no repo is public" without saying so.
-    async fn public_repos(
-        &self,
-        names: &[RepoName],
-    ) -> Result<std::collections::BTreeMap<RepoName, PublicRepo>, GithubError>;
+    /// A failed request is [`GithubError`], never an empty answer, so a
+    /// caller cannot read "GitHub did not answer" as "no repo is public".
+    async fn public_repos(&self, names: &[RepoName]) -> Result<PublicRepos, GithubError>;
 
     /// The rate budget GitHub reported on the most recent response, if any
     /// (ADR-076 §2: a scan reads it before each repo).

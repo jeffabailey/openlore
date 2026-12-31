@@ -64,7 +64,7 @@ impl PublicRepoGate {
         {
             let mut memory = self.memory();
             let held_now = std::mem::take(&mut *memory);
-            *memory = held_now.stored(&ask, &answer, now);
+            *memory = held_now.stored(&answer, now);
         }
         let (fresh, _) = self.memory().fresh(names, now);
         if self.holds_nothing {
@@ -111,10 +111,13 @@ impl PublicRepoGate {
         let Some(name) = RepoName::parse_path(&repo.full_name) else {
             return;
         };
-        let answer = std::collections::BTreeMap::from([(name.clone(), repo)]);
+        let answer = ports::PublicRepos {
+            answered: [name.clone()].into(),
+            public: [(name, repo)].into(),
+        };
         let mut memory = self.memory();
         let held = std::mem::take(&mut *memory);
-        *memory = held.stored(&[name], &answer, asked_at);
+        *memory = held.stored(&answer, asked_at);
     }
 
     fn memory(&self) -> std::sync::MutexGuard<'_, GateMemory> {

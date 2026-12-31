@@ -3895,6 +3895,7 @@ dependencies = [
  "scraper-domain",
  "serde_json",
  "unicode-segmentation",
+ "url",
 ]
 
 [[package]]

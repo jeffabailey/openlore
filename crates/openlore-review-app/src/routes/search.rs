@@ -48,13 +48,14 @@ pub(crate) async fn search(app: &App, request: &PageRequest) -> Reply {
             ),
         );
     }
+    let typed = ClaimRepos::of(trimmed, &[]);
     let Some(client) = &app.index_query else {
         return Reply::page(
             StatusCode::SERVICE_UNAVAILABLE,
             views::search_page_with_nav(
                 &SearchPageView {
                     dimension: dim_name,
-                    query_value: trimmed,
+                    query_value: shown_query(app, &typed, trimmed).await,
                     viewer_did,
                     status: SearchStatus::Unavailable(views::SEARCH_UNAVAILABLE_NOTICE),
                     hidden: false,
@@ -79,7 +80,6 @@ pub(crate) async fn search(app: &App, request: &PageRequest) -> Reply {
             // public is left out, and so is the repo name in the box. The
             // page says that something is hidden, and never which repo or
             // how many.
-            let typed = ClaimRepos::of(trimmed, &[]);
             let mut names: Vec<RepoName> = typed.names().cloned().collect();
             names.extend(repos_named_by(&found));
             names.sort();
@@ -105,7 +105,7 @@ pub(crate) async fn search(app: &App, request: &PageRequest) -> Reply {
             views::search_page_with_nav(
                 &SearchPageView {
                     dimension: dim_name,
-                    query_value: trimmed,
+                    query_value: shown_query(app, &typed, trimmed).await,
                     viewer_did,
                     status: SearchStatus::Unavailable(views::SEARCH_UNAVAILABLE_NOTICE),
                     hidden: false,
@@ -113,6 +113,20 @@ pub(crate) async fn search(app: &App, request: &PageRequest) -> Reply {
                 nav,
             ),
         ),
+    }
+}
+
+/// The typed text for the box of a page with no results: only while GitHub
+/// calls every repo it names public (ADR-016 D3).
+async fn shown_query<'q>(app: &App, typed: &ClaimRepos, trimmed: &'q str) -> &'q str {
+    let answer = app
+        .public_repos
+        .for_claims(app.github.as_ref(), std::slice::from_ref(typed))
+        .await;
+    if typed.shows(&answer) {
+        trimmed
+    } else {
+        ""
     }
 }
 

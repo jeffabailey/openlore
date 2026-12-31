@@ -1706,8 +1706,9 @@ pub const GRAPHQL_PATH: &str = "/graphql";
 /// token (ADR-015 D3).
 /// Answer one public-repo gate query (ADR-016 D1): for every `o{i}`/`n{i}`
 /// pair in the variables, the repo GitHub serves under exactly that name, or
-/// `null`. Faithful to GitHub: a repo nobody registered, like a private repo
-/// seen by a token that cannot read it, is `null` — the gate is never told
+/// `null` with a `NOT_FOUND` error for it. Faithful to GitHub: a repo nobody
+/// registered, like a private repo seen by a token that cannot read it, is
+/// answered so — the gate is never told
 /// which of the two it is.
 fn public_repos_answer(state: &GhState, variables: &serde_json::Value) -> serde_json::Value {
     let accounts = state.accounts.lock().unwrap();
@@ -1715,6 +1716,7 @@ fn public_repos_answer(state: &GhState, variables: &serde_json::Value) -> serde_
     let without_fields = state.graphql_without_fields.lock().unwrap();
     let private_now = state.graphql_private.lock().unwrap();
     let mut data = serde_json::Map::new();
+    let mut errors = Vec::new();
     let mut index = 0usize;
     while let (Some(owner), Some(name)) = (
         variables.get(format!("o{index}")).and_then(|v| v.as_str()),
@@ -1732,6 +1734,11 @@ fn public_repos_answer(state: &GhState, variables: &serde_json::Value) -> serde_
                     .map(|repo| (account, repo))
             });
         let Some((account, repo)) = found else {
+            errors.push(serde_json::json!({
+                "type": "NOT_FOUND",
+                "path": [alias],
+                "message": "Could not resolve to a Repository with that name.",
+            }));
             data.insert(alias, serde_json::Value::Null);
             continue;
         };
@@ -1751,7 +1758,11 @@ fn public_repos_answer(state: &GhState, variables: &serde_json::Value) -> serde_
         }
         data.insert(alias, serde_json::Value::Object(answer));
     }
-    serde_json::json!({ "data": data })
+    if errors.is_empty() {
+        serde_json::json!({ "data": data })
+    } else {
+        serde_json::json!({ "data": data, "errors": errors })
+    }
 }
 
 async fn graphql(state: &GhState, req: HttpRequest) -> HttpResponse {

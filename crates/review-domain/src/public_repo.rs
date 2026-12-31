@@ -26,7 +26,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ports::claim_domain::UnsignedClaim;
-use ports::{PublicRepo, RepoName};
+use ports::{PublicRepo, PublicRepos, RepoName};
 
 /// What GitHub said about ONE name (ADR-016 D1, D8).
 ///
@@ -153,14 +153,25 @@ impl ShownRepo {
 /// Every host whose addresses name a GitHub repo (ADR-016 D2, §3). One
 /// repo is reachable under more than one of them — a web page, a raw file,
 /// a tarball, the REST API — and a claim that carries any of them carries
-/// the repo's name.
-const GITHUB_HOSTS: [&str; 5] = [
+/// the repo's name. Any other host is not one: `gist.github.com/{login}/{id}`
+/// and `docs.github.com/en/rest` name no repo, and neither does
+/// `mygithub.com`.
+const GITHUB_HOSTS: [&str; 11] = [
     "github.com",
     "www.github.com",
+    "m.github.com",
+    "ssh.github.com",
     "api.github.com",
-    "raw.githubusercontent.com",
+    "uploads.github.com",
     "codeload.github.com",
+    "raw.github.com",
+    "raw.githubusercontent.com",
+    "media.githubusercontent.com",
+    "github.dev",
 ];
+
+/// What every host above ends in: where an address is looked for.
+const GITHUB_DOMAINS: [&str; 3] = ["github.com", "githubusercontent.com", "github.dev"];
 
 /// How many times percent-encoding is undone before a text is read. Encoded
 /// encoding (`%252F`) is a name in disguise, so decoding repeats until it
@@ -283,6 +294,7 @@ pub fn claim_record_repos(claim: &UnsignedClaim) -> ClaimRepos {
 /// applied) and a trailing `.git` are undone first, so
 /// ` GitHub:Owner%252FRepo.git ` and `github:owner/repo` name one repo.
 pub fn subject_names(subject: &str) -> SubjectNames {
+    let subject = as_a_browser_reads(subject.trim());
     let subject = subject.trim();
     if let Some(path) = github_scheme_path(subject) {
         return scheme_path_names(path);
@@ -322,36 +334,109 @@ fn github_scheme_path(subject: &str) -> Option<&str> {
 /// PURE and total. The text is decoded until it stops changing before
 /// anything is looked for, so an encoded name is read as the name it is.
 pub fn repos_in_text(text: &str) -> TextRepos {
-    let decoded = decoded_until_stable(text);
-    let lowered = decoded.to_ascii_lowercase();
     let mut found = TextRepos::default();
-    for host in GITHUB_HOSTS {
-        for start in occurrences(&lowered, host) {
-            let rest = &decoded[start + host.len()..];
-            // `git@github.com:owner/repo.git` separates host from path with
-            // a colon; every other form uses a slash.
-            let Some(path) = rest.strip_prefix('/').or_else(|| rest.strip_prefix(':')) else {
-                continue;
-            };
-            read_address(path, &mut found);
-        }
-    }
-    for start in occurrences(&lowered, "github:") {
-        let rest = &decoded[start + "github:".len()..];
-        match scheme_path_names(&first_word(rest)) {
-            SubjectNames::Repos(names) => found.repos.extend(names),
-            SubjectNames::Never => found.unreadable = true,
-            SubjectNames::NoRepo => {}
-        }
+    let read = as_a_browser_reads(text);
+    addresses_in(&read, &mut found);
+    // A browser drops a tab or a line break inside an address, so a link
+    // that carries one still leads to the repo. Prose has spaces, and there
+    // a line break ends the address instead.
+    if !read.contains(' ') && read.contains(['\t', '\n', '\r']) {
+        addresses_in(&read.replace(['\t', '\n', '\r'], ""), &mut found);
     }
     found.repos.sort();
     found.repos.dedup();
     found
 }
 
+/// The text as a browser resolves the address in it: percent-encoding
+/// undone, `\` read as `/`, full-width characters and full stops read as
+/// plain ones, and characters that show as nothing left out.
+fn as_a_browser_reads(text: &str) -> String {
+    decoded_until_stable(text)
+        .chars()
+        .filter(|c| {
+            !matches!(
+                c,
+                '\u{ad}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
+                    | '\u{2060}'..='\u{2064}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}'
+            )
+        })
+        .map(|c| match c {
+            '\\' => '/',
+            '\u{3002}' | '\u{ff61}' => '.',
+            // The full-width forms stand in the same order as ASCII.
+            '\u{ff01}'..='\u{ff5e}' => char::from_u32(u32::from(c) - 0xfee0).unwrap_or(c),
+            other => other,
+        })
+        .collect()
+}
+
+/// Read every GitHub address and `github:` reference of `text`, already as
+/// a browser reads it, into `found`.
+fn addresses_in(text: &str, found: &mut TextRepos) {
+    let lowered = text.to_ascii_lowercase();
+    for domain in GITHUB_DOMAINS {
+        for start in occurrences(&lowered, domain) {
+            let end = start + domain.len();
+            if !GITHUB_HOSTS.contains(&host_ending_at(&lowered, end)) {
+                continue;
+            }
+            if let Some(path) = path_after_host(&text[end..]) {
+                read_address(path, found);
+            }
+        }
+    }
+    for start in occurrences(&lowered, "github:") {
+        let rest = &text[start + "github:".len()..];
+        match scheme_path_names(&first_word(rest)) {
+            SubjectNames::Repos(names) => found.repos.extend(names),
+            SubjectNames::Never => found.unreadable = true,
+            SubjectNames::NoRepo => {}
+        }
+    }
+}
+
+/// The whole host name that ends at `end`: `gist.github.com`, not only the
+/// `github.com` it ends in.
+fn host_ending_at(lowered: &str, end: usize) -> &str {
+    let start = lowered[..end]
+        .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '.'))
+        .map_or(0, |at| {
+            at + lowered[at..].chars().next().map_or(1, char::len_utf8)
+        });
+    lowered[start..end].trim_start_matches('.')
+}
+
+/// What follows a host, up to its path: a full stop that ends the host name
+/// (`github.com./owner/name`) and a port are skipped, and a colon stands
+/// for the slash in `git@github.com:owner/name`. `None` when the host is
+/// not followed by a path.
+fn path_after_host(rest: &str) -> Option<&str> {
+    let rest = rest.trim_start_matches('.');
+    let Some(after_colon) = rest.strip_prefix(':') else {
+        return rest.strip_prefix('/');
+    };
+    let after_port = after_colon.trim_start_matches(|c: char| c.is_ascii_digit());
+    match after_port.strip_prefix('/') {
+        // `:443/owner/name` is a port; `:443/name` is the account `443`.
+        Some(path) if path.trim_start_matches('/').contains('/') => Some(path),
+        _ => Some(after_colon),
+    }
+}
+
 /// Read one GitHub address's path into `found`: the repo it names, or that
 /// it names something unreadable.
 fn read_address(path: &str, found: &mut TextRepos) {
+    let whole = address_end(path);
+    // `/public/repo/../../owner/name` leads to `owner/name`. Nothing honest
+    // is written that way, so it is not resolved: it never shows.
+    if whole
+        .split(['/', '?', '#'])
+        .any(|part| matches!(part, "." | ".."))
+    {
+        found.unreadable = true;
+        return;
+    }
     let path = first_word(path);
     let path = collapsed_slashes(path.trim_start_matches('/'));
     // `api.github.com/repos/{owner}/{name}` carries one more segment.
@@ -359,13 +444,25 @@ fn read_address(path: &str, found: &mut TextRepos) {
     let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
     let [owner, name, ..] = parts.as_slice() else {
         // A bare host or one segment addresses no repo: a person's page is
-        // public, and nothing is hidden by it.
+        // public, and nothing is hidden by it. But a query can carry the
+        // name (`/login?return_to=/owner/name`), and nobody reads those.
+        found.unreadable |= whole
+            .split_once(['?', '#'])
+            .is_some_and(|(_, query)| query.contains('/'));
         return;
     };
     match readable_repo(owner, name) {
         Some(repo) => found.repos.push(repo),
         None => found.unreadable = true,
     }
+}
+
+/// The whole address, its query and fragment included.
+fn address_end(text: &str) -> &str {
+    let end = text
+        .find(|c: char| c.is_whitespace() || matches!(c, '"' | '<' | '>'))
+        .unwrap_or(text.len());
+    &text[..end]
 }
 
 /// The repo `owner/name` names, with ordinary trailing punctuation dropped
@@ -450,25 +547,27 @@ fn decoded_until_stable(text: &str) -> String {
 
 /// `%XX` decoded ONCE. A sequence that is not two hex digits is left as it
 /// stands: a name nobody can read is refused later, never guessed at.
+///
+/// Bytes are decoded before they are read as text, so an encoded character
+/// outside ASCII (`%E3%80%82`, a full stop to a browser) is read whole.
 fn percent_decoded(text: &str) -> String {
     let bytes = text.as_bytes();
-    let mut out = String::with_capacity(text.len());
+    let hex = |at: usize| bytes.get(at).and_then(|b| char::from(*b).to_digit(16));
+    let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok();
-            if let Some(byte) = hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
-                if byte.is_ascii() {
-                    out.push(byte as char);
-                    i += 3;
-                    continue;
-                }
+    while let Some(byte) = bytes.get(i) {
+        match (byte, hex(i + 1), hex(i + 2)) {
+            (b'%', Some(high), Some(low)) => {
+                out.push(u8::try_from(high * 16 + low).unwrap_or(*byte));
+                i += 3;
+            }
+            _ => {
+                out.push(*byte);
+                i += 1;
             }
         }
-        out.push(bytes[i] as char);
-        i += 1;
     }
-    out
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Whether a one-segment `github:` path names an account; any other path is
@@ -533,18 +632,13 @@ impl GateMemory {
     /// Hold what GitHub answered at `now` for every name it was asked about:
     /// the repos it named public, and a negative for each other name.
     #[must_use]
-    pub fn stored(
-        mut self,
-        asked: &[RepoName],
-        answer: &BTreeMap<RepoName, PublicRepo>,
-        now: u64,
-    ) -> Self {
-        for name in asked {
+    pub fn stored(mut self, answer: &PublicRepos, now: u64) -> Self {
+        for name in &answer.answered {
             self.held.insert(
                 name.clone(),
                 HeldAnswer {
                     at: now,
-                    public: answer.get(name).cloned(),
+                    public: answer.public.get(name).cloned(),
                 },
             );
         }
@@ -597,6 +691,14 @@ mod tests {
 
     fn repo(full: &str) -> RepoName {
         RepoName::parse_path(full).expect("a repo name")
+    }
+
+    /// GitHub answered about `names` and called none of them public.
+    fn not_public(names: &[RepoName]) -> PublicRepos {
+        PublicRepos {
+            answered: names.iter().cloned().collect(),
+            public: BTreeMap::new(),
+        }
     }
 
     /// ADR-016 D1: a name the answer does not carry is not public, and an
@@ -752,17 +854,18 @@ mod tests {
     fn an_answer_is_reused_for_five_minutes_and_no_longer() {
         let names = vec![repo("priyaraman/tidepool"), repo("acme/secret")];
         let said = answer(&[("priyaraman/tidepool", 7)]);
-        let memory = GateMemory::default().stored(
-            &names,
-            &BTreeMap::from([(
+        let said_both = PublicRepos {
+            public: [(
                 repo("priyaraman/tidepool"),
                 PublicRepo {
                     repo_id: 7,
                     full_name: "priyaraman/tidepool".to_string(),
                 },
-            )]),
-            1_000,
-        );
+            )]
+            .into(),
+            ..not_public(&names)
+        };
+        let memory = GateMemory::default().stored(&said_both, 1_000);
         let (held, ask) = memory.fresh(&names, 1_000 + GATE_LIFETIME_SECS - 1);
         // ADR-016 D8: the held NEGATIVE is an answer as well, so the whole
         // answer is no longer only the public half (`said`).
@@ -791,7 +894,7 @@ mod tests {
         let first = repo("owner0/repo0");
         for n in 0..=GATE_MAX_NAMES {
             let name = RepoName::parse(&format!("owner{n}"), &format!("repo{n}")).expect("a name");
-            memory = memory.stored(&[name], &BTreeMap::new(), 1_000 + n as u64);
+            memory = memory.stored(&not_public(&[name]), 1_000 + n as u64);
         }
         assert_eq!(memory.len(), GATE_MAX_NAMES);
         let (_, ask) = memory.fresh(std::slice::from_ref(&first), 1_000);
@@ -815,6 +918,23 @@ mod tests {
             "https://github%2Ecom/priyaraman/tidepool",
             "https://github.com/priyaraman%252Ftidepool",
             "it lives at github.com/priyaraman/tidepool), really",
+            // The independent review of 2026-12-30, and what it led to.
+            "https://github.com./priyaraman/tidepool",
+            "https://github.com.:443/priyaraman/tidepool",
+            "https://github.com:443/priyaraman/tidepool",
+            "ssh://git@ssh.github.com:443/priyaraman/tidepool.git",
+            r"https://github.com\priyaraman\tidepool",
+            r"https:\\github.com/priyaraman\tidepool",
+            "https://\u{ff47}ithub\u{3002}com/priyaraman/tidepool",
+            "https://github.com/priyaraman/tide\u{200b}pool",
+            "https://github%E3%80%82com/priyaraman/tidepool",
+            "GitHub\u{ff1a}priyaraman/tidepool",
+            "https://user:pw@github.com/priyaraman/tidepool",
+            "https://raw.github.com/priyaraman/tidepool/main/x",
+            "https://media.githubusercontent.com/priyaraman/tidepool/main/x",
+            "https://uploads.github.com/repos/priyaraman/tidepool/releases",
+            "https://github.dev/priyaraman/tidepool",
+            "https://pkg.go.dev/github.com/priyaraman/tidepool",
         ] {
             let claim = ClaimRepos::of(text, &[]);
             assert_eq!(
@@ -858,12 +978,92 @@ mod tests {
             "https://api.github.com/repos/priyaraman/a/b/c"
                 .replace("/a/b/c", "/-a/b")
                 .as_str(),
+            // These lead to acme/secret, past a repo that IS public.
+            "https://github.com/priyaraman/tidepool/../../acme/secret",
+            "https://github.com/priyaraman/tidepool%23/%2e%2e/../acme/secret",
+            r"https://github.com/priyaraman/tidepool\..\..\acme\secret",
+            "https://github.com/login?return_to=/acme/secret",
+            "https://github.com/login?return_to=%2Facme%2Fsecret",
         ] {
             let claim = ClaimRepos::of(text, &[]);
             assert!(
                 !claim.shows(&answer(&[("priyaraman/tidepool", 1)])),
                 "{text:?} must never show"
             );
+        }
+    }
+
+    /// The review of 2026-12-30: a host that only looks like GitHub's, or a
+    /// GitHub host that serves no repo, names none. A claim whose evidence
+    /// is a gist or a docs page must not be hidden.
+    #[test]
+    fn an_address_outside_the_repo_hosts_names_no_repo() {
+        for text in [
+            "https://gist.github.com/priyaraman/ab12cd",
+            "https://docs.github.com/en/rest",
+            "https://avatars.githubusercontent.com/u/42",
+            "https://mygithub.com/a/b",
+            "https://github.com.example.org/a/b",
+            "https://github.com@example.org/a/b",
+            "I like github.com. And/or gitlab.com",
+            "https://github.com/priyaraman",
+            "https://github.com/priyaraman?tab=repositories",
+        ] {
+            assert_eq!(repos_in_text(text), TextRepos::default(), "{text:?}");
+            assert!(ClaimRepos::of(text, &[text]).shows(&PublicRepoAnswer::nothing()));
+        }
+    }
+
+    /// A browser drops a tab or line break inside an address; between lines
+    /// of prose it ends one.
+    #[test]
+    fn a_line_break_inside_an_address_hides_no_name() {
+        for text in [
+            "https://github.com/acme/sec\tret",
+            "https://github.com/acme/sec\r\nret",
+            "https://git\nhub.com/acme/secret",
+        ] {
+            let names = ClaimRepos::of("", &[text]).repos;
+            assert!(names.contains(&repo("acme/secret")), "{text:?}: {names:?}");
+        }
+        assert_eq!(
+            repos_in_text("the code: github.com/priyaraman/tidepool\nand more").repos,
+            vec![repo("priyaraman/tidepool")]
+        );
+    }
+
+    /// `:443/name` with no second part is the scp form of account `443`.
+    #[test]
+    fn a_number_after_the_colon_is_an_account_when_only_a_name_follows() {
+        assert_eq!(
+            repos_in_text("git@github.com:443/tidepool.git").repos,
+            vec![repo("443/tidepool")]
+        );
+    }
+
+    proptest! {
+        /// The browser's own URL rules are the judge: whatever way an
+        /// address to a secret repo is written, if a browser would open that
+        /// repo, the text does not show while GitHub confirms only a decoy.
+        #[test]
+        fn no_spelling_a_browser_follows_to_a_repo_gets_past(
+            scheme in "(https:|HTTP:|ssh:)",
+            slashes in r"[/\\]{2,3}",
+            user in "(git@|u:p@)?",
+            host in "(github|GitHub|\u{ff47}ithub|git\thub|git%68ub)(\\.|%2e|\u{3002}|\u{ff0e})com",
+            after in r"(\.)?(:443|:22|:)?",
+            path in r"[/\\]{1,2}(\./|decoy/repo/\.\./\.\./|decoy/repo\\\.\.\\%2e%2e/|decoy/\.\./)?acme[/\\](sec\nret|secret)(\.git|/tree/main|\?tab=x|#top)?",
+        ) {
+            let text = format!("{scheme}{slashes}{user}{host}{after}{path}");
+            let leads_there = url::Url::parse(&text).is_ok_and(|url| {
+                let host = url.host_str().unwrap_or_default().trim_end_matches('.').to_ascii_lowercase();
+                host == "github.com" && url.path().trim_start_matches('/').starts_with("acme/secret")
+            });
+            let only_decoy = answer(&[("decoy/repo", 1)]);
+            if leads_there {
+                prop_assert!(!ClaimRepos::of(&text, &[]).shows(&only_decoy), "subject {text:?}");
+                prop_assert!(!ClaimRepos::of("github:decoy/repo", &[&text]).shows(&only_decoy), "evidence {text:?}");
+            }
         }
     }
 
