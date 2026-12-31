@@ -1014,3 +1014,32 @@ fn a_private_repo_and_an_unanswering_github_are_not_told_apart() {
          (ADR-016 D3, I-PUB-1)."
     );
 }
+
+/// ```gherkin
+/// Scenario Outline: A disguised private name is not read back either
+///   Given GitHub says Lumenforge/HarborLight is private
+///   When a visitor types it as <form>, in any dimension
+///   Then the name is nowhere in the page
+/// ```
+#[test]
+fn a_private_name_in_an_unexpected_form_is_not_read_back() {
+    let (world, _index) = given_the_index_holds(Vec::new());
+    world.github.register(
+        GithubAccount::new(HARBOUR_OWNER, 9_910_085).repo(GithubRepo::owned(HARBOUR_NAME)),
+    );
+    world
+        .github
+        .make_private_in_graphql(HARBOUR_OWNER, HARBOUR_NAME);
+    for form in [
+        "Lumenforge%2FHarborLight",
+        "Lumenforge%252FHarborLight",
+        "Lumenforge\\HarborLight",
+        "Lumenforge/HarborLight/",
+        "Lumenforge/HarborLight/issues",
+        "Lumenforge / HarborLight",
+    ] {
+        for dimension in ["object", "subject", "contributor"] {
+            then_no_name_of(&when_searches(&world, dimension, form), HARBOUR_NAME);
+        }
+    }
+}

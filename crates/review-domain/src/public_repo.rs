@@ -361,6 +361,25 @@ pub fn github_account_named(text: &str) -> Option<String> {
         .flatten()
 }
 
+/// The repo a text names that carries no address at all: the `owner/repo` a
+/// person types (ADR-009 S2). PURE and total.
+///
+/// The text is read as a browser reads it and stray slashes and spaces do
+/// not count, so an encoded or disguised name is read as the name it is
+/// (ADR-016 §3). What follows the name (`/tree/main`, a query, a fragment)
+/// does not change which repo it is. An owner has no dot, so another host
+/// (`gitlab.com/acme`) names no repo here.
+pub fn bare_repo_named(text: &str) -> Option<RepoName> {
+    let read = as_a_browser_reads(text).replace(is_address_break, "");
+    let mut parts = read
+        .split('/')
+        .map(str::trim)
+        .filter(|part| !part.is_empty());
+    let owner = parts.next()?.trim_start_matches('@');
+    let name = parts.next()?.split(['?', '#']).next()?;
+    RepoName::parse_path(&normalized_path(&format!("{owner}/{name}")))
+}
+
 /// The one path segment that names an account, or `None`.
 fn account_of_path(path: &str) -> Option<String> {
     (!path.contains('/') && is_account_path(path)).then(|| path.to_string())

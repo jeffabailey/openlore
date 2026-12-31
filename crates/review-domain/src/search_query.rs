@@ -14,7 +14,8 @@ use ports::{RepoName, SearchDimension};
 
 use crate::network_claim::{searched_philosophy, shown_rows, NetworkClaimRow};
 use crate::public_repo::{
-    github_account_named, subject_names, ClaimRepos, PublicRepoAnswer, ShownRepo, SubjectNames,
+    bare_repo_named, github_account_named, subject_names, ClaimRepos, PublicRepoAnswer, ShownRepo,
+    SubjectNames,
 };
 use crate::published::{profile_subject, ProfileSubject};
 
@@ -128,7 +129,7 @@ pub fn github_repo_named(typed: &str) -> Option<RepoName> {
         SubjectNames::Repos(names) => names.into_iter().next(),
         // A `github:` text nobody can read names no repo to search for.
         SubjectNames::Never => None,
-        SubjectNames::NoRepo => RepoName::parse_path(typed),
+        SubjectNames::NoRepo => bare_repo_named(typed),
     }
 }
 
@@ -141,8 +142,8 @@ pub fn github_repo_named(typed: &str) -> Option<RepoName> {
 pub fn typed_repos(typed: &str) -> ClaimRepos {
     let typed = typed.trim();
     let carried = ClaimRepos::of(typed, &[]);
-    match RepoName::parse_path(typed) {
-        Some(_) => carried.and_path(typed),
+    match bare_repo_named(typed) {
+        Some(name) => carried.and_path(&name.full_name()),
         None => carried,
     }
 }
@@ -580,6 +581,11 @@ mod tests {
             searched(Dimension::Contributor, "https://github.com/priyaraman"),
             Searched::Person(Person::GithubLogin("priyaraman".to_string()))
         );
+        // Words are no login: GitHub is never asked about them.
+        assert_eq!(
+            searched(Dimension::Contributor, "two words"),
+            Searched::AsTyped(Dimension::Contributor, "two words".to_string())
+        );
         assert_eq!(
             searched(Dimension::Contributor, "https://notgithub.com/priyaraman"),
             Searched::AsTyped(
@@ -625,6 +631,41 @@ mod tests {
         assert_eq!(questions(&read, "priyaraman", &answers).len(), 2);
         let found = findings(&read, "priyaraman", &answers, &PublicRepoAnswer::nothing());
         assert_eq!(found.ways_on.len(), 2, "{:?}", found.ways_on);
+    }
+
+    /// ADR-016 §3: a name in an unexpected form is still the name. The box
+    /// asks the gate about every one of these, and the search finds it.
+    #[test]
+    fn a_disguised_bare_name_is_still_the_repo() {
+        let wanted = RepoName::parse("Lumenforge", "HarborLight").expect("a repo");
+        for typed in [
+            "Lumenforge%2FHarborLight",
+            "Lumenforge%252fHarborLight",
+            "%4cumenforge/HarborLight",
+            "Lumenforge\\HarborLight",
+            "Lumenforge\u{ff0f}HarborLight",
+            "Lumen\u{200b}forge/HarborLight",
+            "Lumenforge/\nHarborLight",
+            "Lumenforge / HarborLight",
+            "/Lumenforge/HarborLight/",
+            "Lumenforge//HarborLight",
+            "@Lumenforge/HarborLight",
+            "Lumenforge/HarborLight.git",
+            "Lumenforge/HarborLight/tree/main",
+            "Lumenforge/HarborLight?tab=readme",
+            "Lumenforge/HarborLight#readme",
+        ] {
+            assert_eq!(
+                typed_repos(typed).names().collect::<Vec<_>>(),
+                vec![&wanted],
+                "{typed:?}"
+            );
+            assert_eq!(github_repo_named(typed), Some(wanted.clone()), "{typed:?}");
+        }
+        // Another host and a DID name no GitHub repo.
+        for typed in ["gitlab.com/acme", "notgithub.com/a/b", "did:web:a.example"] {
+            assert_eq!(github_repo_named(typed), None, "{typed:?}");
+        }
     }
 
     /// ADR-016 D3: the box's gate reads the bare `owner/repo` form too, so
