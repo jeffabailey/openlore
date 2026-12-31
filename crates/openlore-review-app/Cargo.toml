@@ -134,6 +134,11 @@ path = "../../tests/acceptance/review_app_network_search.rs"
 harness = true
 
 [[test]]
+name = "review_app_search_forms"
+path = "../../tests/acceptance/review_app_search_forms.rs"
+harness = true
+
+[[test]]
 name = "review_app_manual_claim"
 path = "../../tests/acceptance/review_app_manual_claim.rs"
 harness = true
