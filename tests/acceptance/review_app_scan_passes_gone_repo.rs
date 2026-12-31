@@ -276,6 +276,45 @@ fn then_it_never_read(read: &BTreeSet<String>, repo: Repo) {
     );
 }
 
+/// Show every log line one scan wrote, whole, beside the repos she chose, so
+/// a reader sees the fixed label of the failure and that no line names one of
+/// her repos. Every run shows it; a run reads it with `--nocapture`.
+fn show_the_scans_log(moment: &str, lines: &[String], chosen: &[Repo]) {
+    println!("==== the log of her scan: {moment} ====");
+    println!(
+        "  the repos she chose: {}",
+        chosen
+            .iter()
+            .map(|repo| repo.full())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    if lines.is_empty() {
+        println!("  (her scan wrote no log line)");
+    }
+    for line in lines {
+        println!("  | {line}");
+    }
+    println!("  {} log line(s) in all", lines.len());
+    println!("==== end of the log of her scan ====");
+}
+
+/// Show the suggestions she has about one repo, one to a line.
+fn show_suggestions_about(moment: &str, repo: Repo, phrases: &[String]) {
+    println!(
+        "==== her pending suggestions about {}: {moment} ====",
+        repo.full()
+    );
+    if phrases.is_empty() {
+        println!("  (she has none about it)");
+    }
+    for phrase in phrases {
+        println!("  - {phrase}");
+    }
+    println!("  {} in all", phrases.len());
+    println!("==== end of her pending suggestions ====");
+}
+
 /// THEN GitHub was asked nothing at all about `repo` after `mark` — not even
 /// the one request that would ask whether it is back.
 fn then_github_was_not_asked_about_it(world: &ReviewWorld, mark: u64, repo: Repo, moment: &str) {
@@ -650,6 +689,11 @@ fn her_suggestions_about_a_repo_github_dropped_are_still_hers() {
     let mut browser = given_she_imported(&world, &[FIRST_GOOD, THE_ONE_GITHUB_DROPS, AFTER_IT]);
     given_scanned(&world, &mut browser);
     let hers = phrases_about(&mut browser, THE_ONE_GITHUB_DROPS);
+    show_suggestions_about(
+        "before GitHub stopped calling it public",
+        THE_ONE_GITHUB_DROPS,
+        &hers,
+    );
     assert!(
         !hers.is_empty(),
         "precondition: her first scan found suggestions about that import"
@@ -658,10 +702,19 @@ fn her_suggestions_about_a_repo_github_dropped_are_still_hers() {
 
     let (status, _read) = when_scans(&world, &mut browser);
 
+    show_queue_evidence(
+        "her queue, right after the scan that passed the repo over",
+        &mut browser,
+    );
     then_the_run_finished(&status, "with one import GitHub no longer calls public");
     when_github_serves_it_publicly_again(&world);
     let still_hers = phrases_about(&mut browser, THE_ONE_GITHUB_DROPS);
     show_queue_evidence("her queue, the repo public again", &mut browser);
+    show_suggestions_about(
+        "after GitHub serves it publicly again",
+        THE_ONE_GITHUB_DROPS,
+        &still_hers,
+    );
     assert_eq!(
         still_hers, hers,
         "WHAT: her queue now holds {still_hers:?} about that repo, not the {hers:?} her \
@@ -737,6 +790,11 @@ fn a_github_outage_still_interrupts_her_scan_and_is_labelled_in_the_log() {
         browser.page.text()
     );
     let lines = log_lines_since(&world, mark);
+    show_the_scans_log(
+        "GitHub unreachable for one of her two imports",
+        &lines,
+        &[THE_ONE_GITHUB_DROPS, AFTER_IT],
+    );
     then_the_log_labels_the_failure(
         &lines,
         "an unreachable GitHub",
@@ -774,6 +832,11 @@ fn a_refused_token_still_interrupts_her_scan_and_is_labelled_in_the_log() {
         browser.page.text()
     );
     let lines = log_lines_since(&world, mark);
+    show_the_scans_log(
+        "her token refused, with two imports chosen",
+        &lines,
+        &[THE_ONE_GITHUB_DROPS, AFTER_IT],
+    );
     then_the_log_labels_the_failure(
         &lines,
         "a refused token",

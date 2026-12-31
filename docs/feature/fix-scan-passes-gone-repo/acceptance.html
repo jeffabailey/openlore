@@ -602,6 +602,105 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h2>Examination</h2>
 
+<h3>E1</h3>
+
+<p>met</p>
+
+<h4>Observations</h4>
+
+<pre><code>Probe scan-gone-repo-oracle --nocapture (all 11 scenarios). Scenario &quot;her scan, with one import no longer called public by GitHub&quot;: repos read = BurntSushi/ripgrep, rust-lang/cargo (2 in all); run status completed; queue status region: &quot;No GitHub account to re-check - 2 repos read - 6 new suggestions&quot; / &quot;2 repos read&quot; / &quot;Skipped a repo you imported: it is no longer public, was removed, or has a new owner. Remove it on Choose repos.&quot;; Resume scan not offered; action offered = Scan again. Scenario &quot;her scan, with one import removed from GitHub&quot;: identical reads, completed, same skip line. Scenario &quot;her scan, with one chosen repo gone from under it&quot;: repos read = priyaraman/kelp, priyaraman/tidepool (2 in all); completed; &quot;Ownership re-checked: priyaraman - 6 new suggestions&quot; / &quot;2 repos read&quot; / &quot;Skipped a repo you chose: it is no longer public, was removed, or has a new owner. Untick it.&quot;
+</code></pre>
+
+<pre><code>nwdes examine read docs/guides/scanning-your-repos.md: &quot;A scan skips a repo that GitHub no longer serves publicly and reads the other repos. Your queue then says that a repo was skipped and what to do: untick a repo of your own account, or remove an imported repo on Choose repos. Until you do that, each new scan skips it again.&quot; and &quot;The message does not name a repo that GitHub does not confirm as public.&quot; and &quot;A skipped repo keeps the suggestions that you already have.&quot; Its table maps paused to GitHub request limit, interrupted to GitHub not reachable or refusing the app.
+</code></pre>
+
+<h3>E2</h3>
+
+<p>met</p>
+
+<h4>Observations</h4>
+
+<pre><code>Same probe, resume scenarios. &quot;her scan, stopped by an outage at one import&quot;: repos read = rust-lang/cargo, tidal-labs/streamline (2 in all); then &quot;the repos read: the run she picked up&quot; = BurntSushi/ripgrep (1 in all); then &quot;what she sees: the run she picked up over&quot;: status completed, &quot;No GitHub account to re-check - 2 repos read - 3 new suggestions&quot; / &quot;2 repos read&quot; / &quot;Skipped a repo you imported: ... Remove it on Choose repos.&quot;, Resume scan not offered, action = Scan again. The repo that was passed over does not appear in the resumed run read list. &quot;her scan, up to GitHub budget running out&quot;: read BurntSushi/ripgrep, rust-lang/cargo (2 in all), and the picked-up run read rust-lang/cargo-plugin-demo (1 in all). No scenario shows a second resume of the same run.
+</code></pre>
+
+<h3>E3</h3>
+
+<p>met</p>
+
+<h4>Observations</h4>
+
+<pre><code>Probe scan-gone-repo-oracle --nocapture (all 11 scenarios). Scenario &quot;her scan, with one import no longer called public by GitHub&quot;: repos read = BurntSushi/ripgrep, rust-lang/cargo (2 in all); run status completed; queue status region: &quot;No GitHub account to re-check - 2 repos read - 6 new suggestions&quot; / &quot;2 repos read&quot; / &quot;Skipped a repo you imported: it is no longer public, was removed, or has a new owner. Remove it on Choose repos.&quot;; Resume scan not offered; action offered = Scan again. Scenario &quot;her scan, with one import removed from GitHub&quot;: identical reads, completed, same skip line. Scenario &quot;her scan, with one chosen repo gone from under it&quot;: repos read = priyaraman/kelp, priyaraman/tidepool (2 in all); completed; &quot;Ownership re-checked: priyaraman - 6 new suggestions&quot; / &quot;2 repos read&quot; / &quot;Skipped a repo you chose: it is no longer public, was removed, or has a new owner. Untick it.&quot;
+</code></pre>
+
+<pre><code>Same probe, resume scenarios. &quot;her scan, stopped by an outage at one import&quot;: repos read = rust-lang/cargo, tidal-labs/streamline (2 in all); then &quot;the repos read: the run she picked up&quot; = BurntSushi/ripgrep (1 in all); then &quot;what she sees: the run she picked up over&quot;: status completed, &quot;No GitHub account to re-check - 2 repos read - 3 new suggestions&quot; / &quot;2 repos read&quot; / &quot;Skipped a repo you imported: ... Remove it on Choose repos.&quot;, Resume scan not offered, action = Scan again. The repo that was passed over does not appear in the resumed run read list. &quot;her scan, up to GitHub budget running out&quot;: read BurntSushi/ripgrep, rust-lang/cargo (2 in all), and the picked-up run read rust-lang/cargo-plugin-demo (1 in all). No scenario shows a second resume of the same run.
+</code></pre>
+
+<pre><code>nwdes examine read docs/guides/scanning-your-repos.md: &quot;A scan skips a repo that GitHub no longer serves publicly and reads the other repos. Your queue then says that a repo was skipped and what to do: untick a repo of your own account, or remove an imported repo on Choose repos. Until you do that, each new scan skips it again.&quot; and &quot;The message does not name a repo that GitHub does not confirm as public.&quot; and &quot;A skipped repo keeps the suggestions that you already have.&quot; Its table maps paused to GitHub request limit, interrupted to GitHub not reachable or refusing the app.
+</code></pre>
+
+<h3>E4</h3>
+
+<p>met</p>
+
+<h4>Observations</h4>
+
+<pre><code>Across every skip scenario of the probe, the queue status region text contains no repo name: it reads &quot;Skipped a repo you imported: ... Remove it on Choose repos.&quot; or &quot;Skipped a repo you chose: ... Untick it.&quot; The only queue line that names a repo is in scenario &quot;her queue, the repo public again&quot; (test her_suggestions_about_a_repo_github_dropped_are_still_hers): &quot;Skipped tidal-labs/streamline: missing or owned by someone else since you chose it. Remove it on Choose repos.&quot; - a repo the scenario header states GitHub serves publicly again at render time.
+</code></pre>
+
+<pre><code>nwdes examine read docs/guides/scanning-your-repos.md: &quot;A scan skips a repo that GitHub no longer serves publicly and reads the other repos. Your queue then says that a repo was skipped and what to do: untick a repo of your own account, or remove an imported repo on Choose repos. Until you do that, each new scan skips it again.&quot; and &quot;The message does not name a repo that GitHub does not confirm as public.&quot; and &quot;A skipped repo keeps the suggestions that you already have.&quot; Its table maps paused to GitHub request limit, interrupted to GitHub not reachable or refusing the app.
+</code></pre>
+
+<h3>E5</h3>
+
+<p>met</p>
+
+<h4>Observations</h4>
+
+<pre><code>Same probe, scenario &quot;what she sees: her scan over, GitHub rate-limiting the app&quot;: run status rate_limited; status region single line &quot;GitHub is busy, resuming at 07:11 UTC. The suggestions found so far are kept, and the scan picks up again on its own then.&quot;; repos-read line ABSENT (queue says neither &quot;repos read&quot; nor &quot;repo read&quot;); &quot;Resume scan&quot; OFFERED; scan actions offered = Resume scan. No skip line and no completed status. Paired with the budget scenario where a later pick-up read the still-unread repo rust-lang/cargo-plugin-demo.
+</code></pre>
+
+<pre><code>Same probe, resume scenarios. &quot;her scan, stopped by an outage at one import&quot;: repos read = rust-lang/cargo, tidal-labs/streamline (2 in all); then &quot;the repos read: the run she picked up&quot; = BurntSushi/ripgrep (1 in all); then &quot;what she sees: the run she picked up over&quot;: status completed, &quot;No GitHub account to re-check - 2 repos read - 3 new suggestions&quot; / &quot;2 repos read&quot; / &quot;Skipped a repo you imported: ... Remove it on Choose repos.&quot;, Resume scan not offered, action = Scan again. The repo that was passed over does not appear in the resumed run read list. &quot;her scan, up to GitHub budget running out&quot;: read BurntSushi/ripgrep, rust-lang/cargo (2 in all), and the picked-up run read rust-lang/cargo-plugin-demo (1 in all). No scenario shows a second resume of the same run.
+</code></pre>
+
+<h3>E6</h3>
+
+<p>met</p>
+
+<h4>Observations</h4>
+
+<pre><code>Probe of scan-gone-repo-oracle a_github_outage_still_interrupts_her_scan_and_is_labelled_in_the_log --nocapture and a_refused_token_still_interrupts_her_scan_and_is_labelled_in_the_log --nocapture, each run alone. Both print &quot;what she sees: her scan over, GitHub unreachable&quot; / &quot;her scan over, her token refused&quot;: run status interrupted; status region single line &quot;Your last scan was interrupted. The suggestions found so far are kept; press Resume scan to finish it.&quot;; repos-read line ABSENT; &quot;Resume scan&quot; OFFERED; action = Resume scan. Neither ends completed and neither shows a skip line.
+</code></pre>
+
+<h3>E7</h3>
+
+<p>not_examined</p>
+
+<h4>Observations</h4>
+
+<pre><code>Probe of scan-gone-repo-oracle a_github_outage_still_interrupts_her_scan_and_is_labelled_in_the_log --nocapture and a_refused_token_still_interrupts_her_scan_and_is_labelled_in_the_log --nocapture, each run alone. Both print &quot;what she sees: her scan over, GitHub unreachable&quot; / &quot;her scan over, her token refused&quot;: run status interrupted; status region single line &quot;Your last scan was interrupted. The suggestions found so far are kept; press Resume scan to finish it.&quot;; repos-read line ABSENT; &quot;Resume scan&quot; OFFERED; action = Resume scan. Neither ends completed and neither shows a skip line.
+</code></pre>
+
+<pre><code>unobservable
+</code></pre>
+
+<h4>Waiver</h4>
+
+<p>None.</p>
+
+<h3>E8</h3>
+
+<p>not_examined</p>
+
+<h4>Observations</h4>
+
+<pre><code>The two scenarios whose test names assert a log label print no log line at all, run alone with --nocapture and in the full run. Their whole output is the sign-in page and the queue status region, plus &quot;test result: ok&quot;. No fixed error wording and no log text of any kind is exposed to a reader through the declared command, so neither the wording nor the absence of a repo name in a log entry can be seen.
+</code></pre>
+
+<pre><code>unobservable
+</code></pre>
+
+<h4>Waiver</h4>
+
 <p>None.</p>
 
 </body></html>
