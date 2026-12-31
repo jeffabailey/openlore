@@ -1,0 +1,421 @@
+{
+"acceptance": {
+"S1": [
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F32",
+"test": "a_scan_reads_the_repos_after_an_import_github_removed",
+"test_path": "tests/acceptance/review_app_scan_passes_gone_repo.rs"
+},
+"expected": "F30",
+"stimulus": "F29",
+"user_result": "F31"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F35",
+"test": "a_scan_reads_the_repos_after_an_import_github_no_longer_calls_public",
+"test_path": "tests/acceptance/review_app_scan_passes_gone_repo.rs"
+},
+"expected": "F30",
+"stimulus": "F33",
+"user_result": "F34"
+},
+{
+"covers": [
+"P1",
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F39",
+"test": "a_scan_reads_on_past_a_repo_of_her_account_that_went_while_it_ran",
+"test_path": "tests/acceptance/review_app_scan_passes_gone_repo.rs"
+},
+"expected": "F37",
+"stimulus": "F36",
+"user_result": "F38"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F43",
+"test": "a_scan_reads_the_repos_after_an_import_github_no_longer_calls_public",
+"test_path": "tests/acceptance/review_app_scan_passes_gone_repo.rs"
+},
+"expected": "F41",
+"stimulus": "F40",
+"user_result": "F42"
+},
+{
+"covers": [
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F47",
+"test": "a_run_already_stopped_at_a_repo_that_then_went_finishes_when_she_resumes_it",
+"test_path": "tests/acceptance/review_app_scan_passes_gone_repo.rs"
+},
+"expected": "F45",
+"stimulus": "F44",
+"user_result": "F46"
+},
+{
+"covers": [
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F51",
+"test": "a_repo_passed_over_is_not_read_again_when_she_picks_the_scan_up",
+"test_path": "tests/acceptance/review_app_scan_passes_gone_repo.rs"
+},
+"expected": "F49",
+"stimulus": "F48",
+"user_result": "F50"
+},
+{
+"covers": [
+"P4"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F55",
+"test": "githubs_budget_still_pauses_her_scan",
+"test_path": "tests/acceptance/review_app_scan_passes_gone_repo.rs"
+},
+"expected": "F53",
+"stimulus": "F52",
+"user_result": "F54"
+},
+{
+"covers": [
+"P4",
+"P5"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F59",
+"test": "a_github_outage_still_interrupts_her_scan_and_is_labelled_in_the_log",
+"test_path": "tests/acceptance/review_app_scan_passes_gone_repo.rs"
+},
+"expected": "F57",
+"stimulus": "F56",
+"user_result": "F58"
+},
+{
+"covers": [
+"P4",
+"P5"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F63",
+"test": "a_refused_token_still_interrupts_her_scan_and_is_labelled_in_the_log",
+"test_path": "tests/acceptance/review_app_scan_passes_gone_repo.rs"
+},
+"expected": "F61",
+"stimulus": "F60",
+"user_result": "F62"
+},
+{
+"covers": [
+"P6"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F67",
+"test": "her_suggestions_about_a_repo_github_dropped_are_still_hers",
+"test_path": "tests/acceptance/review_app_scan_passes_gone_repo.rs"
+},
+"expected": "F65",
+"stimulus": "F64",
+"user_result": "F66"
+}
+]
+},
+"counters": {
+"E": 8,
+"F": 67,
+"P": 6,
+"S": 1
+},
+"design": {
+"paradigm": "functional",
+"slices": {
+"S1": {
+"oracle": "tests/acceptance/review_app_scan_passes_gone_repo.rs",
+"public_oracle": {
+"expected": "F11",
+"falsifier": "F12",
+"promises": [
+"P1",
+"P2",
+"P3",
+"P4",
+"P5",
+"P6"
+],
+"stimulus": "F10"
+},
+"targets": [
+{
+"change": "Create",
+"path": "tests/acceptance/review_app_scan_passes_gone_repo.rs"
+},
+{
+"change": "Extend",
+"path": "crates/openlore-review-app/src/scan.rs"
+},
+{
+"change": "Extend",
+"path": "crates/adapter-review-store/src/scan_runs.rs"
+},
+{
+"change": "Extend",
+"path": "crates/review-ports/src/lib.rs"
+},
+{
+"change": "Extend",
+"path": "crates/review-domain/src/repo_scope/plan.rs"
+},
+{
+"change": "Extend",
+"path": "crates/review-domain/src/repo_scope/resume.rs"
+},
+{
+"change": "Extend",
+"path": "crates/review-domain/src/views/queue.rs"
+},
+{
+"change": "Extend",
+"path": "crates/openlore-review-app/src/wiring.rs"
+},
+{
+"change": "Extend",
+"path": "crates/openlore-review-app/Cargo.toml"
+}
+],
+"verification": [
+"cargo test -p openlore-review-app --test review_app_scan_passes_gone_repo"
+]
+}
+}
+},
+"expectations": {
+"rows": [
+{
+"blocking": "yes",
+"id": "E1",
+"lacuna": "F14",
+"promises": [
+"P1"
+],
+"text": "F13"
+},
+{
+"blocking": "yes",
+"id": "E2",
+"lacuna": "F16",
+"promises": [
+"P2"
+],
+"text": "F15"
+},
+{
+"blocking": "yes",
+"id": "E3",
+"lacuna": "F18",
+"promises": [
+"P3"
+],
+"text": "F17"
+},
+{
+"blocking": "yes",
+"id": "E4",
+"lacuna": "F20",
+"promises": [
+"P3"
+],
+"text": "F19"
+},
+{
+"blocking": "yes",
+"id": "E5",
+"lacuna": "F22",
+"promises": [
+"P4"
+],
+"text": "F21"
+},
+{
+"blocking": "yes",
+"id": "E6",
+"lacuna": "F24",
+"promises": [
+"P4"
+],
+"text": "F23"
+},
+{
+"blocking": "yes",
+"id": "E7",
+"lacuna": "F26",
+"promises": [
+"P5"
+],
+"text": "F25"
+},
+{
+"blocking": "yes",
+"id": "E8",
+"lacuna": "F28",
+"promises": [
+"P6"
+],
+"text": "F27"
+}
+]
+},
+"facts": {
+"F1": "# Bug: one missing GitHub repo interrupts every scan, and Resume cannot get past it\n\nRepo: `jeffabailey/openlore` (code read at `e7fb1bf1`; the deployed version was not checked)\nApp: `openlore-review-app`, https://openlore.space/review\nObserved: 2026-12-30\n\n## Symptom\n\nAfter adding the public repo `nWave-ai/nWave`, the review queue shows:\n\n> Your last scan was interrupted. The suggestions found so far are kept; press Resume scan to finish it.\n\nNo nWave suggestions are in the queue.\n\n## Likely cause\n\nnWave is not the failing repo. An older import, `(a private repo, name withheld)`, is no longer publicly readable, and it comes before nWave in the scan order.\n\nPath in `crates/openlore-review-app/src/scan.rs`:\n\n1. `read_planned` reads the planned repos in order: account repos, then imports by `added_at`.\n2. `scan_repo` calls `harvest_repo`. For a missing or private repo this returns `GithubError::NotFound` or `NotPublic`.\n3. `failed()` maps every error except `RateLimited` to `ScanStatus::Interrupted`:\n\n   ```rust\n   match error {\n       GithubError::RateLimited { .. } => paused(app),\n       _ => Ended::with_status(ScanStatus::Interrupted),\n   }\n   ```\n\n4. `read_planned` returns on that error, so no later repo is read.\n5. The failed row stays `planned`. `resumes_frozen_plan` makes the next scan reuse the frozen plan, so Resume reads the same missing repo first and stops again.\n\nTwo things make it worse:\n\n- **New imports can be left out.** Resume uses the frozen plan, so a repo added after the interrupted run started is not in it.\n- **The cause is lost.** `failed()` drops the `GithubError`. The log has only `scan.finished` with `status=interrupted`, and the page names no repo or reason.\n\n`POST /repos/imports` (`add_import`) does not start a scan. The banner describes the latest scan run, not the add.\n\n## Evidence\n\nEach import was opened on the live public page `/repo/{owner}/{name}`, which also calls `harvest_repo`:\n\n| Import, in listed order | Public page | Suggestions in queue |\n|---|---|---|\n| `likec4/likec4` | 200 | 10 |\n| `InnerSourceCommons/innersource-working-group` | 200 | 1 |\n| `(a private repo, name withheld)` | **404, \"Repo not found\"** | 4, from an earlier scan |\n| `paperclipai/paperclip` | 200 | 7 |\n| `nWave-ai/nWave` | 200, 4 philosophies inferred | **0** |\n\n**Not confirmed:** production logs and the `scan_run_repos` rows were not read, and no scan was resumed. The cause is inferred from the code and the table above. Store write failures and other GitHub errors also end a run as `interrupted`.\n\nTo confirm, find the first `planned` row of the latest run in `scan_run_repos`. It should be the withheld repo.\n\n## Reproduce in a test\n\n1. Import public repos A, B and C, in that order.\n2. Make the GitHub fake answer 404 for B.\n3. Scan. Actual: A is read, the run ends `interrupted`, C is never read.\n4. Resume. Actual: it stops at B again.\n\n## Expected\n\n- A repo that is gone or private is skipped, and the scan goes on to the next repo.\n- The scan ends `completed` if nothing else failed.\n- The summary names the skipped repo and tells the owner what to do.\n- Resuming a run that is already stuck this way also finishes.\n\n## Suggested fix\n\n1. In `scan_repo` / `read_planned`, use the existing `GithubError::is_gone()` to treat `NotFound` and `NotPublic` as \"skip this repo\", not as the end of the run. Keep `RateLimited` as paused. Keep network failures and rejected tokens as interrupted.\n2. Persist the skip on the existing plan row, for example with a new `ScanRunPort` method that sets `status = 'skipped'` and `skip_reason` at a `RunPosition`. Calling `record_skipped` alone adds a second row and leaves the original `planned`.\n3. Make skipped rows work for imports. Today they assume an account:\n   - `SkippedScanRepo.source_account_id` is a required `u64`.\n   - `RECORD_SKIPPED_ROW` hardcodes `'account'` as the source kind.\n   - `latest_skipped` drops rows whose account id is NULL.\n4. Reuse `RepoSkipReason::MissingOrTransferred`, but change its advice for imports. \"Untick it.\" is wrong there: imports have a Remove button on Choose repos.\n5. Log a fixed error label when a GitHub error ends a run (such as `not_found`, `network`, `api_shape`). Do not log the error's text: it can contain the repo name, and the log rules in `wiring.rs` forbid that.\n\nDecide separately: an `ApiShape` error that affects only one repo (HTTP 451, or a repeated 5xx) would block the scan the same way.\n\n## Acceptance checks\n\n- [ ] A missing import between two good ones: both good ones are read, and the run ends `completed`.\n- [ ] The same for `NotPublic`, and for a chosen account repo that disappears between listing and harvest.\n- [ ] The summary names the skipped import with import-specific advice.\n- [ ] A run already `interrupted` at a missing repo finishes on Resume.\n- [ ] A skipped repo is not read again when the same run is resumed after a later pause.\n- [ ] Existing pending suggestions for the missing repo are not withdrawn.\n- [ ] Rate limits still pause, and a network outage still interrupts.\n- [ ] The log carries the error label and no repo name.\n\nRelated tests: `tests/acceptance/review_app_repos_and_accounts_imports.rs`, `review_app_repos_read_across_resume.rs`, `review_app_scan_store_failure.rs`.",
+"F10": "The owner imports public repos A, B and C in that order, GitHub then answers that B is missing or not public, and the owner scans, or resumes a run that already stopped at B",
+"F11": "A and C are read, the run ends completed, the queue says without a name that a repo she imported is no longer public or was removed and that she can remove it on Choose repos, and her pending suggestions are unchanged",
+"F12": "The run ends interrupted, C is never read, Resume stops at B again, the page or a log line names B, or a pending suggestion about B is withdrawn",
+"F13": "When I start a scan over several repos I picked and one of them has been deleted or made private, the scan passes over that repo, still reads every repo listed after it, and ends in the completed state instead of stopping or ending in an error state.",
+"F14": "From my side I cannot see whether the repos after the skipped one were really read or only marked as done, nor what I get when the deleted or private repo is the last one in my list, nor whether several unavailable repos in a row are all passed over.",
+"F15": "A run that already stopped at a deleted or private repo finishes when I resume it as its owner, and on that resume and on any later resume of the same run the repo that was passed over is not fetched from GitHub again.",
+"F16": "I cannot see from the outside whether the second resume refetched the repo quietly and hid the result, what I am shown if I resume a run that already finished, or whether a repo that became public again between resumes is still treated as passed over.",
+"F17": "The queue tells me that a chosen repo was passed over and tells me how to take it out of the queue, and it does so both for a repo I imported myself and for a repo that came in with an account.",
+"F18": "I cannot see whether the stated way to take the repo out really works when I follow it, nor whether the notice stays visible after I reload or resume, nor whether both sources show the same wording.",
+"F19": "Nothing the queue shows me names a repo that GitHub does not call public: the name of a deleted or private repo never appears in the queue text I can read.",
+"F2": "A scan reads every chosen repo it can, even when one of them is gone from GitHub",
+"F20": "The queue is only one surface; I cannot tell from it whether the same name shows up in logs, error text, exports, notifications or a URL, and I cannot tell whether an owner, id or link in the notice identifies the repo even though its name is left out.",
+"F21": "A GitHub rate limit still pauses my scan: the scan stops and waits instead of passing over the repos it could not read, and the repos it has not read yet stay to be read.",
+"F22": "I cannot see from the outside whether a paused scan later continues on its own, how long it waits, or whether a GitHub answer that can mean either a rate limit or no permission is read as the right one of the two.",
+"F23": "A GitHub outage and a token GitHub refuses each still interrupt my scan: the scan stops with an error outcome instead of quietly passing over the repos and ending completed.",
+"F24": "I cannot see whether a short outage that ends during the scan is treated the same as a long one, nor whether a token refused part way through is told apart from a repo that is simply private to me.",
+"F25": "When a GitHub error ends my scan, the log entry I can read shows one fixed wording for that error and carries no repo name.",
+"F26": "A log sample shows one error at one moment: I cannot tell whether every GitHub error that ends a scan uses the fixed wording, whether a different log level or an attached detail still carries the name, or whether the fixed wording tells me enough to act.",
+"F27": "Suggestions that were waiting for my decision before a repo was passed over are all still waiting for me afterwards: passing over a repo takes none of them away.",
+"F28": "I can count the suggestions I see, but I cannot see whether one tied to the passed-over repo was changed rather than removed, whether a later resume withdraws one, or whether a suggestion that should have appeared was never created.",
+"F29": "The owner imports three public repos, GitHub removes the middle one, and she scans",
+"F3": "A chosen repo that GitHub answers is missing or not public is skipped, and the scan reads the repos after it and ends completed",
+"F30": "The first and the third are read, the middle one is not read, and the run finishes",
+"F31": "She gets the suggestions of every repo she still has, from one scan",
+"F32": "The scan reads every repo but reports the removed one as read",
+"F33": "The owner imports three public repos, GitHub stops calling the middle one public, and she scans",
+"F34": "A repo turning private costs her none of the others",
+"F35": "The scan asks GitHub for the private repo again and again before passing it over",
+"F36": "The owner chose three repos of her verified account and GitHub stops calling the second public after listing it",
+"F37": "The first and the third are read, the run finishes, and one line of her queue says a chosen repo was passed over, that GitHub no longer serves it and that she unticks it, naming no repo",
+"F38": "She is told to untick the repo she can no longer read, and the others are still scanned",
+"F39": "The same line is shown for a repo that was merely archived or forked",
+"F4": "A run that already stopped at such a repo finishes when the owner resumes it, and a skipped repo is not read again by a later resume of that run",
+"F40": "A scan passes over an imported repo GitHub no longer calls public and the owner opens her queue",
+"F41": "One line says a chosen repo was passed over, that GitHub no longer serves it publicly and that she removes it on Choose repos, and no page text or markup carries that repo path or name",
+"F42": "She knows a repo was left out and how to take it out, and nobody learns which repo it was",
+"F43": "The advice is the account wording — untick it — for a repo she imported",
+"F44": "An outage stops her scan at the middle import, GitHub then removes that repo, and she picks the run up",
+"F45": "The run reads the import after it and finishes",
+"F46": "A run already stuck at a repo she lost finishes instead of stopping at it for ever",
+"F47": "Picking the run up starts a fresh scan and spends another of her daily scans",
+"F48": "A scan over four imports passes the removed second one over, pauses when GitHub budget runs out, and she picks it up",
+"F49": "The run she picked up reads the last import and never asks GitHub for the removed one again",
+"F5": "The queue says that a chosen repo was skipped and how to take it out, for an import and for a repo of an account, and names no repo that GitHub does not call public",
+"F50": "She does not pay a second time for a repo that is already known to be gone",
+"F51": "The passed-over repo is dropped from her choice instead of only from this scan",
+"F52": "GitHub is rate-limiting the app when she scans two imported repos",
+"F53": "The scan is paused, not interrupted and not read on past the repo",
+"F54": "A budget that refills costs her no read: the same scan goes on",
+"F55": "The pause is reported for a repo that is gone as well",
+"F56": "GitHub cannot be reached for the first of her two imports and she scans",
+"F57": "The run is interrupted, its log carries a fixed label for an unreachable GitHub and none of a refused token, and no log line names either repo",
+"F58": "A read lost to an outage is still owed to her, and the cause is in the log without naming her repos",
+"F59": "The label is logged as the error text, which happens to carry no repo name for this repo",
+"F6": "A GitHub rate limit still pauses the scan, and a GitHub outage or a refused token still interrupts it",
+"F60": "GitHub refuses the app token and she scans two imported repos",
+"F61": "The run is interrupted, its log carries a fixed label for a refused token and none of an unreachable GitHub, and no log line names either repo",
+"F62": "One refused token never silently drops every repo she chose, and the cause is readable",
+"F63": "One label is used for both failures and only the second run is read",
+"F64": "Her earlier scan found suggestions about an import, GitHub stops calling it public, and she scans again",
+"F65": "The run finishes and, once GitHub calls that repo public again, every suggestion the earlier scan found about it is still pending, unchanged",
+"F66": "Losing sight of a repo deletes none of the work she already has about it",
+"F67": "The suggestions are hidden rather than kept and would never come back",
+"F7": "A scan that a GitHub error ends logs a fixed label for the error and no repo name",
+"F8": "Skipping a repo withdraws no pending suggestion",
+"F9": "A scan passes over a repo that GitHub no longer serves publicly and reads the repos after it"
+},
+"product": {
+"promises": [
+{
+"id": "P1",
+"kind": "Outcome",
+"text": "F3"
+},
+{
+"id": "P2",
+"kind": "Outcome",
+"text": "F4"
+},
+{
+"id": "P3",
+"kind": "Outcome",
+"text": "F5"
+},
+{
+"id": "P4",
+"kind": "Outcome",
+"text": "F6"
+},
+{
+"id": "P5",
+"kind": "Outcome",
+"text": "F7"
+},
+{
+"id": "P6",
+"kind": "Outcome",
+"text": "F8"
+}
+],
+"slices": [
+{
+"id": "S1",
+"observation": "F9",
+"promises": [
+"P1",
+"P2",
+"P3",
+"P4",
+"P5",
+"P6"
+]
+}
+]
+},
+"request": "F1",
+"schema": "nwdes.handoff",
+"scope": {
+"id": "fix-scan-passes-gone-repo",
+"kind": "Feature"
+},
+"version": 4,
+"work": {
+"size": "M",
+"value": "F2"
+}
+}

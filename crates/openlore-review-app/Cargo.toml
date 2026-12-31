@@ -291,5 +291,13 @@ name = "review_app_every_page_hides_private_repos"
 path = "../../tests/acceptance/review_app_every_page_hides_private_repos.rs"
 harness = true
 
+# fix-scan-passes-gone-repo S1: one chosen repo GitHub no longer serves
+# publicly is passed over — the repos after it are read, the run finishes, and
+# her queue says what to do about it without naming it.
+[[test]]
+name = "review_app_scan_passes_gone_repo"
+path = "../../tests/acceptance/review_app_scan_passes_gone_repo.rs"
+harness = true
+
 [lints]
 workspace = true
