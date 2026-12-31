@@ -33,6 +33,9 @@ const TIDEGLASS_NAME: &str = "TideGlass";
 const TIDEPOOL: &str = "github:priyaraman/tidepool";
 
 /// ADR-016 D3: what `/search` says instead of the rows it left out.
+/// Dmitri's one claim about that repo.
+const HARBOUR_CID: &str = "bafyreidmitriclaimaboutharborlight000000000000000001";
+
 const HIDDEN_NOTICE: &str =
     "Some results are hidden because their repos are not public or could not be checked";
 
@@ -131,6 +134,29 @@ fn hrefs(page: &Page) -> Vec<String> {
         .collect()
 }
 
+/// THEN the page shows the claim `cid` as a row of its own, exactly once, and
+/// does not also say that it found nothing. The row is read by the counter
+/// link that carries the claim's CID: a repo NAME alone is also rendered by
+/// the link an empty answer offers, so it cannot stand for a found claim.
+fn then_the_claim_shows_once(page: &Page, cid: &str, typed: &str) {
+    assert_eq!(
+        page.html.matches(&format!("target={cid}")).count(),
+        1,
+        "WHAT: typing {typed:?} did not show the claim {cid} exactly once.\n\
+         WHY: each of these texts names the same thing, so each must find the \
+         same one claim (ADR-009 S2, S3).\n\
+         HOW: read the typed text, then show the rows it found.\nPage:\n{}",
+        page.text()
+    );
+    assert!(
+        !page.shows("No matching claims"),
+        "WHAT: typing {typed:?} showed a claim AND said it found none.\n\
+         WHY: a page with rows never says there are no matching claims.\n\
+         Page:\n{}",
+        page.text()
+    );
+}
+
 /// THEN `name` is nowhere in the WHOLE response (ADR-016 I-PUB-1).
 fn then_no_name_of(page: &Page, name: &str) {
     let needle = name.to_ascii_lowercase();
@@ -198,31 +224,20 @@ fn every_way_of_writing_a_github_repo_finds_the_same_claim() {
         "git@github.com:lumenforge/harborlight.git",
     ];
     const SSH_URL: &str = "ssh://git@github.com/lumenforge/harborlight.git";
+    // S1: outer spaces do not count.
+    const SPACED: &str = "  lumenforge/harborlight  ";
     let subject = format!("github:{HARBOUR_OWNER}/{HARBOUR_NAME}");
 
-    let (world, index) = given_the_index_holds(vec![claim_about(
-        &subject,
-        "bafyreidmitriclaimaboutharborlight000000000000000001",
-    )]);
+    let (world, index) = given_the_index_holds(vec![claim_about(&subject, HARBOUR_CID)]);
     given_github_serves(&world, HARBOUR_OWNER, HARBOUR_NAME, 9_910_077);
 
-    for typed in FORMS.iter().copied().chain([SSH_URL]) {
+    for typed in FORMS.iter().copied().chain([SSH_URL, SPACED]) {
         let mark = asked_for(&index).len();
 
         let page = when_searches(&world, "subject", typed);
 
         assert_eq!(page.status, 200, "{typed}:\n{}", page.text());
-        assert!(
-            page.shows(&format!("{HARBOUR_OWNER}/{HARBOUR_NAME}")),
-            "WHAT: typing {typed:?} did not find the claim about \
-             {HARBOUR_OWNER}/{HARBOUR_NAME}.\n\
-             WHY: every one of these forms names that one repo (ADR-009 S2), \
-             so each must find the same claims.\n\
-             HOW: read the typed text into one repo before asking the index.\n\
-             The index was asked: {:?}\nPage:\n{}",
-            asked_for(&index),
-            page.text()
-        );
+        then_the_claim_shows_once(&page, HARBOUR_CID, typed);
         assert!(
             was_asked_since(&index, mark, "subject", &subject),
             "WHAT: typing {typed:?} never asked the index for {subject:?}.\n\
@@ -316,14 +331,7 @@ fn github_spelling_and_the_typed_spelling_are_both_searched() {
             asked_for(&index)
         );
     }
-    assert!(
-        page.shows(&format!("{TIDEGLASS_OWNER}/{TIDEGLASS_NAME}"))
-            || page.shows(&typed_subject[7..]),
-        "WHAT: the claim stored under the owner's spelling was not found.\n\
-         WHY: a person types the repo, not the author's letter case \
-         (ADR-009 S2).\nPage:\n{}",
-        page.text()
-    );
+    then_the_claim_shows_once(&page, cid, &format!("{TIDEGLASS_OWNER}/{TIDEGLASS_NAME}"));
 }
 
 /// ```gherkin
@@ -377,11 +385,9 @@ fn a_claim_found_by_both_spellings_shows_once() {
 #[test]
 fn a_renamed_repo_is_searched_under_its_new_name() {
     const OLD_NAME: &str = "Beaconlight";
+    const RENAMED_CID: &str = "bafyreidmitriclaimaboutharborlight000000000000000003";
     let subject = format!("github:{HARBOUR_OWNER}/{HARBOUR_NAME}");
-    let (world, index) = given_the_index_holds(vec![claim_about(
-        &subject,
-        "bafyreidmitriclaimaboutharborlight000000000000000003",
-    )]);
+    let (world, index) = given_the_index_holds(vec![claim_about(&subject, RENAMED_CID)]);
     world
         .github
         .register(GithubAccount::new(HARBOUR_OWNER, 9_910_080).repo(GithubRepo::owned(OLD_NAME)));
@@ -400,9 +406,10 @@ fn a_renamed_repo_is_searched_under_its_new_name() {
          The index was asked: {:?}",
         asked_for(&index)
     );
+    then_the_claim_shows_once(&page, RENAMED_CID, &format!("{HARBOUR_OWNER}/{OLD_NAME}"));
     assert!(
         page.shows(&format!("{HARBOUR_OWNER}/{HARBOUR_NAME}")),
-        "WHAT: the claim about the renamed repo did not show.\nPage:\n{}",
+        "WHAT: the row does not name the repo's new name.\nPage:\n{}",
         page.text()
     );
     then_no_name_of(&page, OLD_NAME);
@@ -421,6 +428,7 @@ fn a_renamed_repo_is_searched_under_its_new_name() {
 /// ```
 #[test]
 fn every_way_of_naming_a_person_finds_their_claims() {
+    const PRIYA_CID: &str = "bafyreipriyaclaimabouttidepool000000000000000000001";
     let did = Persona::Priya.did();
     let handle = Persona::Priya.handle();
     let login = Persona::Priya.github_login();
@@ -438,12 +446,11 @@ fn every_way_of_naming_a_person_finds_their_claims() {
         format!("github:{login}"),
         format!("github.com/{login}"),
         format!("https://github.com/{login}"),
+        // S1: outer spaces do not count.
+        format!("  {handle}  "),
     ];
 
-    let (world, index) = given_the_index_holds(vec![claim_by(
-        Persona::Priya,
-        "bafyreipriyaclaimabouttidepool000000000000000000001",
-    )]);
+    let (world, index) = given_the_index_holds(vec![claim_by(Persona::Priya, PRIYA_CID)]);
 
     for typed in forms {
         let mark = asked_for(&index).len();
@@ -460,11 +467,7 @@ fn every_way_of_naming_a_person_finds_their_claims() {
              The index was asked: {:?}",
             asked_since(&index, mark)
         );
-        assert!(
-            page.shows("priyaraman/tidepool"),
-            "WHAT: typing {typed:?} did not show her claim.\nPage:\n{}",
-            page.text()
-        );
+        then_the_claim_shows_once(&page, PRIYA_CID, &typed);
     }
 }
 
@@ -481,10 +484,8 @@ fn every_way_of_naming_a_person_finds_their_claims() {
 /// ```
 #[test]
 fn a_bluesky_link_on_the_github_profile_is_evidence() {
-    let (world, index) = given_the_index_holds(vec![claim_by(
-        Persona::Aisha,
-        "bafyreiaishaclaimabouttidepool000000000000000000001",
-    )]);
+    const AISHA_CID: &str = "bafyreiaishaclaimabouttidepool000000000000000000001";
+    let (world, index) = given_the_index_holds(vec![claim_by(Persona::Aisha, AISHA_CID)]);
     removes_did_from_bio(&world, Persona::Aisha);
     puts_bluesky_link_in_social_accounts(&world, Persona::Aisha);
 
@@ -508,6 +509,7 @@ fn a_bluesky_link_on_the_github_profile_is_evidence() {
          (ADR-009 S4).\nPage:\n{}",
         page.text()
     );
+    then_the_claim_shows_once(&page, AISHA_CID, Persona::Aisha.github_login());
 }
 
 /// ```gherkin
@@ -519,16 +521,18 @@ fn a_bluesky_link_on_the_github_profile_is_evidence() {
 /// ```
 #[test]
 fn a_profile_that_links_to_several_people_searches_all_of_them() {
-    let (world, index) = given_the_index_holds(vec![
-        claim_by(
+    let people = [
+        (
             Persona::Priya,
             "bafyreipriyaclaimabouttidepool000000000000000000002",
         ),
-        claim_by(
+        (
             Persona::Dmitri,
             "bafyreidmitriclaimabouttidepool00000000000000000002",
         ),
-    ]);
+    ];
+    let (world, index) =
+        given_the_index_holds(people.iter().map(|(p, cid)| claim_by(*p, cid)).collect());
     world.github.set_social_accounts(
         Persona::Sam.github_login(),
         vec![
@@ -546,7 +550,7 @@ fn a_profile_that_links_to_several_people_searches_all_of_them() {
     let page = when_searches(&world, "contributor", Persona::Sam.github_login());
 
     assert_eq!(page.status, 200, "{}", page.text());
-    for persona in [Persona::Priya, Persona::Dmitri] {
+    for (persona, cid) in people {
         assert!(
             was_asked(&index, "contributor", persona.did()),
             "WHAT: {} was not searched.\nWHY: a profile that links to several \
@@ -555,13 +559,44 @@ fn a_profile_that_links_to_several_people_searches_all_of_them() {
             persona.did(),
             asked_for(&index)
         );
+        then_the_claim_shows_once(&page, cid, Persona::Sam.github_login());
         assert!(
             page.shows(persona.did()),
-            "WHAT: {}'s claim is missing, or lost its author (I-AV-2).\n\
-             Page:\n{}",
+            "WHAT: {}'s claim lost its author (I-AV-2).\nPage:\n{}",
             persona.handle(),
             page.text()
         );
+    }
+}
+
+/// ```gherkin
+/// Scenario: A profile that names one person twice shows each claim once
+///   Given Priya's GitHub bio names her DID, and her profile also links to
+///     her Bluesky profile
+///   When a visitor searches for her GitHub login
+///   Then each of her claims shows once, not twice
+/// ```
+#[test]
+fn a_profile_that_names_one_person_twice_shows_each_claim_once() {
+    const FIRST: &str = "bafyreipriyaclaimabouttidepool000000000000000000004";
+    const SECOND: &str = "bafyreipriyaclaimaboutquilldocs0000000000000000004";
+    let (world, _index) = given_the_index_holds(vec![
+        IndexedRow::by(Persona::Priya, FIRST, TIDEPOOL, "memory-safety"),
+        IndexedRow::by(
+            Persona::Priya,
+            SECOND,
+            "github:priyaraman/quill-docs",
+            "documentation-first",
+        ),
+    ]);
+    // Her bio already names her DID; the link says the same thing again.
+    puts_bluesky_link_in_social_accounts(&world, Persona::Priya);
+
+    let page = when_searches(&world, "contributor", Persona::Priya.github_login());
+
+    assert_eq!(page.status, 200, "{}", page.text());
+    for cid in [FIRST, SECOND] {
+        then_the_claim_shows_once(&page, cid, Persona::Priya.github_login());
     }
 }
 
@@ -774,6 +809,14 @@ fn a_public_repo_with_no_claims_links_to_its_page() {
         hrefs(&page),
         page.text()
     );
+    let said = page.text().to_ascii_lowercase();
+    assert!(
+        said.contains("no claims") || said.contains("no published claims"),
+        "WHAT: the page does not say that the repo has no claims.\n\
+         WHY: an empty answer says what happened, not only where to go \
+         (ADR-009 S7).\nPage:\n{}",
+        page.text()
+    );
 }
 
 /// ```gherkin
@@ -789,10 +832,14 @@ fn a_person_who_was_found_is_linked_to_their_profile() {
     let page = when_searches(&world, "contributor", Persona::Priya.handle());
 
     assert_eq!(page.status, 200, "{}", page.text());
-    let wanted = format!("/@{}", Persona::Priya.handle());
+    // S7 takes either address of the one profile.
+    let wanted = [
+        format!("/@{}", Persona::Priya.handle()),
+        format!("/@{}", Persona::Priya.did()),
+    ];
     assert!(
-        hrefs(&page).iter().any(|href| href == &wanted),
-        "WHAT: the page does not link to {wanted}.\n\
+        hrefs(&page).iter().any(|href| wanted.contains(href)),
+        "WHAT: the page does not link to her profile, at {wanted:?}.\n\
          WHY: a person who was found is linked to their profile, which shows \
          claims the index does not hold (ADR-009 S7).\n\
          Links: {:?}\nPage:\n{}",
@@ -820,17 +867,31 @@ fn each_nobody_gets_its_own_plain_sentence() {
     let the_profile_links_to_nobody =
         when_searches(&world, "contributor", Persona::Sam.github_login());
 
-    let said: Vec<(&str, String)> = vec![
-        ("a handle nobody has", nobody_has_this_handle.text()),
+    let said: Vec<(&str, &str, String)> = vec![
+        (
+            "a handle nobody has",
+            "driftwood.bsky.social",
+            nobody_has_this_handle.text(),
+        ),
         (
             "a login GitHub does not know",
+            "driftwoodsmith",
             github_knows_no_such_login.text(),
         ),
         (
             "a profile that links to nobody",
+            Persona::Sam.github_login(),
             the_profile_links_to_nobody.text(),
         ),
     ];
+    for (what, typed, text) in &said {
+        assert!(
+            text.contains(typed),
+            "WHAT: the sentence for {what} does not say what was typed \
+             ({typed:?}).\nWHY: a person must read back what the app looked \
+             for (ADR-009 S7).\nPage text:\n{text}"
+        );
+    }
     for page in [
         &nobody_has_this_handle,
         &github_knows_no_such_login,
@@ -847,7 +908,7 @@ fn each_nobody_gets_its_own_plain_sentence() {
     }
     for (one, other) in [(0, 1), (0, 2), (1, 2)] {
         assert_ne!(
-            said[one].1, said[other].1,
+            said[one].2, said[other].2,
             "WHAT: {} and {} read the same.\n\
              WHY: each case gets one plain sentence of its own (ADR-009 S7).",
             said[one].0, said[other].0
