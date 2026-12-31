@@ -359,7 +359,7 @@ fn whole_seconds(name: &'static str, value: &str) -> Result<u64, ConfigError> {
         })
 }
 
-/// The clock seam's offset: whole seconds up to a week (pure, total).
+/// The clock seam's offset: whole seconds up to 60 days (pure, total).
 fn clock_skew(value: &str) -> Result<u64, ConfigError> {
     value
         .parse::<u64>()
@@ -759,6 +759,42 @@ mod tests {
                 prop_assert_eq!(dev.clock_skew_secs, secs);
             } else if unset.is_ok() {
                 prop_assert!(!CLOCK_SKEW_RANGE.contains(&secs));
+            }
+        }
+
+        /// ADR-016 D8: the app sweeps every 15 minutes. Only a development
+        /// build may be told another interval, from one second to a day, and
+        /// a release build says which variable it refuses.
+        #[test]
+        fn only_a_development_build_takes_the_sweep_seam(
+            mut env in env(),
+            secs in prop_oneof![Just(0u64), Just(1), Just(86_400), Just(86_401), 0u64..=2 * 86_400],
+        ) {
+            env.remove(TEST_SWEEP_SECS_VAR);
+            for profile in [BuildProfile::Release, BuildProfile::Development] {
+                if let Ok(config) = parse_config(&env, profile) {
+                    prop_assert_eq!(config.sweep_every_secs, 900);
+                }
+            }
+            let accepted_without = parse_config(&env, BuildProfile::Development).is_ok();
+            let release_accepted_without = parse_config(&env, BuildProfile::Release).is_ok();
+            env.insert(TEST_SWEEP_SECS_VAR.into(), secs.to_string());
+            if release_accepted_without {
+                let refused = parse_config(&env, BuildProfile::Release);
+                prop_assert_eq!(&refused, &Err(ConfigError::SweepSecsInRelease));
+                prop_assert!(ConfigError::SweepSecsInRelease.to_string().contains(TEST_SWEEP_SECS_VAR));
+            }
+            if accepted_without {
+                match parse_config(&env, BuildProfile::Development) {
+                    Ok(config) => {
+                        prop_assert!((1..=86_400).contains(&secs));
+                        prop_assert_eq!(config.sweep_every_secs, secs);
+                    }
+                    Err(refused) => {
+                        prop_assert!(!(1..=86_400).contains(&secs));
+                        prop_assert!(matches!(refused, ConfigError::OutOfRange { name: TEST_SWEEP_SECS_VAR, .. }), "{:?}", refused);
+                    }
+                }
             }
         }
 

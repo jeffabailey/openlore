@@ -936,4 +936,56 @@ mod tests {
         assert!(columns_holding(&store, "acme/tool").is_empty());
         assert_eq!(columns_holding(&store, WATCHED).len(), before);
     }
+
+    /// A row that only MENTIONS a name says nothing about whose repo it was:
+    /// her import of the old acme/tool goes when another repo takes the
+    /// name, and her suggestion about the watched repo stays, link and all.
+    #[test]
+    fn a_reused_name_takes_no_row_that_only_links_to_it() {
+        let store = ReviewStore::open_in_memory(DataKey::generate()).unwrap();
+        seed(&store, PRIYA, 1, &[(WATCHED, 5)]);
+        let mut linking = suggestion_about(WATCHED);
+        linking.key.object = "test-driven".into();
+        linking.evidence = vec!["https://github.com/acme/tool/blob/main/README.md".into()];
+        store.add_pending_from_import(PRIYA, 5, &[linking]).unwrap();
+        let tool = ImportedRepo {
+            repo_id: 8,
+            full_name: "acme/tool".to_string(),
+        };
+        store.add_import(PRIYA, &tool, KpiTally::NONE).unwrap();
+
+        let counts = store
+            .apply_sweep(&[RepoSweepAction::DeleteOtherThan {
+                full_name: "acme/tool".to_string(),
+                keeps: 9,
+            }])
+            .unwrap();
+        assert_eq!(
+            counts,
+            SweptCounts {
+                imports_deleted: 1,
+                ..SweptCounts::default()
+            }
+        );
+    }
+
+    /// The old name now leads to a repo with ANOTHER id: what she holds under
+    /// it was about a repo that is gone, so it goes and is not renamed.
+    #[test]
+    fn a_rename_of_another_repo_carries_nothing_of_hers_over() {
+        let store = ReviewStore::open_in_memory(DataKey::generate()).unwrap();
+        seed(&store, PRIYA, 1, &[(WATCHED, 5)]);
+        let counts = store
+            .apply_sweep(&[RepoSweepAction::Renamed {
+                full_name: WATCHED.to_string(),
+                repo_id: 77,
+                new_full_name: "tidal-labs/current-rs".to_string(),
+            }])
+            .unwrap();
+        assert_eq!(counts.renamed, 0);
+        assert_eq!(counts.imports_deleted, 1);
+        assert_eq!(counts.choices_deleted, 1);
+        assert!(columns_holding(&store, WATCHED).is_empty());
+        assert!(columns_holding(&store, "tidal-labs/current-rs").is_empty());
+    }
 }

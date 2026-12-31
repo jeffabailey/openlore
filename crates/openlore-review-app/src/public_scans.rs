@@ -94,13 +94,13 @@ impl PublicRepoScans {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use review_domain::budget::{GITHUB_REMAINING_FLOOR, PUBLIC_REPO_SCANS_PER_HOUR};
     use review_domain::repo_page::{repo_card, scan_key, Contributors, Inferred};
 
     use super::*;
 
-    fn card(full_name: &str) -> RepoCard {
+    pub(crate) fn card(full_name: &str) -> RepoCard {
         repo_card(
             &ports::RepoProfile {
                 facts: ports::RepoFacts {

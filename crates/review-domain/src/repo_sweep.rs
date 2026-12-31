@@ -48,13 +48,6 @@ pub enum SweepVerdict {
     Renamed { repo_id: u64, new_full_name: String },
 }
 
-impl SweepVerdict {
-    /// Whether this verdict takes nothing out of the store.
-    pub fn is_keep(&self) -> bool {
-        matches!(self, Self::Keep)
-    }
-}
-
 /// What a sweep does with every name the store holds, given GitHub's answer
 /// (ADR-016 D8). PURE + total.
 ///
@@ -221,6 +214,41 @@ mod tests {
 
     fn named(full: &[&str]) -> BTreeSet<RepoName> {
         full.iter().map(|full| name(full)).collect()
+    }
+
+    /// What a plan is ABOUT is its subject fields alone, wherever they stand
+    /// in the document; what it mentions is everything else that names a
+    /// repo. A list passes its field on to its first element only.
+    #[test]
+    fn a_plan_is_about_its_subjects_and_mentions_the_rest() {
+        let plan = serde_json::json!({
+            "claim": {
+                "subject": "github:tidal-labs/streamline",
+                "evidence": ["https://github.com/acme/tool/blob/main/README.md"],
+                "reason": "github:acme/other does CI/CD",
+            },
+            "target_subject": ["github:priyaraman/kelp", "github:acme/second"],
+        })
+        .to_string();
+        assert_eq!(
+            subjects_in_json(&plan),
+            named(&["tidal-labs/streamline", "priyaraman/kelp"])
+        );
+        assert_eq!(
+            names_in_json(&plan),
+            named(&[
+                "tidal-labs/streamline",
+                "priyaraman/kelp",
+                "acme/tool",
+                "acme/other",
+                "acme/second",
+            ])
+        );
+        assert!(subjects_in_json("github:tidal-labs/streamline").is_empty());
+
+        // Only the first element of a path field is a path.
+        let paths = serde_json::json!({"repo": ["acme/tool", "docs/README.md"]}).to_string();
+        assert_eq!(names_in_json(&paths), named(&["acme/tool"]));
     }
 
     /// A stored key is `[subject, predicate, object]`: the first element is
@@ -466,7 +494,7 @@ mod tests {
             let names = named(&["acme/tool", "acme/tool-kit", "a/b", "c/d", "e/f"]);
             for (name, verdict) in sweep(&names, &answer) {
                 prop_assert!(
-                    verdict.is_keep() || answer.answered.contains(&name),
+                    verdict == SweepVerdict::Keep || answer.answered.contains(&name),
                     "{name:?} was touched on no answer"
                 );
             }

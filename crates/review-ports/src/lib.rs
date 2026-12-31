@@ -1343,6 +1343,35 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
+    /// ADR-016 D8: a sweep speaks only when it changed something, and an
+    /// action says which name GitHub was asked about.
+    #[test]
+    fn a_sweep_that_changed_nothing_says_nothing_and_an_action_names_its_repo() {
+        assert!(!SweptCounts::default().touched_anything());
+        let renamed = SweptCounts {
+            renamed: 1,
+            ..SweptCounts::default()
+        };
+        assert!(renamed.touched_anything());
+        let full_name = "acme/tool".to_string();
+        for action in [
+            RepoSweepAction::DeleteEverything {
+                full_name: full_name.clone(),
+            },
+            RepoSweepAction::DeleteOtherThan {
+                full_name: full_name.clone(),
+                keeps: 5,
+            },
+            RepoSweepAction::Renamed {
+                full_name: full_name.clone(),
+                repo_id: 5,
+                new_full_name: "acme/new".to_string(),
+            },
+        ] {
+            assert_eq!(action.full_name(), "acme/tool");
+        }
+    }
+
     /// Mutation pin (Phase 5): each stored plan-row status reads back.
     #[test]
     fn each_stored_plan_row_status_reads_back() {

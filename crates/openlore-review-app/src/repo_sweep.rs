@@ -350,6 +350,41 @@ mod tests {
         );
     }
 
+    /// ADR-016 D8: the held card of a repo that is gone goes with its rows,
+    /// so its page cannot be served from memory when the name is public
+    /// again. The card of a repo nobody swept stays.
+    #[tokio::test]
+    async fn the_held_card_of_a_repo_that_is_gone_goes_too() {
+        use crate::public_scans::{tests::card, ScanAdmission};
+        use review_domain::repo_page::{CompleteScan, PUBLIC_SCAN_LIFETIME_SECS};
+        let cards = PublicRepoScans::default();
+        for full in [WATCHED, "priyaraman/tidepool"] {
+            cards.store(
+                card_key(full),
+                CompleteScan::of(card(full)).expect("a finished scan"),
+                PUBLIC_SCAN_LIFETIME_SECS,
+            );
+        }
+        let is_held =
+            |full: &str| matches!(cards.admit(&card_key(full), None), ScanAdmission::Cached(_));
+        assert!(is_held(WATCHED), "setup");
+
+        let store = RecordingStore::naming(WATCHED);
+        let github = GithubAdapter::with_token(github_that_calls_nothing_public(0), "t");
+        sweep_with(
+            &github,
+            &store,
+            &PublicRepoGate::default(),
+            &cards,
+            STARTED_AT,
+        )
+        .await
+        .expect("swept");
+
+        assert!(!is_held(WATCHED));
+        assert!(is_held("priyaraman/tidepool"));
+    }
+
     /// ADR-016 D8: the pages learn it before the store is changed, so a
     /// store that refuses the write still hides the repo at once.
     #[tokio::test]
