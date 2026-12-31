@@ -40,6 +40,9 @@ mod record_json;
 mod references;
 /// One GitHub repository named the way every reader compares it (ADR-016 D1).
 pub mod repo_name;
+/// Which GitHub repos the texts of a claim name (ADR-016 D2), read by the
+/// review app's page gate and by the claim index's pass alike.
+pub mod repo_names;
 mod retraction;
 mod sign;
 mod validate_counter_claim;

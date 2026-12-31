@@ -10,7 +10,12 @@
 //! the real tree passes. Step 02-09 deleted the transitional T1 entry and its
 //! rule. Step 02-11: the same rule holds `publish_signed_claim` to a
 //! `&SigningPermit` parameter. Step 03-05 (C-OOS-8): the indexer reaching
-//! `adapter-github` is a capability-boundary violation. Step 05-01 (C-OOS-7):
+//! `adapter-github` is a capability-boundary violation. ADR-016 D9
+//! (2026-12-31) amended C-OOS-8 with ONE exception: an index may ask GitHub
+//! whether a named repo is public. That question lives in its own crate,
+//! `adapter-github-visibility`, which the index roots link and which
+//! `check_arch`'s own rule keeps to that one question; `adapter-github`,
+//! which carries the rest of GitHub, stays forbidden and this step stands. Step 05-01 (C-OOS-7):
 //! `imported_candidates_not_in_scoring_or_inference` — scoring reading the
 //! kept candidates, inference naming their port, rewriting them, or
 //! `candidates list` holding GitHub is a finding; the real tree passes.

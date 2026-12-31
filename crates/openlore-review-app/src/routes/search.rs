@@ -11,6 +11,7 @@ use ports::claim_domain::identity_link::{people_named_by, NamedPerson, SocialAcc
 use ports::{GithubError, IdentityLookupError};
 use review_domain::budget::github_budget_allows;
 use review_domain::network_claim::{network_claim_row, repos_named_by};
+use review_domain::public_repo::ShowsOnAPage;
 use review_domain::search_query::{
     findings, questions, searched, Answers, Dimension, Person, SearchFindings, SearchNothing,
     Searched,
@@ -55,7 +56,7 @@ pub(crate) async fn search(app: &App, request: &PageRequest) -> Reply {
     if let Searched::Repo(name) = &read {
         let answer = app
             .public_repos
-            .public(app.github.as_ref(), std::slice::from_ref(name))
+            .public(app.repo_gate.as_ref(), std::slice::from_ref(name))
             .await;
         // A repo GitHub says was renamed is searched under its new name
         // (ADR-009 S2); the name that was typed still shows nowhere.
@@ -122,7 +123,10 @@ pub(crate) async fn search(app: &App, request: &PageRequest) -> Reply {
     names.extend(repos_named_by(&answers.rows));
     names.sort();
     names.dedup();
-    let gate = app.public_repos.public(app.github.as_ref(), &names).await;
+    let gate = app
+        .public_repos
+        .public(app.repo_gate.as_ref(), &names)
+        .await;
     let found: SearchFindings = findings(&read, trimmed, &answers, &gate);
     Reply::page(
         StatusCode::OK,
@@ -283,7 +287,10 @@ async fn page(
 async fn gated_box(app: &App, trimmed: &str) -> String {
     let typed = review_domain::search_query::typed_repos(trimmed);
     let names: Vec<ports::RepoName> = typed.names().cloned().collect();
-    let answer = app.public_repos.public(app.github.as_ref(), &names).await;
+    let answer = app
+        .public_repos
+        .public(app.repo_gate.as_ref(), &names)
+        .await;
     if typed.shows(&answer) {
         trimmed.to_string()
     } else {

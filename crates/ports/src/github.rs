@@ -572,6 +572,62 @@ impl PublicRepos {
 /// Repos one gate request asks GitHub about (ADR-016 D1).
 pub const PUBLIC_REPOS_PER_REQUEST: usize = 100;
 
+/// Classify a refused GitHub response into the error its callers read
+/// (ADR-019). PURE and total: status and body in, cause out.
+///
+/// It lives here, beside [`GithubError`], because two adapters refuse by the
+/// same table — `adapter-github` for every REST and GraphQL read, and
+/// `adapter-github-visibility` for the public-repo gate (ADR-016 D9). Two
+/// tables would let one of them call a refused token a rate limit.
+///
+/// A 404 is split by the body discriminator (WD-51 / I-SCR-2; SG-5):
+///
+/// - 404 + `private: true` => [`GithubError::NotPublic`] — the public API 404s
+///   a private repo to avoid leaking its existence; the `private` marker is the
+///   only honest signal that the refusal is a private/inaccessible cause, so the
+///   CLI can reassure "the scraper only reads public data" rather than the
+///   generic not-found message. Public-data-only stays STRUCTURAL: this is a
+///   classification of a PUBLIC-endpoint refusal, NOT a private endpoint call.
+/// - any other 404 (no `private` marker, or `private: false`) =>
+///   [`GithubError::NotFound`] — the conservative not-found cause.
+///
+/// 403 is rate-budget exhaustion; 401 is a rejected token (the value is NEVER
+/// echoed — US-SCR-004).
+#[must_use]
+pub fn classify_github_status(status: u16, body: &serde_json::Value, target: &str) -> GithubError {
+    match status {
+        404 if is_private_refusal(body) => GithubError::NotPublic {
+            target: target.to_string(),
+        },
+        404 => GithubError::NotFound {
+            target: target.to_string(),
+        },
+        403 => GithubError::RateLimited {
+            authenticated: false,
+        },
+        401 => GithubError::TokenRejected,
+        // A 5xx is GitHub itself failing to answer, not contract drift. It
+        // is a variant of its own only so a log can label it as such; it
+        // says exactly what it said before and every caller treats it as
+        // the shape error it was.
+        server @ 500..=599 => GithubError::Unavailable {
+            status: server,
+            target: target.to_string(),
+        },
+        other => GithubError::ApiShape(format!("unexpected HTTP status {other} for {target}")),
+    }
+}
+
+/// Whether a refusal body marks a PRIVATE/inaccessible target — the `private`
+/// discriminator the public API surfaces alongside its existence-hiding 404
+/// (WD-51 / I-SCR-2). `true` only when the body carries `private: true`; a
+/// missing marker or `private: false` is NOT a private refusal (it stays on the
+/// conservative `NotFound` arm). Reading a body field is a pure inspection — no
+/// private endpoint is ever called to obtain it.
+fn is_private_refusal(body: &serde_json::Value) -> bool {
+    body.get("private").and_then(serde_json::Value::as_bool) == Some(true)
+}
+
 /// One entry of a profile's social accounts (ADR-ADR-002), as
 /// [`crate::GithubPort::read_social_accounts`] serves it: defined by the
 /// proof rules that decide from it, re-exported for the port.

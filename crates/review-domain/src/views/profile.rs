@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use maud::{html, Markup};
 
 use super::*;
-use crate::public_repo::{subject_names, ClaimRepos, PublicRepoAnswer, SubjectNames};
+use crate::public_repo::{subject_names, ClaimRepos, PublicRepoAnswer, ShowsOnAPage, SubjectNames};
 use crate::published::PublishedClaim;
 use ports::{GithubAccountProfile, PublicOrg, SocialAccount};
 

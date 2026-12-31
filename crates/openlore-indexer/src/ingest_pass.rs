@@ -24,13 +24,15 @@ use appview_domain::{
     ingest_repo_record, origin_of, plan_listing, records_of, DidFetch, IngestOutcome,
     ListingBudget, ListingPlan, ListingSource, PassSummary, RejectReason, ResolutionFailure,
 };
+use claim_domain::repo_names::{indexed_claim_repos, ClaimRepos};
 use claim_domain::{ClaimRecord, Did, VerificationKey};
 use ports::{IdentityLookupError, IngestError, PeerClaimProvenance};
 
 use crate::config::{TestFault, REPO_DIDS_FILE_VAR};
 use crate::events::Events;
+use crate::repo_gate_pass::{GatePass, Written};
 use crate::run::{current_thread_runtime, IndexerWiring};
-use crate::runner_contract::{PassLabel, PurgeStep, PurgedAuthor, RunnerPurge};
+use crate::runner_contract::{BootNonce, PassLabel, PurgeStep, PurgedAuthor, RunnerPurge};
 
 /// One pass inside `serve`, ending with exactly one summary whatever happens
 /// (B4): a refused list, a store failure and a panic are summarised like a
@@ -210,15 +212,20 @@ fn staged_pass_work(
         PassWork::failed(refusal.cause)
     })?;
     emit_pass_config_loaded(wiring, pass, &repo_dids, source);
-    let purged_authors = purge_removed_authors(&wiring.events, purge, &repo_dids, pass).map_err(
-        |purged_authors| PassWork {
+    let purged_authors = purge_removed_authors(&wiring.events, purge.as_ref(), &repo_dids, pass)
+        .map_err(|purged_authors| PassWork {
             purged_authors,
             ..PassWork::failed(PassFailure::PurgeFailed)
-        },
-    )?;
+        })?;
+    // ADR-016 D9, the order of a pass: ask GitHub, then delete, then add.
+    // Stage 1 runs before any fetch, so nothing this pass adds can be
+    // deleted again by its own answer; stages 2 and 3 are inside the work.
+    let mut gate = GatePass::start(wiring, pass, purge.as_ref(), started);
+    let work = pass_work(wiring, &repo_dids, Some(pass), started, &mut gate);
+    gate.finish();
     Ok(PassWork {
         purged_authors,
-        ..pass_work(wiring, &repo_dids, Some(pass), started)
+        ..work
     })
 }
 
@@ -228,7 +235,7 @@ fn staged_pass_work(
 /// failed (exit 2, nothing is fetched; the next pass finishes the purge).
 fn purge_removed_authors(
     events: &Events,
-    purge: Option<RunnerPurge<'_>>,
+    purge: Option<&RunnerPurge<'_>>,
     repo_dids: &[Did],
     pass: PassLabel,
 ) -> Result<u64, u64> {
@@ -404,7 +411,10 @@ pub(crate) fn ingest(wiring: &IndexerWiring) -> i32 {
 /// carries `pass`'s label when the pass runs inside `serve`.
 fn run_pass(wiring: &IndexerWiring, repo_dids: &[Did], pass: Option<PassLabel>) -> i32 {
     let started = Instant::now();
-    let work = pass_work(wiring, repo_dids, pass, started);
+    let label = pass.unwrap_or_else(|| PassLabel::new(BootNonce::now(), PassId(1)));
+    let mut gate = GatePass::start(wiring, label, None, started);
+    let work = pass_work(wiring, repo_dids, pass, started, &mut gate);
+    gate.finish();
     let ended = EndedPass::of(work, started, wiring.pass_deadline);
     write_summary(&wiring.events, pass, &ended.work, ended.exit, started)
 }
@@ -452,6 +462,7 @@ fn pass_work(
     repo_dids: &[Did],
     pass: Option<PassLabel>,
     started: Instant,
+    gate: &mut GatePass<'_>,
 ) -> PassWork {
     let deadline = tokio::time::Instant::from_std(started + wiring.pass_deadline);
     let runtime = match current_thread_runtime() {
@@ -480,23 +491,30 @@ fn pass_work(
                 &fetch,
                 &mut author_keys,
                 &mut tally,
+                gate,
             )),
             Ok(None) => None,
             Err(_deadline_passed) => Some(Err((None, PassFailure::PassDeadlineExceeded))),
         }
     });
     let progress = until_first_failure(did_steps);
+    // Stage 3 of ADR-016 D9: ask about the held claims' repos, then add the
+    // ones GitHub confirmed in this very pass. A store failure here ends the
+    // pass exactly as an upsert failure in the stream does.
+    let late_failure = gate.close_reading().err();
+    tally.verified += gate.take_indexed();
     tally.emit(&wiring.events, pass);
     checkpoint(wiring);
     PassWork {
         summary: summarize_outcomes(progress.values),
-        failure: progress.failure,
+        failure: progress.failure.or(late_failure),
         purged_authors: 0,
     }
 }
 
 /// One fetched DID as a pass step: announce its fetch, gate it; its outcome
 /// counts even when its gate stops the pass.
+#[allow(clippy::too_many_arguments)]
 fn gated_did(
     wiring: &IndexerWiring,
     runtime: &tokio::runtime::Runtime,
@@ -504,11 +522,12 @@ fn gated_did(
     fetch: &DidFetch,
     author_keys: &mut AuthorKeys,
     tally: &mut IngestTally,
+    gate: &mut GatePass<'_>,
 ) -> PassStep<PassOutcome> {
     emit_fallback_read(&wiring.events, pass, fetch);
     emit_source_skipped(&wiring.events, pass, fetch);
     let outcome = fetch.outcome();
-    gate_fetch(wiring, runtime, fetch, author_keys, tally)
+    gate_fetch(wiring, runtime, fetch, author_keys, tally, gate)
         .map(|()| outcome)
         .map_err(|stop| (Some(outcome), stop.failure()))
 }
@@ -620,6 +639,7 @@ fn gate_fetch(
     fetch: &DidFetch,
     author_keys: &mut AuthorKeys,
     tally: &mut IngestTally,
+    gate: &mut GatePass<'_>,
 ) -> Result<(), GateStop> {
     let DidFetch::Read {
         did: repo_did,
@@ -645,11 +665,24 @@ fn gate_fetch(
                 has_self_attested = true;
             }
         }
-        record_outcome(wiring, repo_did, &rkey, outcome, tally).map_err(|err| {
+        // Which repos the WHOLE record names (ADR-016 D2), read once, here,
+        // where the record still carries its reason and evidence.
+        let repos = indexed_claim_repos(record.unsigned());
+        record_outcome(gate, repo_did, &rkey, outcome, repos, tally).map_err(|err| {
             eprintln!("openlore-indexer: index upsert failed: {err}");
             GateStop::UpsertFailed
         })?;
     }
+    // ADR-016 D9: this author's held claims are asked about and written
+    // before the pass moves on, so a pass that is killed or overruns its
+    // deadline keeps what it saved (ADR-078: each author's work is
+    // committed as it goes). Names already answered in this pass are
+    // reused, so an author with no new name costs no request at all.
+    gate.admit_waiting().map_err(|err| {
+        eprintln!("openlore-indexer: index upsert failed: {err}");
+        GateStop::UpsertFailed
+    })?;
+    tally.verified += gate.take_indexed();
     if has_self_attested && wiring.feed_config.is_some() {
         sync_bsky_posts_for_author(wiring, runtime, source.base(), repo_did);
     }
@@ -710,19 +743,25 @@ fn sync_bsky_posts_for_author(
 /// refusal (naming a provenance refusal on stderr). `Err` only for a store
 /// failure.
 fn record_outcome(
-    wiring: &IndexerWiring,
+    gate: &mut GatePass<'_>,
     repo_did: &Did,
     rkey: &str,
     outcome: IngestOutcome,
+    repos: ClaimRepos,
     tally: &mut IngestTally,
 ) -> Result<(), String> {
     match outcome {
         IngestOutcome::Index(claim) => {
-            wiring
-                .index_store
-                .upsert(&claim)
-                .map_err(|err| err.to_string())?;
-            tally.verified += 1;
+            // ADR-016 D9: a claim that names a repo is held until GitHub
+            // confirms that repo in this pass; one that names none is
+            // written as it always was, GitHub answering or not.
+            if gate
+                .write_or_hold(claim, repos)
+                .map_err(|err| err.to_string())?
+                == Written::Indexed
+            {
+                tally.verified += 1;
+            }
         }
         IngestOutcome::Reject(reason) => {
             if let RejectReason::Provenance(rejection) = &reason {

@@ -25,7 +25,7 @@ use duckdb::Connection;
 use ports::IndexStoreError;
 
 /// The index-store schema version this binary knows how to read.
-pub const LATEST_VERSION: i32 = 3;
+pub const LATEST_VERSION: i32 = 4;
 
 /// One migration step. Forward-only by construction.
 struct Migration {
@@ -104,6 +104,51 @@ const MIGRATIONS: &[Migration] = &[
             ON indexed_bsky_posts (indexed_at DESC, post_uri DESC);
         CREATE INDEX IF NOT EXISTS idx_indexed_bsky_posts_author
             ON indexed_bsky_posts (author_did);
+    ",
+    },
+    Migration {
+        version: 4,
+        description: "ADR-016 D9: indexed_repo_names (the gate's memory) + index_pass_facts",
+        // What the index remembers per repo name (ADR-016 D9, settled
+        // 2026-12-31): GitHub's repo_id, when the name was last confirmed
+        // public — what the 24 hours are counted from — and when a pass saw
+        // another repo take the name. It holds no person and no claim. A name
+        // GitHub says is not public keeps NO row (the pass deletes it), so
+        // this table never names a repo that must not show.
+        //
+        // `index_pass_facts` records when a pass last deleted a claim, in the
+        // same write as the deletion: `last-pass.json` is then compared with
+        // it to decide whether the older versions of the index object are
+        // still to be deleted.
+        sql: r"
+        CREATE TABLE IF NOT EXISTS indexed_repo_names (
+            full_name     VARCHAR PRIMARY KEY,
+            repo_id       BIGINT,
+            confirmed_at  BIGINT  NOT NULL,
+            taken_over_at BIGINT,
+            CHECK (full_name <> '')
+        );
+
+        -- Which repo names each claim's texts carry (ADR-016 D2), written
+        -- with the claim and deleted with it. The pass reads the Out sweep
+        -- from here, so it needs no record file: a Lambda pass has none, and
+        -- the counter's `reason` is in no stored column. `full_name = '*'`
+        -- is the one name no repo can have (`RepoName::parse_path` refuses
+        -- it): it marks a claim naming something nobody can check.
+        CREATE TABLE IF NOT EXISTS indexed_claim_repos (
+            cid       VARCHAR NOT NULL,
+            full_name VARCHAR NOT NULL,
+            PRIMARY KEY (cid, full_name),
+            CHECK (full_name <> '')
+        );
+        CREATE INDEX IF NOT EXISTS idx_indexed_claim_repos_name
+            ON indexed_claim_repos (full_name);
+
+        CREATE TABLE IF NOT EXISTS index_pass_facts (
+            fact    VARCHAR PRIMARY KEY,
+            at_secs BIGINT NOT NULL,
+            CHECK (fact <> '')
+        );
     ",
     },
 ];

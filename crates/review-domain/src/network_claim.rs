@@ -12,7 +12,7 @@ use ports::lexicon::philosophy;
 use ports::NetworkResultRowRaw;
 
 use crate::lifecycle::BASIS_POINTS;
-use crate::public_repo::{ClaimRepos, PublicRepoAnswer};
+use crate::public_repo::{ClaimRepos, PublicRepoAnswer, ShowsOnAPage};
 
 /// The value the philosophy dimension of `/search` is searched for, given what
 /// a person typed (ADR-015 D6). PURE + total.

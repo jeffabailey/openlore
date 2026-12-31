@@ -12,10 +12,11 @@ use ports::claim_domain::authority::{requirement, ClaimShape, Requirement};
 use ports::claim_domain::identity_link::{check_link_with_social, CheckVerdict};
 use ports::claim_domain::{Did, RecordOrigin};
 use ports::{
-    GithubAccountProfile, GithubPort, IdentityLookupError, IdentityLookupPort, RepoListingPort,
-    ResolvedIdentity,
+    GithubAccountProfile, GithubPort, IdentityLookupError, IdentityLookupPort, PublicRepoGatePort,
+    RepoListingPort, ResolvedIdentity,
 };
 use review_domain::public_repo::PublicRepoAnswer;
+use review_domain::public_repo::ShowsOnAPage;
 use review_domain::views::{
     self, claim_repos_of, profile_subject, published_claims, ClaimAuthority, GithubProfileCard,
     ProfileContent, ProfileSubject, ProfileView, PublishedClaim, VerifiedGithubCard,
@@ -31,6 +32,9 @@ pub(crate) struct ProfilePorts<'a> {
     pub(crate) identity: &'a dyn IdentityLookupPort,
     pub(crate) repos: &'a dyn RepoListingPort,
     pub(crate) github: &'a dyn GithubPort,
+    /// The ONE GitHub question a page may ask before printing a repo's name
+    /// (ADR-016 D1), as its own port.
+    pub(crate) repo_gate: &'a dyn PublicRepoGatePort,
     /// The public-repo gate (ADR-016 D1): no claim, no "Repos owned" row
     /// and no authority lookup names a repo without it.
     pub(crate) gate: &'a PublicRepoGate,
@@ -159,7 +163,7 @@ async fn gate_answer(ports: ProfilePorts<'_>, content: &ProfileContent) -> Publi
         return PublicRepoAnswer::nothing();
     };
     let repos: Vec<_> = claims.iter().map(claim_repos_of).collect();
-    ports.gate.for_claims(ports.github, &repos).await
+    ports.gate.for_claims(ports.repo_gate, &repos).await
 }
 
 async fn inspect_claim_authorities(

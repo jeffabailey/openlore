@@ -15,7 +15,7 @@ use ports::{RepoName, SearchDimension};
 use crate::network_claim::{searched_philosophy, shown_rows, NetworkClaimRow};
 use crate::public_repo::{
     bare_repo_named, github_account_named, subject_names, ClaimRepos, PublicRepoAnswer, ShownRepo,
-    SubjectNames,
+    ShowsOnAPage, SubjectNames,
 };
 use crate::published::{profile_subject, ProfileSubject};
 

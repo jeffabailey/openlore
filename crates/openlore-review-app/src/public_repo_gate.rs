@@ -13,7 +13,7 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use ports::{GithubPort, RepoName};
+use ports::{PublicRepoGatePort, RepoName};
 use review_domain::public_repo::{ClaimRepos, GateMemory, PublicRepoAnswer};
 
 use crate::limiter::unix_now;
@@ -45,7 +45,7 @@ impl PublicRepoGate {
     /// and must hide the repo either way.
     pub(crate) async fn public(
         &self,
-        github: &dyn GithubPort,
+        gate: &dyn PublicRepoGatePort,
         names: &[RepoName],
     ) -> PublicRepoAnswer {
         if names.is_empty() {
@@ -56,7 +56,7 @@ impl PublicRepoGate {
         if ask.is_empty() {
             return held;
         }
-        let Ok(answer) = github.public_repos(&ask).await else {
+        let Ok(answer) = gate.public_repos(&ask).await else {
             // GitHub did not answer. Nothing is held (ADR-016 D1), and the
             // names of this batch stay out of the answer: they do not show.
             return held;
@@ -81,7 +81,7 @@ impl PublicRepoGate {
     /// can forget a text; both are why this lives here and not in a route.
     pub(crate) async fn for_claims(
         &self,
-        github: &dyn GithubPort,
+        gate: &dyn PublicRepoGatePort,
         claims: &[ClaimRepos],
     ) -> PublicRepoAnswer {
         let mut names: Vec<RepoName> = claims
@@ -90,7 +90,7 @@ impl PublicRepoGate {
             .collect();
         names.sort();
         names.dedup();
-        self.public(github, &names).await
+        self.public(gate, &names).await
     }
 
     /// The gate's clock: when a read that may be held starts.

@@ -353,9 +353,11 @@ fn a_claim_priya_retracted_through_the_app_reads_as_retracted() {
 /// origin computed from the PLC-resolved DID document — ADR-071 §4).
 fn ingest_priya_repo(env: &TestEnv, net: &FakeAtprotoNetwork, source_url: &str) -> CliOutcome {
     let bin = support::resolve_workspace_bin("openlore-indexer");
-    let out = Command::new(bin)
-        .arg("ingest")
-        .env_clear()
+    let mut spawn = Command::new(bin);
+    spawn.arg("ingest").env_clear();
+    // ADR-016 D9, AFTER `env_clear`: the gate this scenario's claims need.
+    support::with_harness_gate(&mut spawn, false);
+    let out = spawn
         .env("OPENLORE_HOME", &env.home)
         .env(
             "OPENLORE_INDEXER_INDEX_PATH",

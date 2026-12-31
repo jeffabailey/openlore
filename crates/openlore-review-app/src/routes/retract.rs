@@ -58,7 +58,7 @@ pub(crate) async fn retract_preview(app: &App, request: &PageRequest) -> Reply {
     let repos = claim_record_repos(&original);
     let answer = app
         .public_repos
-        .for_claims(app.github.as_ref(), std::slice::from_ref(&repos))
+        .for_claims(app.repo_gate.as_ref(), std::slice::from_ref(&repos))
         .await;
     let now = unix_now_secs();
     let kept = retract_plan(&identity.did, &rkey, &original, &rfc3339_utc(now))

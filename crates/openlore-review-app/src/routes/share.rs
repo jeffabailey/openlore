@@ -13,6 +13,7 @@ use hyper::StatusCode;
 use ports::ResolvedIdentity;
 use review_domain::plans::{plan_expires_at, rfc3339_utc};
 use review_domain::public_repo::ClaimRepos;
+use review_domain::public_repo::ShowsOnAPage;
 use review_domain::share::{
     compose_post, quote_permitted, restore_share_plan, SharePostPlan, ShareQuote,
 };
@@ -104,7 +105,7 @@ async fn addresses_public_repos_only(app: &App, texts: &[&str]) -> bool {
     let repos = ClaimRepos::of("", texts);
     let answer = app
         .public_repos
-        .for_claims(app.github.as_ref(), std::slice::from_ref(&repos))
+        .for_claims(app.repo_gate.as_ref(), std::slice::from_ref(&repos))
         .await;
     repos.shows(&answer)
 }
@@ -116,7 +117,7 @@ async fn shown_claims(app: &App, published: &[PublishedClaim]) -> Vec<PublishedC
     let repos: Vec<ClaimRepos> = published.iter().map(claim_repos_of).collect();
     let answer = app
         .public_repos
-        .for_claims(app.github.as_ref(), &repos)
+        .for_claims(app.repo_gate.as_ref(), &repos)
         .await;
     published
         .iter()

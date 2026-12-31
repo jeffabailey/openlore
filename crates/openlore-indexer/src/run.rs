@@ -31,6 +31,7 @@ use clap::Subcommand;
 
 use adapter_atproto_did::{AtProtoDidAdapter, IdentityLookup};
 use adapter_atproto_ingest::AtProtoIngestAdapter;
+use adapter_github_visibility::GithubVisibilityGate;
 use adapter_index_store::{DuckDbCaps, IndexStoreAdapter, UnusableReason};
 use adapter_system_clock::SystemClockAdapter;
 use adapter_xrpc_query_server::{
@@ -44,7 +45,7 @@ use claim_domain::Did;
 use ports::net_policy::TransportPolicy;
 use ports::{
     ClockPort, FeedPostStorePort, IdentityLookupPort, IdentityResolvePort, IndexPurgePort,
-    IndexStorePort, IngestSourcePort, RepoListingPort, SearchDimension,
+    IndexStorePort, IngestSourcePort, PublicRepoGatePort, RepoListingPort, SearchDimension,
 };
 
 use crate::config::{parse_config, BuildProfile, ConfigError, IndexerConfig, TestFault};
@@ -204,6 +205,13 @@ pub struct IndexerWiring {
     pub test_fault: Option<TestFault>,
     /// Optional Bluesky Custom Feed Generator configuration; `None` leaves feed routes off.
     pub feed_config: Option<FeedConfig>,
+    /// The public-repo gate (ADR-016 D9): the ONE question this root may ask
+    /// GitHub. `None` = no token configured, which is "GitHub does not
+    /// answer": the pass runs, adds no claim about a repo, and says so.
+    pub repo_gate: Option<Arc<dyn PublicRepoGatePort + Send + Sync>>,
+    /// TEST-ONLY: how far the gate's clock is moved on (debug builds only,
+    /// refused by the configuration in a release build).
+    pub gate_clock_offset_secs: i64,
 }
 
 impl IndexerWiring {
@@ -264,6 +272,16 @@ impl IndexerWiring {
         // one-shot pass leaves it `None` (it never listens). `XrpcQueryServer::bind`
         // itself is still a scaffold (step 04-06) — NOT called on the ingest path.
         let query_server = None;
+        // ADR-016 D9: the gate, with the indexer's OWN GitHub settings. No
+        // token is no gate — and no gate is "GitHub does not answer", never
+        // "nothing is public".
+        let repo_gate = match cfg.github_token {
+            Some(token) => Some(Arc::new(GithubVisibilityGate::connect(
+                &cfg.github_api_base,
+                Some(token),
+            )?) as Arc<dyn PublicRepoGatePort + Send + Sync>),
+            None => None,
+        };
 
         let wiring = Self {
             store_condition: Arc::clone(&index_store),
@@ -293,6 +311,8 @@ impl IndexerWiring {
             trusted_proxies: cfg.trusted_proxies,
             test_fault: cfg.test_fault,
             feed_config: cfg.feed_config,
+            repo_gate,
+            gate_clock_offset_secs: cfg.test_clock_offset_secs,
         };
         Ok(Wired {
             wiring,
@@ -762,6 +782,25 @@ mod tests {
         }
 
         fn purge_author(&self, _bare_did: &str) -> Result<PurgeReport, IndexStoreError> {
+            panic!("a refused purge was used")
+        }
+
+        fn purge_repo_claims(
+            &self,
+            _name: &ports::RepoName,
+        ) -> Result<PurgeReport, IndexStoreError> {
+            panic!("a refused purge was used")
+        }
+
+        fn forget_repo_row(&self, _name: &ports::RepoName) -> Result<(), IndexStoreError> {
+            panic!("a refused purge was used")
+        }
+
+        fn purge_unnameable_claims(&self) -> Result<PurgeReport, IndexStoreError> {
+            panic!("a refused purge was used")
+        }
+
+        fn last_claim_deletion_at(&self) -> Result<Option<i64>, IndexStoreError> {
             panic!("a refused purge was used")
         }
     }

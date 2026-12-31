@@ -558,21 +558,6 @@ impl GithubPort for GithubAdapter {
         Ok(client::observed_repo(facts, authority_file))
     }
 
-    /// ADR-016 D1. Asks about at most [`ports::PUBLIC_REPOS_PER_REQUEST`]
-    /// names per request and joins the answers; one failed request fails the
-    /// whole answer, so a later batch's silence can never read as "the
-    /// earlier names are all that is public".
-    async fn public_repos(
-        &self,
-        names: &[ports::RepoName],
-    ) -> Result<ports::PublicRepos, GithubError> {
-        let mut joined = ports::PublicRepos::default();
-        for batch in names.chunks(ports::PUBLIC_REPOS_PER_REQUEST) {
-            joined = joined.joined(self.public_repos_answer(batch).await?);
-        }
-        Ok(joined)
-    }
-
     fn last_rate_budget(&self) -> Option<RateBudget> {
         self.last_rate_budget.lock().ok().and_then(|slot| *slot)
     }
@@ -865,48 +850,6 @@ impl GithubAdapter {
         Err(classify_refusal(response, &target).await)
     }
 
-    /// The ONE gate read (ADR-016 D1): `POST {base}/graphql` asking, for
-    /// each name, whether GitHub serves a public repo under exactly it.
-    ///
-    /// Every name travels as a GraphQL VARIABLE. Unlike the contents read,
-    /// a failure here is an ERROR and never an empty answer: an empty map
-    /// means "GitHub answered, and none of these is public", which a caller
-    /// would show pages by. Without a token GraphQL answers 401, so no token
-    /// is `TokenRejected` — the gate then confirms nothing and every name
-    /// stays hidden.
-    async fn public_repos_answer(
-        &self,
-        names: &[ports::RepoName],
-    ) -> Result<ports::PublicRepos, GithubError> {
-        let Some(authorization) = self.auth.authorization_header() else {
-            return Err(GithubError::TokenRejected);
-        };
-        let request = client::public_repos_query(names);
-        let client = client::build_client()
-            .map_err(|e| GithubError::Network(format!("could not build HTTP client: {e}")))?;
-        let response = client
-            .post(format!("{}/graphql", self.api_base))
-            .header(reqwest::header::AUTHORIZATION, authorization)
-            .json(&serde_json::json!({
-                "query": request.query,
-                "variables": client::public_repos_variables(names),
-            }))
-            .send()
-            .await
-            .map_err(|e| GithubError::Network(format!("public repo gate: {e}")))?;
-        // The token never reaches a log: only the answer is read.
-        let status = response.status();
-        if !status.is_success() {
-            let target = format!("{} repo names", names.len());
-            return Err(classify_refusal(response, &target).await);
-        }
-        let body = response.json::<serde_json::Value>().await.map_err(|e| {
-            GithubError::ApiShape(format!("public repo gate body was not JSON: {e}"))
-        })?;
-        client::read_public_repos(&body, &request)
-            .map_err(|why| GithubError::ApiShape(format!("public repo gate: {why}")))
-    }
-
     /// The ONE contents read of a scan (ADR-015 D3): `POST {base}/graphql`
     /// asking for `isPrivate` and the text of every wanted path.
     ///
@@ -1023,47 +966,10 @@ fn split_target(target: &str) -> ResolvedTarget {
     }
 }
 
-/// Classify a non-2xx HTTP status + its refusal body into the railway-oriented
-/// [`GithubError`]. PURE — a value-in / value-out transform of the
-/// already-fetched status + body, so the classification is testable without any
-/// network.
-///
-/// A 404 is split by the body discriminator (WD-51 / I-SCR-2; SG-5):
-///
-/// - 404 + `private: true` => [`GithubError::NotPublic`] — the public API 404s
-///   a private repo to avoid leaking its existence; the `private` marker is the
-///   only honest signal that the refusal is a private/inaccessible cause, so the
-///   CLI can reassure "the scraper only reads public data" rather than the
-///   generic not-found message. Public-data-only stays STRUCTURAL: this is a
-///   classification of a PUBLIC-endpoint refusal, NOT a private endpoint call.
-/// - any other 404 (no `private` marker, or `private: false`) =>
-///   [`GithubError::NotFound`] — the conservative not-found cause.
-///
-/// 403 is rate-budget exhaustion; 401 is a rejected token (the value is NEVER
-/// echoed — US-SCR-004).
-fn classify_status(status: u16, body: &serde_json::Value, target: &str) -> GithubError {
-    match status {
-        404 if is_private_refusal(body) => GithubError::NotPublic {
-            target: target.to_string(),
-        },
-        404 => GithubError::NotFound {
-            target: target.to_string(),
-        },
-        403 => GithubError::RateLimited {
-            authenticated: false,
-        },
-        401 => GithubError::TokenRejected,
-        // A 5xx is GitHub itself failing to answer, not contract drift. It
-        // is a variant of its own only so a log can label it as such; it
-        // says exactly what it said before and every caller treats it as
-        // the shape error it was.
-        server @ 500..=599 => GithubError::Unavailable {
-            status: server,
-            target: target.to_string(),
-        },
-        other => GithubError::ApiShape(format!("unexpected HTTP status {other} for {target}")),
-    }
-}
+/// The refusal table every GitHub read of this workspace shares, defined in
+/// `ports` beside `GithubError` so the public-repo gate crate refuses by the
+/// same one (ADR-019, ADR-016 D9).
+use ports::classify_github_status as classify_status;
 
 /// The observed reply to `GET /repos/{o}/{r}/contributors`, read off the wire
 /// BEFORE classification so [`classify_contributors`] stays pure.
@@ -1276,16 +1182,6 @@ fn redirect_location(response: &reqwest::Response) -> Option<String> {
             .unwrap_or_default()
             .to_string(),
     )
-}
-
-/// Whether a refusal body marks a PRIVATE/inaccessible target — the `private`
-/// discriminator the public API surfaces alongside its existence-hiding 404
-/// (WD-51 / I-SCR-2). `true` only when the body carries `private: true`; a
-/// missing marker or `private: false` is NOT a private refusal (it stays on the
-/// conservative `NotFound` arm). Reading a body field is a pure inspection — no
-/// private endpoint is ever called to obtain it.
-fn is_private_refusal(body: &serde_json::Value) -> bool {
-    body.get("private").and_then(serde_json::Value::as_bool) == Some(true)
 }
 
 /// Lift a refusal-arm shape into a `ProbeOutcome::Refused`. Pulled out so the

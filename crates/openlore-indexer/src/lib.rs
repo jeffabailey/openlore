@@ -17,6 +17,7 @@ pub mod health;
 pub mod ingest_pass;
 pub mod pass_runner;
 mod probe_gauntlet;
+pub mod repo_gate_pass;
 pub mod run;
 pub mod runner_contract;
 pub mod search_handler;

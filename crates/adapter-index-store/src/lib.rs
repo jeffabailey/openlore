@@ -30,7 +30,9 @@
 #![allow(dead_code)]
 #![forbid(unsafe_code)]
 
+use ports::{RepoName, RepoRow};
 use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -608,6 +610,37 @@ impl IndexStorePort for IndexStoreAdapter {
         transaction
             .commit()
             .map_err(|err| write_failed(claim, format!("commit: {err}")))
+    }
+
+    /// The claim and the repo names its texts carry, in the SAME transaction
+    /// (ADR-016 D9): a claim is never in the index for even one commit
+    /// without the names the "Out" sweep reads it by.
+    fn upsert_naming(
+        &self,
+        claim: &IndexedClaim,
+        repos: &ports::claim_domain::repo_names::ClaimRepos,
+    ) -> Result<(), IndexStoreError> {
+        self.write_artifact(claim)?;
+        let signed_record_path = Self::artifact_rel_path(claim);
+        let mut conn = self.lock()?;
+        let transaction = conn
+            .transaction()
+            .map_err(|err| write_failed(claim, format!("begin transaction: {err}")))?;
+        replace_claim_rows(&transaction, claim, &signed_record_path)?;
+        crate::purge::replace_claim_repos(&transaction, &claim.cid.0, repos)?;
+        transaction
+            .commit()
+            .map_err(|err| write_failed(claim, format!("commit: {err}")))
+    }
+
+    fn indexed_repos(&self) -> Result<BTreeSet<RepoName>, IndexStoreError> {
+        crate::purge::indexed_repos(self)
+    }
+    fn repo_rows(&self) -> Result<BTreeMap<RepoName, RepoRow>, IndexStoreError> {
+        crate::purge::repo_rows(self)
+    }
+    fn write_repo_row(&self, name: &RepoName, row: RepoRow) -> Result<(), IndexStoreError> {
+        crate::purge::write_repo_row(self, name, row)
     }
 
     fn checkpoint(&self) -> Result<(), IndexStoreError> {

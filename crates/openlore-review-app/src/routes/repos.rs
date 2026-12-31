@@ -409,7 +409,9 @@ async fn gate_answer(app: &App, paths: &[String]) -> PublicRepoAnswer {
         .collect();
     names.sort();
     names.dedup();
-    app.public_repos.public(app.github.as_ref(), &names).await
+    app.public_repos
+        .public(app.repo_gate.as_ref(), &names)
+        .await
 }
 
 /// The rows of `listing` the gate confirmed public.

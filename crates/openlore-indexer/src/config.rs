@@ -15,6 +15,7 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use adapter_github_visibility::SecretToken;
 use adapter_xrpc_query_server::rate_limit::{DEFAULT_RATE_BURST, DEFAULT_RATE_PER_SEC};
 use adapter_xrpc_query_server::{RateLimit, TrustedProxies};
 use appview_domain::did_list::read_did_list;
@@ -59,6 +60,26 @@ pub const TRUSTED_PROXIES_VAR: &str = "OPENLORE_INDEXER_TRUSTED_PROXIES";
 /// TEST-ONLY: provokes a fault a real process cannot be driven into from
 /// outside (DISTILL decision 1); a release build refuses to start with it set.
 pub const TEST_FAULT_VAR: &str = "OPENLORE_INDEXER_TEST_FAULT";
+
+/// Where the public-repo gate asks GitHub (ADR-016 D9, settled 2026-12-31:
+/// *the names are GitHub setting names of the indexer's own*). The
+/// `adapter-github` seam is NEVER read here: the index asks its one question
+/// with its own settings, or it asks nothing.
+pub const GITHUB_API_BASE_VAR: &str = "OPENLORE_INDEXER_GITHUB_API_BASE";
+
+/// The gate's own fine-grained token (public repos, no permissions). Unset is
+/// "GitHub does not answer" (ADR-016 D9): the pass runs, adds no claim about
+/// a repo, says so, and the 24-hour rule applies. It reaches no log line, no
+/// error and no answer.
+pub const GITHUB_TOKEN_VAR: &str = "OPENLORE_INDEXER_GITHUB_TOKEN";
+
+/// TEST-ONLY (debug builds only, like [`TEST_FAULT_VAR`]): how far the gate's
+/// own clock is moved on, so the 24-hour rule of ADR-016 D9 can be observed
+/// in a test. A release build refuses to start with it set.
+pub const TEST_CLOCK_OFFSET_SECS_VAR: &str = "OPENLORE_INDEXER_TEST_CLOCK_OFFSET_SECS";
+
+/// Where GitHub is, when the gate's own base address is not set.
+pub const DEFAULT_GITHUB_API_BASE: &str = "https://api.github.com";
 /// The SEPARATE `index.duckdb` path.
 const INDEX_PATH_VAR: &str = "OPENLORE_INDEXER_INDEX_PATH";
 /// The home directory the default index path lives under.
@@ -204,6 +225,13 @@ pub struct IndexerConfig {
     pub test_fault: Option<TestFault>,
     /// Optional Bluesky Custom Feed Generator configuration; `None` disables feed routes.
     pub feed_config: Option<FeedConfig>,
+    /// Where the public-repo gate asks GitHub (ADR-016 D9).
+    pub github_api_base: String,
+    /// The gate's own token; `None` is "GitHub does not answer".
+    pub github_token: Option<SecretToken>,
+    /// TEST-ONLY: how far the gate's clock is moved on; always `0` in a
+    /// release build.
+    pub test_clock_offset_secs: i64,
 }
 
 /// Why the configuration was refused: the variable, its offending value (the
@@ -322,7 +350,38 @@ pub fn parse_config(
         trusted_proxies,
         test_fault,
         feed_config,
+        github_api_base: setting(GITHUB_API_BASE_VAR)
+            .unwrap_or_else(|| DEFAULT_GITHUB_API_BASE.to_string()),
+        github_token: setting(GITHUB_TOKEN_VAR)
+            .as_deref()
+            .and_then(SecretToken::of),
+        test_clock_offset_secs: test_clock_offset(
+            lookup(TEST_CLOCK_OFFSET_SECS_VAR).as_deref(),
+            profile,
+        )?,
     })
+}
+
+/// The TEST-ONLY clock seam of ADR-016 D9 (debug builds only, beside
+/// [`TEST_FAULT_VAR`]): how many seconds the gate's clock is moved on, so the
+/// 24-hour rule can be observed. A release build REFUSES to start with it
+/// set, so no deployment can age the index's memory from the environment.
+fn test_clock_offset(seam: Option<&str>, profile: BuildProfile) -> Result<i64, ConfigError> {
+    match (seam.map(str::trim), profile) {
+        (None, _) | (Some(""), _) => Ok(0),
+        (Some(value), BuildProfile::Release) => Err(ConfigError::new(
+            TEST_CLOCK_OFFSET_SECS_VAR,
+            value,
+            "is a test-only seam; a release build refuses to start with it set",
+        )),
+        (Some(value), BuildProfile::Development) => value.parse::<i64>().map_err(|_| {
+            ConfigError::new(
+                TEST_CLOCK_OFFSET_SECS_VAR,
+                value,
+                "is not a whole number of seconds",
+            )
+        }),
+    }
 }
 
 /// Parse optional Bluesky Custom Feed Generator env vars: all four unset -> `Ok(None)`;

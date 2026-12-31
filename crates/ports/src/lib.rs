@@ -108,11 +108,11 @@ pub use peer_storage::{
 // pure `scraper-domain` derivation crate (step 01-02) consumes these shapes.
 
 pub use github::{
-    AccountRepoListing, CandidateClaim, CandidateClaimError, GithubAccountProfile, GithubError,
-    Harvest, HarvestCoverage, ListedRepo, ListingExtent, OwnedRepo, PersonProfile,
-    PublicActivitySummary, PublicOrg, PublicRepo, PublicRepos, RawContributor, RepoFacts, RepoName,
-    RepoOwnerKind, Signal, SignalKind, SocialAccount, TargetKind, LISTING_PAGE_LIMIT,
-    LISTING_PAGE_SIZE, PUBLIC_REPOS_PER_REQUEST,
+    classify_github_status, AccountRepoListing, CandidateClaim, CandidateClaimError,
+    GithubAccountProfile, GithubError, Harvest, HarvestCoverage, ListedRepo, ListingExtent,
+    OwnedRepo, PersonProfile, PublicActivitySummary, PublicOrg, PublicRepo, PublicRepos,
+    RawContributor, RepoFacts, RepoName, RepoOwnerKind, Signal, SignalKind, SocialAccount,
+    TargetKind, LISTING_PAGE_LIMIT, LISTING_PAGE_SIZE, PUBLIC_REPOS_PER_REQUEST,
 };
 
 pub use repo_profile::RepoProfile;
@@ -231,7 +231,8 @@ pub use index_query::{
     HealthBody, IndexQueryError, IndexQueryPort, NetworkResultRowRaw, NetworkSearchResultRaw,
 };
 pub use index_store::{
-    IndexPurgePort, IndexReadPort, IndexStoreError, IndexStorePort, PurgeReport, NEAR_OBJECTS_CAP,
+    IndexPurgePort, IndexReadPort, IndexStoreError, IndexStorePort, PurgeReport, RepoRow,
+    NEAR_OBJECTS_CAP,
 };
 pub use indexed_claim::{CounterRef, IndexedClaim, SearchDimension};
 pub use ingest_source::{
@@ -574,6 +575,25 @@ pub trait GithubIdentityOAuthPort: Send + Sync {
     ) -> Result<GithubAccountProfile, GithubError>;
 }
 
+/// The ONE question the public-repo gate asks GitHub (ADR-016 D1, D9):
+/// whether a public repo is served under exactly a given name, and which
+/// `repo_id` it is.
+///
+/// It is a port of its own, and not a method of [`GithubPort`], because the
+/// two index programs may ask THIS and nothing else (C-OOS-8 as amended
+/// 2026-12-31): a holder of this port can read no contents, no contributor
+/// and no authority marker, and judges no ownership. `adapter-github`
+/// answers it for the web app through the same implementation
+/// (`adapter-github-visibility`), so there is one gate and no copy.
+#[async_trait]
+pub trait PublicRepoGatePort: Send + Sync {
+    /// What GitHub says about `names`, in bounded batches each carrying the
+    /// control repo of ADR-016 D8. A failed request is [`GithubError`],
+    /// never an empty answer: nothing may be hidden-then-deleted because
+    /// GitHub said nothing.
+    async fn public_repos(&self, names: &[RepoName]) -> Result<PublicRepos, GithubError>;
+}
+
 #[async_trait]
 pub trait GithubPort: Send + Sync {
     /// Earned-Trust probe — see ADR-009 + `probe.rs`. The `adapter-github`
@@ -692,20 +712,6 @@ pub trait GithubPort: Send + Sync {
     ) -> Result<RepoObservation, GithubError>;
 
     /// The repos GitHub says are PUBLIC, by the name asked for (ADR-016 D1).
-    ///
-    /// ONE `POST /graphql` per [`PUBLIC_REPOS_PER_REQUEST`] names, each name
-    /// travelling as a GraphQL VARIABLE so a repo whose name carries a quote
-    /// or a brace cannot rewrite the query. A repo answers only when GitHub
-    /// serves `visibility: PUBLIC`, `isPrivate: false`, a positive
-    /// `databaseId` and a `nameWithOwner` that is the name asked for: a
-    /// null, an absent field, any other value, an error for that alias or a
-    /// repo answering under another name is MISSING from `public`; only a
-    /// definite "not public" is in `answered` ([`PublicRepos`]).
-    ///
-    /// A failed request is [`GithubError`], never an empty answer, so a
-    /// caller cannot read "GitHub did not answer" as "no repo is public".
-    async fn public_repos(&self, names: &[RepoName]) -> Result<PublicRepos, GithubError>;
-
     /// The rate budget GitHub reported on the most recent response, if any
     /// (ADR-076 §2: a scan reads it before each repo).
     fn last_rate_budget(&self) -> Option<RateBudget> {

@@ -38,6 +38,12 @@ lexicon = { path = "../lexicon" }
 appview-domain = { path = "../appview-domain" }
 adapter-atproto-ingest = { path = "../adapter-atproto-ingest" }
 adapter-index-store = { path = "../adapter-index-store" }
+# ADR-016 D9 (C-OOS-8 as amended 2026-12-31): the public-repo gate, and ONLY
+# it — whether GitHub serves a public repo under a name, and its repo_id. The
+# full `adapter-github` stays forbidden to this root (check-arch
+# `indexer_holds_no_signing_or_local_store`): the index reads no contents, no
+# contributor and no authority marker, and judges nothing.
+adapter-github-visibility = { path = "../adapter-github-visibility" }
 adapter-atproto-did = { path = "../adapter-atproto-did" }
 adapter-xrpc-query-server = { path = "../adapter-xrpc-query-server" }
 adapter-system-clock = { path = "../adapter-system-clock" }

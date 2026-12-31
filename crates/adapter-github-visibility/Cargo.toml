@@ -1,0 +1,36 @@
+[package]
+name = "adapter-github-visibility"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "OpenLore public-repo visibility gate (ADR-016 D1/D8/D9): the ONE GitHub question — is a named repo public, and what is its repo_id. No authority, no signing, no store."
+
+[lib]
+path = "src/lib.rs"
+
+# EFFECT shell for ONE question only (ADR-016 D9, C-OOS-8 as amended
+# 2026-12-31): whether GitHub serves a public repo under a given name, and
+# which `repo_id` it is. The index programs may link THIS crate and never
+# `adapter-github`: the gate reads no contents, no contributors, no authority
+# file, and judges nothing. `xtask check-arch`'s
+# `github_visibility_gate_asks_one_question` keeps that boundary — this crate
+# reaches neither `adapter-github` nor any authority / signing / store crate.
+#
+# The transport is the workspace `reqwest` (rustls), as ADR-019 §2 mandates
+# for every GitHub read; no new transport dependency.
+[dependencies]
+ports = { path = "../ports" }
+async-trait = "0.1.92"
+serde_json = { workspace = true }
+tokio = { workspace = true }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "time"] }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

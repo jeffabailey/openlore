@@ -829,6 +829,12 @@ struct GhState {
     /// ADR-016 D8: how long GraphQL HOLDS an answer before giving it — a
     /// GitHub that neither answers nor refuses, which is what a timeout is.
     graphql_held_ms: AtomicU64,
+    /// Answer EVERY name the gate asks about as a public repo, with a
+    /// stable id of the name itself. The shared acceptance harness switches
+    /// this on so a scenario about something else than the public-repo gate
+    /// gets a GitHub that calls its fixtures public (ADR-016 D9); the gate's
+    /// own suites keep their explicit fixtures and leave it off.
+    graphql_every_name_public: AtomicBool,
     /// ADR-016 D1: the repos whose gate answer LACKS `visibility` and
     /// `isPrivate` — the answer a page must never read as public.
     graphql_without_fields: Mutex<std::collections::BTreeSet<String>>,
@@ -992,6 +998,15 @@ impl FakeGithubAccounts {
     }
 
     /// The base URL fed to `adapter-github` via `OPENLORE_GITHUB_API_BASE`.
+    /// Answer every name the gate asks about as a public repo (see
+    /// `graphql_every_name_public`).
+    pub fn answering_every_repo_public(self) -> Self {
+        self.state
+            .graphql_every_name_public
+            .store(true, Ordering::SeqCst);
+        self
+    }
+
     pub fn base_url(&self) -> &str {
         &self.base_url
     }
@@ -1780,6 +1795,18 @@ pub const GRAPHQL_PATH: &str = "/graphql";
 /// registered, like a private repo seen by a token that cannot read it, is
 /// answered so — the gate is never told
 /// which of the two it is.
+/// A repo id that follows only from the name, so two passes about the same
+/// name read the same repo (ADR-016 D9: a changed id is a takeover).
+fn stable_repo_id(owner: &str, name: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    format!("{owner}/{name}")
+        .to_ascii_lowercase()
+        .hash(&mut hasher);
+    // Positive and well below GitHub's own ids: never zero, which is no id.
+    (hasher.finish() % 1_000_000_000) + 1
+}
+
 fn public_repos_answer(state: &GhState, variables: &serde_json::Value) -> serde_json::Value {
     let accounts = state.accounts.lock().unwrap();
     let pinned = state.graphql_visibility.lock().unwrap();
@@ -1874,6 +1901,21 @@ fn public_repos_answer(state: &GhState, variables: &serde_json::Value) -> serde_
             }
         }
         let Some((account, repo)) = found else {
+            if state.graphql_every_name_public.load(Ordering::SeqCst) {
+                // A GitHub where every repo a scenario mentions is public,
+                // with an id that stays the same across passes — the id of
+                // the name, so no pass reads a takeover that never happened.
+                data.insert(
+                    alias,
+                    serde_json::json!({
+                        "databaseId": stable_repo_id(owner, name),
+                        "nameWithOwner": format!("{owner}/{name}"),
+                        "visibility": "PUBLIC",
+                        "isPrivate": false,
+                    }),
+                );
+                continue;
+            }
             errors.push(serde_json::json!({
                 "type": "NOT_FOUND",
                 "path": [alias],

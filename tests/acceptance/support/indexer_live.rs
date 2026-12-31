@@ -470,6 +470,13 @@ impl LiveIndex {
         let bin = support::resolve_workspace_bin("openlore-indexer");
         let mut cmd = Command::new(&bin);
         cmd.arg("serve").env_clear();
+        // ADR-016 D9: every test index gets a GitHub that calls its repos
+        // public, unless the scenario brought its own gate.
+        support::with_harness_gate(
+            &mut cmd,
+            env.iter()
+                .any(|(k, _)| k == support::indexer_gate_var::API_BASE),
+        );
         for (k, v) in &env {
             cmd.env(k, v);
         }
@@ -610,6 +617,11 @@ impl LiveIndex {
         let mut cmd = Command::new(&bin);
         cmd.arg("trigger").env_clear();
         cmd.env("PATH", std::env::var("PATH").unwrap_or_default());
+        support::with_harness_gate(
+            &mut cmd,
+            env.iter()
+                .any(|(k, _)| k == support::indexer_gate_var::API_BASE),
+        );
         for (k, v) in env {
             cmd.env(k, v);
         }
@@ -883,6 +895,11 @@ pub fn timer_fires_with(env: &[(String, String)]) -> PassReport {
     let mut cmd = Command::new(&bin);
     cmd.arg("trigger").env_clear();
     cmd.env("PATH", std::env::var("PATH").unwrap_or_default());
+    support::with_harness_gate(
+        &mut cmd,
+        env.iter()
+            .any(|(k, _)| k == support::indexer_gate_var::API_BASE),
+    );
     for (k, v) in env {
         cmd.env(k, v);
     }
@@ -989,7 +1006,7 @@ pub fn assert_one_summary_matching(
 }
 
 /// The fields a pass event may carry (data-models.md §4; WD-105 / I-IXD-4).
-pub const STRUCTURAL_EVENT_FIELDS: [&str; 33] = [
+pub const STRUCTURAL_EVENT_FIELDS: [&str; 35] = [
     "event",
     "pass_id",
     "did",
@@ -1023,6 +1040,9 @@ pub const STRUCTURAL_EVENT_FIELDS: [&str; 33] = [
     "source",
     "plc_endpoint",
     "max_concurrent_fetches",
+    // ADR-016 D9: the gate's figures are counts and an age, never a name.
+    "claims_unnameable",
+    "oldest_age_secs",
 ];
 
 /// THEN no event carries claim content (subjects, philosophies, evidence).

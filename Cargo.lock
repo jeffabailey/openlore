@@ -112,6 +112,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "adapter-github-visibility"
+version = "0.0.1"
+dependencies = [
+ "async-trait",
+ "ports",
+ "proptest",
+ "reqwest",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "adapter-http-viewer"
 version = "0.0.1"
 dependencies = [
@@ -3238,6 +3250,7 @@ version = "0.0.1"
 dependencies = [
  "adapter-atproto-did",
  "adapter-atproto-ingest",
+ "adapter-github-visibility",
  "adapter-index-store",
  "adapter-system-clock",
  "adapter-xrpc-query-server",
@@ -3339,6 +3352,7 @@ dependencies = [
  "adapter-atproto-ingest",
  "adapter-atproto-oauth",
  "adapter-github",
+ "adapter-github-visibility",
  "adapter-index-query",
  "adapter-review-store",
  "base64 0.22.1",
@@ -3889,6 +3903,7 @@ dependencies = [
 name = "review-domain"
 version = "0.0.1"
 dependencies = [
+ "claim-domain",
  "maud",
  "ports",
  "proptest",

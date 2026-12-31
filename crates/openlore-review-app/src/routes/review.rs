@@ -19,6 +19,7 @@ use review_domain::plans::{
     PublishPlan,
 };
 use review_domain::public_repo::ClaimRepos;
+use review_domain::public_repo::ShowsOnAPage;
 use review_domain::repo_scope::{visible, Standing};
 use review_domain::selection::{chosen_suggestions, SELECTION_FIELD};
 use review_domain::views::{
@@ -102,7 +103,7 @@ pub(crate) async fn queue_page(
         .collect();
     let answer = app
         .public_repos
-        .for_claims(app.github.as_ref(), &repos)
+        .for_claims(app.repo_gate.as_ref(), &repos)
         .await;
     let notice = match declined_repos(notice) {
         Some(declined) if !declined.shows(&answer) => Some(QueueNotice::DeclinedHidden),
@@ -1030,7 +1031,7 @@ fn key_of(request: &PageRequest, object_field: &str) -> Option<SuggestionKey> {
 pub(crate) async fn confirmed_public(app: &App, repos: &ClaimRepos) -> bool {
     let answer = app
         .public_repos
-        .for_claims(app.github.as_ref(), std::slice::from_ref(repos))
+        .for_claims(app.repo_gate.as_ref(), std::slice::from_ref(repos))
         .await;
     repos.shows(&answer)
 }

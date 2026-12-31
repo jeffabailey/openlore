@@ -658,6 +658,14 @@ impl IndexerWorld {
     /// The environment of one indexer run, exactly as the operator configured it
     /// (`pub` since indexer-deployment: the long-running `serve` harness in
     /// `support/indexer_live.rs` starts from it).
+    /// Whether this scenario configured the public-repo gate itself. When it
+    /// did, the shared harness stands aside (ADR-016 D9).
+    pub fn brings_its_own_gate(&self) -> bool {
+        self.indexer_env()
+            .iter()
+            .any(|(name, _)| name == support::indexer_gate_var::API_BASE)
+    }
+
     pub fn indexer_env(&self) -> Vec<(String, String)> {
         let mut env = vec![
             (
@@ -714,6 +722,7 @@ impl IndexerWorld {
         let bin = support::resolve_workspace_bin("openlore-indexer");
         let mut cmd = Command::new(&bin);
         cmd.args(args).env_clear();
+        support::with_harness_gate(&mut cmd, self.brings_its_own_gate());
         for (k, v) in self.indexer_env() {
             cmd.env(k, v);
         }
@@ -733,6 +742,7 @@ impl IndexerWorld {
         let bin = support::resolve_workspace_bin("openlore-indexer");
         let mut cmd = Command::new(&bin);
         cmd.arg("serve").env_clear();
+        support::with_harness_gate(&mut cmd, self.brings_its_own_gate());
         for (k, v) in self.indexer_env() {
             cmd.env(k, v);
         }

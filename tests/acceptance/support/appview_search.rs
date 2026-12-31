@@ -378,6 +378,16 @@ pub(crate) fn spawn_indexer_serve(env: &TestEnv, source: FakeIngestServer) -> In
         .env_clear()
         .env("OPENLORE_HOME", &env.home)
         .env("OPENLORE_INDEXER_INDEX_PATH", index_duckdb_path(env))
+        // ADR-016 D9: a GitHub that calls this scenario's repos public, so
+        // the gate lets the claims the scenario is about into the index.
+        .env(
+            crate::support::indexer_gate_var::API_BASE,
+            crate::support::harness_public_github().base_url(),
+        )
+        .env(
+            crate::support::indexer_gate_var::TOKEN,
+            crate::support::HARNESS_GATE_TOKEN,
+        )
         // indexer-per-did-pds-fetch (DD-IPF-5): the TEST-ONLY seam that lets a
         // debug indexer reach the http://127.0.0.1 fakes.
         .env("OPENLORE_INDEXER_ALLOW_LOOPBACK_HTTP", "1")

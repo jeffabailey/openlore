@@ -154,7 +154,7 @@ async fn gate_refusal(app: &App, typed: &str) -> Option<ImportRefusal> {
     };
     let answer = app
         .public_repos
-        .public(app.github.as_ref(), std::slice::from_ref(&name))
+        .public(app.repo_gate.as_ref(), std::slice::from_ref(&name))
         .await;
     match answer.verdict(&name) {
         RepoVerdict::Public(_) => None,

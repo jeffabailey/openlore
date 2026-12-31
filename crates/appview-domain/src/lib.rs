@@ -49,6 +49,8 @@ mod ingest;
 pub mod ingest_pass;
 pub mod pass_runner;
 pub mod purge_plan;
+/// What one pass does about one repo name (ADR-016 D9): ask, delete, add.
+pub mod repo_gate;
 mod retraction;
 mod suggest;
 

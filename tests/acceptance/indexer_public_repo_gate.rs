@@ -1128,9 +1128,12 @@ fn at_offset(world: &IndexerWorld, github: &FakeGithubAccounts, offset: u64) -> 
 /// watches.
 #[test]
 fn every_pass_reports_how_many_repo_names_it_could_not_confirm_and_the_oldest_age() {
-    let world = IndexerWorld::configured_with(&[Author::Priya, Author::Tomas]);
-    world.publishes_self_attested(Author::Priya, &[BEACON_REPRODUCIBLE]);
-    world.publishes_self_attested(Author::Tomas, &[SANDPIPER_DEPENDENCY_PINNING]);
+    // Both claims are Priya's: `at_offset` deploys an index that lists her.
+    let world = IndexerWorld::configured_with(&[Author::Priya]);
+    world.publishes_self_attested(
+        Author::Priya,
+        &[BEACON_REPRODUCIBLE, SANDPIPER_DEPENDENCY_PINNING],
+    );
     let github = given_github_holds(&[BEACON, SANDPIPER]);
 
     let confirmed = at_offset(&world, &github, 0);

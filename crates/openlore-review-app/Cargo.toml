@@ -28,6 +28,10 @@ adapter-atproto-ingest = { path = "../adapter-atproto-ingest" }
 # Read-only HTTP XRPC network search client (ADR-009).
 adapter-index-query = { path = "../adapter-index-query" }
 adapter-github = { path = "../adapter-github" }
+# ADR-016 D1/D9: the public-repo gate, held by this root as its own port
+# (`PublicRepoGatePort`) — the pages and the sweep ask that one question and
+# reach nothing else of GitHub through it.
+adapter-github-visibility = { path = "../adapter-github-visibility" }
 # The pure scan pipeline, reused verbatim (select_person_repos, derive_candidates).
 scraper-domain = { path = "../scraper-domain" }
 rand = "0.8"

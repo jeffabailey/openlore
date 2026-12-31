@@ -7,7 +7,7 @@ use ports::{PublicRepo, RepoName};
 use review_domain::lifecycle::Tally;
 use review_domain::network_claim::{repos_named_by, shown_rows, NetworkClaimRow};
 use review_domain::ownership::OwnershipRefusal;
-use review_domain::public_repo::{claim_record_repos, shows_path, PublicRepoAnswer};
+use review_domain::public_repo::{claim_record_repos, shows_path, PublicRepoAnswer, ShowsOnAPage};
 use review_domain::repo_scope::choice_keeping_hidden;
 use review_domain::views::{
     import_removed_message, ownership_message, remove_import_confirm_page,

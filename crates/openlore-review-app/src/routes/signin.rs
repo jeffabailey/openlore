@@ -373,6 +373,7 @@ pub(crate) async fn handle(app: &Arc<App>, route: PageRoute, request: &PageReque
                 identity: app.identity.as_ref(),
                 repos: app.repo_listing.as_ref(),
                 github: app.github.as_ref(),
+                repo_gate: app.repo_gate.as_ref(),
                 gate: &app.public_repos,
             };
             profile::profile(ports, &request.path, viewer_session).await
@@ -391,6 +392,7 @@ pub(crate) async fn handle(app: &Arc<App>, route: PageRoute, request: &PageReque
             // Public read ports only: no store, no plans, no PDS write.
             let ports = repo_page::RepoPagePorts {
                 github: app.github.as_ref(),
+                repo_gate: app.repo_gate.as_ref(),
                 gate: &app.public_repos,
                 index: app.index_query.as_deref(),
                 mapping: &app.mapping,

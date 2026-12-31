@@ -16,9 +16,11 @@
 //
 // SCAFFOLD: true  (trait surface only; the adapter impl lands in step 01-03/04)
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use claim_domain::{Cid, Did};
+
+use crate::RepoName;
 
 use crate::{IndexedClaim, ProbeOutcome};
 
@@ -114,6 +116,38 @@ pub trait IndexStorePort: IndexReadPort {
     /// Insert (or de-dup-by-CID upsert) one verified, attributed indexed claim.
     fn upsert(&self, claim: &IndexedClaim) -> Result<(), IndexStoreError>;
 
+    /// Upsert `claim` together with every repo name its texts carry
+    /// (ADR-016 D2/D9), in ONE write: the index then knows which claims to
+    /// delete when GitHub stops calling a repo public, WITHOUT re-reading
+    /// the record file — which a Lambda pass does not have.
+    ///
+    /// `repos` is read by the pure rule over the WHOLE record, the counter's
+    /// `reason` included, which the stored columns do not carry.
+    ///
+    /// The default forgets the names and upserts the claim, so a double that
+    /// serves reads only still compiles; the real index store overrides it.
+    fn upsert_naming(
+        &self,
+        claim: &IndexedClaim,
+        repos: &claim_domain::repo_names::ClaimRepos,
+    ) -> Result<(), IndexStoreError> {
+        let _ = repos;
+        self.upsert(claim)
+    }
+
+    /// Every repo name the index's own claims name (ADR-016 D9, "Out"), read
+    /// by the ONE rule of ADR-016 D2 over every text the index holds: the
+    /// subject, the object and each evidence link. Read-only.
+    fn indexed_repos(&self) -> Result<BTreeSet<RepoName>, IndexStoreError>;
+
+    /// What the index remembers per repo name (ADR-016 D9, settled
+    /// 2026-12-31): `repo_id`, when the name was last confirmed public, and
+    /// when a pass saw another repo take it.
+    fn repo_rows(&self) -> Result<BTreeMap<RepoName, RepoRow>, IndexStoreError>;
+
+    /// Write one name's row (an insert or a replace).
+    fn write_repo_row(&self, name: &RepoName, row: RepoRow) -> Result<(), IndexStoreError>;
+
     /// Fold the write-ahead log into the database file, explicitly, at the end
     /// of a pass (ADR-080 §6): automatic checkpoints during the pass's writes
     /// stay rare and small, so a search never waits on a large one.
@@ -151,4 +185,39 @@ pub trait IndexPurgePort {
 
     /// Remove one author (a BARE DID) from the index.
     fn purge_author(&self, bare_did: &str) -> Result<PurgeReport, IndexStoreError>;
+
+    /// Delete every claim the index holds that names `name` — its evidence,
+    /// its outgoing references and its record file with it (ADR-016 D8/D9).
+    /// The count it reports names no repo.
+    fn purge_repo_claims(&self, name: &RepoName) -> Result<PurgeReport, IndexStoreError>;
+
+    /// Hold no row for `name`: no table keeps a name GitHub says is not
+    /// public (ADR-016 D9, settled 2026-12-31).
+    fn forget_repo_row(&self, name: &RepoName) -> Result<(), IndexStoreError>;
+
+    /// Delete every claim that names something nobody can check (ADR-016
+    /// D2: an unreadable GitHub address or a `github:` subject naming
+    /// neither an account nor a repo). The gate never indexes one, so this
+    /// clears what was indexed before the gate shipped. The count names no
+    /// repo.
+    fn purge_unnameable_claims(&self) -> Result<PurgeReport, IndexStoreError>;
+
+    /// When a pass last deleted a claim, as the index file itself records it
+    /// in the same write (ADR-016 D9, settled 2026-12-31). `None` when no
+    /// pass ever deleted one, which asks for no deletion of older versions.
+    fn last_claim_deletion_at(&self) -> Result<Option<i64>, IndexStoreError>;
+}
+
+/// What the index remembers about one repo name (ADR-016 D9, settled
+/// 2026-12-31). Seconds since the Unix epoch; the rules over it are the pure
+/// `appview_domain::repo_gate`, which owns the same shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RepoRow {
+    /// GitHub's `repo_id` as the last confirmation gave it, and `None` while
+    /// no pass ever confirmed the name: a row a silent pass started knows no
+    /// id yet, and UNKNOWN becoming known is a first confirmation, never a
+    /// takeover (which would delete every valid claim of a late token).
+    pub repo_id: Option<u64>,
+    pub confirmed_at_secs: i64,
+    pub taken_over_at_secs: Option<i64>,
 }

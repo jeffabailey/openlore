@@ -6,7 +6,7 @@ use maud::html;
 use super::*;
 use crate::failed_write::FailedWrite;
 use crate::plans::RetractPlan;
-use crate::public_repo::{claim_record_repos, PublicRepoAnswer};
+use crate::public_repo::{claim_record_repos, PublicRepoAnswer, ShowsOnAPage};
 use ports::claim_domain::identity_link::is_reserved_predicate;
 use ports::claim_domain::UnsignedClaim;
 

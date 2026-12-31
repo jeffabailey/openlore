@@ -224,3 +224,47 @@ pub use viewer_countered_peer_counts::*;
 // Serverless philosophy federation (ADR-062): the FakeInstance publish harness.
 mod publish;
 pub use publish::*;
+
+// -----------------------------------------------------------------------------
+// The public-repo gate every test index gets (ADR-016 D9)
+// -----------------------------------------------------------------------------
+
+/// The two settled settings a pass reads for its public-repo gate.
+pub mod indexer_gate_var {
+    /// Where the index asks whether a repo is public.
+    pub const API_BASE: &str = "OPENLORE_INDEXER_GITHUB_API_BASE";
+    /// The token it asks with.
+    pub const TOKEN: &str = "OPENLORE_INDEXER_GITHUB_TOKEN";
+}
+
+/// The token the shared harness asks with. Any non-empty value does: the
+/// fake accepts whatever it is sent and never serves anonymously.
+pub const HARNESS_GATE_TOKEN: &str = "harness-gate-token";
+
+/// A local GitHub that answers PUBLIC for every repo a scenario mentions,
+/// started once per test process and kept alive for it.
+///
+/// Since ADR-016 D9 a pass indexes NO claim about a repo GitHub has not
+/// called public, so a scenario about anything else — a search, a counter, a
+/// purge — needs a GitHub that answers. Every such scenario gets this one by
+/// default; the gate's own suites set the two variables themselves, with
+/// their own fixtures, and this default then stands aside.
+pub fn harness_public_github() -> &'static openlore_test_support::FakeGithubAccounts {
+    static GITHUB: std::sync::OnceLock<openlore_test_support::FakeGithubAccounts> =
+        std::sync::OnceLock::new();
+    GITHUB.get_or_init(|| {
+        openlore_test_support::FakeGithubAccounts::start(Vec::new()).answering_every_repo_public()
+    })
+}
+
+/// Give `command` the harness gate, unless the scenario set it already.
+pub fn with_harness_gate(command: &mut std::process::Command, already_set: bool) {
+    if already_set {
+        return;
+    }
+    command.env(
+        indexer_gate_var::API_BASE,
+        harness_public_github().base_url(),
+    );
+    command.env(indexer_gate_var::TOKEN, HARNESS_GATE_TOKEN);
+}

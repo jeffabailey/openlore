@@ -16,7 +16,8 @@ use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use ports::{
-    GithubIdentityOAuthPort, GithubPort, IdentityLookupPort, IndexQueryPort, RepoListingPort,
+    GithubIdentityOAuthPort, GithubPort, IdentityLookupPort, IndexQueryPort, PublicRepoGatePort,
+    RepoListingPort,
 };
 use review_domain::signin::PermissionMode;
 use review_ports::{
@@ -83,6 +84,10 @@ pub(crate) struct App {
     pub(crate) oauth: Arc<dyn OAuthPort>,
     pub(crate) sessions: Arc<dyn SessionPort>,
     pub(crate) github: Arc<dyn GithubPort>,
+    /// The public-repo gate (ADR-016 D1): the ONE GitHub question every page
+    /// asks before it may print a repo's name. Its own port, so the pages
+    /// and the sweep cannot reach the rest of GitHub through it.
+    pub(crate) repo_gate: Arc<dyn PublicRepoGatePort>,
     /// GitHub's own sign-in side (ADR-003 §1), where this deployment has a
     /// GitHub application; `None` means it offers no GitHub door.
     pub(crate) github_oauth: Option<Arc<dyn GithubIdentityOAuthPort>>,

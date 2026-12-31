@@ -237,6 +237,24 @@ pub enum ObjectTrouble {
     OlderVersionsCannotBeDeleted,
 }
 
+/// Where a pass asks whether a repo is public, and the token it asks with
+/// (ADR-016 D9, the two settled names).
+const GATE_API_BASE_VAR: &str = "OPENLORE_INDEXER_GITHUB_API_BASE";
+const GATE_TOKEN_VAR: &str = "OPENLORE_INDEXER_GITHUB_TOKEN";
+/// Any non-empty value does: the fake accepts whatever it is sent.
+const GATE_TOKEN: &str = "harness-gate-token";
+
+/// A local GitHub that answers PUBLIC for every repo a Lambda scenario
+/// mentions, started once per test process (ADR-016 D9). A scenario about
+/// the gate itself overrides the two variables with `setting`.
+fn lambda_public_github() -> &'static openlore_test_support::FakeGithubAccounts {
+    static GITHUB: std::sync::OnceLock<openlore_test_support::FakeGithubAccounts> =
+        std::sync::OnceLock::new();
+    GITHUB.get_or_init(|| {
+        openlore_test_support::FakeGithubAccounts::start(Vec::new()).answering_every_repo_public()
+    })
+}
+
 /// The Lambda environment variables (one place to rename; DISTILL-proposed
 /// names for the Lambda-only ones, existing names for the rest).
 pub mod var {
@@ -1270,6 +1288,15 @@ impl LambdaWorld {
                 var::LAST_PASS_KEY.to_string(),
                 "index/last-pass.json".to_string(),
             ),
+            // ADR-016 D9: a pass indexes NO claim about a repo GitHub has
+            // not called public, so every Lambda scenario gets a local
+            // GitHub that calls its repos public. A scenario about the gate
+            // itself overrides these two with `setting`.
+            (
+                GATE_API_BASE_VAR.to_string(),
+                lambda_public_github().base_url().to_string(),
+            ),
+            (GATE_TOKEN_VAR.to_string(), GATE_TOKEN.to_string()),
         ]);
         env.extend(self.settings.lock().unwrap().clone());
         Environment(env)

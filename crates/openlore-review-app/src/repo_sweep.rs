@@ -33,7 +33,7 @@ pub(crate) const START_BUDGET: Duration = Duration::from_secs(5);
 /// changed), `None` when nothing was touched at all.
 pub(crate) async fn sweep_once(app: &App) -> Option<SweptCounts> {
     sweep_with(
-        app.github.as_ref(),
+        app.repo_gate.as_ref(),
         app.repo_sweep.as_ref(),
         &app.public_repos,
         &app.public_scans,
@@ -49,7 +49,7 @@ pub(crate) async fn sweep_once(app: &App) -> Option<SweptCounts> {
 /// `Some` when the store was swept (even if nothing changed), `None` when
 /// nothing was touched at all.
 pub(crate) async fn sweep_with(
-    github: &dyn ports::GithubPort,
+    asked_of: &dyn ports::PublicRepoGatePort,
     store: &dyn review_ports::RepoSweepPort,
     gate: &crate::public_repo_gate::PublicRepoGate,
     cards: &crate::public_scans::PublicRepoScans,
@@ -66,7 +66,7 @@ pub(crate) async fn sweep_with(
     if names.is_empty() {
         return Some(SweptCounts::default());
     }
-    let answer = ask_github(github, &names).await?;
+    let answer = ask_github(asked_of, &names).await?;
     // The pages learn what the sweep learnt BEFORE the store is changed, so
     // a store write that fails still leaves every name GitHub stopped
     // calling public hidden at once.
@@ -147,11 +147,11 @@ fn actions_of(
 /// and joins the answers; ONE failed request fails the whole answer, so a
 /// sweep that saw half of GitHub deletes nothing (ADR-016 D8).
 async fn ask_github(
-    github: &dyn ports::GithubPort,
+    asked_of: &dyn ports::PublicRepoGatePort,
     names: &std::collections::BTreeSet<RepoName>,
 ) -> Option<PublicRepos> {
     let names: Vec<RepoName> = names.iter().cloned().collect();
-    match github.public_repos(&names).await {
+    match asked_of.public_repos(&names).await {
         Ok(answer) => Some(answer),
         Err(e) => {
             // The fixed label of the failure's kind only: never the error's
@@ -193,7 +193,7 @@ mod tests {
     use std::net::TcpListener;
     use std::sync::Mutex;
 
-    use adapter_github::GithubAdapter;
+    use adapter_github_visibility::{GithubVisibilityGate, SecretToken};
     use ports::PublicRepo;
     use review_ports::{RepoSweepPort, ReviewStoreError};
 
@@ -321,7 +321,11 @@ mod tests {
     #[tokio::test]
     async fn the_answer_is_held_under_the_moment_the_asking_started() {
         let store = RecordingStore::naming(WATCHED);
-        let github = GithubAdapter::with_token(github_that_calls_nothing_public(700), "t");
+        let github = GithubVisibilityGate::connect(
+            &github_that_calls_nothing_public(700),
+            SecretToken::of("t"),
+        )
+        .expect("a gate");
         let gate = PublicRepoGate::default();
 
         let swept = sweep_with(
@@ -370,7 +374,11 @@ mod tests {
         assert!(is_held(WATCHED), "setup");
 
         let store = RecordingStore::naming(WATCHED);
-        let github = GithubAdapter::with_token(github_that_calls_nothing_public(0), "t");
+        let github = GithubVisibilityGate::connect(
+            &github_that_calls_nothing_public(0),
+            SecretToken::of("t"),
+        )
+        .expect("a gate");
         sweep_with(
             &github,
             &store,
@@ -391,7 +399,11 @@ mod tests {
     async fn the_gate_hides_the_repo_even_when_the_store_refuses_the_write() {
         let mut store = RecordingStore::naming(WATCHED);
         store.refuse_write = true;
-        let github = GithubAdapter::with_token(github_that_calls_nothing_public(0), "t");
+        let github = GithubVisibilityGate::connect(
+            &github_that_calls_nothing_public(0),
+            SecretToken::of("t"),
+        )
+        .expect("a gate");
         let gate = PublicRepoGate::default();
 
         let swept = sweep_with(
@@ -420,7 +432,11 @@ mod tests {
     async fn a_store_that_refuses_the_read_sweeps_nothing() {
         let mut store = RecordingStore::naming(WATCHED);
         store.refuse_read = true;
-        let github = GithubAdapter::with_token(github_that_calls_nothing_public(0), "t");
+        let github = GithubVisibilityGate::connect(
+            &github_that_calls_nothing_public(0),
+            SecretToken::of("t"),
+        )
+        .expect("a gate");
 
         let swept = sweep_with(
             &github,
@@ -447,7 +463,8 @@ mod tests {
     async fn a_github_error_never_reaches_the_store() {
         let store = RecordingStore::naming(WATCHED);
         // No token: GraphQL answers 401, which is a refused token.
-        let github = GithubAdapter::for_api_base(github_that_calls_nothing_public(0));
+        let github = GithubVisibilityGate::connect(&github_that_calls_nothing_public(0), None)
+            .expect("a gate with no token");
 
         let swept = sweep_with(
             &github,

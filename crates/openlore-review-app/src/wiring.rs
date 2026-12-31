@@ -888,6 +888,20 @@ fn public_repo_gate(_fault: Option<TestFault>) -> PublicRepoGate {
 fn app(wired: Wired) -> App {
     let mode = permission_mode(&wired.config.oauth_scopes);
     let scan_limiter = scan_limiter(&wired.config);
+    // ADR-016 D1/D9: the public-repo gate is its own effect shell, asked by
+    // the pages and the sweep through `PublicRepoGatePort`. Same base
+    // address and same token as the adapter beside it, so the web app
+    // behaves exactly as before.
+    let repo_gate = adapter_github_visibility::GithubVisibilityGate::connect(
+        wired.config.github_api_base.as_str(),
+        adapter_github_visibility::SecretToken::of(wired.github_token.expose()),
+    )
+    .unwrap_or_else(|err| {
+        // The gate is a client over the same address the adapter beside it
+        // uses: it can only fail to build if the HTTPS client itself cannot
+        // be built, which the adapter would hit too.
+        panic!("the public-repo gate could not be built: {err}")
+    });
     let github = GithubAdapter::with_token(
         wired.config.github_api_base.as_str(),
         wired.github_token.expose(),
@@ -914,6 +928,7 @@ fn app(wired: Wired) -> App {
         oauth: wired.oauth,
         sessions: wired.store.clone(),
         github: Arc::new(github),
+        repo_gate: Arc::new(repo_gate),
         github_oauth: wired
             .github_oauth
             .map(|oauth| oauth as Arc<dyn GithubIdentityOAuthPort>),

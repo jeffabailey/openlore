@@ -11,8 +11,8 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
-use adapter_github::GithubAdapter;
-use ports::{GithubPort, RepoName};
+use adapter_github_visibility::{GithubVisibilityGate, SecretToken};
+use ports::{PublicRepoGatePort, RepoName};
 
 /// The repo whose owner renamed it, and the name GitHub serves it under now.
 const RENAMED_FROM: &str = "tidal-labs/streamline";
@@ -117,7 +117,8 @@ fn name(full: &str) -> RepoName {
 #[tokio::test]
 async fn more_names_than_one_request_carries_come_back_whole_with_the_control_in_each() {
     let (base, asked) = github(vec![Answer::Serve, Answer::Serve]);
-    let adapter = GithubAdapter::with_token(base, "gate-token");
+    let adapter =
+        GithubVisibilityGate::connect(&base, SecretToken::of("gate-token")).expect("the gate");
     let mut names: Vec<RepoName> = (0..100)
         .map(|i| name(&format!("filler/repo-{i}")))
         .collect();
@@ -157,7 +158,8 @@ async fn more_names_than_one_request_carries_come_back_whole_with_the_control_in
 #[tokio::test]
 async fn one_failed_request_of_two_is_an_error_and_not_a_partial_answer() {
     let (base, asked) = github(vec![Answer::Serve, Answer::Unavailable]);
-    let adapter = GithubAdapter::with_token(base, "gate-token");
+    let adapter =
+        GithubVisibilityGate::connect(&base, SecretToken::of("gate-token")).expect("the gate");
     let mut names: Vec<RepoName> = (0..100)
         .map(|i| name(&format!("filler/repo-{i}")))
         .collect();

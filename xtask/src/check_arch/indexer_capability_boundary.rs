@@ -22,8 +22,13 @@ use super::*;
 /// / ADR-023): the user's local store (`StoragePort` impl) + any PDS-write
 /// surface. `adapter-atproto-did` is intentionally NOT here — the indexer wires
 /// it ONLY for the verify-only `IdentityResolvePort` (resolve/verify-only).
-/// `adapter-github` too (C-OOS-8, UC-7): the indexer never asks GitHub and
-/// never judges authority — each reader labels index rows from its own checks.
+/// `adapter-github` too (C-OOS-8, UC-7): the indexer never judges authority
+/// and never reads a repo's contents — each reader labels index rows from its
+/// own checks. ONE exception, settled in ADR-016 D9 (2026-12-31): the index
+/// may ask GitHub whether a named repo is public, and no more. That one
+/// question lives in `adapter-github-visibility`, which the index roots DO
+/// link; `adapter-github`, which carries the rest of GitHub, stays forbidden,
+/// and [`GATE_FORBIDDEN_DEPS`] keeps the gate crate itself that small.
 const INDEXER_FORBIDDEN_DEPS: &[&str] = &[
     "adapter-duckdb",
     "adapter-atproto-pds",
@@ -37,6 +42,24 @@ const INDEXER_FORBIDDEN_DEPS: &[&str] = &[
 /// axis): the HTTP query server + the indexer's store/ingest crates + the Lambda
 /// root and its adapter (ADR-090). The CLI links the index-query CLIENT
 /// (`adapter-index-query`) instead — that is permitted (NOT on this list).
+/// The public-repo gate crate: the ONE GitHub question an index may ask
+/// (ADR-016 D9). It is reachable from the index roots, so what IT reaches is
+/// what they reach. These are the capabilities it must not carry: the rest of
+/// GitHub, the signing identity, the user's local store, any PDS-write
+/// surface, and the index store itself.
+const GATE_CRATE: &str = "adapter-github-visibility";
+
+/// What the public-repo gate crate MUST NOT reach (ADR-016 D9, C-OOS-8 as
+/// amended): it asks one question and holds nothing else.
+const GATE_FORBIDDEN_DEPS: &[&str] = &[
+    "adapter-github",
+    "adapter-duckdb",
+    "adapter-atproto-pds",
+    "adapter-atproto-oauth",
+    "adapter-index-store",
+    "adapter-review-store",
+];
+
 const CLI_FORBIDDEN_INDEXER_DEPS: &[&str] = &[
     "adapter-xrpc-query-server",
     "adapter-index-store",
@@ -84,6 +107,22 @@ pub fn check_indexer_capability_boundary(workspace: &Workspace) -> Vec<Violation
         }
     }
 
+    // ADR-016 D9: the gate crate is the exception to C-OOS-8, so it carries
+    // the ONE question and nothing else. `claim-domain` is NOT forbidden: it
+    // is pure and owns `RepoName`, the type the question is asked in.
+    if workspace.members.contains(GATE_CRATE) {
+        let transitive = workspace.transitive_deps(GATE_CRATE);
+        for forbidden in GATE_FORBIDDEN_DEPS {
+            if transitive.contains(*forbidden) {
+                violations.push(Violation {
+                    package: GATE_CRATE.to_string(),
+                    forbidden: (*forbidden).to_string(),
+                    rule: "adapter-github-visibility asks ONE question — is this repo                            public — and MUST NOT reach the rest of GitHub, the signing                            identity, a store or a PDS-write surface (ADR-016 D9, C-OOS-8)",
+                });
+            }
+        }
+    }
+
     if workspace.members.contains(COMPOSITION_ROOT) {
         let transitive = workspace.transitive_deps(COMPOSITION_ROOT);
         for forbidden in CLI_FORBIDDEN_INDEXER_DEPS {
@@ -119,6 +158,24 @@ mod review_app_rule_tests {
             assert!(
                 v.iter()
                     .any(|x| x.package == INDEXER_LAMBDA_ROOT && x.forbidden == *forbidden),
+                "{forbidden}: {v:?}"
+            );
+        }
+    }
+
+    /// ADR-016 D9: the gate crate is allowed to the index roots BECAUSE it
+    /// carries one question only. A transitive edge from it to any wider
+    /// capability is a violation, and the rule is part of `check_workspace`.
+    #[test]
+    fn the_gate_crate_reaching_a_wider_capability_is_a_violation() {
+        for forbidden in GATE_FORBIDDEN_DEPS {
+            let v = check_workspace(&ws(&[
+                (GATE_CRATE, &["shared"]),
+                ("shared", std::slice::from_ref(forbidden)),
+            ]));
+            assert!(
+                v.iter()
+                    .any(|x| x.package == GATE_CRATE && x.forbidden == *forbidden),
                 "{forbidden}: {v:?}"
             );
         }

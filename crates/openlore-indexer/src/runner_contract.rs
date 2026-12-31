@@ -89,8 +89,27 @@ impl RunnerPurge<'_> {
     /// Purge every indexed author the loaded, non-empty `listed` no longer
     /// names (ADR-082).
     #[must_use]
-    pub fn purge_unlisted(self, listed: &[Did]) -> PurgeStep {
+    pub fn purge_unlisted(&self, listed: &[Did]) -> PurgeStep {
         purge_unlisted_authors(self.0, listed)
+    }
+
+    // The public-repo gate's own reads and writes (ADR-016 D9) go through
+    // the SAME lent capability: the pass runner holds the one handle that
+    // may delete, and the gate deletes by the table of D8.
+
+    pub fn purge_repo_claims(
+        &self,
+        name: &ports::RepoName,
+    ) -> Result<ports::PurgeReport, IndexStoreError> {
+        self.0.purge_repo_claims(name)
+    }
+
+    pub fn purge_unnameable_claims(&self) -> Result<ports::PurgeReport, IndexStoreError> {
+        self.0.purge_unnameable_claims()
+    }
+
+    pub fn forget_repo_row(&self, name: &ports::RepoName) -> Result<(), IndexStoreError> {
+        self.0.forget_repo_row(name)
     }
 }
 
@@ -181,5 +200,24 @@ impl IndexPurgePort for FailingFirstPurge {
                 message: "test fault: the purge fails".to_string(),
             })
         }
+    }
+
+    // The repo gate's own reads and writes (ADR-016 D9) are the real purge's:
+    // this seam fails ONE author purge and nothing else.
+
+    fn purge_repo_claims(&self, name: &ports::RepoName) -> Result<PurgeReport, IndexStoreError> {
+        self.purge.purge_repo_claims(name)
+    }
+
+    fn forget_repo_row(&self, name: &ports::RepoName) -> Result<(), IndexStoreError> {
+        self.purge.forget_repo_row(name)
+    }
+
+    fn purge_unnameable_claims(&self) -> Result<PurgeReport, IndexStoreError> {
+        self.purge.purge_unnameable_claims()
+    }
+
+    fn last_claim_deletion_at(&self) -> Result<Option<i64>, IndexStoreError> {
+        self.purge.last_claim_deletion_at()
     }
 }

@@ -39,6 +39,9 @@ pub(crate) const SCAN_STEP_LIMIT: Duration = Duration::from_secs(15);
 /// plus the in-memory scans. No private store is reachable from here.
 #[derive(Clone, Copy)]
 pub(crate) struct RepoPagePorts<'a> {
+    /// The ONE GitHub question a page may ask before printing a repo's
+    /// name (ADR-016 D1), as its own port.
+    pub(crate) repo_gate: &'a dyn ports::PublicRepoGatePort,
     pub(crate) github: &'a dyn GithubPort,
     /// The public-repo gate (ADR-016 D1): no name reaches this page
     /// without it, not even one a held card carries.
@@ -321,7 +324,7 @@ async fn gated(ports: RepoPagePorts<'_>, owner: &str, name: &str) -> RepoVerdict
     };
     ports
         .gate
-        .public(ports.github, std::slice::from_ref(&asked))
+        .public(ports.repo_gate, std::slice::from_ref(&asked))
         .await
         .verdict(&asked)
 }

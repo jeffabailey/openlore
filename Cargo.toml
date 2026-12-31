@@ -27,6 +27,9 @@ members = [
     "crates/adapter-atproto-did",
     "crates/adapter-atproto-pds",
     "crates/adapter-github",
+    # ADR-016 D9 (C-OOS-8 as amended 2026-12-31) — the public-repo gate, and
+    # only it: the one GitHub question the index programs may ask.
+    "crates/adapter-github-visibility",
     "crates/adapter-system-clock",
     # The guarded DNS resolver (ADR-077) shared by the DID and ingest adapters.
     "crates/net-guard",

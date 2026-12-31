@@ -10,7 +10,7 @@ use review_ports::{
 use super::*;
 use crate::edits::CONFIDENCE_GUIDANCE;
 use crate::lifecycle::Tally;
-use crate::public_repo::{ClaimRepos, PublicRepoAnswer};
+use crate::public_repo::{ClaimRepos, PublicRepoAnswer, ShowsOnAPage};
 use crate::repo_scope::LimitRefusal;
 
 /// Where the signed-in person stands with their GitHub link.

@@ -26,13 +26,18 @@
 //! transactions: DuckDB's foreign-key check still sees child rows deleted
 //! earlier in the SAME transaction, so a parent delete there is refused.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+use ports::claim_domain::repo_names::{repos_in_text, ClaimRepos};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
 use duckdb::Connection;
-use ports::{IndexPurgePort, IndexStoreError, ProbeOutcome, ProbeRefusalReason, PurgeReport};
+use ports::{
+    IndexPurgePort, IndexStoreError, ProbeOutcome, ProbeRefusalReason, PurgeReport, RepoName,
+    RepoRow,
+};
 
 use crate::{bare_did, schema, IndexStoreAdapter};
 
@@ -97,6 +102,25 @@ impl IndexPurgePort for IndexStoreAdapter {
                 .try_for_each(|row| remove_artifact(&self.artifacts_root, &row.signed_record_path))
         })
     }
+
+    fn purge_repo_claims(&self, name: &RepoName) -> Result<PurgeReport, IndexStoreError> {
+        // The deletion's own time is the store's write time: the index file
+        // records WHEN a pass last deleted a claim in the same write as the
+        // deletion (ADR-016 D9, settled 2026-12-31).
+        purge_repo_claims(self, name, chrono::Utc::now().timestamp())
+    }
+
+    fn forget_repo_row(&self, name: &RepoName) -> Result<(), IndexStoreError> {
+        forget_repo_row(self, name)
+    }
+
+    fn purge_unnameable_claims(&self) -> Result<PurgeReport, IndexStoreError> {
+        purge_unnameable_claims(self, chrono::Utc::now().timestamp())
+    }
+
+    fn last_claim_deletion_at(&self) -> Result<Option<i64>, IndexStoreError> {
+        last_claim_deletion_at(self)
+    }
 }
 
 impl IndexStoreAdapter {
@@ -111,6 +135,14 @@ impl IndexStoreAdapter {
         let rows = author_rows(&*self.lock()?, bare)?;
         remove_artifacts(&rows)?;
         let mut conn = self.lock()?;
+        // The children and, when this purge really deletes a claim, the
+        // record of that deletion, in ONE commit (ADR-016 D9, settled
+        // 2026-12-31): EVERY claim deletion is recorded, this one included,
+        // because the older versions of the index object are deleted after
+        // any pass that deleted a claim. The claim rows and their repo-name
+        // rows stand until the second commit, so an interrupted purge is
+        // still visible to the next pass (ADR-082 §6).
+        let deleted_a_claim = !rows.is_empty();
         delete_in_transaction(
             &mut conn,
             bare,
@@ -124,14 +156,20 @@ impl IndexStoreAdapter {
                      (SELECT cid FROM indexed_claims WHERE {AUTHOR_MATCH})"
                 ),
             ],
+            deleted_a_claim.then(|| chrono::Utc::now().timestamp()),
         )?;
         delete_in_transaction(
             &mut conn,
             bare,
             &[
+                &format!(
+                    "DELETE FROM indexed_claim_repos WHERE cid IN \
+                     (SELECT cid FROM indexed_claims WHERE {AUTHOR_MATCH})"
+                ),
                 &format!("DELETE FROM indexed_claims WHERE {AUTHOR_MATCH}"),
                 &format!("DELETE FROM indexed_bsky_posts WHERE {AUTHOR_MATCH}"),
             ],
+            None,
         )?;
         Ok(PurgeReport {
             claims_removed: rows.len() as u64,
@@ -162,6 +200,7 @@ fn delete_in_transaction(
     conn: &mut Connection,
     bare: &str,
     statements: &[&String],
+    recording_a_deletion_at: Option<i64>,
 ) -> Result<(), IndexStoreError> {
     let transaction = conn
         .transaction()
@@ -171,6 +210,9 @@ fn delete_in_transaction(
             .execute(sql, duckdb::params![bare])
             .map_err(query_failed("purge rows"))?;
     }
+    if let Some(at_secs) = recording_a_deletion_at {
+        record_claim_deletion(&transaction, at_secs)?;
+    }
     transaction
         .commit()
         .map_err(query_failed("commit purge transaction"))
@@ -179,7 +221,10 @@ fn delete_in_transaction(
 /// Delete one artifact file at its stored path (relative to the index
 /// directory, under `indexed_claims/`); a missing file is already purged. Its
 /// partition directory goes too when that left it empty.
-fn remove_artifact(artifacts_root: &Path, signed_record_path: &str) -> Result<(), IndexStoreError> {
+pub(crate) fn remove_artifact(
+    artifacts_root: &Path,
+    signed_record_path: &str,
+) -> Result<(), IndexStoreError> {
     let Some(file) = artifact_file(artifacts_root, signed_record_path) else {
         return Ok(());
     };
@@ -244,5 +289,642 @@ mod tests {
             .expect("purge");
         assert_eq!(report.claims_removed, 0);
         assert_eq!(connection_free, Some(true), "the connection was held");
+    }
+}
+
+// =============================================================================
+// ADR-016 D9 — the index's memory of which repo names GitHub confirmed public,
+// and the deletion of the claims that name a repo it did not.
+//
+// It lives in this file because it DELETES: `check-arch`
+// `index_store_delete_only_in_purge` confines every destructive statement of
+// this crate to one `purge*` file, and the claims of a repo that must not show
+// are deleted exactly like an unlisted author's (ADR-082 §6, the same steps).
+//
+// Which names a claim carries is NOT decided here. It is read by the one pure
+// rule of ADR-016 D2 (`claim_domain::repo_names`), over every text the index
+// holds of the claim: its subject, its object and each evidence link. A second
+// reader here could leave out the one text that carries a private repo's name.
+// =============================================================================
+
+/// The fact `index_pass_facts` holds: when a pass last deleted a claim
+/// (ADR-016 D9, settled 2026-12-31). The name of the row, not of a repo.
+pub(crate) const LAST_CLAIM_DELETION: &str = "last_claim_deletion";
+
+/// One claim of the index, as the name reading needs it.
+struct ClaimTexts {
+    cid: String,
+    signed_record_path: String,
+    subject: String,
+    object: String,
+    evidence: Vec<String>,
+}
+
+impl ClaimTexts {
+    /// Every repo this claim names and whether it names something nobody can
+    /// check, read from the texts the index stores (ADR-016 D2).
+    ///
+    /// This is the FALLBACK, for a claim indexed before the gate shipped: it
+    /// cannot see the counter's `reason`, which no column carries. A claim
+    /// written by a pass that knows the gate has its names in
+    /// `indexed_claim_repos`, read from the WHOLE record.
+    fn named_from_texts(&self) -> NamedRepos {
+        let read = ClaimRepos::of(&self.subject, &[&self.object]);
+        let mut named: BTreeSet<RepoName> = read.names().cloned().collect();
+        let mut uncheckable = !read.all_public(|_| true);
+        for evidence in &self.evidence {
+            let found = repos_in_text(evidence);
+            named.extend(found.repos);
+            uncheckable = uncheckable || found.unreadable;
+        }
+        NamedRepos { named, uncheckable }
+    }
+}
+
+/// What one claim names (ADR-016 D2).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+struct NamedRepos {
+    named: BTreeSet<RepoName>,
+    /// One of its texts names something nobody can check, so it may never be
+    /// served (fail closed).
+    uncheckable: bool,
+}
+
+/// The one name no repo can have (`RepoName::parse_path` refuses it), used
+/// in `indexed_claim_repos` to mark a claim that names something nobody can
+/// check (ADR-016 D2).
+pub(crate) const UNCHECKABLE: &str = "*";
+
+/// What each claim names, by its CID: the rows written with the claim where
+/// there are any, the stored texts where there are none (an old row).
+fn named_by_claim(
+    conn: &Connection,
+    claims: &[ClaimTexts],
+) -> Result<BTreeMap<String, NamedRepos>, IndexStoreError> {
+    let mut stmt = conn
+        .prepare("SELECT cid, full_name FROM indexed_claim_repos")
+        .map_err(query_failed("prepare claim repo rows"))?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(query_failed("read claim repo rows"))?;
+    let mut written: BTreeMap<String, NamedRepos> = BTreeMap::new();
+    for row in rows {
+        let (cid, full_name) = row.map_err(query_failed("decode a claim repo row"))?;
+        let entry = written.entry(cid).or_default();
+        if full_name == UNCHECKABLE {
+            entry.uncheckable = true;
+        } else if let Some(name) = RepoName::parse_path(&full_name) {
+            entry.named.insert(name);
+        } else {
+            // A stored name nobody can read is read as uncheckable, never as
+            // "it names nothing": fail closed.
+            entry.uncheckable = true;
+        }
+    }
+    Ok(claims
+        .iter()
+        .map(|claim| {
+            let named = written
+                .get(&claim.cid)
+                .cloned()
+                .unwrap_or_else(|| claim.named_from_texts());
+            (claim.cid.clone(), named)
+        })
+        .collect())
+}
+
+/// Write what one claim names, inside the transaction that writes the claim
+/// (ADR-016 D9): one row per name, and one `*` row when a text names
+/// something nobody can check.
+pub(crate) fn replace_claim_repos(
+    conn: &Connection,
+    cid: &str,
+    repos: &ClaimRepos,
+) -> Result<(), IndexStoreError> {
+    conn.execute(
+        "DELETE FROM indexed_claim_repos WHERE cid = ?",
+        duckdb::params![cid],
+    )
+    .map_err(query_failed("clear the claim's repo names"))?;
+    let mut rows: Vec<String> = repos.names().map(RepoName::full_name).collect();
+    if !repos.all_public(|_| true) {
+        rows.push(UNCHECKABLE.to_string());
+    }
+    for full_name in rows {
+        conn.execute(
+            "INSERT OR REPLACE INTO indexed_claim_repos (cid, full_name) VALUES (?, ?)",
+            duckdb::params![cid, full_name],
+        )
+        .map_err(query_failed("write a claim repo name"))?;
+    }
+    Ok(())
+}
+
+/// Every claim the index holds, with the texts a repo name can hide in.
+fn claim_texts(conn: &Connection) -> Result<Vec<ClaimTexts>, IndexStoreError> {
+    let mut stmt = conn
+        .prepare(
+            // `author_did` is projected and grouped by, never elided: an
+            // aggregate over `indexed_claims` that drops it would merge two
+            // authors' claims into one row (I-AV-2, check-arch
+            // `no_cross_table_join_elides_author`). This reads one claim per
+            // row; the author rides along and is not read.
+            "SELECT c.cid, c.author_did, c.signed_record_path, c.subject, c.object, \
+             COALESCE(string_agg(e.evidence, '\u{1f}'), '') \
+             FROM indexed_claims c \
+             LEFT JOIN indexed_claim_evidence e ON e.cid = c.cid \
+             GROUP BY c.cid, c.author_did, c.signed_record_path, c.subject, c.object",
+        )
+        .map_err(query_failed("prepare claim texts"))?;
+    let rows = stmt
+        .query_map([], |row| {
+            let joined: String = row.get(5)?;
+            Ok(ClaimTexts {
+                cid: row.get(0)?,
+                signed_record_path: row.get(2)?,
+                subject: row.get(3)?,
+                object: row.get(4)?,
+                evidence: joined
+                    .split('\u{1f}')
+                    .filter(|text| !text.is_empty())
+                    .map(str::to_string)
+                    .collect(),
+            })
+        })
+        .map_err(query_failed("read claim texts"))?;
+    rows.map(|row| row.map_err(query_failed("decode claim texts")))
+        .collect()
+}
+
+/// Every repo name the index's own claims name (ADR-016 D9, "Out").
+pub(crate) fn indexed_repos(
+    store: &IndexStoreAdapter,
+) -> Result<BTreeSet<RepoName>, IndexStoreError> {
+    let conn = store.lock()?;
+    let claims = claim_texts(&conn)?;
+    let named = named_by_claim(&conn, &claims)?;
+    Ok(named
+        .into_values()
+        .flat_map(|named| named.named.into_iter())
+        .collect())
+}
+
+/// The claims that name `wanted`, or — when `wanted` is `None` — the claims
+/// that name something nobody can check.
+fn claims_naming(
+    store: &IndexStoreAdapter,
+    wanted: Option<&RepoName>,
+) -> Result<Vec<ClaimTexts>, IndexStoreError> {
+    let conn = store.lock()?;
+    let claims = claim_texts(&conn)?;
+    let named = named_by_claim(&conn, &claims)?;
+    drop(conn);
+    Ok(claims
+        .into_iter()
+        .filter(|claim| {
+            named.get(&claim.cid).is_some_and(|named| match wanted {
+                Some(name) => named.named.contains(name),
+                None => named.uncheckable,
+            })
+        })
+        .collect())
+}
+
+/// Delete every claim that names `name`, with its evidence, its outgoing
+/// references and its record file (ADR-016 D8/D9), and record in the SAME
+/// write that a pass deleted a claim (settled 2026-12-31).
+///
+/// The connection is released while the files are deleted, exactly as the
+/// author purge does (ADR-082 review M2), and the parent rows go last, so a
+/// crash leaves a state the next pass finishes.
+pub(crate) fn purge_repo_claims(
+    store: &IndexStoreAdapter,
+    name: &RepoName,
+    at_secs: i64,
+) -> Result<PurgeReport, IndexStoreError> {
+    purge_claims_naming(store, Some(name), at_secs)
+}
+
+/// Delete every claim that names something nobody can check (ADR-016 D2).
+pub(crate) fn purge_unnameable_claims(
+    store: &IndexStoreAdapter,
+    at_secs: i64,
+) -> Result<PurgeReport, IndexStoreError> {
+    purge_claims_naming(store, None, at_secs)
+}
+
+/// The one body both deletions share: read which claims are doomed, delete
+/// their record files with the connection released, then their rows.
+fn purge_claims_naming(
+    store: &IndexStoreAdapter,
+    name: Option<&RepoName>,
+    at_secs: i64,
+) -> Result<PurgeReport, IndexStoreError> {
+    let doomed = claims_naming(store, name)?;
+    if doomed.is_empty() {
+        return Ok(PurgeReport { claims_removed: 0 });
+    }
+    for claim in &doomed {
+        remove_artifact(&store.artifacts_root, &claim.signed_record_path)?;
+    }
+    let cids: Vec<String> = doomed.iter().map(|claim| claim.cid.clone()).collect();
+    let mut conn = store.lock()?;
+    delete_claims(&mut conn, &cids, at_secs)?;
+    Ok(PurgeReport {
+        claims_removed: doomed.len() as u64,
+    })
+}
+
+/// Delete these claims so that an interrupted deletion can be finished.
+///
+/// Two commits, because DuckDB refuses a parent delete in the same
+/// transaction as its children's. What goes in WHICH one is the recovery
+/// rule (ADR-016 D9): the FIRST carries the children AND the deletion's own
+/// record, and leaves both the claim row and its `indexed_claim_repos` rows
+/// standing. A process that stops between the two leaves a claim the next
+/// pass still sees naming the repo, so it is deleted again; the evidence
+/// being gone cannot hide it, because the names are not read from the
+/// evidence any more.
+fn delete_claims(
+    conn: &mut Connection,
+    cids: &[String],
+    at_secs: i64,
+) -> Result<(), IndexStoreError> {
+    let children = conn
+        .transaction()
+        .map_err(query_failed("begin repo purge transaction"))?;
+    for cid in cids {
+        children
+            .execute(
+                "DELETE FROM indexed_claim_evidence WHERE cid = ?",
+                duckdb::params![cid],
+            )
+            .map_err(query_failed("purge claim evidence"))?;
+        children
+            .execute(
+                "DELETE FROM indexed_claim_references WHERE referencing_cid = ?",
+                duckdb::params![cid],
+            )
+            .map_err(query_failed("purge claim references"))?;
+    }
+    record_claim_deletion(&children, at_secs)?;
+    children
+        .commit()
+        .map_err(query_failed("commit repo purge children"))?;
+
+    let parents = conn
+        .transaction()
+        .map_err(query_failed("begin repo purge parents"))?;
+    for cid in cids {
+        parents
+            .execute(
+                "DELETE FROM indexed_claims WHERE cid = ?",
+                duckdb::params![cid],
+            )
+            .map_err(query_failed("purge claim rows"))?;
+        // Last of all: while these rows stand, an interrupted deletion is
+        // still visible to the next pass.
+        parents
+            .execute(
+                "DELETE FROM indexed_claim_repos WHERE cid = ?",
+                duckdb::params![cid],
+            )
+            .map_err(query_failed("purge claim repo names"))?;
+    }
+    parents
+        .commit()
+        .map_err(query_failed("commit repo purge parents"))
+}
+
+/// Record, in the caller's own transaction, that a pass deleted a claim
+/// (ADR-016 D9, settled 2026-12-31). EVERY deletion of a claim records it,
+/// the unlisted-author purge of ADR-082 included: the older versions of the
+/// index object are deleted after any pass that deleted a claim, whichever
+/// rule deleted it.
+pub(crate) fn record_claim_deletion(
+    tx: &duckdb::Transaction<'_>,
+    at_secs: i64,
+) -> Result<(), IndexStoreError> {
+    tx.execute(
+        "INSERT OR REPLACE INTO index_pass_facts (fact, at_secs) VALUES (?, ?)",
+        duckdb::params![LAST_CLAIM_DELETION, at_secs],
+    )
+    .map(drop)
+    .map_err(query_failed("record the claim deletion"))
+}
+
+/// When a pass last deleted a claim from this index, if ever (ADR-016 D9,
+/// settled 2026-12-31). The deletion of the index object's older versions
+/// follows this fact, so an index with no recorded deletion asks for none.
+pub(crate) fn last_claim_deletion_at(
+    store: &IndexStoreAdapter,
+) -> Result<Option<i64>, IndexStoreError> {
+    let conn = store.lock()?;
+    let mut stmt = conn
+        .prepare("SELECT at_secs FROM index_pass_facts WHERE fact = ?")
+        .map_err(query_failed("prepare the last claim deletion"))?;
+    let mut rows = stmt
+        .query(duckdb::params![LAST_CLAIM_DELETION])
+        .map_err(query_failed("read the last claim deletion"))?;
+    match rows
+        .next()
+        .map_err(query_failed("decode the last claim deletion"))?
+    {
+        Some(row) => Ok(Some(
+            row.get(0)
+                .map_err(query_failed("decode the last claim deletion"))?,
+        )),
+        None => Ok(None),
+    }
+}
+
+/// What the index remembers per repo name.
+pub(crate) fn repo_rows(
+    store: &IndexStoreAdapter,
+) -> Result<BTreeMap<RepoName, RepoRow>, IndexStoreError> {
+    let conn = store.lock()?;
+    let mut stmt = conn
+        .prepare("SELECT full_name, repo_id, confirmed_at, taken_over_at FROM indexed_repo_names")
+        .map_err(query_failed("prepare repo rows"))?;
+    let rows = stmt
+        .query_map([], |row| {
+            let full_name: String = row.get(0)?;
+            let repo_id: Option<i64> = row.get(1)?;
+            let confirmed_at: i64 = row.get(2)?;
+            let taken_over_at: Option<i64> = row.get(3)?;
+            Ok((
+                full_name,
+                RepoRow {
+                    repo_id: repo_id.map(i64::unsigned_abs),
+                    confirmed_at_secs: confirmed_at,
+                    taken_over_at_secs: taken_over_at,
+                },
+            ))
+        })
+        .map_err(query_failed("read repo rows"))?;
+    let mut held = BTreeMap::new();
+    for row in rows {
+        let (full_name, remembered) = row.map_err(query_failed("decode a repo row"))?;
+        // A stored name that no longer reads as a repo name is no name: it is
+        // left out rather than guessed at, and the next pass writes it afresh.
+        if let Some(name) = RepoName::parse_path(&full_name) {
+            held.insert(name, remembered);
+        }
+    }
+    Ok(held)
+}
+
+/// Write one name's row (an insert or a replace).
+pub(crate) fn write_repo_row(
+    store: &IndexStoreAdapter,
+    name: &RepoName,
+    row: RepoRow,
+) -> Result<(), IndexStoreError> {
+    let conn = store.lock()?;
+    conn.execute(
+        "INSERT OR REPLACE INTO indexed_repo_names \
+         (full_name, repo_id, confirmed_at, taken_over_at) VALUES (?, ?, ?, ?)",
+        duckdb::params![
+            name.full_name(),
+            row.repo_id.map(|id| i64::try_from(id).unwrap_or(i64::MAX)),
+            row.confirmed_at_secs,
+            row.taken_over_at_secs,
+        ],
+    )
+    .map(|_| ())
+    .map_err(query_failed("write a repo row"))
+}
+
+/// Hold no row for `name` (ADR-016 D9: no table keeps a name that is not
+/// public).
+pub(crate) fn forget_repo_row(
+    store: &IndexStoreAdapter,
+    name: &RepoName,
+) -> Result<(), IndexStoreError> {
+    let conn = store.lock()?;
+    conn.execute(
+        "DELETE FROM indexed_repo_names WHERE full_name = ?",
+        duckdb::params![name.full_name()],
+    )
+    .map(|_| ())
+    .map_err(query_failed("forget a repo row"))
+}
+
+#[cfg(test)]
+mod repo_name_tests {
+    use super::*;
+
+    fn name(full: &str) -> RepoName {
+        RepoName::parse_path(full).expect("a repo name")
+    }
+
+    fn store() -> (tempfile::TempDir, IndexStoreAdapter) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = IndexStoreAdapter::open(&dir.path().join("index.duckdb")).expect("open");
+        (dir, store)
+    }
+
+    /// ADR-016 D9, settled: the row holds the id, the confirmation and the
+    /// takeover, and a name GitHub says is not public keeps none.
+    #[test]
+    fn a_name_keeps_its_row_until_it_is_forgotten() {
+        let (_dir, store) = store();
+        let tidewell = name("orchardlabs/tidewell");
+        let row = RepoRow {
+            repo_id: Some(7),
+            confirmed_at_secs: 1_800_000_000,
+            taken_over_at_secs: Some(1_800_000_100),
+        };
+
+        write_repo_row(&store, &tidewell, row).expect("write");
+        assert_eq!(repo_rows(&store).expect("rows").get(&tidewell), Some(&row));
+
+        // A replace is one row, not two.
+        let later = RepoRow {
+            confirmed_at_secs: 1_800_000_200,
+            ..row
+        };
+        write_repo_row(&store, &tidewell, later).expect("rewrite");
+        let held = repo_rows(&store).expect("rows");
+        assert_eq!(held.len(), 1);
+        assert_eq!(held.get(&tidewell), Some(&later));
+
+        forget_repo_row(&store, &tidewell).expect("forget");
+        assert!(
+            repo_rows(&store).expect("rows").is_empty(),
+            "no table keeps a name that is not public"
+        );
+    }
+
+    /// A claim whose REASON names the repo (ADR-016 D2) is deleted when that
+    /// repo stops being public, even though no stored column carries the
+    /// reason: the names are written with the claim (F3).
+    #[test]
+    fn a_claim_naming_a_repo_only_in_its_reason_is_found_and_deleted() {
+        let (_dir, store) = store();
+        let tidewell = name("orchardlabs/tidewell");
+        let claim = crate::tests::sample_claim();
+        let repos = ClaimRepos::of(
+            &claim.subject,
+            &[
+                &claim.object,
+                "it reuses https://github.com/orchardlabs/tidewell",
+            ],
+        );
+        ports::IndexStorePort::upsert_naming(&store, &claim, &repos).expect("upsert");
+
+        assert!(
+            indexed_repos(&store).expect("names").contains(&tidewell),
+            "the Out sweep asks about the repo the reason names"
+        );
+        let report = purge_repo_claims(&store, &tidewell, 1_800_000_000).expect("purge");
+
+        assert_eq!(report.claims_removed, 1);
+        assert_eq!(
+            last_claim_deletion_at(&store).expect("read"),
+            Some(1_800_000_000),
+            "the deletion records itself in the same write"
+        );
+        assert!(indexed_repos(&store).expect("names").is_empty());
+    }
+
+    /// A claim indexed BEFORE this change has no name rows: its names are
+    /// read from the texts the index stores, so an old row is covered too
+    /// (F3). A claim naming something nobody can check goes as well.
+    #[test]
+    fn an_old_row_without_name_rows_is_read_from_its_stored_texts() {
+        let (_dir, store) = store();
+        let mut old = crate::tests::sample_claim();
+        old.subject = "github:orchardlabs/tidewell".to_string();
+        ports::IndexStorePort::upsert(&store, &old).expect("upsert the old way");
+
+        assert!(indexed_repos(&store)
+            .expect("names")
+            .contains(&name("orchardlabs/tidewell")));
+
+        let mut unreadable = crate::tests::sample_claim();
+        unreadable.cid = ports::claim_domain::Cid("bafytestunreadable".to_string());
+        unreadable.subject = "github:".to_string();
+        ports::IndexStorePort::upsert(&store, &unreadable).expect("upsert the old way");
+
+        let report = purge_unnameable_claims(&store, 1_800_000_000).expect("purge");
+
+        assert_eq!(
+            report.claims_removed, 1,
+            "only the claim nobody can check goes"
+        );
+        assert!(indexed_repos(&store)
+            .expect("names")
+            .contains(&name("orchardlabs/tidewell")));
+    }
+
+    /// F4: a process that stops between the two commits leaves a claim the
+    /// NEXT pass still sees naming the repo — its name rows and its own row
+    /// stand, and only its evidence is gone.
+    #[test]
+    fn a_deletion_interrupted_after_the_first_commit_is_finished_by_the_next_pass() {
+        let (_dir, store) = store();
+        let tidewell = name("orchardlabs/tidewell");
+        let mut claim = crate::tests::sample_claim();
+        claim.subject = "github:orchardlabs/tidewell".to_string();
+        let repos = ClaimRepos::of(&claim.subject, &[&claim.object]);
+        ports::IndexStorePort::upsert_naming(&store, &claim, &repos).expect("upsert");
+
+        // The first commit only: the children and the deletion's record.
+        {
+            let mut conn = store.lock().expect("the connection");
+            let children = conn.transaction().expect("a transaction");
+            children
+                .execute(
+                    "DELETE FROM indexed_claim_evidence WHERE cid = ?",
+                    duckdb::params![claim.cid.0],
+                )
+                .expect("clear evidence");
+            record_claim_deletion(&children, 1_800_000_000).expect("record");
+            children.commit().expect("commit");
+        }
+
+        assert!(
+            indexed_repos(&store).expect("names").contains(&tidewell),
+            "the interrupted deletion is still visible to the next pass"
+        );
+        let finished = purge_repo_claims(&store, &tidewell, 1_800_000_100).expect("purge");
+        assert_eq!(finished.claims_removed, 1);
+        assert!(indexed_repos(&store).expect("names").is_empty());
+    }
+
+    /// F5: the unlisted-author purge of ADR-082 records the deletion too —
+    /// the approved Lambda scenario deletes a claim exactly that way.
+    #[test]
+    fn the_author_purge_records_the_claim_deletion() {
+        let (_dir, store) = store();
+        let claim = crate::tests::sample_claim();
+        ports::IndexStorePort::upsert(&store, &claim).expect("upsert");
+        assert_eq!(last_claim_deletion_at(&store).expect("read"), None);
+
+        let report = ports::IndexPurgePort::purge_author(&store, "did:plc:priya-test")
+            .expect("purge the author");
+
+        assert_eq!(report.claims_removed, 1);
+        assert!(
+            last_claim_deletion_at(&store).expect("read").is_some(),
+            "a pass that deleted a claim this way deletes the older versions too"
+        );
+    }
+
+    /// GitHub reads `Orchardlabs/Relic` and `orchardlabs/relic` as ONE repo,
+    /// so the table's key and `RepoName`'s equality must agree: one row.
+    #[test]
+    fn letter_case_is_one_name_in_the_table_and_in_the_key() {
+        let (_dir, store) = store();
+        let lower = name("orchardlabs/relic");
+        let upper = RepoName::parse_path("Orchardlabs/Relic").expect("a repo name");
+        assert_eq!(lower, upper, "RepoName folds letter case");
+
+        write_repo_row(
+            &store,
+            &upper,
+            RepoRow {
+                repo_id: Some(7),
+                confirmed_at_secs: 1_800_000_000,
+                taken_over_at_secs: None,
+            },
+        )
+        .expect("write");
+        write_repo_row(
+            &store,
+            &lower,
+            RepoRow {
+                repo_id: Some(8),
+                confirmed_at_secs: 1_800_000_100,
+                taken_over_at_secs: None,
+            },
+        )
+        .expect("rewrite");
+
+        let held = repo_rows(&store).expect("rows");
+        assert_eq!(held.len(), 1, "one repo, one row: {held:?}");
+        assert_eq!(held.get(&lower).and_then(|row| row.repo_id), Some(8));
+    }
+
+    /// An index nobody deleted a claim from asks for no deletion of older
+    /// versions; the deletion's own record is written with it.
+    #[test]
+    fn the_last_claim_deletion_is_recorded_only_by_a_deletion() {
+        let (_dir, store) = store();
+
+        assert_eq!(
+            last_claim_deletion_at(&store).expect("read"),
+            None,
+            "an index with no recorded deletion asks for none"
+        );
+
+        // Nothing to delete is not a deletion.
+        let report =
+            purge_repo_claims(&store, &name("orchardlabs/tidewell"), 1_800_000_000).expect("purge");
+        assert_eq!(report.claims_removed, 0);
+        assert_eq!(last_claim_deletion_at(&store).expect("read"), None);
     }
 }

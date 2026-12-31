@@ -15,6 +15,10 @@ maud = { workspace = true }
 # Pure shared value types (Suggestion, ScanStatus, CandidateClaim) and, through
 # its re-export, claim-domain's display-only confidence bucket.
 ports = { path = "../ports" }
+# ADR-016 D2: the repo-naming rules this page gate reads are the ones the
+# claim index reads too (`claim_domain::repo_names`), so they live in the pure
+# claim domain and are re-exported from `public_repo`.
+claim-domain = { path = "../claim-domain" }
 review-ports = { path = "../review-ports" }
 serde_json = { workspace = true }
 # Today's owned-repo ranking (`select_person_repos`): the choose page's order
