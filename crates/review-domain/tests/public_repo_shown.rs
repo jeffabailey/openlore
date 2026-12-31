@@ -10,10 +10,11 @@ use review_domain::public_repo::{claim_record_repos, shows_path, PublicRepoAnswe
 use review_domain::repo_scope::choice_keeping_hidden;
 use review_domain::views::{
     import_removed_message, ownership_message, remove_import_confirm_page, shown_skips,
-    shown_suggestions, ImportRow, OwnershipOutcome,
+    shown_suggestions, ImportRow, OwnershipOutcome, SkipRow,
 };
 use review_ports::{
-    ImportedRepo, RepoSkipReason, SavedRepoChoice, SkippedScanRepo, Suggestion, SuggestionKey,
+    ImportedRepo, RepoSkipReason, RepoSource, SavedRepoChoice, SkippedScanRepo, Suggestion,
+    SuggestionKey,
 };
 
 const PUBLIC: &str = "priyaraman/tidepool";
@@ -57,9 +58,15 @@ fn skip(repo: &str) -> SkippedScanRepo {
     SkippedScanRepo {
         repo_id: 1,
         full_name: repo.to_string(),
-        source_account_id: 1,
+        source: RepoSource::Account(1),
         reason: RepoSkipReason::MissingOrTransferred,
     }
+}
+
+/// The skipped repo `repo` as the queue shows it: named when the gate
+/// confirmed it public, nameless when it did not.
+fn skip_row(repo: &str, named: bool) -> SkipRow {
+    SkipRow::of(&skip(repo), named)
 }
 
 #[test]
@@ -95,11 +102,16 @@ fn a_queue_keeps_the_public_cards_and_says_when_one_is_hidden() {
     let all = [shown.clone()];
     assert_eq!(shown_suggestions(&all, &answer), (vec![shown], false));
 
+    // A repo the scan passed over is said either way: ADR-016 I-PUB-1
+    // withholds its NAME, not the line.
     let skips = [skip(SECRET), skip(PUBLIC)];
-    assert_eq!(shown_skips(&skips, &answer), (vec![skip(PUBLIC)], true));
+    assert_eq!(
+        shown_skips(&skips, &answer),
+        vec![skip_row(SECRET, false), skip_row(PUBLIC, true)]
+    );
     assert_eq!(
         shown_skips(&skips[1..], &answer),
-        (vec![skip(PUBLIC)], false)
+        vec![skip_row(PUBLIC, true)]
     );
 }
 

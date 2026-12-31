@@ -3,8 +3,8 @@
 
 use maud::{html, Markup};
 use review_ports::{
-    AccountCheckOutcome, RepoSkipReason, ScanCounts, ScanRun, ScanStatus, SkippedScanRepo,
-    Suggestion, SuggestionKey,
+    AccountCheckOutcome, RepoSkipReason, RepoSource, ScanCounts, ScanRun, ScanStatus,
+    SkippedScanRepo, Suggestion, SuggestionKey,
 };
 
 use super::*;
@@ -343,21 +343,77 @@ fn summary_after(head: String, counts: ScanCounts) -> String {
 /// TWO public sources both stopped proving the DID (ADR-ADR-002), so both
 /// are named and the social-accounts link comes first; the fix never asks
 /// for a pasted link to be tidied and never says a handle does not exist.
-pub fn skipped_repo_message(skipped: &SkippedScanRepo) -> String {
+pub fn skipped_repo_message(skipped: &SkipRow) -> String {
+    let Some(full_name) = skipped.full_name.as_deref() else {
+        return nameless_skip_message(skipped.source);
+    };
     let (reason, fix) = match skipped.reason {
-        RepoSkipReason::Archived => ("archived", "Untick it, or unarchive it on GitHub."),
-        RepoSkipReason::Fork => ("a fork", "Untick it."),
-        RepoSkipReason::MissingOrTransferred => ("missing or owned by someone else", "Untick it."),
+        RepoSkipReason::Archived => (
+            "archived",
+            format!("{}, or unarchive it on GitHub.", way_out(skipped.source)),
+        ),
+        RepoSkipReason::Fork => ("a fork", format!("{}.", way_out(skipped.source))),
+        RepoSkipReason::MissingOrTransferred => (
+            "missing or owned by someone else",
+            format!("{}.", way_out(skipped.source)),
+        ),
         RepoSkipReason::AccountUnverified => (
             "its account proves your DID in neither its bio nor its social accounts",
             "Add your Bluesky profile link to its GitHub social accounts, or put the DID back \
-             in its bio, then verify.",
+             in its bio, then verify."
+                .to_string(),
         ),
     };
-    format!(
-        "Skipped {}: {reason} since you chose it. {fix}",
-        skipped.full_name
-    )
+    format!("Skipped {full_name}: {reason} since you chose it. {fix}")
+}
+
+/// How she takes a skipped repo out of her choice: one of an account's
+/// repos is unticked on Choose repos, an import is removed there (it has
+/// no tick).
+fn way_out(source: RepoSource) -> &'static str {
+    match source {
+        RepoSource::Account(_) => "Untick it",
+        RepoSource::Imported(_) => "Remove it on Choose repos",
+    }
+}
+
+/// What her queue says about a repo it was passed over whose name the gate
+/// did not confirm public (ADR-016 I-PUB-1): that one she chose was passed
+/// over, that GitHub no longer serves it, and the way out it has — with no
+/// name in it, her own queue included.
+fn nameless_skip_message(source: RepoSource) -> String {
+    match source {
+        RepoSource::Account(_) => "Skipped a repo you chose: it is no longer public or was \
+             removed. Untick it on Choose repos."
+            .to_string(),
+        RepoSource::Imported(_) => "Skipped a repo you imported: it is no longer public or was \
+             removed. Remove it on Choose repos."
+            .to_string(),
+    }
+}
+
+/// One repo a scan passed over, as the queue shows it (ADR-016 D3,
+/// I-PUB-1): named only when the gate just confirmed the repo is public.
+/// The line itself is shown either way — a scan that read one repo fewer
+/// says so even about a repo it may not name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkipRow {
+    pub source: RepoSource,
+    pub reason: RepoSkipReason,
+    /// `owner/name`, or `None` when the gate did not confirm it.
+    pub full_name: Option<String>,
+}
+
+impl SkipRow {
+    /// The skip as the queue shows it: named when `shown`, nameless when
+    /// the gate did not confirm it.
+    pub fn of(skipped: &SkippedScanRepo, shown: bool) -> Self {
+        Self {
+            source: skipped.source,
+            reason: skipped.reason,
+            full_name: shown.then(|| skipped.full_name.clone()),
+        }
+    }
 }
 
 /// "No GitHub account to re-check · 1 repo read · 3 new suggestions": a
@@ -443,19 +499,15 @@ pub fn shown_suggestions(
     (shown, hidden)
 }
 
-/// Which skipped-repo lines her queue renders, and whether it left any out
-/// (ADR-016 D3). PURE.
-pub fn shown_skips(
-    skipped: &[SkippedScanRepo],
-    answer: &PublicRepoAnswer,
-) -> (Vec<SkippedScanRepo>, bool) {
-    let shown: Vec<SkippedScanRepo> = skipped
+/// How her queue renders each repo its scan passed over: every one of them
+/// is said, and one whose name the gate did not confirm is said without it
+/// (ADR-016 D3, I-PUB-1). Nothing is left out, so no skip adds to the
+/// hidden notice. PURE.
+pub fn shown_skips(skipped: &[SkippedScanRepo], answer: &PublicRepoAnswer) -> Vec<SkipRow> {
+    skipped
         .iter()
-        .filter(|skip| skipped_repos(skip).shows(answer))
-        .cloned()
-        .collect();
-    let hidden = shown.len() < skipped.len();
-    (shown, hidden)
+        .map(|skip| SkipRow::of(skip, skipped_repos(skip).shows(answer)))
+        .collect()
 }
 
 /// What the latest scan adds to the queue beyond its counts: the chosen
@@ -463,15 +515,17 @@ pub fn shown_skips(
 /// suggestion came from (by the login it is listed under).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ScanDetails<'a> {
-    pub skipped: &'a [SkippedScanRepo],
+    pub skipped: &'a [SkipRow],
     pub account_checks: &'a [AccountChecked<'a>],
     pub card_accounts: &'a [(SuggestionKey, &'a str)],
     /// The pending suggestions about repos she imported: never hers to publish.
     pub card_imported: &'a [SuggestionKey],
     /// Whether she lists any imported repo (then a scan needs no account).
     pub imports_listed: bool,
-    /// Whether the gate left a suggestion or a skipped repo out
-    /// (ADR-016 D3): the page says so once, with no name and no count.
+    /// Whether the gate left a suggestion out (ADR-016 D3): the page says
+    /// so once, with no name and no count. A repo the scan passed over is
+    /// never left out — it is said nameless instead — so it adds nothing
+    /// here.
     pub hidden: bool,
 }
 
@@ -809,7 +863,7 @@ pub fn review_page(view: &QueueView<'_>) -> String {
 
 /// The review queue, its completed latest scan's summary naming each chosen
 /// repo that scan `skipped`, with why and the fix.
-pub fn review_page_naming_skips(view: &QueueView<'_>, skipped: &[SkippedScanRepo]) -> String {
+pub fn review_page_naming_skips(view: &QueueView<'_>, skipped: &[SkipRow]) -> String {
     review_page_of_scan(
         view,
         &ScanDetails {

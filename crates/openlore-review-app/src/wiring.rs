@@ -140,6 +140,10 @@ pub(crate) enum LogEvent<'a> {
     /// A scan read one repo, of an account whose check passed in that scan
     /// (KPI-RRA-5 audit; never which repo, account or whose).
     ScanRepoRead(AccountCheckOutcome),
+    /// A GitHub failure ended a scan: the fixed label of its kind only
+    /// ([`ports::GithubError::label`]) — never the error's own text, which
+    /// names the repo it was reading, nor whose scan it was.
+    ScanGithubFailed(&'static str),
     /// A scan was refused before it started (the reason only; never whose).
     ScanRefused(ScanRefused),
     /// The server GitHub token expires within the warning window (A-8).
@@ -384,6 +388,11 @@ fn describe(event: LogEvent<'_>) -> (Level, &'static str, Vec<(&'static str, Val
             Info,
             "scan.repo.read",
             vec![("account_check", json!(account_check.as_str()))],
+        ),
+        LogEvent::ScanGithubFailed(label) => (
+            Warn,
+            "scan.github.failed",
+            vec![("github_error", json!(label))],
         ),
         LogEvent::ScanRefused(refused) => (
             Info,

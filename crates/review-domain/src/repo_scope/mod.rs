@@ -247,7 +247,7 @@ mod tests {
             [SkippedScanRepo {
                 repo_id: 9,
                 full_name: "me/repo-9".to_string(),
-                source_account_id: 1,
+                source: PlanSource::Account(1),
                 reason: SkipReason::MissingOrTransferred,
             }],
             "a skip is named as chosen, and carries nothing else"

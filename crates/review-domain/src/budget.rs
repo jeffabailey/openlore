@@ -99,9 +99,8 @@ pub fn github_is_exhausted(budget: Option<(u64, i64)>, now: i64) -> bool {
 /// since reset (`now >= reset_at`). The floor leaves the last of the budget
 /// to signed-in scans. PURE.
 pub fn public_scan_allowed(recent_ages_secs: &[u64], budget: Option<(u64, i64)>, now: i64) -> bool {
-    let budget_left = budget
-        .is_none_or(|(remaining, reset_at)| remaining >= GITHUB_REMAINING_FLOOR || now >= reset_at);
-    budget_left && budget_allows(recent_ages_secs, PUBLIC_REPO_SCANS_PER_HOUR, HOUR_SECS)
+    github_budget_allows(budget, now)
+        && budget_allows(recent_ages_secs, PUBLIC_REPO_SCANS_PER_HOUR, HOUR_SECS)
 }
 
 /// Who is scanning now, and when each DID started its recent scans.
@@ -174,10 +173,21 @@ pub fn release_scan(budget: ScanBudget, owner_did: &str) -> ScanBudget {
     ScanBudget { running, started }
 }
 
-/// Whether a scan may read its next repo, given GitHub's last reported
-/// remaining budget (unknown = not yet observed, so go on).
-pub fn github_budget_allows(remaining: Option<u64>) -> bool {
-    remaining.is_none_or(|remaining| remaining >= GITHUB_REMAINING_FLOOR)
+/// Whether GitHub's reported budget leaves room for one more request, at
+/// Unix second `now`: the budget GitHub named on its last answer
+/// (`remaining`, `reset_at`; `None` = not yet observed, so nothing is known
+/// against it) is at or above [`GITHUB_REMAINING_FLOOR`], or the hour it
+/// was reported for has since reset (`now >= reset_at`).
+///
+/// The reset is half the rule, not a detail of it: a scan reading only
+/// imports asks GitHub nothing before its first repo, so it never learns a
+/// newer number. Read without the reset, one exhausted hour would pause
+/// every later run of that scan for ever — the very wedge that leaves a
+/// picked-up run pausing again at the repo it was going to read. The same
+/// condition decides a public page's scan ([`public_scan_allowed`]). PURE.
+pub fn github_budget_allows(budget: Option<(u64, i64)>, now: i64) -> bool {
+    budget
+        .is_none_or(|(remaining, reset_at)| remaining >= GITHUB_REMAINING_FLOOR || now >= reset_at)
 }
 
 /// GitHub requests one DID's page actions (opening "Choose repos", Save,
@@ -509,16 +519,28 @@ mod tests {
             prop_assert_eq!(tomorrow, ScanAdmission::Admitted);
         }
 
-        /// Universe: every remaining count. A scan reads on iff GitHub has at
-        /// least the floor left (or has not reported yet).
+        /// Universe: every remaining count, every reset either side of now.
+        /// A scan reads on iff GitHub has at least the floor left, or the
+        /// hour that number was reported for has reset (or it has not
+        /// reported at all).
         #[test]
-        fn a_scan_reads_on_only_at_or_above_the_github_floor(remaining in proptest::option::of(0u64..1_000)) {
+        fn a_scan_reads_on_at_or_above_the_github_floor_or_once_the_hour_reset(
+            remaining in proptest::option::of(0u64..1_000),
+            reset_offset in -3_600i64..3_600,
+            now in 1_000_000i64..2_000_000,
+        ) {
+            let budget = remaining.map(|remaining| (remaining, now + reset_offset));
             prop_assert_eq!(
-                github_budget_allows(remaining),
-                remaining.is_none_or(|r| r >= GITHUB_REMAINING_FLOOR)
+                github_budget_allows(budget, now),
+                remaining.is_none_or(|r| r >= GITHUB_REMAINING_FLOOR || reset_offset <= 0)
             );
-            prop_assert!(!github_budget_allows(Some(GITHUB_REMAINING_FLOOR - 1)));
-            prop_assert!(github_budget_allows(Some(GITHUB_REMAINING_FLOOR)));
+            // Both sides of each boundary, the reset one included: the
+            // spent hour holds a scan back only until it is over.
+            prop_assert!(!github_budget_allows(Some((GITHUB_REMAINING_FLOOR - 1, now + 1)), now));
+            prop_assert!(github_budget_allows(Some((GITHUB_REMAINING_FLOOR, now + 1)), now));
+            prop_assert!(github_budget_allows(Some((0, now)), now));
+            prop_assert!(!github_budget_allows(Some((0, now + 1)), now));
+            prop_assert!(github_budget_allows(None, now));
         }
 
         /// Review R3. Universe: (recent page-request ages, wanted). A page

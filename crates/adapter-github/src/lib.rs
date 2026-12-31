@@ -1055,6 +1055,14 @@ fn classify_status(status: u16, body: &serde_json::Value, target: &str) -> Githu
             authenticated: false,
         },
         401 => GithubError::TokenRejected,
+        // A 5xx is GitHub itself failing to answer, not contract drift. It
+        // is a variant of its own only so a log can label it as such; it
+        // says exactly what it said before and every caller treats it as
+        // the shape error it was.
+        server @ 500..=599 => GithubError::Unavailable {
+            status: server,
+            target: target.to_string(),
+        },
         other => GithubError::ApiShape(format!("unexpected HTTP status {other} for {target}")),
     }
 }

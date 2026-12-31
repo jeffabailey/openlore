@@ -636,6 +636,18 @@ pub trait ScanRunPort: Send + Sync {
         position: usize,
     ) -> Result<(), ReviewStoreError>;
 
+    /// The planned repo at `position` of `run_id` was passed over for
+    /// `reason`: ITS OWN row carries the skip, so the run has one row per
+    /// planned repo and a run picking the plan up neither reads it again
+    /// nor loses why it was passed over.
+    fn mark_repo_skipped(
+        &self,
+        owner_did: &str,
+        run_id: &str,
+        position: usize,
+        reason: RepoSkipReason,
+    ) -> Result<(), ReviewStoreError>;
+
     /// Record the chosen repos `run_id` skips (`skipped` rows with their
     /// reason), after its plan rows.
     fn record_skipped(
@@ -801,13 +813,15 @@ impl RepoSkipReason {
     }
 }
 
-/// One chosen repo a scan did not read, named as it was chosen.
+/// One chosen repo a scan did not read, named as it was chosen. A repo she
+/// imported is skipped exactly like one of an account's: the source says
+/// which, and so which way out of her choice it has.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkippedScanRepo {
     pub repo_id: u64,
     /// `owner/name` as saved in the choice.
     pub full_name: String,
-    pub source_account_id: u64,
+    pub source: RepoSource,
     pub reason: RepoSkipReason,
 }
 

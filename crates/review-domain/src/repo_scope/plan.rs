@@ -243,7 +243,7 @@ pub fn named_skips(plan: &ScanPlan, saved: &[SavedRepoChoice]) -> Vec<SkippedSca
                 .map(|row| SkippedScanRepo {
                     repo_id: skip.repo_id,
                     full_name: row.full_name.clone(),
-                    source_account_id: account_id,
+                    source: PlanSource::Account(account_id),
                     reason: skip.reason,
                 })
         })

@@ -240,6 +240,7 @@ pub fn link_refusal_of(error: &GithubError) -> LinkRefusal {
             LinkRefusal::Ownership(OwnershipRefusal::AccountNotFound)
         }
         GithubError::Network(_)
+        | GithubError::Unavailable { .. }
         | GithubError::ApiShape(_)
         | GithubError::ContributorsUnavailable { .. } => {
             LinkRefusal::Ownership(OwnershipRefusal::GithubUnavailable)

@@ -109,7 +109,9 @@ pub(crate) async fn queue_page(
         _ => notice,
     };
     let (pending, pending_hidden) = shown_suggestions(&pending, &answer);
-    let (skipped, skips_hidden) = shown_skips(&skipped, &answer);
+    // A repo the scan passed over is always said, nameless when the gate
+    // did not confirm its name: it adds nothing to the hidden notice.
+    let skipped = shown_skips(&skipped, &answer);
     let sources = sources_of(app.review_read.as_ref(), &session.owner_did, &accounts);
     let card_imported: Vec<SuggestionKey> = pending
         .iter()
@@ -150,7 +152,7 @@ pub(crate) async fn queue_page(
                 card_accounts: &card_accounts,
                 card_imported: &card_imported,
                 imports_listed,
-                hidden: pending_hidden || skips_hidden,
+                hidden: pending_hidden,
             },
         ),
     )

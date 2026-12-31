@@ -292,6 +292,13 @@ pub enum GithubError {
     /// Unexpected response shape (contract drift against the public API).
     #[error("github api response shape unexpected: {0}")]
     ApiShape(String),
+    /// GitHub answered a server status (5xx): it is there but cannot serve
+    /// this target now. Told apart from [`GithubError::ApiShape`] ONLY to
+    /// label it in a log as GitHub being unreachable rather than as drift;
+    /// every caller treats it exactly as it treats `ApiShape`, and the text
+    /// a person reads is unchanged.
+    #[error("github api response shape unexpected: unexpected HTTP status {status} for {target}")]
+    Unavailable { status: u16, target: String },
     /// GitHub will not list this repo's contributors (the "contributor list
     /// is too large" 403, or the empty-repository 204) — a NAMED, NON-fatal
     /// notice distinct from a rate-limit (contributor-philosophy-inference
@@ -306,6 +313,22 @@ impl GithubError {
     /// no answer at all.
     pub fn is_gone(&self) -> bool {
         matches!(self, Self::NotFound { .. } | Self::NotPublic { .. })
+    }
+
+    /// The fixed label of this failure's KIND, for a log line. The error's
+    /// own text names its target (`owner/name`) and a repo's name is logged
+    /// nowhere, so a caller that reports a GitHub failure reports this.
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::NotFound { .. } => "not_found",
+            Self::NotPublic { .. } => "not_public",
+            Self::RateLimited { .. } => "rate_limited",
+            Self::TokenRejected => "token_rejected",
+            Self::Network(_) => "network",
+            Self::Unavailable { .. } => "unreachable",
+            Self::ApiShape(_) => "api_shape",
+            Self::ContributorsUnavailable { .. } => "contributors_unavailable",
+        }
     }
 }
 

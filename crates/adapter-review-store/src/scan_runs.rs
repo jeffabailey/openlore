@@ -33,15 +33,18 @@ const RECORD_PLAN_ROW: &str = "INSERT INTO scan_run_repos
 const RUN_STORED: &str = "SELECT EXISTS (SELECT 1 FROM scan_runs
     WHERE owner_did = ? AND run_id = ?)";
 
-// A skipped chosen repo, after every row already recorded for the run.
+// A skipped chosen repo, after every row already recorded for the run. Its
+// source is stored as written: an imported repo is skipped like any other
+// (`source_kind` 'imported', `source_account_id` NULL).
 const RECORD_SKIPPED_ROW: &str = "INSERT INTO scan_run_repos
     (owner_did, run_id, position, repo_id, full_name, source_kind, source_account_id, status,
      skip_reason)
-    SELECT ?, ?, coalesce(max(position) + 1, 0), ?, ?, 'account', ?, 'skipped', ?
+    SELECT ?, ?, coalesce(max(position) + 1, 0), ?, ?, ?, ?, 'skipped', ?
     FROM scan_run_repos WHERE owner_did = ? AND run_id = ?";
 
 // The skipped rows of the owner's most recent run (the run `LATEST_SCAN` reads).
-const LATEST_SKIPPED: &str = "SELECT repo_id, full_name, source_account_id, skip_reason
+const LATEST_SKIPPED: &str =
+    "SELECT repo_id, full_name, source_kind, source_account_id, skip_reason
     FROM scan_run_repos
     WHERE owner_did = ? AND status = 'skipped' AND run_id = (
         SELECT run_id FROM scan_runs WHERE owner_did = ?
@@ -66,6 +69,11 @@ const LATEST_ACCOUNT_CHECKS: &str = "SELECT summary FROM scan_runs WHERE owner_d
     ORDER BY started_at DESC, rowid DESC LIMIT 1";
 
 const MARK_REPO_READ: &str = "UPDATE scan_run_repos SET status = 'read'
+    WHERE owner_did = ? AND run_id = ? AND position = ?";
+
+// The run passed that planned repo over: its own row carries the skip and
+// its reason, so no second row is added and no run reads it again.
+const MARK_REPO_SKIPPED: &str = "UPDATE scan_run_repos SET status = 'skipped', skip_reason = ?
     WHERE owner_did = ? AND run_id = ? AND position = ?";
 
 // Restart sweep, one owner at a time (every statement owner-scoped).
@@ -294,6 +302,31 @@ impl ScanRunPort for ReviewStore {
             .map_err(port_error)
     }
 
+    fn mark_repo_skipped(
+        &self,
+        owner_did: &str,
+        run_id: &str,
+        position: usize,
+        reason: RepoSkipReason,
+    ) -> Result<(), ReviewStoreError> {
+        // The same guard as `mark_repo_read`: both writes settle ONE row of
+        // the run's plan, so a store told to refuse the run's marks refuses
+        // them whichever way the row was settled, and the run ends
+        // interrupted either way (DWD-RRA-16).
+        self.admits_scan_write(ScanWrite::MarkRepoRead { run_id })
+            .and_then(|()| {
+                self.with_connection(|conn| {
+                    conn.execute(
+                        MARK_REPO_SKIPPED,
+                        params![reason.as_str(), owner_did, run_id, stored_count(position)],
+                    )
+                    .map(drop)
+                    .map_err(db_error)
+                })
+            })
+            .map_err(port_error)
+    }
+
     fn record_skipped(
         &self,
         owner_did: &str,
@@ -313,7 +346,8 @@ impl ScanRunPort for ReviewStore {
                             run_id,
                             db_id(row.repo_id)?,
                             row.full_name,
-                            db_id(row.source_account_id)?,
+                            source_kind(row.source),
+                            source_account(row.source)?,
                             row.reason.as_str(),
                             owner_did,
                             run_id,
@@ -467,8 +501,9 @@ impl ScanPlanRead for ReviewStore {
                     Ok((
                         row.get::<_, i64>(0)?,
                         row.get::<_, String>(1)?,
-                        row.get::<_, Option<i64>>(2)?,
-                        row.get::<_, Option<String>>(3)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, Option<i64>>(3)?,
+                        row.get::<_, Option<String>>(4)?,
                     ))
                 })
                 .map_err(db_error)?
@@ -476,11 +511,14 @@ impl ScanPlanRead for ReviewStore {
                 .map_err(db_error)?;
             Ok(rows
                 .into_iter()
-                .filter_map(|(repo_id, full_name, account_id, reason)| {
+                .filter_map(|(repo_id, full_name, kind, account_id, reason)| {
+                    // A row written before imports could be skipped reads
+                    // back as the account row it was stored as ('account').
+                    let repo_id = u64::try_from(repo_id).ok()?;
                     Some(SkippedScanRepo {
-                        repo_id: u64::try_from(repo_id).ok()?,
+                        repo_id,
                         full_name,
-                        source_account_id: u64::try_from(account_id?).ok()?,
+                        source: stored_source(&kind, account_id, repo_id)?,
                         reason: RepoSkipReason::parse(reason.as_deref()?)?,
                     })
                 })
@@ -697,7 +735,7 @@ mod tests {
         let skipped = vec![SkippedScanRepo {
             repo_id: 8,
             full_name: "priyaraman/kelp".into(),
-            source_account_id: 1,
+            source: RepoSource::Account(1),
             reason: RepoSkipReason::AccountUnverified,
         }];
         store.start_scan(priya, "run-1").unwrap();
@@ -706,6 +744,9 @@ mod tests {
         store.purge_owner(priya, KpiTally::NONE).unwrap();
         store.record_plan(priya, "run-1", &planned(&plan)).unwrap();
         store.record_skipped(priya, "run-1", &skipped).unwrap();
+        store
+            .mark_repo_skipped(priya, "run-1", 0, RepoSkipReason::MissingOrTransferred)
+            .unwrap();
         store.record_plan(sam, "run-2", &planned(&plan)).unwrap();
 
         let rows_of = |did: &str| -> i64 {
@@ -899,5 +940,83 @@ mod tests {
             .map(|row| row.repo)
             .collect();
         assert_eq!(read, plan);
+    }
+
+    /// A repo the run passed over keeps ITS OWN plan row: that row turns
+    /// `skipped` with its reason, the rows before and after it are
+    /// untouched, no second row is added, and the row reads back as the
+    /// skip the summary names.
+    #[test]
+    fn a_passed_over_repo_carries_the_skip_on_its_own_plan_row() {
+        let store = ReviewStore::open_in_memory(DataKey::generate()).unwrap();
+        let priya = "did:plc:priya";
+        let plan = vec![
+            PlannedScanRepo {
+                repo_id: 2_001,
+                full_name: "rust-lang/cargo".into(),
+                source: RepoSource::Imported(2_001),
+                outside_default: None,
+            },
+            PlannedScanRepo {
+                repo_id: 2_002,
+                full_name: "tidal-labs/streamline".into(),
+                source: RepoSource::Imported(2_002),
+                outside_default: None,
+            },
+        ];
+        store.start_scan(priya, "run-1").unwrap();
+        store.record_plan(priya, "run-1", &planned(&plan)).unwrap();
+
+        store.mark_repo_read(priya, "run-1", 0).unwrap();
+        store
+            .mark_repo_skipped(priya, "run-1", 1, RepoSkipReason::MissingOrTransferred)
+            .unwrap();
+
+        assert_eq!(
+            statuses_of(&store, priya, "run-1"),
+            ["read", "skipped"],
+            "the passed-over repo's own row carries the skip"
+        );
+        assert_eq!(
+            store.latest_skipped(priya).unwrap(),
+            [SkippedScanRepo {
+                repo_id: 2_002,
+                full_name: "tidal-labs/streamline".into(),
+                source: RepoSource::Imported(2_002),
+                reason: RepoSkipReason::MissingOrTransferred,
+            }],
+            "the skip reads back once, for the import it was"
+        );
+    }
+
+    /// A skip recorded for an import reads back as that import's, one
+    /// recorded for an account's repo as that account's.
+    #[test]
+    fn a_skipped_row_reads_back_with_its_source() {
+        let store = ReviewStore::open_in_memory(DataKey::generate()).unwrap();
+        let priya = "did:plc:priya";
+        let skipped = vec![
+            SkippedScanRepo {
+                repo_id: 9,
+                full_name: "priyaraman/quill-docs".into(),
+                source: RepoSource::Account(1),
+                reason: RepoSkipReason::MissingOrTransferred,
+            },
+            SkippedScanRepo {
+                repo_id: 2_002,
+                full_name: "tidal-labs/streamline".into(),
+                source: RepoSource::Imported(2_002),
+                reason: RepoSkipReason::MissingOrTransferred,
+            },
+        ];
+        store.start_scan(priya, "run-1").unwrap();
+
+        store.record_skipped(priya, "run-1", &skipped).unwrap();
+
+        assert_eq!(
+            store.latest_skipped(priya).unwrap(),
+            skipped,
+            "an import is skipped like an account's repo, in the order written"
+        );
     }
 }

@@ -687,7 +687,7 @@ fn named_carried_skip(row: &PlannedScanRepo, why: CarriedSkip) -> Option<Skipped
             Some(SkippedScanRepo {
                 repo_id: row.repo_id,
                 full_name: row.full_name.clone(),
-                source_account_id: account_id,
+                source: PlanSource::Account(account_id),
                 reason: RepoSkipReason::AccountUnverified,
             })
         }
@@ -719,7 +719,12 @@ async fn read_planned(
 ) -> Ended {
     let mut found = ScanCounts::default();
     for (position, source, repo) in to_read {
-        if !github_budget_allows(app.github.last_rate_budget().map(|b| b.remaining)) {
+        if !github_budget_allows(
+            app.github
+                .last_rate_budget()
+                .map(|b| (b.remaining, b.reset_at)),
+            unix_now_secs(),
+        ) {
             return paused(app).after_finding(found);
         }
         match listed_sources(app, owner_did) {
@@ -728,17 +733,28 @@ async fn read_planned(
             Err(_) => return Ended::with_status(ScanStatus::Interrupted).after_finding(found),
         }
         match scan_repo(app, owner_did, repo, *source).await {
-            Ok(counts) => found = add_counts(found, counts),
-            Err(ended) => return ended.after_finding(found),
+            RepoRead::Read(counts) => {
+                found = add_counts(found, counts);
+                if app
+                    .scans
+                    .mark_repo_read(owner_did, run_id, position.0)
+                    .is_err()
+                {
+                    return Ended::with_status(ScanStatus::Interrupted).after_finding(found);
+                }
+                emit(LogEvent::ScanRepoRead(AccountCheckOutcome::Passed));
+            }
+            RepoRead::PassedOver(reason) => {
+                if app
+                    .scans
+                    .mark_repo_skipped(owner_did, run_id, position.0, reason)
+                    .is_err()
+                {
+                    return Ended::with_status(ScanStatus::Interrupted).after_finding(found);
+                }
+            }
+            RepoRead::Ended(ended) => return ended.after_finding(found),
         }
-        if app
-            .scans
-            .mark_repo_read(owner_did, run_id, position.0)
-            .is_err()
-        {
-            return Ended::with_status(ScanStatus::Interrupted).after_finding(found);
-        }
-        emit(LogEvent::ScanRepoRead(AccountCheckOutcome::Passed));
     }
     Ended::with_status(ScanStatus::Completed).after_finding(found)
 }
@@ -778,30 +794,71 @@ async fn account_listing(
     ))
 }
 
+/// What this scan did with one planned repo. A repo GitHub serves nothing
+/// public for is hers to take out of her choice, not the end of the run:
+/// the scan passes it over and reads the next one (US-RRA bug 2026-12-30).
+enum RepoRead {
+    /// Read: what it found.
+    Read(ScanCounts),
+    /// Passed over for that reason: nothing public is there to read.
+    PassedOver(RepoSkipReason),
+    /// The run ends here (paused for the budget, or interrupted).
+    Ended(Ended),
+}
+
 /// Harvest one planned repo, derive and reconcile its suggestions, persist
 /// the new with where they came from (an imported repo's are stored as
 /// imported, never publishable); what it found counts toward the scan's
-/// summary.
-async fn scan_repo(
+/// summary. A repo GitHub answers nothing public for is passed over,
+/// withdrawing nothing: the scan found nothing out about it.
+async fn scan_repo(app: &App, owner_did: &str, repo: &PlannedRepo, source: PlanSource) -> RepoRead {
+    match read_repo_suggestions(app, owner_did, repo, source).await {
+        Ok(counts) => RepoRead::Read(counts),
+        Err(RepoFailure::Gone) => RepoRead::PassedOver(RepoSkipReason::MissingOrTransferred),
+        Err(RepoFailure::Ended(ended)) => RepoRead::Ended(ended),
+    }
+}
+
+/// Why reading one planned repo yielded no suggestions: GitHub serves
+/// nothing public there, or the run cannot go on.
+enum RepoFailure {
+    Gone,
+    Ended(Ended),
+}
+
+/// One planned repo's suggestions, harvested, derived, reconciled and
+/// persisted.
+async fn read_repo_suggestions(
     app: &App,
     owner_did: &str,
     repo: &PlannedRepo,
     source: PlanSource,
-) -> Result<ScanCounts, Ended> {
+) -> Result<ScanCounts, RepoFailure> {
     let Some((owner, name)) = repo.full_name.split_once('/') else {
         return Ok(ScanCounts::default());
     };
-    let harvest = app
-        .github
-        .harvest_repo(owner, name)
-        .await
-        .map_err(|error| failed(app, &error))?;
+    // The gate's clock before the read, so a slow harvest does not stretch
+    // the five minutes its answer is held for.
+    let asked_at = app.public_repos.now();
+    let harvest = match app.github.harvest_repo(owner, name).await {
+        Ok(harvest) => harvest,
+        Err(error) => {
+            if error.is_gone() {
+                // This read IS the gate's question, answered: GitHub serves
+                // nothing public under that name. Held, so no page names
+                // the repo on an answer from before it went (I-PUB-1) —
+                // the queue line about it is said WITHOUT its name.
+                app.public_repos.hold_refused(&repo.full_name, asked_at);
+            }
+            return Err(harvest_failure(app, &error));
+        }
+    };
     let subject = format!("github:{}", repo.full_name);
     let derived = derive_candidates(&subject, &harvest.signals, &app.mapping)
         .iter()
         .map(|candidate| suggestion_from_candidate(candidate, &repo.full_name))
         .collect();
-    let interrupted = |_| Ended::with_status(ScanStatus::Interrupted);
+    let interrupted = |_| RepoFailure::Ended(Ended::with_status(ScanStatus::Interrupted));
     let existing: BTreeMap<_, _> = app
         .review_read
         .suggestion_states(owner_did)
@@ -849,12 +906,25 @@ async fn scan_repo(
     })
 }
 
-/// A GitHub failure mid-scan: rate limits pause, anything else interrupts.
-fn failed(app: &App, error: &GithubError) -> Ended {
-    match error {
+/// A GitHub failure while harvesting one planned repo: GitHub answering
+/// that nothing public is there passes THAT repo over (it is hers to take
+/// out of her choice, and says nothing about the repos after it); a rate
+/// limit pauses the run, since the budget refills; anything else — an
+/// outage, a refused token, a response the app cannot read — interrupts
+/// it, since she is owed that read once GitHub answers again.
+///
+/// A failure that ends the run is logged as the fixed label of its KIND.
+/// The error's own text names the repo it was reading, and no log line
+/// names a repo (ADR-016 I-PUB-1).
+fn harvest_failure(app: &App, error: &GithubError) -> RepoFailure {
+    if error.is_gone() {
+        return RepoFailure::Gone;
+    }
+    emit(LogEvent::ScanGithubFailed(error.label()));
+    RepoFailure::Ended(match error {
         GithubError::RateLimited { .. } => paused(app),
         _ => Ended::with_status(ScanStatus::Interrupted),
-    }
+    })
 }
 
 /// Paused for GitHub's budget: resume when it refills.

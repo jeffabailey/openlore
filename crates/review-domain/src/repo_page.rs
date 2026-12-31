@@ -162,6 +162,7 @@ pub fn contributors_outcome(error: &GithubError) -> Contributors {
         | GithubError::RateLimited { .. }
         | GithubError::TokenRejected
         | GithubError::Network(_)
+        | GithubError::Unavailable { .. }
         | GithubError::ApiShape(_) => Contributors::Unavailable,
     }
 }
@@ -254,6 +255,7 @@ pub fn details_outcome(error: &GithubError) -> DetailsOutcome {
         GithubError::RateLimited { .. }
         | GithubError::TokenRejected
         | GithubError::Network(_)
+        | GithubError::Unavailable { .. }
         | GithubError::ApiShape(_)
         | GithubError::ContributorsUnavailable { .. } => DetailsOutcome::Unreachable,
     }

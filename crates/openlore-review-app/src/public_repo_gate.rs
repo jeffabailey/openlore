@@ -120,6 +120,30 @@ impl PublicRepoGate {
         *memory = held.stored(&answer, asked_at);
     }
 
+    /// Hold what a LIVE read just found instead: GitHub serves nothing
+    /// public under this name (it is gone, or no longer called public).
+    /// That is the gate's own question answered in the negative, and the
+    /// answer it must have — a name held public from before the repo went
+    /// would otherwise let a page name it for five more minutes, which is
+    /// exactly what GitHub has stopped disclosing (ADR-016 I-PUB-1). The
+    /// name is answered and absent from `public`, so every page fails
+    /// closed on it. `asked_at` is when the read STARTED.
+    pub(crate) fn hold_refused(&self, full_name: &str, asked_at: u64) {
+        if self.holds_nothing {
+            return;
+        }
+        let Some(name) = RepoName::parse_path(full_name) else {
+            return;
+        };
+        let answer = ports::PublicRepos {
+            answered: [name].into(),
+            public: Default::default(),
+        };
+        let mut memory = self.memory();
+        let held = std::mem::take(&mut *memory);
+        *memory = held.stored(&answer, asked_at);
+    }
+
     fn memory(&self) -> std::sync::MutexGuard<'_, GateMemory> {
         self.memory.lock().unwrap_or_else(PoisonError::into_inner)
     }
