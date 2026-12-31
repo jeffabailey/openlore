@@ -10,6 +10,7 @@ use review_ports::{
 use super::*;
 use crate::edits::CONFIDENCE_GUIDANCE;
 use crate::lifecycle::Tally;
+use crate::public_repo::{ClaimRepos, PublicRepoAnswer};
 use crate::repo_scope::LimitRefusal;
 
 /// Where the signed-in person stands with their GitHub link.
@@ -402,6 +403,58 @@ fn account_check_notices(latest: Option<ScanRun>, checks: &[AccountChecked<'_>])
     }
 }
 
+/// ADR-016 D3: what the queue says instead of the rows it left out. It
+/// names no repo and gives no count per repo, so her own queue tells
+/// nobody — her included — the name of a repo GitHub does not call public.
+pub const QUEUE_HIDDEN_NOTICE: &str =
+    "Some suggestions are hidden because their repos are not public or could not be checked";
+
+/// Every repo a queue card of `suggestion` names (ADR-016 D2): the
+/// subject, the philosophy, every evidence link, every reason, and the
+/// repo path the scan derived it from.
+pub fn suggestion_repos(suggestion: &Suggestion) -> ClaimRepos {
+    let mut texts: Vec<&str> = vec![suggestion.key.object.as_str()];
+    texts.extend(suggestion.evidence.iter().map(String::as_str));
+    texts.extend(suggestion.why.iter().map(String::as_str));
+    ClaimRepos::of(&suggestion.key.subject, &texts).and_path(&suggestion.source_repo)
+}
+
+/// The repo a skipped-repo line names (ADR-016 D3: a skipped repo is named
+/// on the queue, so it passes the same gate).
+pub fn skipped_repos(skipped: &SkippedScanRepo) -> ClaimRepos {
+    ClaimRepos::default().and_path(&skipped.full_name)
+}
+
+/// Which of the owner's pending suggestions her queue renders, and whether
+/// it left any out (ADR-016 D3). PURE.
+pub fn shown_suggestions(
+    pending: &[Suggestion],
+    answer: &PublicRepoAnswer,
+) -> (Vec<Suggestion>, bool) {
+    let shown: Vec<Suggestion> = pending
+        .iter()
+        .filter(|suggestion| suggestion_repos(suggestion).shows(answer))
+        .cloned()
+        .collect();
+    let hidden = shown.len() < pending.len();
+    (shown, hidden)
+}
+
+/// Which skipped-repo lines her queue renders, and whether it left any out
+/// (ADR-016 D3). PURE.
+pub fn shown_skips(
+    skipped: &[SkippedScanRepo],
+    answer: &PublicRepoAnswer,
+) -> (Vec<SkippedScanRepo>, bool) {
+    let shown: Vec<SkippedScanRepo> = skipped
+        .iter()
+        .filter(|skip| skipped_repos(skip).shows(answer))
+        .cloned()
+        .collect();
+    let hidden = shown.len() < skipped.len();
+    (shown, hidden)
+}
+
 /// What the latest scan adds to the queue beyond its counts: the chosen
 /// repos it skipped, each account's check, and the account each pending
 /// suggestion came from (by the login it is listed under).
@@ -414,6 +467,9 @@ pub struct ScanDetails<'a> {
     pub card_imported: &'a [SuggestionKey],
     /// Whether she lists any imported repo (then a scan needs no account).
     pub imports_listed: bool,
+    /// Whether the gate left a suggestion or a skipped repo out
+    /// (ADR-016 D3): the page says so once, with no name and no count.
+    pub hidden: bool,
 }
 
 impl<'a> ScanDetails<'a> {
@@ -705,6 +761,9 @@ fn verified_queue(head: QueueHead<'_>, view: &QueueView<'_>, details: &ScanDetai
                 @for skip in details.skipped {
                     p role="status" { (skipped_repo_message(skip)) }
                 }
+            }
+            @if details.hidden {
+                p role="status" { (QUEUE_HIDDEN_NOTICE) }
             }
             @if let Some(notice) = scan_notice(view.latest_scan, view.pending, &view.tally) {
                 p role="status" { (notice) }

@@ -21,32 +21,21 @@ pub(crate) async fn start_scan(app: &Arc<App>, request: &PageRequest) -> Reply {
         Ok(signed_in) => signed_in,
         Err(refused) => return refused,
     };
-    let refused = |status, refused| {
-        queue_page(
-            app,
-            &cookie_value,
-            &session,
-            status,
-            Some(QueueNotice::ScanRefused(refused)),
-        )
-    };
-    let not_started = |notice| {
-        queue_page(
-            app,
-            &cookie_value,
-            &session,
+    let (status, notice) = match begin_scan(app, &session.owner_did) {
+        ScanStart::Started | ScanStart::AlreadyScanning => return Reply::redirect("/review"),
+        ScanStart::NotVerified => return Reply::redirect("/github"),
+        ScanStart::Refused(why) => (StatusCode::TOO_MANY_REQUESTS, QueueNotice::ScanRefused(why)),
+        ScanStart::Unavailable => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            QueueNotice::ScanRefused(ScanRefused::AppBusy),
+        ),
+        ScanStart::NothingToRead => (StatusCode::UNPROCESSABLE_ENTITY, QueueNotice::NothingToScan),
+        ScanStart::OverLimit(refusal) => (
             StatusCode::UNPROCESSABLE_ENTITY,
-            Some(notice),
-        )
+            QueueNotice::ScanOverLimit(refusal),
+        ),
     };
-    match begin_scan(app, &session.owner_did) {
-        ScanStart::Started | ScanStart::AlreadyScanning => Reply::redirect("/review"),
-        ScanStart::NotVerified => Reply::redirect("/github"),
-        ScanStart::Refused(why) => refused(StatusCode::TOO_MANY_REQUESTS, why),
-        ScanStart::Unavailable => refused(StatusCode::SERVICE_UNAVAILABLE, ScanRefused::AppBusy),
-        ScanStart::NothingToRead => not_started(QueueNotice::NothingToScan),
-        ScanStart::OverLimit(refusal) => not_started(QueueNotice::ScanOverLimit(refusal)),
-    }
+    queue_page(app, &cookie_value, &session, status, Some(notice)).await
 }
 
 /// `GET /scan/status`: the status of the person's latest scan.

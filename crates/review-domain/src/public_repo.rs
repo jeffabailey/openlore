@@ -228,6 +228,20 @@ impl ClaimRepos {
         Self { never, repos }
     }
 
+    /// Also require the repo at this `owner/name` path — what a saved
+    /// choice, an import, a scan row or a skipped-repo line names instead
+    /// of an address. A path nobody can read never shows (fail closed).
+    #[must_use]
+    pub fn and_path(mut self, path: &str) -> Self {
+        match RepoName::parse_path(path) {
+            Some(name) => {
+                self.repos.insert(name);
+            }
+            None => self.never = true,
+        }
+        self
+    }
+
     /// The names a gate must ask GitHub about before this claim can show.
     pub fn names(&self) -> impl Iterator<Item = &RepoName> {
         self.repos.iter()

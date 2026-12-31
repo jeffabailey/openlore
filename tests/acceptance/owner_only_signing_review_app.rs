@@ -39,7 +39,14 @@ use review_app::*;
 /// ```
 #[test]
 fn priyas_share_post_names_only_claims_about_repos_she_still_owns() {
-    let world = rra_world();
+    // The gate holds no answer, so the transfer below is seen at the share
+    // preview at once instead of after the 5 minutes of ADR-016 D1.
+    let world = rra_world_with_settings(|settings| {
+        settings.extra_env.push((
+            "REVIEW_APP_TEST_FAULT".to_string(),
+            "gate_holds_nothing".to_string(),
+        ));
+    });
     let mut browser = given_owner_verified(&world, Account::Priyaraman);
     given_scanned(&world, &mut browser);
     given_published_one(

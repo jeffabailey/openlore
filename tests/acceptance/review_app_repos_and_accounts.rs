@@ -587,7 +587,20 @@ fn a_chosen_repo_that_can_no_longer_be_read_is_skipped_and_named() {
         others.remove(&KELP.full());
         assert_eq!(read, others, "{change:?}: kelp is not read, the rest are");
         let summary = scan_summary(&mut browser);
-        assert!(summary.contains(reason), "{change:?}: {summary}");
+        match change {
+            // Changed 2026-12-30 for ADR-016 D3 / I-PUB-1: after the
+            // transfer GitHub serves no public repo at `priyaraman/kelp`,
+            // so the summary may not name it. The line that used to say
+            // "Skipped priyaraman/kelp: missing or owned by someone else"
+            // is left out; what the scenario is about — kelp is not read,
+            // the rest are — is unchanged and still asserted above.
+            Change::TransferredAway => assert!(
+                !summary.contains(&KELP.full()),
+                "{change:?}: a repo GitHub no longer serves as public may not be named: {summary}"
+            ),
+            // Archived and forked repos stay public, so they are named.
+            _ => assert!(summary.contains(reason), "{change:?}: {summary}"),
+        }
     }
 }
 

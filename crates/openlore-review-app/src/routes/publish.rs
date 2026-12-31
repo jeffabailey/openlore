@@ -22,10 +22,11 @@ use review_ports::{PlanKind, SuggestionState};
 
 use crate::executor::{execute_publish, PublishFailure};
 use crate::http::{App, PageRequest, Reply};
+use review_domain::public_repo::ClaimRepos;
 use review_domain::session::pds_write_witness;
 
 use crate::routes::confirm::{take_confirmed_plan, take_owned_plan, ConfirmedPlan};
-use crate::routes::review::{not_found, owner_has_pending, PublishChecks};
+use crate::routes::review::{confirmed_public, not_found, owner_has_pending, PublishChecks};
 use crate::routes::signin::{csrf_token_of, fields, signed_in_post, step_up};
 use crate::wiring::{emit, Counted, LogEvent};
 
@@ -50,6 +51,12 @@ pub(crate) async fn confirm_publish(app: &App, request: &PageRequest) -> Reply {
     if !owner_has_pending(app, owner_did, key) {
         return not_found();
     }
+    // ADR-016 D3, I-PUB-1: nothing is written to a PDS about a repo
+    // GitHub has not just called public, and the refusal names no repo.
+    if !confirmed_public(app, &key_repos(key)).await {
+        put_back(app, &confirmed);
+        return not_found();
+    }
     let mut checks = PublishChecks::new(app, owner_did);
     let permit = match checks.permit(&key.subject).await {
         Ok(permit) => permit,
@@ -65,6 +72,12 @@ pub(crate) async fn confirm_publish(app: &App, request: &PageRequest) -> Reply {
             not_found()
         }
     }
+}
+
+/// Every repo the pages of one publish name (ADR-016 D2): its subject and
+/// the philosophy it claims.
+fn key_repos(key: &review_ports::SuggestionKey) -> ClaimRepos {
+    ClaimRepos::of(&key.subject, &[key.object.as_str()])
 }
 
 async fn publish(
@@ -230,6 +243,10 @@ async fn confirm_one(
     }
     let key = &confirmed.stored.key;
     if !owner_has_pending(app, confirmed.owner_did(), key) {
+        return PlanResult::Skipped;
+    }
+    if !confirmed_public(app, &key_repos(key)).await {
+        put_back(app, confirmed);
         return PlanResult::Skipped;
     }
     let permit = match checks.permit(&key.subject).await {

@@ -18,9 +18,13 @@ use review_domain::plans::{
     plan_expires_at, publish_edited_plan, publish_plan, rfc3339_utc, ClaimDraft, PlanError,
     PublishPlan,
 };
+use review_domain::public_repo::ClaimRepos;
 use review_domain::repo_scope::{visible, Standing};
 use review_domain::selection::{chosen_suggestions, SELECTION_FIELD};
-use review_domain::views::{self, AccountChecked, EditView, QueueNotice, QueueView, ScanDetails};
+use review_domain::views::{
+    self, shown_skips, shown_suggestions, suggestion_repos, AccountChecked, EditView, QueueNotice,
+    QueueView, ScanDetails,
+};
 use review_ports::{
     GithubLink, GithubLinkPort, ImportedReposRead, KpiTally, RepoSource, ReviewStateRead,
     Suggestion, SuggestionKey, SuggestionState, WebSession,
@@ -36,10 +40,10 @@ use crate::routes::signin::{
 use crate::wiring::{emit, observe, Counted, LogEvent};
 
 /// `GET /review`: the signed-in queue.
-pub(crate) fn review(app: &App, request: &PageRequest) -> Reply {
+pub(crate) async fn review(app: &App, request: &PageRequest) -> Reply {
     match current_session(app, request) {
         Some((cookie_value, session)) => {
-            queue_page(app, &cookie_value, &session, StatusCode::OK, None)
+            queue_page(app, &cookie_value, &session, StatusCode::OK, None).await
         }
         None => to_landing(),
     }
@@ -47,7 +51,7 @@ pub(crate) fn review(app: &App, request: &PageRequest) -> Reply {
 
 /// The owner's queue page; each pending suggestion shows only while its
 /// source is listed and verified (D-12, CORE-RRA-7: hidden, never deleted).
-pub(crate) fn queue_page(
+pub(crate) async fn queue_page(
     app: &App,
     cookie_value: &str,
     session: &WebSession,
@@ -86,6 +90,21 @@ pub(crate) fn queue_page(
             })
         })
         .collect();
+    // ADR-016 D3, I-PUB-1: the gate applies to the owner's own queue. One
+    // question for every repo this page could name — the suggestions and
+    // the skipped-repo lines — and a row it does not confirm is left out
+    // with one notice that names nothing.
+    let repos: Vec<ClaimRepos> = pending
+        .iter()
+        .map(suggestion_repos)
+        .chain(skipped.iter().map(views::skipped_repos))
+        .collect();
+    let answer = app
+        .public_repos
+        .for_claims(app.github.as_ref(), &repos)
+        .await;
+    let (pending, pending_hidden) = shown_suggestions(&pending, &answer);
+    let (skipped, skips_hidden) = shown_skips(&skipped, &answer);
     let sources = sources_of(app.review_read.as_ref(), &session.owner_did, &accounts);
     let card_imported: Vec<SuggestionKey> = pending
         .iter()
@@ -126,6 +145,7 @@ pub(crate) fn queue_page(
                 card_accounts: &card_accounts,
                 card_imported: &card_imported,
                 imports_listed,
+                hidden: pending_hidden || skips_hidden,
             },
         ),
     )
@@ -250,6 +270,9 @@ pub(crate) async fn approve(app: &App, request: &PageRequest) -> Reply {
         Ok(found) => found,
         Err(refused) => return refused,
     };
+    if !confirmed_public(app, &suggestion_repos(&suggestion)).await {
+        return not_found();
+    }
     let subject = suggestion.key.subject.clone();
     let mut checks = PublishChecks::new(app, &session.owner_did);
     match checks.permit(&subject).await {
@@ -277,6 +300,9 @@ pub(crate) async fn approve_selected(app: &App, request: &PageRequest) -> Reply 
     let mut checks = PublishChecks::new(app, &session.owner_did);
     let mut kept: Vec<PublishPlan> = Vec::new();
     for suggestion in chosen_suggestions(pending, &values) {
+        if !confirmed_public(app, &suggestion_repos(&suggestion)).await {
+            continue;
+        }
         let permit = match checks.permit(&suggestion.key.subject).await {
             Ok(permit) => permit,
             Err(refusal) => {
@@ -309,18 +335,23 @@ fn keep_plan(app: &App, session: &WebSession, plan: &PublishPlan) -> bool {
 
 /// `POST /review/edit`: the edit form of one of the owner's visible pending
 /// suggestions, prefilled with the suggestion (US-BRA-005). Writes nothing.
-pub(crate) fn edit(app: &App, request: &PageRequest) -> Reply {
-    with_own_suggestion(app, request, "object", |_, suggestion| {
-        let typed = views::confidence_text(suggestion.confidence_bp);
-        edit_form(
-            request,
-            &suggestion,
-            &suggestion.key.object,
-            &typed,
-            None,
-            StatusCode::OK,
-        )
-    })
+pub(crate) async fn edit(app: &App, request: &PageRequest) -> Reply {
+    let (_, suggestion) = match own_suggestion(app, request, "object") {
+        Ok(found) => found,
+        Err(refused) => return refused,
+    };
+    if !confirmed_public(app, &suggestion_repos(&suggestion)).await {
+        return not_found();
+    }
+    let typed = views::confidence_text(suggestion.confidence_bp);
+    edit_form(
+        request,
+        &suggestion,
+        &suggestion.key.object,
+        &typed,
+        None,
+        StatusCode::OK,
+    )
 }
 
 /// `POST /review/edit/preview`: the exact-record preview of the owner's
@@ -332,6 +363,9 @@ pub(crate) async fn preview_edit(app: &App, request: &PageRequest) -> Reply {
         Ok(found) => found,
         Err(refused) => return refused,
     };
+    if !confirmed_public(app, &suggestion_repos(&suggestion)).await {
+        return not_found();
+    }
     let chosen = field(&request.form, "object");
     let typed = field(&request.form, "confidence").unwrap_or_default();
     match edit_claim(&suggestion.key.object, chosen.as_deref(), &typed) {
@@ -780,48 +814,54 @@ pub(crate) fn owner_has_pending(app: &App, owner_did: &str, key: &SuggestionKey)
 /// declined, and is never offered again. Private app state only: this path
 /// holds no repo-write capability (I-BRA-2), and declining twice is the
 /// same as declining once.
-pub(crate) fn decline_suggestion(app: &App, request: &PageRequest) -> Reply {
-    with_own_step(
-        app,
-        request,
-        LifecycleEvent::Decline,
-        |cookie_value, session, key, _| {
+pub(crate) async fn decline_suggestion(app: &App, request: &PageRequest) -> Reply {
+    match with_own_step(app, request, LifecycleEvent::Decline) {
+        Ok(step) => {
             queue_page(
                 app,
-                cookie_value,
-                session,
+                &step.cookie_value,
+                &step.session,
                 StatusCode::OK,
-                Some(QueueNotice::Declined(key)),
+                Some(QueueNotice::Declined(&step.key)),
             )
-        },
-    )
+            .await
+        }
+        Err(refused) => refused,
+    }
 }
 
 /// `POST /review/undo`: a declined suggestion is pending again.
 pub(crate) fn undo_decline(app: &App, request: &PageRequest) -> Reply {
-    with_own_step(app, request, LifecycleEvent::Undo, |_, _, _, _| {
-        Reply::redirect("/review")
-    })
+    match with_own_step(app, request, LifecycleEvent::Undo) {
+        Ok(_) => Reply::redirect("/review"),
+        Err(refused) => refused,
+    }
+}
+
+/// The owner's suggestion a taken step left behind: who took it, which
+/// suggestion, and whether it moved (`false`: it already stood where the
+/// event leaves it).
+pub(crate) struct TakenStep {
+    pub(crate) cookie_value: String,
+    pub(crate) session: WebSession,
+    pub(crate) key: SuggestionKey,
+    #[allow(dead_code)]
+    pub(crate) moved: bool,
 }
 
 /// Take the owner's `event` on the suggestion the form names, if it is the
-/// signed-in owner's and their GitHub link is verified; `done` gets whether
-/// the suggestion moved (`false`: it already stood where `event` leaves it).
+/// signed-in owner's and their GitHub link is verified.
 /// A decline that moves is logged and counted in the move's transaction.
 /// A refused event, or anyone else's suggestion, is not found.
 fn with_own_step(
     app: &App,
     request: &PageRequest,
     event: LifecycleEvent,
-    done: impl FnOnce(&str, &WebSession, &SuggestionKey, bool) -> Reply,
-) -> Reply {
-    let (cookie_value, session) = match signed_in_post(app, request) {
-        Ok(signed_in) => signed_in,
-        Err(refused) => return refused,
-    };
+) -> Result<TakenStep, Reply> {
+    let (cookie_value, session) = signed_in_post(app, request)?;
     let Some(key) = key_of(request, "object").filter(|_| queue_shown(app, &session.owner_did))
     else {
-        return not_found();
+        return Err(not_found());
     };
     let current = app
         .review_read
@@ -846,8 +886,13 @@ fn with_own_step(
         emit(event);
     }
     match moved {
-        Some(moved) => done(&cookie_value, &session, &key, moved),
-        None => not_found(),
+        Some(moved) => Ok(TakenStep {
+            cookie_value,
+            session,
+            key,
+            moved,
+        }),
+        None => Err(not_found()),
     }
 }
 
@@ -914,21 +959,6 @@ fn queue_link(accounts: &[GithubLink]) -> Option<&GithubLink> {
         .or_else(|| accounts.first())
 }
 
-/// Run `act` on the visible pending suggestion the form names (its object
-/// in `object_field`), if it is the signed-in owner's; anything else is not
-/// found.
-fn with_own_suggestion(
-    app: &App,
-    request: &PageRequest,
-    object_field: &str,
-    act: impl FnOnce(&WebSession, Suggestion) -> Reply,
-) -> Reply {
-    match own_suggestion(app, request, object_field) {
-        Ok((session, suggestion)) => act(&session, suggestion),
-        Err(refused) => refused,
-    }
-}
-
 /// The signed-in owner's visible pending suggestion the form names (its
 /// object in `object_field`); anything else is not found.
 fn own_suggestion(
@@ -955,6 +985,19 @@ fn key_of(request: &PageRequest, object_field: &str) -> Option<SuggestionKey> {
         predicate: field(&request.form, "predicate")?,
         object: field(&request.form, object_field)?,
     })
+}
+
+/// Whether a page may act on, and name, these repos (ADR-016 D3,
+/// I-PUB-1). Asked BEFORE a permit is minted, so every refusal page of
+/// `PublishChecks::refused` — each of which prints the subject — is
+/// reached only for a repo GitHub just called public, and no publish,
+/// import or claim about an unconfirmed repo reaches a PDS.
+pub(crate) async fn confirmed_public(app: &App, repos: &ClaimRepos) -> bool {
+    let answer = app
+        .public_repos
+        .for_claims(app.github.as_ref(), std::slice::from_ref(repos))
+        .await;
+    repos.shows(&answer)
 }
 
 pub(crate) fn not_found() -> Reply {

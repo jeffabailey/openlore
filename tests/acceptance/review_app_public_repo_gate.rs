@@ -696,3 +696,73 @@ fn a_post_naming_a_repo_that_is_not_public_is_not_posted() {
         page.text()
     );
 }
+
+// =============================================================================
+// The owner's own queue (ADR-016 D3: the gate applies to her too)
+// =============================================================================
+
+/// ADR-016 D3: what the queue says instead of the rows it left out.
+const QUEUE_HIDDEN_NOTICE: &str =
+    "Some suggestions are hidden because their repos are not public or could not be checked";
+
+/// ```gherkin
+/// Scenario: The owner's own queue leaves out what she may not be shown
+///   Given Priya's scan found suggestions about tidepool and quill-docs
+///   And GitHub then calls tidepool private
+///   When Priya opens her review queue
+///   Then quill-docs still shows, tidepool is named nowhere, and the page
+///     says some suggestions are hidden
+///   And approving tidepool's suggestion is refused, naming nothing, with
+///     nothing written to her PDS
+/// ```
+#[test]
+fn the_queue_leaves_out_a_suggestion_about_a_repo_that_is_not_public() {
+    // The gate asks GitHub on every read, so the repo turning private
+    // between the scan and the queue is seen at once (ADR-016 D1).
+    let world = ReviewWorld::with_settings(|settings| {
+        settings.extra_env.push((
+            "REVIEW_APP_TEST_FAULT".to_string(),
+            "gate_holds_nothing".to_string(),
+        ));
+    });
+    let mut priya = given_pending_suggestions(&world, Persona::Priya);
+    world.github.put_repo(
+        "priyaraman",
+        GithubRepo::owned("tidepool").details(privately()),
+    );
+
+    let page = priya.open("/review").clone();
+
+    assert_eq!(page.status, 200, "{}", page.text());
+    then_no_name_of(&page, "priyaraman/tidepool");
+    assert!(
+        page.shows("quill-docs"),
+        "her public repos still show:\n{}",
+        page.text()
+    );
+    assert!(
+        page.shows(QUEUE_HIDDEN_NOTICE),
+        "the page must say some suggestions are hidden:\n{}",
+        page.text()
+    );
+
+    let csrf = csrf_token(&priya);
+    let refused = priya
+        .post(
+            "/review/approve",
+            &[
+                ("csrf", &csrf),
+                ("subject", "github:priyaraman/tidepool"),
+                ("predicate", "embodiesPhilosophy"),
+                ("object", "org.openlore.philosophy.memory-safety"),
+            ],
+        )
+        .clone();
+
+    assert_eq!(refused.status, 404, "{}", refused.text());
+    then_no_name_of(&refused, "priyaraman/tidepool");
+    assert!(
+        claims_in_pds(&world, Persona::Priya).is_empty(),
+        "nothing may be published about a repo nobody may name"
+    );
+}
