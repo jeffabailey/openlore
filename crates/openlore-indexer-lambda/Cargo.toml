@@ -77,6 +77,11 @@ path = "../../tests/acceptance/scale_to_zero_harness.rs"
 harness = true
 
 [[test]]
+name = "indexer_public_repo_gate_lambda"
+path = "../../tests/acceptance/indexer_public_repo_gate_lambda.rs"
+harness = true
+
+[[test]]
 name = "scale_to_zero_core"
 path = "../../tests/acceptance/scale_to_zero_core.rs"
 harness = true

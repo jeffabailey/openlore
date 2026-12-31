@@ -71,6 +71,8 @@ mod indexer_per_did_config;
 mod indexer_per_did_fetch;
 #[path = "indexer_per_did_resilience.rs"]
 mod indexer_per_did_resilience;
+#[path = "indexer_public_repo_gate.rs"]
+mod indexer_public_repo_gate;
 #[path = "infer_people.rs"]
 mod infer_people;
 #[path = "infer_people_evidence_grows.rs"]
