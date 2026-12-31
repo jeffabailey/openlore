@@ -370,6 +370,10 @@ pub(crate) async fn edit(app: &App, request: &PageRequest) -> Reply {
     )
 }
 
+/// What an edit that names a hidden repo reads.
+const EDIT_NAMES_HIDDEN_REPO: &str =
+    "Your edit names a repo that is not public, or that we could not check.";
+
 /// `POST /review/edit/preview`: the exact-record preview of the owner's
 /// edit. A refused confidence re-shows the form with guidance and no way to
 /// publish; a valid edit becomes a new plan whose record is exactly the
@@ -384,6 +388,19 @@ pub(crate) async fn preview_edit(app: &App, request: &PageRequest) -> Reply {
     }
     let chosen = field(&request.form, "object");
     let typed = field(&request.form, "confidence").unwrap_or_default();
+    // Both are printed back, and the object is published: neither may name a
+    // repo GitHub did not just call public, nor may the page repeat it.
+    let object = chosen.as_deref().unwrap_or_default();
+    if !confirmed_public(app, &ClaimRepos::of("", &[object, &typed])).await {
+        return edit_form(
+            request,
+            &suggestion,
+            &suggestion.key.object,
+            "",
+            Some(EDIT_NAMES_HIDDEN_REPO),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        );
+    }
     match edit_claim(&suggestion.key.object, chosen.as_deref(), &typed) {
         Ok(edit) => {
             let subject = suggestion.key.subject.clone();

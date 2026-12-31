@@ -265,6 +265,10 @@ fn given_everything_knows_both_repos() -> Seeded {
 
 /// THEN neither hidden repo is named anywhere in the response.
 fn then_names_neither(what: &str, page: &Page) {
+    then_names_none_of(&HIDDEN, what, page);
+}
+
+fn then_names_none_of(hidden: &[&str], what: &str, page: &Page) {
     let mut whole = page.html.to_ascii_lowercase();
     for (name, value) in &page.headers {
         whole.push_str(&format!("\n{name}: {}", value.to_ascii_lowercase()));
@@ -272,7 +276,7 @@ fn then_names_neither(what: &str, page: &Page) {
     for cookie in &page.set_cookies {
         whole.push_str(&format!("\n{}", cookie.to_ascii_lowercase()));
     }
-    for name in HIDDEN {
+    for name in hidden {
         let at = whole.find(name);
         assert!(
             at.is_none(),
@@ -452,4 +456,91 @@ fn the_sweep_lists_every_route_the_app_serves() {
         .chain(FOUND_READS)
         .collect();
     assert_eq!(listed, every_route());
+}
+
+/// Field names a page prints as a list to pick from or an address, which
+/// the forms the browser reads do not carry.
+const MORE_FIELDS: [&str; 8] = [
+    "subject",
+    "object",
+    "confidence",
+    "evidence",
+    "reason",
+    "handle",
+    "target",
+    "author",
+];
+
+/// The addresses that carry what somebody typed.
+const TYPED_READS: [&str; 9] = [
+    "/search?subject=",
+    "/search?object=",
+    "/search?contributor=",
+    "/search?q=",
+    "/counter?target=x&author=",
+    "/counter?author=x&target=",
+    "/retract?claim=",
+    "/@",
+    "/repo/",
+];
+
+/// ```gherkin
+/// Scenario: Somebody types the address of a private repo, anywhere
+///   Given the owner holds every form of the app
+///   When she puts a private repo's address in any one field of any form,
+///     or in any address the app reads
+///   Then no page, header, cookie or log line gives the name back
+/// ```
+#[test]
+fn no_page_repeats_a_private_repo_somebody_typed() {
+    const TYPED: [&str; 2] = [
+        "see https://github.com/acme/hushhush",
+        "github:acme/hushhush",
+    ];
+    const NAME: [&str; 1] = ["hushhush"];
+    let mut repeated = Vec::new();
+    let mut check = |what: String, page: &Page| {
+        let printed = std::panic::catch_unwind(|| then_names_none_of(&NAME, &what, page));
+        if printed.is_err() {
+            repeated.push(what);
+        }
+    };
+    let mut seeded = given_everything_knows_both_repos();
+
+    for path in TYPED_READS {
+        for typed in TYPED {
+            let path = format!("{path}{}", typed.replace(' ', "%20").replace('/', "%2F"));
+            let page = seeded.priya.open(&path).clone();
+            check(path, &page);
+        }
+    }
+    for (route, action) in WRITES.iter().chain(&DOORS) {
+        let Some((form, button)) = seeded
+            .forms
+            .iter()
+            .find(|(form, _)| posts_to(form, action))
+            .cloned()
+        else {
+            continue;
+        };
+        let fields: BTreeSet<String> = form
+            .fields
+            .iter()
+            .map(|(name, _)| name.clone())
+            .chain(MORE_FIELDS.map(str::to_string))
+            .filter(|name| name != "csrf")
+            .collect();
+        for field in fields {
+            for typed in TYPED {
+                let filled = Browser::with_field(&form, &field, typed);
+                let page = seeded.priya.submit(&filled, button.as_deref()).clone();
+                check(format!("{route} {field}={typed:?}"), &page);
+            }
+        }
+        let queue = seeded.priya.open("/review").clone();
+        check(format!("her queue after {route}"), &queue);
+    }
+    assert!(repeated.is_empty(), "pages that repeat it: {repeated:#?}");
+    let logs = seeded.world.app.logs().to_ascii_lowercase();
+    assert!(!logs.contains(NAME[0]), "a log line names it:\n{logs}");
 }

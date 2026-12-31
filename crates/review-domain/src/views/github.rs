@@ -6,6 +6,7 @@ use super::*;
 use crate::github_auth::GithubAuthRefusal;
 use crate::link_plan::{LinkPlan, LinkRefusal};
 use crate::ownership::OwnershipRefusal;
+use crate::public_repo::is_account_path;
 use crate::repo_scope::MAX_GITHUB_ACCOUNTS;
 use ports::claim_domain::identity_link::{bluesky_profile_url, LinkRecord};
 use review_ports::{AccountRefusal, GithubLink};
@@ -133,6 +134,13 @@ pub fn ownership_message(
             "github.com/{login} now belongs to a different GitHub account than the one you \
              verified. Please verify again."
         ),
+        // Only what could be an account name is printed back: a typed
+        // address can name a repo nobody may see (ADR-016 I-PUB-1).
+        OwnershipRefusal::AccountNotFound if !is_account_path(login) => {
+            "We couldn't find a GitHub account by that name. Type only the username, then press \
+             Verify again."
+                .to_string()
+        }
         OwnershipRefusal::AccountNotFound => format!(
             "We couldn't find a GitHub account at github.com/{login}. Check the spelling, then \
              press Verify again."

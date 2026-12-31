@@ -338,49 +338,71 @@ pub fn repos_in_text(text: &str) -> TextRepos {
     let mut found = TextRepos::default();
     let read = as_a_browser_reads(text);
     addresses_in(&read, &mut found);
-    if let Some(joined) = joined_as_an_address(&read) {
-        addresses_in(&joined, &mut found);
-    }
+    addresses_across_breaks(&read, &mut found);
     found.repos.sort();
     found.repos.dedup();
     found
 }
 
-/// The text with the tabs and line breaks a browser drops from an address
-/// left out; `None` when there are none to drop.
+/// Read into `found` the addresses that tabs and line breaks cut in two. A
+/// browser drops both from a link, so the link still leads to the repo.
 ///
-/// A text that is one address loses every one of them, as it would in a
-/// link. In prose a line break ends a sentence, and joining all lines would
-/// read `github.com/owner/name` and the next line's first word as one name.
-/// There only the breaks beside a slash go: they split the path between its
-/// segments, where the name itself still stands whole.
-fn joined_as_an_address(text: &str) -> Option<String> {
-    let is_break = |c: char| matches!(c, '\t' | '\n' | '\r');
-    if !text.contains(is_break) {
-        return None;
+/// A text that is one address loses every break. In prose a line break also
+/// ends a sentence: in `see github.com/owner/name`, then `It works` on the
+/// next line, the joined name `nameIt` is no name anybody wrote. So a joined
+/// repo is left out when the text already names the same owner's repo that
+/// it starts with, and every other joined address counts, wherever the
+/// break is: in the host, in `repos/` or in the owner.
+fn addresses_across_breaks(text: &str, found: &mut TextRepos) {
+    if !text.contains(is_address_break) {
+        return;
     }
     let start = text.trim_start_matches(|c: char| c <= ' ');
     let is_link = start
         .get(..4)
         .is_some_and(|scheme| scheme.eq_ignore_ascii_case("http"));
     if is_link || !text.contains(' ') {
-        return Some(text.replace(is_break, ""));
+        addresses_in(&text.replace(is_address_break, ""), found);
+        return;
     }
+    // A tab ends no sentence, so it always goes.
+    let text = text.replace('\t', "");
+    addresses_in(&text, found);
+    let mut joined = TextRepos::default();
+    addresses_in(&lines_joined(&text), &mut joined);
+    found.unreadable |= joined.unreadable;
+    let across: Vec<RepoName> = joined
+        .repos
+        .into_iter()
+        .filter(|repo| !found.repos.iter().any(|whole| runs_on_from(repo, whole)))
+        .collect();
+    found.repos.extend(across);
+}
+
+fn is_address_break(c: char) -> bool {
+    matches!(c, '\t' | '\n' | '\r')
+}
+
+/// Whether `joined` is `whole` with more text run on behind its name.
+fn runs_on_from(joined: &RepoName, whole: &RepoName) -> bool {
+    joined.to_string().starts_with(&whole.to_string())
+}
+
+/// The lines of prose as one, where an address could go on: a line that
+/// ends in a comma or a bracket ends the address too.
+fn lines_joined(text: &str) -> String {
+    let goes_on = |c: char| c.is_ascii_alphanumeric() || "/._-:%?=&#@~+".contains(c);
     let mut joined = String::with_capacity(text.len());
     let mut rest = text;
-    while let Some(at) = rest.find(is_break) {
-        let (before, from) = rest.split_at(at);
-        let after = from.trim_start_matches(is_break);
-        let breaks = &from[..from.len() - after.len()];
-        joined.push_str(before);
-        // A tab never ends a sentence, so it always goes.
-        if breaks.contains(['\n', '\r']) && !joined.ends_with('/') && !after.starts_with('/') {
+    while let Some(at) = rest.find(is_address_break) {
+        joined.push_str(&rest[..at]);
+        rest = rest[at..].trim_start_matches(is_address_break);
+        if !(joined.ends_with(goes_on) && rest.starts_with(goes_on)) {
             joined.push('\n');
         }
-        rest = after;
     }
     joined.push_str(rest);
-    Some(joined)
+    joined
 }
 
 /// The text as a browser resolves the address in it: percent-encoding
@@ -410,6 +432,7 @@ fn as_a_browser_reads(text: &str) -> String {
 /// a browser reads it, into `found`.
 fn addresses_in(text: &str, found: &mut TextRepos) {
     let lowered = text.to_ascii_lowercase();
+    let mut read = 0;
     for domain in GITHUB_DOMAINS {
         for start in occurrences(&lowered, domain) {
             let end = start + domain.len();
@@ -419,6 +442,8 @@ fn addresses_in(text: &str, found: &mut TextRepos) {
             if let Some(path) = path_after_host(&text[end..]) {
                 read_address(path, found);
             }
+            read += 1;
+            found.unreadable |= read > MAX_ADDRESSES;
             // Such a text never shows, whatever else it names.
             if found.unreadable {
                 return;
@@ -427,7 +452,10 @@ fn addresses_in(text: &str, found: &mut TextRepos) {
     }
     for start in occurrences(&lowered, "github:") {
         let rest = &text[start + "github:".len()..];
-        let names = address_end(rest).map(|whole| scheme_path_names(&first_word(whole)));
+        read += 1;
+        let names = address_end(rest)
+            .filter(|_| read <= MAX_ADDRESSES)
+            .map(|whole| scheme_path_names(&first_word(whole)));
         match names {
             Some(SubjectNames::Repos(names)) => found.repos.extend(names),
             Some(SubjectNames::NoRepo) => {}
@@ -509,6 +537,9 @@ fn read_address(path: &str, found: &mut TextRepos) {
         None => found.unreadable = true,
     }
 }
+
+/// The most addresses read in one text; a text with more never shows.
+const MAX_ADDRESSES: usize = 256;
 
 /// The longest address read. GitHub refuses a longer one, and a bound keeps
 /// a hostile text of many addresses from being read to its end for each.
@@ -633,7 +664,7 @@ fn percent_decoded(text: &str) -> String {
 /// Whether a one-segment `github:` path names an account; any other path is
 /// `Never`. A login may END in a hyphen: GitHub refuses one today, but
 /// older accounts have it, and their owners must still read their own link.
-fn is_account_path(path: &str) -> bool {
+pub(crate) fn is_account_path(path: &str) -> bool {
     (1..=39).contains(&path.len())
         && path.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
         && !path.starts_with('-')
@@ -1088,14 +1119,29 @@ mod tests {
             "see https://api.github.com/repos\r\n/acme/secret for it",
             "see github.com/acme/\nsecret for it",
             "see github.com/acme/sec\tret for it",
+            // The third: the break may be anywhere.
+            "evidence: https://api.github.com/rep\nos/acme/secret",
+            "evidence: https://git\nhub.com/acme/secret",
+            "it is git\nhub:acme/secret and more",
+            "it is github.com/ac\r\nme/secret, really",
         ] {
             let names = ClaimRepos::of("", &[text]).repos;
             assert!(names.contains(&repo("acme/secret")), "{text:?}: {names:?}");
         }
-        assert_eq!(
-            repos_in_text("the code: github.com/priyaraman/tidepool\nand more").repos,
-            vec![repo("priyaraman/tidepool")]
-        );
+        for text in [
+            "the code: github.com/priyaraman/tidepool\nand more",
+            "the code: github.com/priyaraman/tidepool\n\nIt works",
+            "the code (github.com/priyaraman/tidepool),\nand more",
+            "the code: github.com/priyaraman/tidepool/tree/main\nand more",
+            "the subject github:priyaraman/tidepool\nand more",
+            "github.com/priyaraman/tidepool\nis the code",
+        ] {
+            let expected = TextRepos {
+                repos: vec![repo("priyaraman/tidepool")],
+                unreadable: false,
+            };
+            assert_eq!(repos_in_text(text), expected, "{text:?}");
+        }
     }
 
     /// Every page reads every claim through the gate, so no text may take
@@ -1105,12 +1151,22 @@ mod tests {
         let long_host = format!("{}github.com", "a".repeat(1_000)).repeat(1_000);
         let many = "github.com/".repeat(100_000);
         let many_schemes = "github:a".repeat(100_000);
+        let many_repos = "github.com/a/b".repeat(100_000);
         let started = std::time::Instant::now();
-        for text in [&long_host, &many, &many_schemes] {
+        for text in [&long_host, &many, &many_schemes, &many_repos] {
             let _ = repos_in_text(text);
         }
         let took = started.elapsed();
         assert!(took < std::time::Duration::from_secs(10), "{took:?}");
+    }
+
+    /// The bound on addresses, on either side of it.
+    #[test]
+    fn a_text_of_too_many_addresses_never_shows() {
+        for address in ["github.com/a/b ", "github:a/b "] {
+            assert!(!repos_in_text(&address.repeat(MAX_ADDRESSES)).unreadable);
+            assert!(repos_in_text(&address.repeat(MAX_ADDRESSES + 1)).unreadable);
+        }
     }
 
     /// An address too long to read never shows, on either side of the bound.
@@ -1140,6 +1196,24 @@ mod tests {
     }
 
     proptest! {
+        /// Wherever breaks cut an address to a secret repo, in prose or
+        /// alone, the text does not show while nothing is confirmed.
+        #[test]
+        fn no_break_in_an_address_gets_a_name_past(
+            before in "(|see |evidence: |https is )",
+            address in "(https://api\\.github\\.com/repos/|https://github\\.com/|github:|git@github\\.com:|https://codeload\\.github\\.com/)acme/secret",
+            after in "(| for it|\nand more| and\nmore)",
+            cuts in proptest::collection::vec((any::<proptest::sample::Index>(), "[\t\n\r]{1,2}"), 0..4),
+        ) {
+            let mut cut = address;
+            for (at, breaks) in cuts {
+                let at = at.index(cut.len() + 1);
+                cut.insert_str(at, &breaks);
+            }
+            let text = format!("{before}{cut}{after}");
+            prop_assert!(!ClaimRepos::of("", &[&text]).shows(&PublicRepoAnswer::nothing()), "{text:?}");
+        }
+
         /// The browser's own URL rules are the judge: whatever way an
         /// address to a secret repo is written, if a browser would open that
         /// repo, the text does not show while GitHub confirms only a decoy.
