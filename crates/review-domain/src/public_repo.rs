@@ -383,9 +383,15 @@ fn is_address_break(c: char) -> bool {
     matches!(c, '\t' | '\n' | '\r')
 }
 
-/// Whether `joined` is `whole` with more text run on behind its name.
+/// Whether `joined` is `whole` with the next line run on behind its name: a
+/// word, or a dash that starts a list item. A next line that goes on as a
+/// name does (`acme/api`, then `-internal`) is part of the name.
 fn runs_on_from(joined: &RepoName, whole: &RepoName) -> bool {
-    joined.to_string().starts_with(&whole.to_string())
+    let is_word = |c: char| c.is_ascii_alphanumeric();
+    joined
+        .to_string()
+        .strip_prefix(&whole.to_string())
+        .is_some_and(|next| next.starts_with(is_word) || !next.contains(is_word))
 }
 
 /// The lines of prose as one, where an address could go on: a line that
@@ -1128,6 +1134,9 @@ mod tests {
             let names = ClaimRepos::of("", &[text]).repos;
             assert!(names.contains(&repo("acme/secret")), "{text:?}: {names:?}");
         }
+        assert!(repos_in_text("see github.com/acme/api\n-internal here")
+            .repos
+            .contains(&repo("acme/api-internal")));
         for text in [
             "the code: github.com/priyaraman/tidepool\nand more",
             "the code: github.com/priyaraman/tidepool\n\nIt works",
@@ -1135,6 +1144,7 @@ mod tests {
             "the code: github.com/priyaraman/tidepool/tree/main\nand more",
             "the subject github:priyaraman/tidepool\nand more",
             "github.com/priyaraman/tidepool\nis the code",
+            "two reasons: github.com/priyaraman/tidepool\n- it has no tests",
         ] {
             let expected = TextRepos {
                 repos: vec![repo("priyaraman/tidepool")],
