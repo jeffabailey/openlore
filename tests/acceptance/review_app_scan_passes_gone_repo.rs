@@ -242,6 +242,35 @@ fn then_it_never_read(read: &BTreeSet<String>, repo: Repo) {
     );
 }
 
+/// THEN GitHub was asked nothing at all about `repo` after `mark` — not even
+/// the one request that would ask whether it is back.
+fn then_github_was_not_asked_about_it(world: &ReviewWorld, mark: u64, repo: Repo, moment: &str) {
+    let about = format!("/repos/{}/", repo.full());
+    let asked: Vec<String> = world
+        .github
+        .requests()
+        .into_iter()
+        .filter(|r| r.seq > mark)
+        .map(|r| r.path)
+        .filter(|path| {
+            let lower = path.to_ascii_lowercase();
+            lower == about.trim_end_matches('/') || lower.starts_with(&about)
+        })
+        .collect();
+    assert!(
+        asked.is_empty(),
+        "WHAT: {moment}, GitHub was asked {asked:?} about {}, which this scan had \
+         already passed over.\n\
+         WHY: the scan found out once that nothing public is there. Asking again every \
+         time she picks the run up spends her GitHub budget — the very budget that \
+         paused her — on a repo nothing can be read from, and brings the pause back \
+         sooner for the repos she still has.\n\
+         HOW: save the pass-over on that repo's row of the plan, so a run picking the \
+         plan up treats it as done rather than as still to read.",
+        repo.full()
+    );
+}
+
 /// THEN the run finished.
 fn then_the_run_finished(status: &str, moment: &str) {
     assert_eq!(
@@ -267,14 +296,28 @@ fn status_lines(browser: &mut Browser) -> Vec<String> {
         .collect()
 }
 
-/// THEN one line of her queue says all of `meanings` together.
-fn then_one_line_says(browser: &mut Browser, meanings: &[Meaning], about: &str) {
+/// THEN one line of her queue says all of `meanings` together, and offers
+/// her none of `never` — the way out of a choice she did not make.
+fn then_one_line_says(browser: &mut Browser, meanings: &[Meaning], never: &[&str], about: &str) {
     let lines = status_lines(browser);
-    let said = lines
+    let saying: Vec<&String> = lines
         .iter()
-        .any(|line| meanings.iter().all(|meaning| meaning.said_in(line)));
+        .filter(|line| meanings.iter().all(|meaning| meaning.said_in(line)))
+        .collect();
+    for line in &saying {
+        for wrong in never {
+            assert!(
+                !line.contains(wrong),
+                "WHAT: the line of her queue about {about} offers her {wrong:?}: {line:?}.\n\
+                 WHY: that is how she takes a different kind of repo out of her choice. \
+                 Told to do the wrong one, she looks for a control that is not there and \
+                 leaves the repo in, so every later scan passes it over again.\n\
+                 HOW: name the way out that this repo actually has."
+            );
+        }
+    }
     assert!(
-        said,
+        !saying.is_empty(),
         "WHAT: no single line of her queue says, about {about}, {}.\n\
          Her queue says: {lines:#?}\n\
          WHY: a scan that quietly reads one repo fewer leaves her guessing which of \
@@ -382,6 +425,7 @@ fn she_scans_with_one_import_github_no_longer_serves(way: NoLongerServed) {
     then_one_line_says(
         &mut browser,
         &[PASSED_OVER, NO_LONGER_PUBLIC, REMOVE_IT, ON_THE_CHOOSE_PAGE],
+        &["untick"],
         "the import it passed over",
     );
     then_her_queue_names_it_nowhere(&mut browser, THE_ONE_GITHUB_DROPS);
@@ -445,6 +489,7 @@ fn a_scan_reads_on_past_a_repo_of_her_account_that_went_while_it_ran() {
     then_one_line_says(
         &mut browser,
         &[PASSED_OVER, NO_LONGER_PUBLIC, UNTICK_IT],
+        &["remove it"],
         "the repo of her account it passed over",
     );
     then_her_queue_names_it_nowhere(&mut browser, QUILL_DOCS);
@@ -503,7 +548,8 @@ fn a_run_already_stopped_at_a_repo_that_then_went_finishes_when_she_resumes_it()
 ///   Given Priya imported four repos and GitHub removed the second
 ///   And GitHub's budget runs out after her scan has read two repos
 ///   When she scans her repos, the budget refills and she picks that run up
-///   Then the run she picked up read the last import and never the removed one
+///   Then the run she picked up read the last import, and asked GitHub nothing
+///       at all about the removed one
 /// ```
 #[test]
 fn a_repo_passed_over_is_not_read_again_when_she_picks_the_scan_up() {
@@ -530,12 +576,19 @@ fn a_repo_passed_over_is_not_read_again_when_she_picks_the_scan_up() {
     );
 
     world.github.set_remaining(4_990);
+    let before_pick_up = github_mark(&world);
     let (status, read) = when_she_picks_the_run_up(&world, &mut browser);
 
     show_repos_read("the run she picked up", &read);
     then_the_run_finished(&status, "picking the paused run up");
     then_the_scan_read(&read, &[LAST_OF_ALL], "picking the paused run up");
     then_it_never_read(&read, THE_ONE_GITHUB_DROPS);
+    then_github_was_not_asked_about_it(
+        &world,
+        before_pick_up,
+        THE_ONE_GITHUB_DROPS,
+        "picking the paused run up",
+    );
 }
 
 // =============================================================================

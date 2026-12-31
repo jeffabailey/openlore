@@ -79,7 +79,7 @@ The owner chose three repos of her verified account and GitHub stops calling the
 ```
 
 ```text
-The first and the third are read, the run finishes, and one line of her queue says a chosen repo was passed over, that GitHub no longer serves it and that she unticks it, naming no repo
+The first and the third are read, the run finishes, and one line of her queue says a chosen repo was passed over, that GitHub no longer serves it and that she unticks it, offers her no removing on Choose repos, and names no repo
 ```
 
 ```text
@@ -111,11 +111,11 @@ A scan passes over an imported repo GitHub no longer calls public and the owner 
 ```
 
 ```text
-One line says a chosen repo was passed over, that GitHub no longer serves it publicly and that she removes it on Choose repos, and no page text or markup carries that repo path or name
+One line says a chosen repo was passed over, that GitHub no longer serves it publicly and that she removes it on Choose repos, offers her no unticking, and no page text or markup carries that repo path or name
 ```
 
 ```text
-She knows a repo was left out and how to take it out, and nobody learns which repo it was
+She knows a repo was left out and how her kind of repo is taken out, and nobody learns which repo it was
 ```
 
 ##### Disposition
@@ -127,7 +127,7 @@ tests\/acceptance\/review\_app\_scan\_passes\_gone\_repo\.rs
 a\_scan\_reads\_the\_repos\_after\_an\_import\_github\_no\_longer\_calls\_public
 
 ```text
-The advice is the account wording — untick it — for a repo she imported
+The line names the right way out and a second line names the wrong one
 ```
 
 ###### Obligations
@@ -175,11 +175,11 @@ A scan over four imports passes the removed second one over, pauses when GitHub 
 ```
 
 ```text
-The run she picked up reads the last import and never asks GitHub for the removed one again
+The run she picked up reads the last import, and GitHub receives no request at all for the removed repo from the moment she picks the run up
 ```
 
 ```text
-She does not pay a second time for a repo that is already known to be gone
+She does not pay a second time, in budget or in waiting, for a repo already known to be gone
 ```
 
 ##### Disposition
