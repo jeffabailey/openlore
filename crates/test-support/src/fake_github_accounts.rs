@@ -81,6 +81,24 @@ impl GraphqlTrouble {
     ];
 }
 
+/// ADR-016 D8: how the fake answers the gate's CONTROL repo, `rust-lang/rust`
+/// — the one repo that is always public. Every gate request asks about it, and
+/// an answer that does not call it public counts as no answer at all, so a bad
+/// token cannot empty the store.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ControlRepo {
+    /// GitHub calls it public (what GitHub really does).
+    #[default]
+    Public,
+    /// GitHub answers `NOT_FOUND` for it.
+    Missing,
+    /// GitHub answers for it, but does not call it public.
+    NotPublic,
+}
+
+/// The repo ADR-016 D8 asks about beside every name of a gate request.
+pub const CONTROL_REPO: (&str, &str) = ("rust-lang", "rust");
+
 /// Public facts a repo exposes (each maps to one shipped detector).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RepoFacts {
@@ -802,6 +820,15 @@ struct GhState {
     /// ADR-016 D1: what the gate's `visibility` field reads for a repo,
     /// where a scenario pins it (`INTERNAL`, a value nobody has seen yet).
     graphql_visibility: Mutex<std::collections::BTreeMap<String, String>>,
+    /// ADR-016 D8: the repos the gate answer carries a `FORBIDDEN` error for
+    /// (`owner/name` lowercase): GitHub answered, and refused that ONE name,
+    /// while every other name of the same request answered normally.
+    graphql_forbidden: Mutex<std::collections::BTreeSet<String>>,
+    /// ADR-016 D8: how the control repo `rust-lang/rust` is answered.
+    control_repo: Mutex<ControlRepo>,
+    /// ADR-016 D8: how long GraphQL HOLDS an answer before giving it — a
+    /// GitHub that neither answers nor refuses, which is what a timeout is.
+    graphql_held_ms: AtomicU64,
     /// ADR-016 D1: the repos whose gate answer LACKS `visibility` and
     /// `isPrivate` — the answer a page must never read as public.
     graphql_without_fields: Mutex<std::collections::BTreeSet<String>>,
@@ -1498,6 +1525,49 @@ impl FakeGithubAccounts {
             .insert(format!("{owner}/{name}").to_ascii_lowercase());
     }
 
+    /// ADR-016 D8: GitHub refuses this ONE name with a `FORBIDDEN` error,
+    /// answering every other name of the same request normally.
+    pub fn forbid_in_graphql(&self, owner: &str, name: &str) {
+        self.state
+            .graphql_forbidden
+            .lock()
+            .unwrap()
+            .insert(format!("{owner}/{name}").to_ascii_lowercase());
+    }
+
+    /// GitHub answers for every name again.
+    pub fn clear_forbidden_in_graphql(&self) {
+        self.state.graphql_forbidden.lock().unwrap().clear();
+    }
+
+    /// ADR-016 D8: GraphQL holds every answer for `ms` before giving it:
+    /// GitHub hangs. `0` answers at once again.
+    pub fn hold_graphql_for(&self, ms: u64) {
+        self.state.graphql_held_ms.store(ms, Ordering::SeqCst);
+    }
+
+    /// ADR-016 D8: how the control repo `rust-lang/rust` is answered. It is
+    /// public unless a scenario says otherwise.
+    pub fn set_control_repo(&self, answer: ControlRepo) {
+        *self.state.control_repo.lock().unwrap() = answer;
+    }
+
+    /// The repo is gone from GitHub: nothing public is there any more, and
+    /// the gate is answered `NOT_FOUND` for its name (ADR-016 D8). The owner
+    /// keeps every other repo.
+    pub fn remove_repo(&self, login: &str, name: &str) {
+        let mut accounts = self.state.accounts.lock().unwrap();
+        let account = accounts
+            .get_mut(&login.to_ascii_lowercase())
+            .unwrap_or_else(|| panic!("FakeGithubAccounts: unknown login {login}"));
+        let before = account.repos.len();
+        account.repos.retain(|r| !r.name.eq_ignore_ascii_case(name));
+        assert!(
+            account.repos.len() < before,
+            "FakeGithubAccounts: unknown repo {login}/{name}"
+        );
+    }
+
     /// ADR-015 D3: the commit that lands the instant GitHub has answered the
     /// file list — the repo as it is afterwards. The version the tree named
     /// stays readable by its sha, as git keeps a commit.
@@ -1715,6 +1785,8 @@ fn public_repos_answer(state: &GhState, variables: &serde_json::Value) -> serde_
     let pinned = state.graphql_visibility.lock().unwrap();
     let without_fields = state.graphql_without_fields.lock().unwrap();
     let private_now = state.graphql_private.lock().unwrap();
+    let control = *state.control_repo.lock().unwrap();
+    let forbidden = state.graphql_forbidden.lock().unwrap();
     let mut data = serde_json::Map::new();
     let mut errors = Vec::new();
     let mut index = 0usize;
@@ -1724,6 +1796,52 @@ fn public_repos_answer(state: &GhState, variables: &serde_json::Value) -> serde_
     ) {
         let alias = format!("r{index}");
         index += 1;
+        // ADR-016 D8: the control repo is GitHub's own always-public repo, so
+        // the fake answers it itself, however the fixtures are built.
+        if owner.eq_ignore_ascii_case(CONTROL_REPO.0) && name.eq_ignore_ascii_case(CONTROL_REPO.1) {
+            match control {
+                ControlRepo::Public => {
+                    data.insert(
+                        alias,
+                        serde_json::json!({
+                            "databaseId": 724_712,
+                            "nameWithOwner": format!("{}/{}", CONTROL_REPO.0, CONTROL_REPO.1),
+                            "visibility": "PUBLIC",
+                            "isPrivate": false,
+                        }),
+                    );
+                }
+                ControlRepo::Missing => {
+                    errors.push(serde_json::json!({
+                        "type": "NOT_FOUND",
+                        "path": [alias],
+                        "message": "Could not resolve to a Repository with that name.",
+                    }));
+                    data.insert(alias, serde_json::Value::Null);
+                }
+                ControlRepo::NotPublic => {
+                    data.insert(
+                        alias,
+                        serde_json::json!({
+                            "databaseId": 724_712,
+                            "nameWithOwner": format!("{}/{}", CONTROL_REPO.0, CONTROL_REPO.1),
+                            "visibility": "PRIVATE",
+                            "isPrivate": true,
+                        }),
+                    );
+                }
+            }
+            continue;
+        }
+        if forbidden.contains(&format!("{owner}/{name}").to_ascii_lowercase()) {
+            errors.push(serde_json::json!({
+                "type": "FORBIDDEN",
+                "path": [alias],
+                "message": "Resource not accessible by personal access token",
+            }));
+            data.insert(alias, serde_json::Value::Null);
+            continue;
+        }
         let found = accounts
             .get(&owner.to_ascii_lowercase())
             .and_then(|account| {
@@ -1766,6 +1884,11 @@ fn public_repos_answer(state: &GhState, variables: &serde_json::Value) -> serde_
 }
 
 async fn graphql(state: &GhState, req: HttpRequest) -> HttpResponse {
+    // A GitHub that hangs: the request arrives, and the answer is held back.
+    let held = state.graphql_held_ms.load(Ordering::SeqCst);
+    if held > 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(held)).await;
+    }
     let seq = state.seq.fetch_add(1, Ordering::SeqCst) + 1;
     state.requests.lock().unwrap().push(GithubRequest {
         seq,
@@ -2823,6 +2946,150 @@ mod tests {
                     .with_cargo_lock(),
             )
             .repo(GithubRepo::forked("serde"))
+    }
+
+    /// The gate's question about `names`, as the app sends it.
+    fn asked_about(names: &[(&str, &str)]) -> serde_json::Value {
+        let mut vars = serde_json::Map::new();
+        for (i, (owner, name)) in names.iter().enumerate() {
+            vars.insert(format!("o{i}"), serde_json::json!(owner));
+            vars.insert(format!("n{i}"), serde_json::json!(name));
+        }
+        serde_json::Value::Object(vars)
+    }
+
+    /// The gate's answer for one alias: `None` when it was not answered.
+    fn answered(answer: &serde_json::Value, alias: &str) -> Option<serde_json::Value> {
+        answer
+            .get("data")
+            .and_then(|d| d.get(alias))
+            .filter(|v| !v.is_null())
+            .cloned()
+    }
+
+    /// The `type` of the error the answer carries for one alias.
+    fn error_type(answer: &serde_json::Value, alias: &str) -> Option<String> {
+        answer
+            .get("errors")?
+            .as_array()?
+            .iter()
+            .find(|e| e.get("path").and_then(|p| p.get(0)) == Some(&serde_json::json!(alias)))
+            .and_then(|e| e.get("type"))
+            .and_then(|t| t.as_str())
+            .map(str::to_string)
+    }
+
+    /// One POST to the fake's GraphQL endpoint, written by hand (the shared
+    /// helper only does GET). Returns the status line's code.
+    fn post_graphql(fake: &FakeGithubAccounts, body: &str) -> u16 {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let base = fake.base_url().to_string();
+        let body = body.to_string();
+        fake.runtime.as_ref().unwrap().block_on(async move {
+            let authority = base.trim_start_matches("http://").to_string();
+            let mut stream = tokio::net::TcpStream::connect(&authority)
+                .await
+                .expect("connect");
+            let request = format!(
+                "POST {GRAPHQL_PATH} HTTP/1.1\r\nHost: {authority}\r\n\
+                 Authorization: token t\r\nContent-Type: application/json\r\n\
+                 Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(request.as_bytes()).await.expect("write");
+            let mut raw = Vec::new();
+            stream.read_to_end(&mut raw).await.expect("read");
+            let head = String::from_utf8_lossy(&raw);
+            head.split_whitespace()
+                .nth(1)
+                .and_then(|code| code.parse().ok())
+                .unwrap_or(0)
+        })
+    }
+
+    #[test]
+    fn a_held_graphql_answer_arrives_only_after_the_hold() {
+        let gh = FakeGithubAccounts::start(vec![priya()]);
+        let question =
+            r#"{"query":"query PublicRepos","variables":{"o0":"rust-lang","n0":"rust"}}"#;
+        gh.hold_graphql_for(300);
+
+        let started = std::time::Instant::now();
+        let status = post_graphql(&gh, question);
+        let held = started.elapsed();
+
+        assert!(
+            held >= std::time::Duration::from_millis(300),
+            "the answer must be held back: {held:?}"
+        );
+        assert_eq!(status, 200, "and then answered as GitHub answers it");
+
+        gh.hold_graphql_for(0);
+        let started = std::time::Instant::now();
+        assert_eq!(post_graphql(&gh, question), 200);
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(300),
+            "and nothing is held once the hold is lifted"
+        );
+    }
+
+    #[test]
+    fn the_control_repo_is_public_unless_a_scenario_says_otherwise() {
+        let gh = FakeGithubAccounts::start(vec![priya()]);
+        let question = asked_about(&[CONTROL_REPO]);
+
+        let public = public_repos_answer(&gh.state, &question);
+        assert_eq!(
+            answered(&public, "r0").and_then(|r| r.get("visibility").cloned()),
+            Some(serde_json::json!("PUBLIC")),
+            "{public}"
+        );
+
+        gh.set_control_repo(ControlRepo::Missing);
+        let missing = public_repos_answer(&gh.state, &question);
+        assert_eq!(error_type(&missing, "r0").as_deref(), Some("NOT_FOUND"));
+        assert!(answered(&missing, "r0").is_none(), "{missing}");
+
+        gh.set_control_repo(ControlRepo::NotPublic);
+        let not_public = public_repos_answer(&gh.state, &question);
+        assert_eq!(
+            answered(&not_public, "r0").and_then(|r| r.get("isPrivate").cloned()),
+            Some(serde_json::json!(true)),
+            "{not_public}"
+        );
+    }
+
+    #[test]
+    fn a_forbidden_name_is_refused_while_the_others_answer() {
+        let gh = FakeGithubAccounts::start(vec![priya()]);
+        let question = asked_about(&[("priyaraman", "tidepool"), CONTROL_REPO]);
+        gh.forbid_in_graphql("priyaraman", "tidepool");
+
+        let refused = public_repos_answer(&gh.state, &question);
+        assert_eq!(error_type(&refused, "r0").as_deref(), Some("FORBIDDEN"));
+        assert!(answered(&refused, "r0").is_none(), "{refused}");
+        assert!(answered(&refused, "r1").is_some(), "{refused}");
+
+        gh.clear_forbidden_in_graphql();
+        let answer = public_repos_answer(&gh.state, &question);
+        assert!(answered(&answer, "r0").is_some(), "{answer}");
+    }
+
+    #[test]
+    fn a_removed_repo_is_not_found_and_leaves_its_neighbours() {
+        let gh = FakeGithubAccounts::start(vec![priya()]);
+        gh.remove_repo("priyaraman", "tidepool");
+
+        let answer = public_repos_answer(
+            &gh.state,
+            &asked_about(&[("priyaraman", "tidepool"), ("priyaraman", "serde")]),
+        );
+        assert_eq!(error_type(&answer, "r0").as_deref(), Some("NOT_FOUND"));
+        assert!(answered(&answer, "r0").is_none(), "{answer}");
+        assert!(answered(&answer, "r1").is_some(), "{answer}");
+
+        let (status, _) = get(&gh, "/repos/priyaraman/tidepool");
+        assert_eq!(status, 404, "the repo is gone from the REST side too");
     }
 
     #[test]
