@@ -533,7 +533,8 @@ fn all_pages_fit_horizontally_in_chromium_without_scrolling() {
                 &format!("<style>{APP_STYLESHEET}</style>"),
             )
             .replace(r#"<script src="/assets/htmx.js" defer></script>"#, "")
-            .replace(r#"<script src="/assets/handle.js"></script>"#, "");
+            .replace(r#"<script src="/assets/handle.js"></script>"#, "")
+            .replace(r#"<script src="/assets/search.js"></script>"#, "");
         // Escape `</script` so it cannot terminate the outer script tag.
         let escaped = serde_json::to_string(&inlined)
             .expect("json string")

@@ -412,3 +412,127 @@ fn another_dimension_is_searched_exactly_as_typed() {
         index.asked()
     );
 }
+
+// =============================================================================
+// The example in the empty box fits what is searched
+// =============================================================================
+
+/// What each choice of the Dimension menu searches, and the example the empty
+/// box shows for it.
+const EXAMPLES: [(&str, &str); 3] = [
+    ("object", "org.openlore.philosophy.test-driven"),
+    ("subject", "github:owner/repo"),
+    ("contributor", "did:plc:ewvi7nxzyoun6zhxrhs64oiz"),
+];
+
+/// The example (placeholder) of the search box, as the page was served.
+fn the_example_shown(page: &Page) -> String {
+    let input = page
+        .html
+        .split("<input id=\"q\"")
+        .nth(1)
+        .and_then(|rest| rest.split('>').next())
+        .unwrap_or_else(|| panic!("no search box on:\n{}", page.html));
+    input
+        .split("placeholder=\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// ```gherkin
+/// Scenario Outline: A page opened on a dimension shows that dimension's example
+///   When a visitor opens the search page on <dimension> with an empty box
+///   Then the box shows an example of <dimension>
+/// ```
+#[test]
+fn the_box_shows_an_example_of_the_dimension_the_page_was_opened_on() {
+    let world = ReviewWorld::new();
+    let mut reader = world.browser();
+    for (dimension, example) in EXAMPLES {
+        let page = reader.open(&format!("/search?dim={dimension}&q=")).clone();
+        assert_eq!(page.status, 200, "{}", page.text());
+        assert_eq!(the_example_shown(&page), example, "{dimension}");
+        // What the page's script needs to show another dimension's example.
+        for (value, example) in EXAMPLES {
+            let option = format!("<option value=\"{value}\" data-example=\"{example}\"");
+            assert!(page.html.contains(&option), "{option}\n{}", page.html);
+        }
+        assert!(page.html.contains("<script src=\"/assets/search.js\">"));
+    }
+    assert_eq!(reader.open("/assets/search.js").status, 200);
+}
+
+/// ```gherkin
+/// Scenario: The example follows the menu
+///   Given a visitor on the search page
+///   When they choose another dimension, and then another, and the first again
+///   Then the empty box shows an example of the chosen dimension each time
+///   And text they typed stays in the box
+/// ```
+///
+/// Runs the page the app serves, with the scripts the app serves, in real
+/// headless Chromium.
+#[test]
+#[ignore = "requires headless chromium on PATH (run in local-dev)"]
+fn the_example_follows_the_menu_and_typed_text_stays() {
+    let world = ReviewWorld::new();
+    let mut reader = world.browser();
+    let mut html = reader.open("/search").html.clone();
+    // The page's own scripts, inlined from the app's own answers.
+    while let Some(start) = html.find("<script src=\"/assets/") {
+        let end = start + html[start..].find("</script>").expect("a closed script") + 9;
+        let path = html[start..end]
+            .split('"')
+            .nth(1)
+            .expect("a src")
+            .to_string();
+        let script = reader.open(&path).clone();
+        assert_eq!(script.status, 200, "the page asks for {path}");
+        let inlined = if path.ends_with("htmx.js") {
+            String::new()
+        } else {
+            format!("<script>{}</script>", script.html)
+        };
+        html.replace_range(start..end, &inlined);
+    }
+    let driver = r#"<pre id="out">PENDING</pre><script>
+        var dim = document.getElementById('dim'), q = document.getElementById('q'), seen = [];
+        function choose(value) {
+          dim.value = value;
+          dim.dispatchEvent(new Event('change', { bubbles: true }));
+          seen.push(value + '=' + q.placeholder);
+        }
+        ['subject', 'contributor', 'object'].forEach(choose);
+        q.value = 'typed';
+        choose('subject');
+        seen.push('value=' + q.value);
+        document.getElementById('out').textContent = seen.join('\n');
+    </script></body>"#;
+    let dir = tempfile::tempdir().expect("page dir");
+    let file = dir.path().join("search.html");
+    std::fs::write(&file, html.replace("</body>", driver)).expect("write page");
+    let output = std::process::Command::new("chromium")
+        .args(["--headless", "--no-sandbox", "--disable-gpu"])
+        .args(["--virtual-time-budget=5000", "--dump-dom"])
+        .arg(format!("file://{}", file.display()))
+        .output()
+        .expect("run chromium");
+    let dom = String::from_utf8_lossy(&output.stdout);
+    let report = dom
+        .split("<pre id=\"out\">")
+        .nth(1)
+        .and_then(|rest| rest.split("</pre>").next())
+        .unwrap_or_else(|| panic!("no report:\n{dom}"));
+
+    assert_eq!(
+        report,
+        "subject=github:owner/repo\n\
+         contributor=did:plc:ewvi7nxzyoun6zhxrhs64oiz\n\
+         object=org.openlore.philosophy.test-driven\n\
+         subject=github:owner/repo\n\
+         value=typed",
+        "the example in the box must follow the menu"
+    );
+}

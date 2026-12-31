@@ -145,6 +145,7 @@ pub(crate) enum Route {
     CopyScript,
     TriageScript,
     HandleScript,
+    SearchScript,
     Stylesheet,
     HtmxScript,
     AppIcon,
@@ -165,6 +166,7 @@ pub(crate) fn route(method: &Method, path: &str) -> Route {
         "/assets/copy.js" => Route::CopyScript,
         "/assets/triage.js" => Route::TriageScript,
         "/assets/handle.js" => Route::HandleScript,
+        "/assets/search.js" => Route::SearchScript,
         "/assets/app.css" => Route::Stylesheet,
         "/assets/htmx.js" => Route::HtmxScript,
         review_domain::views::APP_ICON_URL => Route::AppIcon,
@@ -287,6 +289,11 @@ pub(crate) fn respond(surface: &Surface, route: Route) -> Response<Full<Bytes>> 
             StatusCode::OK,
             "text/javascript; charset=utf-8",
             review_domain::views::HANDLE_SCRIPT.to_string(),
+        ),
+        Route::SearchScript => (
+            StatusCode::OK,
+            "text/javascript; charset=utf-8",
+            review_domain::views::SEARCH_SCRIPT.to_string(),
         ),
         Route::HtmxScript => (
             StatusCode::OK,
@@ -635,6 +642,21 @@ mod tests {
         );
         assert_eq!(route(&Method::POST, "/assets/handle.js"), Route::NotFound);
         let response = respond(&surface(), Route::HandleScript);
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(CONTENT_TYPE).unwrap(),
+            "text/javascript; charset=utf-8"
+        );
+    }
+
+    #[test]
+    fn the_search_example_script_is_served_as_javascript() {
+        assert_eq!(
+            route(&Method::GET, "/assets/search.js"),
+            Route::SearchScript
+        );
+        assert_eq!(route(&Method::POST, "/assets/search.js"), Route::NotFound);
+        let response = respond(&surface(), Route::SearchScript);
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
             response.headers().get(CONTENT_TYPE).unwrap(),

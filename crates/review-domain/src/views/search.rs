@@ -18,6 +18,34 @@ pub const SEARCH_UNAVAILABLE_NOTICE: &str =
 pub const SEARCH_HIDDEN_NOTICE: &str =
     "Some results are hidden because their repos are not public or could not be checked.";
 
+/// What a person can search by: the `dim` value, its name in the menu, and
+/// an example the empty box shows. The page is served with the example of the
+/// chosen dimension, and [`SEARCH_SCRIPT`] shows another one's when the menu
+/// changes.
+const DIMENSIONS: [(&str, &str, &str); 3] = [
+    (
+        "object",
+        "Philosophy (object)",
+        "org.openlore.philosophy.test-driven",
+    ),
+    ("subject", "Repository / Subject", "github:owner/repo"),
+    (
+        "contributor",
+        "Contributor (DID)",
+        "did:plc:ewvi7nxzyoun6zhxrhs64oiz",
+    ),
+];
+
+/// The example for a dimension. An unknown one shows the first, as the menu
+/// does.
+fn example_of(dimension: &str) -> &'static str {
+    DIMENSIONS
+        .iter()
+        .find(|(value, _, _)| *value == dimension)
+        .unwrap_or(&DIMENSIONS[0])
+        .2
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SearchStatus<'a> {
     Idle,
@@ -59,14 +87,15 @@ pub fn search_page_with_nav(view: &SearchPageView<'_>, nav: NavChrome<'_>) -> St
             form method="get" action=(SEARCH_PATH) {
                 label for="dim" { "Dimension" }
                 select id="dim" name="dim" {
-                    option value="object" selected[view.dimension == "object"] { "Philosophy (object)" }
-                    option value="subject" selected[view.dimension == "subject"] { "Repository / Subject" }
-                    option value="contributor" selected[view.dimension == "contributor"] { "Contributor (DID)" }
+                    @for (dimension, label, example) in DIMENSIONS {
+                        option value=(dimension) data-example=(example) selected[view.dimension == dimension] { (label) }
+                    }
                 }
                 label for="q" { "Value" }
-                input id="q" name="q" type="text" value=(view.query_value) placeholder="org.openlore.philosophy.test-driven" required;
+                input id="q" name="q" type="text" value=(view.query_value) placeholder=(example_of(view.dimension)) required;
                 button type="submit" { "Search" }
             }
+            script src="/assets/search.js" {}
             @match view.status {
                 SearchStatus::Idle => {
                     p { "Enter a philosophy ID, repository (github:owner/repo), or contributor DID." }

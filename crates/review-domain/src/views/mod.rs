@@ -348,6 +348,10 @@ pub const COPY_SCRIPT: &str = "document.querySelectorAll('[data-copy]').forEach(
 /// failure leaves a plain text field.
 pub const HANDLE_SCRIPT: &str = include_str!("handle.js");
 
+/// The search page's script: the example in the empty box follows the
+/// Dimension menu. Without it the page keeps the example it was served with.
+pub const SEARCH_SCRIPT: &str = include_str!("search.js");
+
 /// htmx 4.0.0 (0BSD), vendored from unpkg.com/htmx.org@4.0.0/dist/htmx.min.js
 /// and served by the app itself at `/assets/htmx.js`; its SHA-256 is pinned
 /// in the review app's tests. Pages use only attributes, never `hx-on` or
