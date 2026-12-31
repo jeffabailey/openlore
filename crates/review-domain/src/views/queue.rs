@@ -143,6 +143,9 @@ pub enum QueueNotice<'a> {
     ScanRefused(ScanRefused),
     /// The owner just declined this suggestion; it can still be undone.
     Declined(&'a SuggestionKey),
+    /// The same, for a suggestion about a repo the page may not name
+    /// (ADR-016 D3): an Undo form would carry the name, so there is none.
+    DeclinedHidden,
     /// The scan did not start: no repo is chosen and none is named (AC-002.5).
     NothingToScan,
     /// The scan did not start: more repos are chosen than one scan reads.
@@ -739,6 +742,7 @@ fn verified_queue(head: QueueHead<'_>, view: &QueueView<'_>, details: &ScanDetai
                 Some(QueueNotice::ScanRefused(refused)) => {
                     p role="alert" { (scan_refused_message(refused)) }
                 }
+                Some(QueueNotice::DeclinedHidden) => { p role="status" { (DECLINED_NOTICE) } }
                 Some(QueueNotice::Declined(key)) => {
                     (declined_notice(key, view.csrf_token))
                 }

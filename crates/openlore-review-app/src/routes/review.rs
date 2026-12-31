@@ -98,11 +98,16 @@ pub(crate) async fn queue_page(
         .iter()
         .map(suggestion_repos)
         .chain(skipped.iter().map(views::skipped_repos))
+        .chain(declined_repos(notice))
         .collect();
     let answer = app
         .public_repos
         .for_claims(app.github.as_ref(), &repos)
         .await;
+    let notice = match declined_repos(notice) {
+        Some(declined) if !declined.shows(&answer) => Some(QueueNotice::DeclinedHidden),
+        _ => notice,
+    };
     let (pending, pending_hidden) = shown_suggestions(&pending, &answer);
     let (skipped, skips_hidden) = shown_skips(&skipped, &answer);
     let sources = sources_of(app.review_read.as_ref(), &session.owner_did, &accounts);
@@ -149,6 +154,17 @@ pub(crate) async fn queue_page(
             },
         ),
     )
+}
+
+/// The repos a just-declined notice names: its Undo form carries the
+/// suggestion's key.
+fn declined_repos(notice: Option<QueueNotice<'_>>) -> Option<ClaimRepos> {
+    match notice {
+        Some(QueueNotice::Declined(key)) => {
+            Some(ClaimRepos::of(&key.subject, &[key.object.as_str()]))
+        }
+        _ => None,
+    }
 }
 
 /// The login the listed account `github_user_id` is shown under.
