@@ -1562,6 +1562,35 @@ mod public_repo_gate_tests {
         assert_eq!(answer.answered.len(), 1, "an error is no answer about r1");
     }
 
+    /// Every name is asked about under its own variables: GitHub refuses the
+    /// whole question over one comma.
+    #[test]
+    fn the_gate_question_declares_each_name_once() {
+        let names = ["acme/one", "acme/two", "acme/three"]
+            .map(|path| ports::RepoName::parse_path(path).expect("a name"));
+        let asked = public_repos_query(&names);
+        assert!(
+            asked.query.starts_with(
+                "query PublicRepos($o0: String!, $n0: String!, $o1: String!, $n1: String!, \
+                 $o2: String!, $n2: String!) {"
+            ),
+            "{}",
+            asked.query
+        );
+        assert_eq!(asked.aliases.len(), 3);
+    }
+
+    /// Zero is no repo's id, so an answer that carries it says nothing.
+    #[test]
+    fn a_repo_id_of_zero_is_no_answer() {
+        let body = serde_json::json!({"data": {"r0": {
+            "databaseId": 0, "nameWithOwner": "acme/secret",
+            "visibility": "PUBLIC", "isPrivate": false,
+        }}});
+        let answer = read_public_repos(&body, &asked("acme/secret")).expect("an answer");
+        assert_eq!(answer, ports::PublicRepos::default());
+    }
+
     /// ADR-016 D8: of the errors GitHub gives for one repo, only `NOT_FOUND`
     /// says something about the repo; the rest say nothing.
     #[test]

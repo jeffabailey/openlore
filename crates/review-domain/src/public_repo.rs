@@ -280,8 +280,8 @@ pub fn shows_path(answer: &PublicRepoAnswer, path: &str) -> bool {
 ///
 /// A page built from the record itself — the counter pages, the retract
 /// preview — prints the subject and the object, and a counter-claim its
-/// reason too; each can carry a GitHub address. One owner for that rule, so a second page cannot read
-/// one text fewer than the first.
+/// reason too; each can carry a GitHub address. One owner for that rule, so
+/// a second page cannot read one text fewer than the first.
 pub fn claim_record_repos(claim: &UnsignedClaim) -> ClaimRepos {
     let reason = claim.reason.as_deref().unwrap_or_default();
     ClaimRepos::of(&claim.subject, &[claim.object.as_str(), reason])

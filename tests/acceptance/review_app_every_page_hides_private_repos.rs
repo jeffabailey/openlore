@@ -458,6 +458,62 @@ fn the_sweep_lists_every_route_the_app_serves() {
     assert_eq!(listed, every_route());
 }
 
+/// ```gherkin
+/// Scenario: A repo turns private between the preview and the confirm
+///   Given the owner holds a preview of each kind of claim and of a post
+///   When GitHub calls the repos private and she presses every confirm
+///   Then nothing is written to her PDS
+/// ```
+#[test]
+fn nothing_is_published_once_the_repo_is_private() {
+    let mut seeded = given_everything_knows_both_repos();
+    for (owner, name) in [("priyaraman", "tidepool"), (BURNTSUSHI, "ripgrep")] {
+        let private = RepoDisplay {
+            private: true,
+            ..RepoDisplay::default()
+        };
+        let repo = GithubRepo::owned(name).details(private);
+        seeded.world.github.put_repo(owner, repo);
+    }
+    let written = |world: &ReviewWorld| {
+        (
+            claims_in_pds(world, Persona::Priya).len(),
+            posts_in_pds(world, Persona::Priya).len(),
+        )
+    };
+    let before = written(&seeded.world);
+    for action in [
+        "/review/publish",
+        "/review/publish-selected",
+        "/claims/publish",
+        "/counter/publish",
+        "/share",
+    ] {
+        let confirms: Vec<_> = seeded
+            .forms
+            .iter()
+            .filter(|(form, _)| posts_to(form, action))
+            .cloned()
+            .collect();
+        assert!(!confirms.is_empty(), "no form was kept for {action}");
+        for (form, button) in &confirms {
+            // A post names no repo until she writes one into it.
+            let names_it = "See https://github.com/priyaraman/tidepool";
+            let form = match action {
+                "/share" => Browser::with_field(form, "text", names_it),
+                _ => form.clone(),
+            };
+            seeded.priya.submit(&form, button.as_deref());
+            assert_eq!(
+                written(&seeded.world),
+                before,
+                "{action} published:\n{}",
+                seeded.priya.page.text()
+            );
+        }
+    }
+}
+
 /// Field names a page prints as a list to pick from or an address, which
 /// the forms the browser reads do not carry.
 const MORE_FIELDS: [&str; 8] = [
