@@ -23,4 +23,20 @@ do that, each new scan skips it again.
 The message does not name a repo that GitHub does not confirm as public. This
 applies to your own queue too.
 
-A skipped repo keeps the suggestions that you already have.
+## Repos that GitHub stops serving
+
+OpenLore asks GitHub every 15 minutes about each repo it holds something
+about.
+
+- If GitHub no longer serves a repo publicly, OpenLore deletes what it holds
+  about that repo: the suggestions in your queue, your import or your tick,
+  and the repo's rows from your scans. A new scan can suggest again if GitHub
+  serves the repo publicly again, but your earlier decisions about it are
+  gone.
+- If the repo was renamed, your import or your tick carries on under the new
+  name. The suggestions under the old name go, and the next scan makes them
+  again under the new name.
+- If GitHub does not answer, nothing is deleted. The repo name does not show
+  until GitHub confirms that the repo is public.
+- A claim that you published stays in your own account. OpenLore deletes only
+  its own copy.

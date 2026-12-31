@@ -38,6 +38,14 @@ pub(crate) const CLOCK_SKEW_VAR: &str = "REVIEW_APP_CLOCK_SKEW_SECS";
 /// store refuses; a release build refuses to start with it set.
 pub(crate) const TEST_FAULT_VAR: &str = "REVIEW_APP_TEST_FAULT";
 
+/// Env var shortening the repo sweep's 15 minutes (ADR-016 D8), so a
+/// scenario can watch a periodic sweep without waiting a quarter of an hour.
+/// A test seam: a release build refuses it, like every other one.
+pub(crate) const TEST_SWEEP_SECS_VAR: &str = "REVIEW_APP_TEST_SWEEP_SECS";
+
+/// How long the app waits between repo sweeps (ADR-016 D8).
+pub(crate) const SWEEP_EVERY_SECS: u64 = 15 * 60;
+
 /// A fault a development build can be asked to hold.
 #[cfg(debug_assertions)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,6 +126,8 @@ pub(crate) enum ConfigError {
     ClockSkewInRelease,
     /// `REVIEW_APP_TEST_FAULT` in a release build.
     TestFaultInRelease,
+    /// `REVIEW_APP_TEST_SWEEP_SECS` in a release build.
+    SweepSecsInRelease,
 }
 
 impl std::fmt::Display for ConfigError {
@@ -142,6 +152,10 @@ impl std::fmt::Display for ConfigError {
             Self::TestFaultInRelease => write!(
                 f,
                 "{TEST_FAULT_VAR} is a test seam; a release build refuses it"
+            ),
+            Self::SweepSecsInRelease => write!(
+                f,
+                "{TEST_SWEEP_SECS_VAR} is a test seam; a release build refuses it"
             ),
         }
     }
@@ -178,6 +192,9 @@ pub(crate) struct AppConfig {
     /// The fault a development build stops at; always `None` in a release
     /// build.
     pub(crate) test_fault: Option<TestFault>,
+    /// Seconds between repo sweeps (ADR-016 D8): a quarter of an hour, or
+    /// what the test seam says in a development build.
+    pub(crate) sweep_every_secs: u64,
     pub(crate) secrets_dir: PathBuf,
     pub(crate) oauth_scopes: String,
     pub(crate) github_api_base: String,
@@ -216,6 +233,11 @@ pub(crate) fn parse_config(
         (None, _) => 0,
         (Some(_), BuildProfile::Release) => return Err(ConfigError::ClockSkewInRelease),
         (Some(value), BuildProfile::Development) => clock_skew(value)?,
+    };
+    let sweep_every_secs = match (get(TEST_SWEEP_SECS_VAR), profile) {
+        (None, _) => SWEEP_EVERY_SECS,
+        (Some(_), BuildProfile::Release) => return Err(ConfigError::SweepSecsInRelease),
+        (Some(value), BuildProfile::Development) => whole_seconds(TEST_SWEEP_SECS_VAR, value)?,
     };
     let test_fault = match (get(TEST_FAULT_VAR), profile) {
         (None, _) => None,
@@ -261,6 +283,7 @@ pub(crate) fn parse_config(
         )?,
         scan_concurrency: scan_concurrency(get(SCAN_CONCURRENCY_VAR))?,
         clock_skew_secs,
+        sweep_every_secs,
         test_fault,
         secrets_dir: PathBuf::from(get("SECRETS_DIR").unwrap_or("/run/secrets")),
         oauth_scopes: get("OAUTH_SCOPES")
@@ -323,6 +346,20 @@ fn scan_concurrency(value: Option<&str>) -> Result<usize, ConfigError> {
 }
 
 /// The clock seam's offset: whole seconds up to a week (pure, total).
+/// Whole seconds a test seam names, from one second to a day.
+fn whole_seconds(name: &'static str, value: &str) -> Result<u64, ConfigError> {
+    const RANGE: RangeInclusive<u64> = 1..=86_400;
+    value
+        .parse::<u64>()
+        .ok()
+        .filter(|secs| RANGE.contains(secs))
+        .ok_or_else(|| ConfigError::OutOfRange {
+            name,
+            value: value.to_string(),
+            range: RANGE,
+        })
+}
+
 fn clock_skew(value: &str) -> Result<u64, ConfigError> {
     value
         .parse::<u64>()

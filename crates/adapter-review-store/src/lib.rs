@@ -20,6 +20,7 @@ mod probe;
 mod purge;
 mod removal;
 mod repo_choices;
+mod repo_sweep;
 mod scan_runs;
 pub mod schema;
 mod secrets;

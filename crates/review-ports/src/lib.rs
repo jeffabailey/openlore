@@ -168,6 +168,83 @@ pub trait ForgetPort: Send + Sync {
     fn purge_owner(&self, owner_did: &str, tally: KpiTally<'_>) -> Result<(), ReviewStoreError>;
 }
 
+/// What a sweep does with one name the store holds (ADR-016 D8). The pure
+/// verdict is `review_domain::repo_sweep`'s; this is what the store is asked
+/// to carry out.
+///
+/// Which ROWS each one means is the store's own work: a row is reached only
+/// through a repo it really names, and an id decides a row only against the
+/// id that row holds itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RepoSweepAction {
+    /// Nothing public is served under this name: everything held under it
+    /// goes, whatever id a row holds.
+    DeleteEverything { full_name: String },
+    /// The name serves a public repo with id `keeps`: what belongs to
+    /// another id goes, what belongs to `keeps` stays.
+    DeleteOtherThan { full_name: String, keeps: u64 },
+    /// The same repo under a new name: a row that NAMES the repo with
+    /// `repo_id` takes `new_full_name`; what was recorded under the old
+    /// name, and anything under it belonging to another id, goes.
+    Renamed {
+        full_name: String,
+        repo_id: u64,
+        new_full_name: String,
+    },
+}
+
+impl RepoSweepAction {
+    /// The name the action is about.
+    pub fn full_name(&self) -> &str {
+        match self {
+            Self::DeleteEverything { full_name }
+            | Self::DeleteOtherThan { full_name, .. }
+            | Self::Renamed { full_name, .. } => full_name,
+        }
+    }
+}
+
+/// How many rows one sweep took out, per kind (ADR-016 D8). A log line
+/// carries these and no name.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SweptCounts {
+    pub suggestions_deleted: u64,
+    pub imports_deleted: u64,
+    pub choices_deleted: u64,
+    pub scan_rows_deleted: u64,
+    pub plans_deleted: u64,
+    pub renamed: u64,
+}
+
+impl SweptCounts {
+    /// Whether the sweep took anything out or moved anything. A sweep that
+    /// did neither says nothing (ADR-016 D8).
+    pub fn touched_anything(&self) -> bool {
+        *self != Self::default()
+    }
+}
+
+/// Sweep what the store holds about repos GitHub no longer serves publicly
+/// under their name (ADR-016 D8, I-PUB-2).
+///
+/// The one capability besides the forget that works ACROSS owners: a repo
+/// made private is not one person's to keep, so every owner's rows under
+/// that name go. It reaches no table that names a person alone — accounts,
+/// sessions, GitHub accounts, scan runs and the anonymous counters are not
+/// about a repo and are never touched (check-arch
+/// `review_store_owner_scoped_sql`).
+pub trait RepoSweepPort: Send + Sync {
+    /// Every repo name any table of the store holds, deduplicated: what a
+    /// sweep asks GitHub about.
+    fn named_repos(&self) -> Result<Vec<String>, ReviewStoreError>;
+
+    /// Carry out every action, all in ONE transaction: a sweep that fails
+    /// part way leaves the store as it was. Every row is read again inside
+    /// that transaction, so a row that changed since [`Self::named_repos`]
+    /// was read is judged on what it holds NOW.
+    fn apply_sweep(&self, actions: &[RepoSweepAction]) -> Result<SweptCounts, ReviewStoreError>;
+}
+
 /// The anonymous counters a state change adds in its own transaction
 /// (OD-BRA-11), so a crash can never keep the change and lose the count, or
 /// the reverse. Added only when the change takes effect.

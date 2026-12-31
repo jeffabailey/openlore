@@ -252,8 +252,14 @@ fn every_owner_table_query_is_owner_scoped_and_kpi_counters_name_no_owner() {
             if sql.contains("delete ") {
                 let file = path.file_name().unwrap().to_string_lossy().to_string();
                 assert!(
-                    file.contains("purge") || file.contains("expiry") || file.contains("removal"),
-                    "DELETE only in purge/expiry/removal modules: {}",
+                    file.contains("purge")
+                        || file.contains("expiry")
+                        || file.contains("removal")
+                        // ADR-016 D8: the repo sweep deletes across owners
+                        // what GitHub no longer serves publicly; every
+                        // statement of it still names owner_did.
+                        || file.contains("repo_sweep"),
+                    "DELETE only in purge/expiry/removal/repo_sweep modules: {}",
                     path.display()
                 );
                 if file.contains("removal") && sql.contains("suggestions") {

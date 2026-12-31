@@ -146,6 +146,14 @@ pub(crate) enum LogEvent<'a> {
     ScanGithubFailed(&'static str),
     /// A scan was refused before it started (the reason only; never whose).
     ScanRefused(ScanRefused),
+    /// A sweep took rows out or moved them (ADR-016 D8): how many of each
+    /// kind, and never a name, an owner or a DID. A sweep that changed
+    /// nothing says nothing at all.
+    ReposSwept(review_ports::SweptCounts),
+    /// A sweep GitHub did not answer: the fixed label of the failure's kind
+    /// only ([`ports::GithubError::label`]), never the error's own text,
+    /// which names the repo it was reading. Nothing was deleted.
+    SweepGithubFailed(&'static str),
     /// The server GitHub token expires within the warning window (A-8).
     GithubTokenExpiring(i64),
     /// A v1 copy of the store is left beside the upgraded file and could
@@ -306,6 +314,14 @@ impl Level {
 
 /// An event's level, catalogue name and extra fields (pure). The fields are
 /// the whole allowlist: nothing outside this table is ever logged.
+/// The event name and the fields one log line carries, for the tests that
+/// read what a line says (the level stays this module's own business).
+#[cfg(test)]
+pub(crate) fn line_of(event: LogEvent<'_>) -> (&'static str, Vec<(&'static str, Value)>) {
+    let (_, name, fields) = describe(event);
+    (name, fields)
+}
+
 fn describe(event: LogEvent<'_>) -> (Level, &'static str, Vec<(&'static str, Value)>) {
     use Level::{Error, Info, Warn};
     match event {
@@ -388,6 +404,23 @@ fn describe(event: LogEvent<'_>) -> (Level, &'static str, Vec<(&'static str, Val
             Info,
             "scan.repo.read",
             vec![("account_check", json!(account_check.as_str()))],
+        ),
+        LogEvent::ReposSwept(counts) => (
+            Info,
+            "repos.swept",
+            vec![
+                ("suggestions_deleted", json!(counts.suggestions_deleted)),
+                ("imports_deleted", json!(counts.imports_deleted)),
+                ("choices_deleted", json!(counts.choices_deleted)),
+                ("scan_rows_deleted", json!(counts.scan_rows_deleted)),
+                ("plans_deleted", json!(counts.plans_deleted)),
+                ("renamed", json!(counts.renamed)),
+            ],
+        ),
+        LogEvent::SweepGithubFailed(label) => (
+            Warn,
+            "repos.sweep.failed",
+            vec![("github_error", json!(label))],
         ),
         LogEvent::ScanGithubFailed(label) => (
             Warn,
@@ -495,7 +528,16 @@ pub(crate) async fn serve(env: &BTreeMap<String, String>) -> u8 {
         wired.config.github_api_base.clone(),
         wired.github_token.clone(),
     );
+    let sweep_every_secs = wired.config.sweep_every_secs;
     let app = Arc::new(app(wired));
+    // ADR-016 D8: the store is swept BEFORE the first page is served, and
+    // before an interrupted scan can write about a repo that is gone. A
+    // GitHub that is silent or slow may hold neither back: after the budget
+    // the sweep goes on in the background and the app serves, the gate
+    // hiding every name nobody could check.
+    let start = tokio::spawn(crate::repo_sweep::sweep_and_report(app.clone()));
+    let _ = tokio::time::timeout(crate::repo_sweep::START_BUDGET, start).await;
+    crate::repo_sweep::sweep_every(app.clone(), Duration::from_secs(sweep_every_secs));
     for owner_did in interrupted {
         crate::scan::resume_on_its_own(app.clone(), owner_did, true);
     }
@@ -891,6 +933,7 @@ fn app(wired: Wired) -> App {
         imports_write: wired.store.clone(),
         plans: wired.store.clone(),
         forget: wired.store.clone(),
+        repo_sweep: wired.store.clone(),
         kpi: wired.store.clone(),
         review_write: wired.store,
         mapping: wired.mapping,

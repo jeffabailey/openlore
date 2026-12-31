@@ -805,7 +805,7 @@ mod tests {
     fn not_public(names: &[RepoName]) -> PublicRepos {
         PublicRepos {
             answered: names.iter().cloned().collect(),
-            public: BTreeMap::new(),
+            ..Default::default()
         }
     }
 
@@ -822,6 +822,7 @@ mod tests {
                 },
             )]
             .into(),
+            ..Default::default()
         }
     }
 

@@ -532,11 +532,41 @@ pub struct PublicRepo {
 /// or outright not (private, not found, renamed). A name in neither set got
 /// no answer (an error for that name alone, a field left out), and nothing
 /// may be dropped or deleted because of it (ADR-016 D8).
+/// `elsewhere` holds the third fact a sweep needs (ADR-016 D8): the name was
+/// answered with a PUBLIC repo serving under ANOTHER name — a rename or a
+/// move. Such a name is `answered` and absent from `public`, so no page
+/// changes: for the gate it is not public under the name that was asked for.
+/// A repo that is not public under another name is a plain negative and is
+/// not here: nothing new may be learnt from a repo nobody may read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PublicRepos {
     pub answered: std::collections::BTreeSet<RepoName>,
     /// The names that are public; each is in `answered` too.
     pub public: std::collections::BTreeMap<RepoName, PublicRepo>,
+    /// The names GitHub answered with a public repo under another name; each
+    /// is in `answered` too and in `public` never.
+    pub elsewhere: std::collections::BTreeMap<RepoName, PublicRepo>,
+}
+
+impl PublicRepos {
+    /// This answer and `more`, as one: the answers of several requests about
+    /// different names.
+    ///
+    /// Every field is taken apart by name, so a fact added to the answer
+    /// cannot be left out here without a compile error. Losing `elsewhere`
+    /// turns a rename into a deletion (ADR-016 D8).
+    #[must_use]
+    pub fn joined(mut self, more: Self) -> Self {
+        let Self {
+            answered,
+            public,
+            elsewhere,
+        } = more;
+        self.answered.extend(answered);
+        self.public.extend(public);
+        self.elsewhere.extend(elsewhere);
+        self
+    }
 }
 
 /// Repos one gate request asks GitHub about (ADR-016 D1).
@@ -551,6 +581,46 @@ pub use claim_domain::identity_link::SocialAccount;
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    /// ADR-016 D8: joining two answers keeps all three facts of each. The
+    /// one that was lost is `elsewhere`, and losing it turns a rename into
+    /// a deletion.
+    #[test]
+    fn joining_two_answers_keeps_every_fact_of_both() {
+        let repo = |full: &str, id: u64| PublicRepo {
+            repo_id: id,
+            full_name: full.to_string(),
+        };
+        let name = |full: &str| RepoName::parse_path(full).expect("a repo name");
+        let first = PublicRepos {
+            answered: [name("a/public"), name("a/private")].into(),
+            public: [(name("a/public"), repo("a/public", 1))].into(),
+            elsewhere: [(name("a/moved"), repo("a/moved-now", 2))].into(),
+        };
+        let second = PublicRepos {
+            answered: [name("b/public"), name("b/gone")].into(),
+            public: [(name("b/public"), repo("b/public", 3))].into(),
+            elsewhere: [(name("b/moved"), repo("b/moved-now", 4))].into(),
+        };
+
+        let both = first.clone().joined(second.clone());
+
+        assert_eq!(both.answered.len(), 4, "every answered name of both");
+        assert_eq!(both.public.len(), 2, "every public repo of both");
+        assert_eq!(
+            both.elsewhere.len(),
+            2,
+            "every repo of both that is public under another name"
+        );
+        assert_eq!(
+            both.elsewhere.get(&name("a/moved")).map(|r| &r.full_name),
+            Some(&"a/moved-now".to_string())
+        );
+        // Joining is the same answer whichever way round, and joining
+        // nothing changes nothing.
+        assert_eq!(second.clone().joined(first.clone()), both);
+        assert_eq!(first.clone().joined(PublicRepos::default()), first);
+    }
 
     /// Every kind of GitHub failure, each with the fixed label a log line
     /// carries for it. One label per kind, so two failures are never

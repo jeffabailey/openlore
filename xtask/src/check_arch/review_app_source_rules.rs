@@ -51,9 +51,15 @@ pub fn classify_review_store_sql_literal(file_name: &str, literal: &str) -> Opti
         return None;
     }
     let is_removal = file_name.contains("removal");
-    if !(file_name.contains("purge") || file_name.contains("expiry") || is_removal) {
+    // ADR-016 D8: the repo sweep is the one module besides the purge that
+    // deletes ACROSS owners — a repo GitHub no longer serves publicly is
+    // nobody's to keep. It stays owner-scoped per statement (every DELETE
+    // above names `owner_did`), so only the DELETE clause is widened, and
+    // only for this one module.
+    let is_sweep = file_name.contains("repo_sweep");
+    if !(file_name.contains("purge") || file_name.contains("expiry") || is_removal || is_sweep) {
         return Some(format!(
-            "DELETE outside the purge / expiry / removal modules: {}",
+            "DELETE outside the purge / expiry / removal / repo_sweep modules: {}",
             excerpt_of(literal)
         ));
     }
@@ -438,6 +444,41 @@ mod review_app_rule_tests {
             NON_CREATE_REPO_VERBS
         )
         .is_empty());
+    }
+
+    /// ADR-016 D8: the repo sweep may DELETE, and only it and the three
+    /// modules before it; every other module still may not, and the sweep's
+    /// own statements are still owner-scoped.
+    #[test]
+    fn only_the_named_modules_may_delete_and_the_sweep_stays_owner_scoped() {
+        let delete = "DELETE FROM imported_repos WHERE owner_did = ? AND repo_id = ?";
+        for allowed in ["purge.rs", "expiry.rs", "removal.rs", "repo_sweep.rs"] {
+            assert_eq!(
+                classify_review_store_sql_literal(allowed, delete),
+                None,
+                "{allowed} may delete"
+            );
+        }
+        for refused in ["suggestions.rs", "imports.rs", "repo_choices.rs"] {
+            assert!(
+                classify_review_store_sql_literal(refused, delete)
+                    .is_some_and(|f| f.contains("DELETE outside")),
+                "{refused} may not delete"
+            );
+        }
+        // Widening the DELETE clause widened nothing else: an unscoped
+        // statement in the sweep is still a finding, and so is one that
+        // names the anonymous counters.
+        assert!(classify_review_store_sql_literal(
+            "repo_sweep.rs",
+            "DELETE FROM imported_repos WHERE repo_id = ?"
+        )
+        .is_some_and(|f| f.contains("not scoped by owner_did")));
+        assert!(classify_review_store_sql_literal(
+            "repo_sweep.rs",
+            "DELETE FROM kpi_counters WHERE owner_did = ?"
+        )
+        .is_some_and(|f| f.contains("kpi_counters")));
     }
 
     #[test]

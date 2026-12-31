@@ -493,6 +493,30 @@ pub struct PublicReposQuery {
     pub query: String,
     /// `(alias, name)` in the order the names were asked about.
     pub aliases: Vec<(String, ports::RepoName)>,
+    /// The alias the control repo travels under (ADR-016 D8). It is asked
+    /// about in EVERY request, never only the first of several.
+    pub control: (String, ports::RepoName),
+}
+
+/// The repo GitHub always serves publicly, asked about in every gate request
+/// (ADR-016 D8). If GitHub does not call THIS repo public, the answer counts
+/// for nothing: a token that can read no repo at all must not empty a store.
+pub const CONTROL_REPO: (&str, &str) = ("rust-lang", "rust");
+
+/// The control repo as a name (ADR-016 D8). Total: the constant parses.
+fn control_repo() -> ports::RepoName {
+    ports::RepoName::parse(CONTROL_REPO.0, CONTROL_REPO.1)
+        .expect("the control repo of ADR-016 D8 is a repo name")
+}
+
+/// Every name ONE gate request asks about: the names wanted, then the
+/// control repo (ADR-016 D8). The one owner of "the control goes last", so
+/// the query text and its variables cannot disagree about which alias is
+/// which name. PURE.
+fn asked_with_control(names: &[ports::RepoName]) -> Vec<ports::RepoName> {
+    let mut asked = names.to_vec();
+    asked.push(control_repo());
+    asked
 }
 
 /// Build the ONE GraphQL question the gate asks: for each name, is GitHub
@@ -501,10 +525,11 @@ pub struct PublicReposQuery {
 /// Every owner and name travels as a VARIABLE, never as query text, so a
 /// repo whose name carries a quote or a brace cannot rewrite the question.
 pub fn public_repos_query(names: &[ports::RepoName]) -> PublicReposQuery {
+    let asked = asked_with_control(names);
     let mut declarations = String::new();
     let mut fields = String::new();
-    let mut aliases = Vec::with_capacity(names.len());
-    for (index, name) in names.iter().enumerate() {
+    let mut aliases = Vec::with_capacity(asked.len());
+    for (index, name) in asked.iter().enumerate() {
         let alias = format!("r{index}");
         if index > 0 {
             declarations.push_str(", ");
@@ -516,16 +541,18 @@ pub fn public_repos_query(names: &[ports::RepoName]) -> PublicReposQuery {
         ));
         aliases.push((alias, name.clone()));
     }
+    let control = aliases.pop().expect("the control repo is always asked");
     PublicReposQuery {
         query: format!("query PublicRepos({declarations}) {{\n{fields}}}\n"),
         aliases,
+        control,
     }
 }
 
 /// The variables one public-repo gate query travels with. PURE.
 pub fn public_repos_variables(names: &[ports::RepoName]) -> serde_json::Value {
     let mut variables = serde_json::Map::new();
-    for (index, name) in names.iter().enumerate() {
+    for (index, name) in asked_with_control(names).iter().enumerate() {
         variables.insert(format!("o{index}"), serde_json::json!(name.owner()));
         variables.insert(format!("n{index}"), serde_json::json!(name.name()));
     }
@@ -545,7 +572,7 @@ pub fn public_repos_variables(names: &[ports::RepoName]) -> serde_json::Value {
 /// are no answer: the repo stays hidden, and nothing is dropped for it.
 pub fn read_public_repos(
     body: &serde_json::Value,
-    aliases: &[(String, ports::RepoName)],
+    asked: &PublicReposQuery,
 ) -> Result<ports::PublicRepos, String> {
     // A GraphQL failure comes back as 200 with no `data`, or with an error
     // that names no path (`RATE_LIMITED`, a bad token). That is NOT an
@@ -558,36 +585,75 @@ pub fn read_public_repos(
         return Err("the answer carries no `data`".to_string());
     };
     let failed = aliases_with_errors(body);
+    let served = |alias: &str, name: &ports::RepoName| match failed.get(alias) {
+        // Of the errors GitHub gives for one repo, only `NOT_FOUND` says
+        // something about the repo; every other one says nothing.
+        Some(true) => Served::NotPublic,
+        Some(false) => Served::Unsaid,
+        None => data
+            .get(alias)
+            .map_or(Served::Unsaid, |repo| gate_answer(repo, name)),
+    };
+    // ADR-016 D8: the control repo guards the WHOLE answer. GitHub serving
+    // it as anything but public under its own name means the answer is
+    // evidence of nothing — a refused or scope-less token answers for every
+    // repo alike, and that must never empty a store.
+    let (control_alias, control_name) = &asked.control;
+    if !matches!(served(control_alias, control_name), Served::Public(_)) {
+        return Err("the control repo of ADR-016 D8 is not confirmed public".to_string());
+    }
     let mut read = ports::PublicRepos::default();
-    for (alias, name) in aliases {
-        let answer = match failed.get(alias.as_str()) {
-            Some(true) => Some(None),
-            Some(false) => None,
-            None => data.get(alias).and_then(|repo| gate_answer(repo, name)),
-        };
-        let Some(public) = answer else {
-            continue;
-        };
-        read.answered.insert(name.clone());
-        if let Some(repo) = public {
-            read.public.insert(name.clone(), repo);
+    for (alias, name) in &asked.aliases {
+        match served(alias, name) {
+            Served::Unsaid => continue,
+            Served::Public(repo) => {
+                read.answered.insert(name.clone());
+                read.public.insert(name.clone(), repo);
+            }
+            Served::Elsewhere(repo) => {
+                read.answered.insert(name.clone());
+                read.elsewhere.insert(name.clone(), repo);
+            }
+            Served::NotPublic => {
+                read.answered.insert(name.clone());
+            }
         }
     }
     Ok(read)
 }
 
-/// What one served repo says about `name`: public (`Some(Some)`), outright
-/// not (`Some(None)`), or nothing GitHub finished saying (`None`).
-fn gate_answer(
-    repo: &serde_json::Value,
-    name: &ports::RepoName,
-) -> Option<Option<ports::PublicRepo>> {
-    let repo_id = positive_id_of(repo, "databaseId")?;
-    let full_name = text(repo, "nameWithOwner")?;
-    let visibility = repo.get("visibility")?.as_str()?;
-    let private = repo.get("isPrivate")?.as_bool()?;
-    let public = visibility == "PUBLIC" && !private && name.is_named_by(&full_name);
-    Some(public.then_some(ports::PublicRepo { repo_id, full_name }))
+/// What GitHub said about ONE name it was asked about (ADR-016 D1 / D8).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Served {
+    /// A public repo under exactly the name asked for (letter case aside).
+    Public(ports::PublicRepo),
+    /// A public repo, but serving under ANOTHER name: a rename or a move.
+    Elsewhere(ports::PublicRepo),
+    /// GitHub finished saying that nothing public is there under that name.
+    NotPublic,
+    /// Nothing GitHub finished saying: a bare null, an absent field, an
+    /// error that is not `NOT_FOUND`. Nothing may be deleted for it.
+    Unsaid,
+}
+
+/// What one served repo says about `name`. PURE + total.
+fn gate_answer(repo: &serde_json::Value, name: &ports::RepoName) -> Served {
+    let read = || -> Option<Served> {
+        let repo_id = positive_id_of(repo, "databaseId")?;
+        let full_name = text(repo, "nameWithOwner")?;
+        let visibility = repo.get("visibility")?.as_str()?;
+        let private = repo.get("isPrivate")?.as_bool()?;
+        if visibility != "PUBLIC" || private {
+            return Some(Served::NotPublic);
+        }
+        let repo = ports::PublicRepo { repo_id, full_name };
+        Some(if name.is_named_by(&repo.full_name) {
+            Served::Public(repo)
+        } else {
+            Served::Elsewhere(repo)
+        })
+    };
+    read().unwrap_or(Served::Unsaid)
 }
 
 /// A numeric id GitHub gives a real repo: never zero.
@@ -1459,11 +1525,44 @@ mod repo_profile_contract {
 mod public_repo_gate_tests {
     use super::*;
 
-    fn asked(full: &str) -> Vec<(String, ports::RepoName)> {
-        vec![(
-            "r0".to_string(),
-            ports::RepoName::parse_path(full).expect("a repo name"),
-        )]
+    /// One gate question about `full`, control repo and all.
+    fn asked(full: &str) -> PublicReposQuery {
+        public_repos_query(&[ports::RepoName::parse_path(full).expect("a repo name")])
+    }
+
+    /// What GitHub serves for the control repo of ADR-016 D8, public.
+    fn control_public() -> serde_json::Value {
+        serde_json::json!({
+            "databaseId": 724_712, "nameWithOwner": "rust-lang/rust",
+            "visibility": "PUBLIC", "isPrivate": false})
+    }
+
+    /// `data` with `r0`..`rN` as given, and `asked`'s control repo served
+    /// public. Every body of these tests carries it: without it nothing is
+    /// an answer at all.
+    fn body_for(
+        asked: &PublicReposQuery,
+        repos: &[(&str, serde_json::Value)],
+    ) -> serde_json::Value {
+        let mut data = serde_json::Map::new();
+        for (alias, repo) in repos {
+            data.insert((*alias).to_string(), repo.clone());
+        }
+        data.insert(asked.control.0.clone(), control_public());
+        serde_json::json!({ "data": data })
+    }
+
+    /// The same, with `errors` beside the data.
+    fn body_with_errors(
+        asked: &PublicReposQuery,
+        repos: &[(&str, serde_json::Value)],
+        errors: Vec<serde_json::Value>,
+    ) -> serde_json::Value {
+        let mut body = body_for(asked, repos);
+        body.as_object_mut()
+            .expect("an object")
+            .insert("errors".to_string(), serde_json::Value::Array(errors));
+        body
     }
 
     /// ADR-016 D1: a repo counts only with every field right, under the
@@ -1472,9 +1571,14 @@ mod public_repo_gate_tests {
     #[test]
     fn only_a_complete_public_answer_under_the_asked_name_counts() {
         let aliases = asked("priyaraman/tidepool");
-        let public = serde_json::json!({"data": {"r0": {
-            "databaseId": 42, "nameWithOwner": "PriyaRaman/TidePool",
-            "visibility": "PUBLIC", "isPrivate": false}}});
+        let public = body_for(
+            &aliases,
+            &[(
+                "r0",
+                serde_json::json!({"databaseId": 42, "nameWithOwner": "PriyaRaman/TidePool",
+                                   "visibility": "PUBLIC", "isPrivate": false}),
+            )],
+        );
         let answer = read_public_repos(&public, &aliases).expect("an answer");
         assert_eq!(
             answer.public.len(),
@@ -1514,12 +1618,19 @@ mod public_repo_gate_tests {
             ),
             ("null", serde_json::Value::Null),
         ] {
-            let body = serde_json::json!({"data": {"r0": repo}});
+            let body = body_for(&aliases, &[("r0", repo)]);
             let answer = read_public_repos(&body, &aliases).expect("an answer");
             assert!(answer.public.is_empty(), "{why} must not count as public");
             // ADR-016 D8: only what GitHub finished saying is evidence.
             let definite = ["private", "internal", "another name"].contains(&why);
             assert_eq!(!answer.answered.is_empty(), definite, "{why}");
+            // ADR-016 D8: a public repo under ANOTHER name is the third
+            // fact a sweep needs, and is public under no name it was asked.
+            assert_eq!(
+                answer.elsewhere.len(),
+                usize::from(why == "another name"),
+                "{why}"
+            );
         }
     }
 
@@ -1529,12 +1640,24 @@ mod public_repo_gate_tests {
     #[test]
     fn a_body_that_carries_no_answer_is_an_error() {
         let aliases = asked("priyaraman/tidepool");
+        let control_alias = aliases.control.0.clone();
         for body in [
             serde_json::json!({}),
             serde_json::json!({"data": serde_json::Value::Null}),
             serde_json::json!({"errors": [{"type": "RATE_LIMITED", "message": "quota spent"}]}),
-            serde_json::json!({"data": {"r0": serde_json::Value::Null},
-                               "errors": [{"message": "no path here"}]}),
+            body_with_errors(
+                &aliases,
+                &[("r0", serde_json::Value::Null)],
+                vec![serde_json::json!({"message": "no path here"})],
+            ),
+            // ADR-016 D8: the control repo not confirmed public is no answer
+            // about anything, however complete the rest of the body is.
+            serde_json::json!({"data": {"r0": {
+                "databaseId": 7, "nameWithOwner": "priyaraman/tidepool",
+                "visibility": "PUBLIC", "isPrivate": false}}}),
+            serde_json::json!({"data": {
+                &control_alias: {"databaseId": 724_712, "nameWithOwner": "rust-lang/rust",
+                                 "visibility": "PRIVATE", "isPrivate": true}}}),
         ] {
             assert!(
                 read_public_repos(&body, &aliases).is_err(),
@@ -1542,21 +1665,22 @@ mod public_repo_gate_tests {
             );
         }
         // An error that names ONE repo still leaves the others readable.
-        let two = vec![
-            (
-                "r0".to_string(),
-                ports::RepoName::parse_path("priyaraman/tidepool").unwrap(),
-            ),
-            (
-                "r1".to_string(),
-                ports::RepoName::parse_path("acme/secret").unwrap(),
-            ),
-        ];
-        let body = serde_json::json!({
-            "data": {"r0": {"databaseId": 7, "nameWithOwner": "priyaraman/tidepool",
-                            "visibility": "PUBLIC", "isPrivate": false},
-                     "r1": serde_json::Value::Null},
-            "errors": [{"message": "something went wrong", "path": ["r1"]}]});
+        let two = public_repos_query(&[
+            ports::RepoName::parse_path("priyaraman/tidepool").unwrap(),
+            ports::RepoName::parse_path("acme/secret").unwrap(),
+        ]);
+        let body = body_with_errors(
+            &two,
+            &[
+                (
+                    "r0",
+                    serde_json::json!({"databaseId": 7, "nameWithOwner": "priyaraman/tidepool",
+                                       "visibility": "PUBLIC", "isPrivate": false}),
+                ),
+                ("r1", serde_json::Value::Null),
+            ],
+            vec![serde_json::json!({"message": "something went wrong", "path": ["r1"]})],
+        );
         let answer = read_public_repos(&body, &two).expect("a partial answer");
         assert_eq!(answer.public.len(), 1);
         assert_eq!(answer.answered.len(), 1, "an error is no answer about r1");
@@ -1572,22 +1696,29 @@ mod public_repo_gate_tests {
         assert!(
             asked.query.starts_with(
                 "query PublicRepos($o0: String!, $n0: String!, $o1: String!, $n1: String!, \
-                 $o2: String!, $n2: String!) {"
+                 $o2: String!, $n2: String!, $o3: String!, $n3: String!) {"
             ),
             "{}",
             asked.query
         );
-        assert_eq!(asked.aliases.len(), 3);
+        assert_eq!(asked.aliases.len(), 3, "the control is not an asked name");
+        assert_eq!(asked.control.0, "r3", "and it goes last, in every request");
+        assert_eq!(asked.control.1.full_name(), "rust-lang/rust");
     }
 
     /// Zero is no repo's id, so an answer that carries it says nothing.
     #[test]
     fn a_repo_id_of_zero_is_no_answer() {
-        let body = serde_json::json!({"data": {"r0": {
-            "databaseId": 0, "nameWithOwner": "acme/secret",
-            "visibility": "PUBLIC", "isPrivate": false,
-        }}});
-        let answer = read_public_repos(&body, &asked("acme/secret")).expect("an answer");
+        let aliases = asked("acme/secret");
+        let body = body_for(
+            &aliases,
+            &[(
+                "r0",
+                serde_json::json!({"databaseId": 0, "nameWithOwner": "acme/secret",
+                                   "visibility": "PUBLIC", "isPrivate": false}),
+            )],
+        );
+        let answer = read_public_repos(&body, &aliases).expect("an answer");
         assert_eq!(answer, ports::PublicRepos::default());
     }
 
@@ -1606,7 +1737,7 @@ mod public_repo_gate_tests {
                 .iter()
                 .map(|kind| serde_json::json!({"type": kind, "path": ["r0"]}))
                 .collect();
-            let body = serde_json::json!({"data": {"r0": null}, "errors": errors});
+            let body = body_with_errors(&aliases, &[("r0", serde_json::Value::Null)], errors);
             let answer = read_public_repos(&body, &aliases).expect("an answer");
             assert!(answer.public.is_empty(), "{kinds:?}");
             assert_eq!(answer.answered.len(), answered, "{kinds:?}");
@@ -1626,6 +1757,10 @@ mod public_repo_gate_tests {
         let variables = public_repos_variables(&names);
         assert_eq!(variables["o1"], "acme");
         assert_eq!(variables["n1"], "secret");
+        // ADR-016 D8: the control repo is in EVERY request's variables, as
+        // the alias the query declares for it.
+        assert_eq!(variables["o2"], CONTROL_REPO.0);
+        assert_eq!(variables["n2"], CONTROL_REPO.1);
     }
 }
 

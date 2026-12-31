@@ -26,6 +26,8 @@ mod limiter;
 /// public-repo-page (ADR-014 D5): the public scan cache and allowance.
 mod public_repo_gate;
 mod public_scans;
+/// repo-deletion (ADR-016 D8): the sweep that takes gone repos out.
+mod repo_sweep;
 mod routes {
     pub(crate) mod confirm;
     pub(crate) mod counter;

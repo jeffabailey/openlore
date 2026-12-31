@@ -114,6 +114,9 @@ pub(crate) struct App {
     /// Optional read-only HTTP XRPC indexer client for `/search` (ADR-009).
     pub(crate) index_query: Option<Arc<dyn IndexQueryPort>>,
     pub(crate) forget: Arc<dyn ForgetPort>,
+    /// Held by the repo sweep only (ADR-016 D8): the one capability that
+    /// deletes across owners what GitHub no longer serves publicly.
+    pub(crate) repo_sweep: Arc<dyn review_ports::RepoSweepPort>,
     pub(crate) kpi: Arc<dyn KpiCounterPort>,
     pub(crate) mapping: SignalPredicateMapping,
     pub(crate) verify_attempts: VerifyAttempts,

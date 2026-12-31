@@ -24,6 +24,7 @@ pub mod reconcile;
 /// public-repo-page (ADR-014): the public repo page's projection and states.
 pub mod repo_page;
 pub mod repo_scope;
+pub mod repo_sweep;
 pub mod selection;
 pub mod session;
 pub mod share;

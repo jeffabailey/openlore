@@ -568,9 +568,7 @@ impl GithubPort for GithubAdapter {
     ) -> Result<ports::PublicRepos, GithubError> {
         let mut joined = ports::PublicRepos::default();
         for batch in names.chunks(ports::PUBLIC_REPOS_PER_REQUEST) {
-            let answer = self.public_repos_answer(batch).await?;
-            joined.answered.extend(answer.answered);
-            joined.public.extend(answer.public);
+            joined = joined.joined(self.public_repos_answer(batch).await?);
         }
         Ok(joined)
     }
@@ -905,7 +903,7 @@ impl GithubAdapter {
         let body = response.json::<serde_json::Value>().await.map_err(|e| {
             GithubError::ApiShape(format!("public repo gate body was not JSON: {e}"))
         })?;
-        client::read_public_repos(&body, &request.aliases)
+        client::read_public_repos(&body, &request)
             .map_err(|why| GithubError::ApiShape(format!("public repo gate: {why}")))
     }
 

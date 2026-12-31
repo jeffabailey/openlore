@@ -114,6 +114,7 @@ impl PublicRepoGate {
         let answer = ports::PublicRepos {
             answered: [name.clone()].into(),
             public: [(name, repo)].into(),
+            ..Default::default()
         };
         let mut memory = self.memory();
         let held = std::mem::take(&mut *memory);
@@ -142,11 +143,32 @@ impl PublicRepoGate {
         };
         let answer = ports::PublicRepos {
             answered: [name].into(),
-            public: Default::default(),
+            ..Default::default()
         };
         let mut memory = self.memory();
         let held = std::mem::take(&mut *memory);
         *memory = held.stored(&answer, asked_at);
+    }
+
+    /// Hold what a SWEEP just learnt (ADR-016 D8): the same answer the
+    /// store was swept with, so the pages agree with the store at once and
+    /// ask GitHub nothing again for five minutes. A sweep that GitHub did
+    /// not answer holds nothing, because it reaches this with no answer.
+    pub(crate) fn hold_answer(&self, answer: &ports::PublicRepos, asked_at: u64) {
+        if self.holds_nothing {
+            return;
+        }
+        let mut memory = self.memory();
+        let held = std::mem::take(&mut *memory);
+        *memory = held.stored(answer, asked_at);
+    }
+
+    /// What the gate holds about `names` at `now` — read by the tests of
+    /// the sweep, which must see that an answer is held under the moment
+    /// the ASKING started (ADR-016 D1).
+    #[cfg(test)]
+    pub(crate) fn held(&self, names: &[RepoName], now: u64) -> PublicRepoAnswer {
+        self.memory().fresh(names, now).0
     }
 
     fn memory(&self) -> std::sync::MutexGuard<'_, GateMemory> {
