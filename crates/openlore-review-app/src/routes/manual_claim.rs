@@ -12,6 +12,7 @@ use ports::claim_domain::authority::{
 };
 use review_domain::edits::parse_confidence;
 use review_domain::plans::{plan_expires_at, publish_plan, restore_plan, rfc3339_utc, ClaimDraft};
+use review_domain::public_repo::ClaimRepos;
 use review_domain::views::{self, ManualClaimComposeView, ManualClaimPreviewView};
 use review_ports::{PlanKind, SuggestionKey};
 
@@ -19,13 +20,17 @@ use crate::executor::execute_publish;
 use crate::http::{App, PageRequest, Reply};
 use crate::limiter::unix_now_secs;
 use crate::routes::confirm::take_confirmed_plan;
-use crate::routes::review::{not_found, PublishChecks};
+use crate::routes::review::{confirmed_public, not_found, PublishChecks};
 use crate::routes::signin::{csrf_token_for, current_session, field, signed_in_post, to_landing};
 
 const PREDICATE: &str = "embodiesPhilosophy";
 const INVALID_SUBJECT_NOTICE: &str =
     "Enter a valid subject (e.g. github:owner/repo or https://...).";
 const INVALID_CONFIDENCE_NOTICE: &str = "Enter a number from 0.00 to 1.00.";
+/// ADR-016 D3, I-PUB-1: what the form says instead of the text it refuses.
+/// It names no repo and does not say which of the two it is.
+const HIDDEN_REPO_NOTICE: &str =
+    "That repo is not public, or we could not check it. Nothing was published.";
 
 /// `GET /claims/new`: compose a manual claim.
 pub(crate) fn new_claim_form(app: &App, request: &PageRequest) -> Reply {
@@ -72,6 +77,32 @@ pub(crate) async fn preview_manual_claim(app: &App, request: &PageRequest) -> Re
     let object = object.trim();
     let confidence_raw = field(&request.form, "confidence").unwrap_or_default();
     let evidence_raw = field(&request.form, "evidence").unwrap_or_default();
+    // ADR-016 D3, I-PUB-1: the gate answers over EVERY text this page can
+    // print back — the subject, the philosophy, the confidence and the
+    // evidence all return in the refill below — and it answers before the
+    // first of those pages is built, before a plan is stored, and before
+    // `PublishChecks::refused`, which prints the subject.
+    if !confirmed_public(
+        app,
+        &composed_repos(subject, object, &confidence_raw, &evidence_raw),
+    )
+    .await
+    {
+        return Reply::page(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            views::manual_claim_compose_page_with_nav(
+                &ManualClaimComposeView {
+                    subject: "",
+                    object: "",
+                    confidence: "",
+                    evidence: "",
+                    notice: Some(HIDDEN_REPO_NOTICE),
+                    csrf_token: &csrf,
+                },
+                nav,
+            ),
+        );
+    }
     if subject.is_empty() || object.is_empty() {
         return Reply::page(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -182,6 +213,19 @@ pub(crate) async fn confirm_manual_claim(app: &App, request: &PageRequest) -> Re
         return Reply::page(StatusCode::GONE, views::plan_expired_page());
     }
     let subject = confirmed.stored.key.subject.clone();
+    // ADR-016 D3, I-PUB-1: the repo may have turned private since the
+    // preview, so the gate answers again — over the record about to be
+    // written, evidence links included — before anything reaches the PDS.
+    // The plan goes back under its own deadline, and the refusal is the
+    // same "not found" every other hidden repo gets.
+    if !confirmed_public(app, &stored_repos(&confirmed.stored)).await {
+        let _ = app.plans.put_publish_plan(
+            confirmed.owner_did(),
+            &confirmed.stored,
+            confirmed.expires_at,
+        );
+        return not_found();
+    }
     let permit = match obtain_permit(app, confirmed.owner_did(), &subject).await {
         Ok(permit) => permit,
         Err(reply) => {
@@ -222,6 +266,27 @@ pub(crate) async fn confirm_manual_claim(app: &App, request: &PageRequest) -> Re
             )
         }
     }
+}
+
+/// Every repo the composed claim names (ADR-016 D2): its subject and every
+/// other field the form prints back.
+fn composed_repos<'a>(
+    subject: &'a str,
+    object: &'a str,
+    confidence: &'a str,
+    evidence: &'a str,
+) -> ClaimRepos {
+    ClaimRepos::of(subject, &[object, confidence, evidence])
+}
+
+/// Every repo the record of a stored plan names (ADR-016 D2): its subject,
+/// its philosophy, and any address inside the record itself — the evidence
+/// links the preview took are part of what a confirm writes.
+fn stored_repos(stored: &review_ports::StoredPublishPlan) -> ClaimRepos {
+    ClaimRepos::of(
+        &stored.key.subject,
+        &[&stored.key.object, &stored.record_json],
+    )
 }
 
 /// Mint a `SigningPermit`: `github:` subjects MUST pass owner-only

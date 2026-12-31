@@ -766,3 +766,115 @@ fn the_queue_leaves_out_a_suggestion_about_a_repo_that_is_not_public() {
         "nothing may be published about a repo nobody may name"
     );
 }
+
+// =============================================================================
+// Authoring a claim by hand (ADR-016 D3: the gate answers before anything is
+// written, and before any text comes back to the form)
+// =============================================================================
+
+/// ADR-016 D3: what the compose form says instead of the text it refuses.
+const COMPOSE_HIDDEN_NOTICE: &str = "That repo is not public, or we could not check it.";
+
+/// GIVEN Priya is signed in and her GitHub bio names her DID, so she may
+/// sign for her own repos.
+fn given_priya_may_sign_for_her_repos(world: &ReviewWorld) -> Browser {
+    puts_did_in_bio(world, Persona::Priya);
+    given_github_verified(world, Persona::Priya)
+}
+
+/// WHEN she composes a claim and presses Preview claim.
+fn when_previews_a_claim(browser: &mut Browser, subject: &str, evidence: &str) -> Page {
+    browser.open("/claims/new");
+    browser
+        .fill("subject", subject)
+        .fill("object", "org.openlore.philosophy.memory-safety")
+        .fill("confidence", "0.75")
+        .fill("evidence", evidence)
+        .press("Preview claim")
+        .clone()
+}
+
+/// ```gherkin
+/// Scenario: A claim by hand about a repo that is not public is refused
+///   Given GitHub serves the repo as private
+///   When Priya, signed in, previews a claim about it
+///   Then the form comes back naming it nowhere, and nothing is published
+///   And the same holds when only an evidence link names it
+///   But a claim about her public repo still previews
+/// ```
+#[test]
+fn a_manual_claim_about_a_hidden_repo_is_refused_before_any_write() {
+    let world = ReviewWorld::new();
+    given_github_serves_the_secret(&world, privately());
+    let mut priya = given_priya_may_sign_for_her_repos(&world);
+
+    let by_subject = when_previews_a_claim(&mut priya, SECRET_SUBJECT, "");
+
+    assert_eq!(by_subject.status, 422, "{}", by_subject.text());
+    then_the_name_is_nowhere(&by_subject);
+    assert!(
+        by_subject.shows(COMPOSE_HIDDEN_NOTICE),
+        "the form must say why, without a name:\n{}",
+        by_subject.text()
+    );
+
+    let by_evidence = when_previews_a_claim(
+        &mut priya,
+        PUBLIC_SUBJECT,
+        &format!("https://github.com/priyaraman/{SECRET}"),
+    );
+
+    assert_eq!(by_evidence.status, 422, "{}", by_evidence.text());
+    then_the_name_is_nowhere(&by_evidence);
+    assert!(
+        claims_in_pds(&world, Persona::Priya).is_empty(),
+        "nothing may be published about a repo nobody may name"
+    );
+
+    // The gate hides, it does not break authoring: her public repo previews.
+    let allowed = when_previews_a_claim(&mut priya, PUBLIC_SUBJECT, "");
+    assert_eq!(allowed.status, 200, "{}", allowed.text());
+    assert!(
+        allowed.offers("Publish claim"),
+        "a claim about a public repo still previews:\n{}",
+        allowed.text()
+    );
+}
+
+/// ```gherkin
+/// Scenario: The repo turns private between preview and publish
+///   Given Priya previewed a claim about her public repo
+///   And GitHub then calls that repo private
+///   When she presses Publish claim
+///   Then nothing is written to her PDS and the page names the repo nowhere
+/// ```
+#[test]
+fn a_manual_claim_is_not_published_once_the_repo_is_no_longer_public() {
+    let world = ReviewWorld::with_settings(|settings| {
+        settings.extra_env.push((
+            "REVIEW_APP_TEST_FAULT".to_string(),
+            "gate_holds_nothing".to_string(),
+        ));
+    });
+    let mut priya = given_priya_may_sign_for_her_repos(&world);
+    let preview = when_previews_a_claim(&mut priya, PUBLIC_SUBJECT, "");
+    assert!(
+        preview.offers("Publish claim"),
+        "the preview must open first:\n{}",
+        preview.text()
+    );
+
+    world.github.put_repo(
+        "priyaraman",
+        GithubRepo::owned("tidepool").details(privately()),
+    );
+    let page = priya.press("Publish claim").clone();
+
+    assert_eq!(page.status, 404, "{}", page.text());
+    then_no_name_of(&page, "priyaraman/tidepool");
+    assert!(
+        claims_in_pds(&world, Persona::Priya).is_empty(),
+        "nothing may be published about a repo nobody may name:\n{}",
+        page.text()
+    );
+}
