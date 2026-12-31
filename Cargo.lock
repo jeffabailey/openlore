@@ -3346,6 +3346,7 @@ dependencies = [
  "chrono",
  "claim-domain",
  "clap",
+ "duckdb",
  "http-body-util",
  "hyper",
  "hyper-util",
