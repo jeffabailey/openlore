@@ -42,7 +42,8 @@
   separately, per author, and never merged.
 - **C-OOS-7** Anyone may still import unsigned candidates. Imported candidates are never
   federated and never feed inference or scoring.
-- **C-OOS-8** The network indexer gains no GitHub capability.
+- **C-OOS-8** The network indexer gains no GitHub capability. One exception since 2026-12-31
+  (ADR-016 D9): it asks whether a repo that a claim names is public. It never judges authority.
 - **C-OOS-9** Signing never calls the network. Accepted exception to I-9: a `github:` assertion
   without a local authority check from the last 7 days is refused when offline.
 
