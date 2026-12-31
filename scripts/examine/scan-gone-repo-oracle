@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# scan-gone-repo-oracle — run the public suite about a scan that meets a repo
+# GitHub no longer serves publicly.
+#
+# EXAMINE entry point (declared in .nwave/examine.json). The suite starts the
+# real review app over HTTP with hermetic doubles for GitHub and ATProto, and
+# prints what the owner sees: the repos GitHub was asked to read and her queue.
+# On macOS it runs in the `local-dev` Lima VM, on the copy of this checkout
+# there; on Linux it runs directly.
+#
+# Usage: scan-gone-repo-oracle [libtest arguments], for example --nocapture
+
+set -euo pipefail
+
+SUITE=(cargo test -q -p openlore-review-app --test review_app_scan_passes_gone_repo --)
+
+if [ "$(uname -s)" = "Darwin" ]; then
+  if [ -z "${LIMA_HOME:-}" ]; then
+    REAL_HOME="$(dscl . -read "/Users/$(id -un)" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
+    export LIMA_HOME="${REAL_HOME:-$HOME}/.lima"
+  fi
+  exec limactl shell --workdir / local-dev -- bash -lc \
+    'cd ~/Projects/foss/leading/openlore && exec "$@"' -- "${SUITE[@]}" --test-threads=1 "$@"
+else
+  cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+  exec "${SUITE[@]}" --test-threads=1 "$@"
+fi
