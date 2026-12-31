@@ -1593,3 +1593,5 @@ C4Container
   `docs/product/architecture/ADR-014.md` (extends ADR-011 and ADR-093; preserves `I-BRA-1` and `I-BRA-5`)
 - Evidence-based philosophy inference (DESIGN, accepted 2026-12-29):
   `docs/product/architecture/ADR-015.md` (changes the rules of ADR-093 and the mapping of ADR-018)
+- Public repo list `GET /repositories` and the public-repo gate (DESIGN, accepted 2026-12-30):
+  `docs/product/architecture/ADR-016.md` (adds `I-PUB-1`; changes the 503 and cached answers of ADR-014)
