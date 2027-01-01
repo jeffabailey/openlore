@@ -909,10 +909,6 @@ impl FakeGateToken {
 
 #[async_trait]
 impl GithubTokenSourcePort for FakeGateToken {
-    fn probe(&self) -> ProbeOutcome {
-        ProbeOutcome::Ok
-    }
-
     async fn current(&self) -> Result<SecretToken, GithubTokenError> {
         self.reads.fetch_add(1, Ordering::SeqCst);
         let held = self.value.lock().unwrap().clone();

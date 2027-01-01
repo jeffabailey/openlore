@@ -1337,10 +1337,6 @@ mod tests {
 
     #[async_trait]
     impl ports::GithubTokenSourcePort for TokenParameter {
-        fn probe(&self) -> ProbeOutcome {
-            ProbeOutcome::Ok
-        }
-
         async fn current(&self) -> Result<SecretToken, ports::GithubTokenError> {
             self.reads.fetch_add(1, Ordering::SeqCst);
             self.held.clone()

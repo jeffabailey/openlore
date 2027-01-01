@@ -15,7 +15,7 @@
 
 use async_trait::async_trait;
 
-use crate::{ProbeOutcome, SecretToken};
+use crate::SecretToken;
 
 /// Why the gate has no token. It names the parameter, never a value: an error
 /// of this type is logged, so it may carry no part of a token.
@@ -28,13 +28,11 @@ pub enum GithubTokenError {
 }
 
 /// The source of the gate's own token.
+///
+/// It has no start-up probe: a token that cannot be read is no reason to
+/// refuse a start, and the read at the start of every pass says so itself.
 #[async_trait]
 pub trait GithubTokenSourcePort: Send + Sync {
-    /// Earned-Trust probe — see ADR-009 + `probe.rs`. A token that cannot be
-    /// read is NOT a refused start: it is "GitHub does not answer", so this
-    /// probe reports [`ProbeOutcome::Ok`] for a source it could reach at all.
-    fn probe(&self) -> ProbeOutcome;
-
     /// The token as the operator saved it, read again for every pass.
     async fn current(&self) -> Result<SecretToken, GithubTokenError>;
 }

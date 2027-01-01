@@ -259,13 +259,6 @@ impl SsmGithubTokenAdapter {
 
 #[async_trait]
 impl GithubTokenSourcePort for SsmGithubTokenAdapter {
-    /// No token is not a refused start but "GitHub does not answer" (ADR-016
-    /// D9), so this proves only that the adapter exists: the pass's own read,
-    /// once a pass, is where a missing token shows.
-    fn probe(&self) -> ProbeOutcome {
-        ProbeOutcome::Ok
-    }
-
     async fn current(&self) -> Result<SecretToken, GithubTokenError> {
         self.token.read().await
     }
