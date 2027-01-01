@@ -191,6 +191,11 @@ pub enum Fault {
     /// It acts on reads after init, like the fault above. NEW token,
     /// DISTILL-proposed (upstream-issues.md).
     SearchStoreIsSlow,
+    /// The pass's FIRST deletion of a repo's claims fails, and every later one
+    /// goes through (ADR-016 D8/D9). The deletion is resumable, so the next
+    /// pass finishes it — provided the pass did not record the name as settled
+    /// while the deletion was failing.
+    RepoPurgeFails,
 }
 
 impl Fault {
@@ -201,6 +206,7 @@ impl Fault {
             Fault::StorePoisonedAfterFirstSearch => "store_poisoned_after_first_search",
             Fault::SearchCannotReadTheStore => "search_store_read_fails",
             Fault::SearchStoreIsSlow => "search_store_slow",
+            Fault::RepoPurgeFails => "repo_purge_fails",
         }
     }
 }
@@ -238,9 +244,10 @@ pub enum ObjectTrouble {
     OlderVersionsCannotBeDeleted,
 }
 
-/// Where a pass asks whether a repo is public, and the token it asks with
-/// (ADR-016 D9, the two settled names).
-const GATE_API_BASE_VAR: &str = "OPENLORE_INDEXER_GITHUB_API_BASE";
+/// Where a pass asks whether a repo is public (ADR-016 D9, the first of the
+/// two settled names). A scenario about the gate itself points it at its own
+/// GitHub with `setting`.
+pub const GATE_API_BASE_VAR: &str = "OPENLORE_INDEXER_GITHUB_API_BASE";
 /// Any non-empty value does: the fake accepts whatever it is sent. It reaches
 /// the pass through [`FakeGateToken`], the parameter store's stand-in, because
 /// no function of this root takes a token from its environment (ADR-016 D9).

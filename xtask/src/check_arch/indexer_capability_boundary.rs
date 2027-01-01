@@ -38,15 +38,9 @@ const INDEXER_FORBIDDEN_DEPS: &[&str] = &[
     "openlore-labeler",
 ];
 
-/// Indexer-side adapters the `cli` composition root MUST NOT link (I-3 second
-/// axis): the HTTP query server + the indexer's store/ingest crates + the Lambda
-/// root and its adapter (ADR-090). The CLI links the index-query CLIENT
-/// (`adapter-index-query`) instead — that is permitted (NOT on this list).
 /// The public-repo gate crate: the ONE GitHub question an index may ask
 /// (ADR-016 D9). It is reachable from the index roots, so what IT reaches is
-/// what they reach. These are the capabilities it must not carry: the rest of
-/// GitHub, the signing identity, the user's local store, any PDS-write
-/// surface, and the index store itself.
+/// what they reach.
 const GATE_CRATE: &str = "adapter-github-visibility";
 
 /// What the public-repo gate crate MUST NOT reach (ADR-016 D9, C-OOS-8 as
@@ -60,6 +54,10 @@ const GATE_FORBIDDEN_DEPS: &[&str] = &[
     "adapter-review-store",
 ];
 
+/// Indexer-side adapters the `cli` composition root MUST NOT link (I-3 second
+/// axis): the HTTP query server + the indexer's store/ingest crates + the Lambda
+/// root and its adapter (ADR-090). The CLI links the index-query CLIENT
+/// (`adapter-index-query`) instead — that is permitted (NOT on this list).
 const CLI_FORBIDDEN_INDEXER_DEPS: &[&str] = &[
     "adapter-xrpc-query-server",
     "adapter-index-store",
@@ -117,7 +115,10 @@ pub fn check_indexer_capability_boundary(workspace: &Workspace) -> Vec<Violation
                 violations.push(Violation {
                     package: GATE_CRATE.to_string(),
                     forbidden: (*forbidden).to_string(),
-                    rule: "adapter-github-visibility asks ONE question — is this repo                            public — and MUST NOT reach the rest of GitHub, the signing                            identity, a store or a PDS-write surface (ADR-016 D9, C-OOS-8)",
+                    rule: "adapter-github-visibility asks ONE question — is this repo \
+                           public — and MUST NOT reach the rest of GitHub, the signing \
+                           identity, a store or a PDS-write surface (ADR-016 D9, \
+                           C-OOS-8)",
                 });
             }
         }

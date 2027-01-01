@@ -103,11 +103,14 @@ impl IndexPurgePort for IndexStoreAdapter {
         })
     }
 
-    fn purge_repo_claims(&self, name: &RepoName) -> Result<PurgeReport, IndexStoreError> {
+    fn purge_repos_claims(
+        &self,
+        names: &BTreeSet<RepoName>,
+    ) -> Result<PurgeReport, IndexStoreError> {
         // The deletion's own time is the store's write time: the index file
         // records WHEN a pass last deleted a claim in the same write as the
         // deletion (ADR-016 D9, settled 2026-12-31).
-        purge_repo_claims(self, name, chrono::Utc::now().timestamp())
+        purge_repos_claims(self, names, chrono::Utc::now().timestamp())
     }
 
     fn forget_repo_row(&self, name: &RepoName) -> Result<(), IndexStoreError> {
@@ -471,12 +474,21 @@ pub(crate) fn indexed_repos(
         .collect())
 }
 
+/// How many times the claims, their evidence and their name rows have been
+/// read for a deletion. TEST-ONLY, so a test can count what a deletion of K
+/// names costs (review 2027-01-01).
+#[cfg(test)]
+pub(crate) static CLAIM_READS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
 /// The claims that name `wanted`, or — when `wanted` is `None` — the claims
-/// that name something nobody can check.
+/// that name something nobody can check. ONE read for the whole set.
 fn claims_naming(
     store: &IndexStoreAdapter,
-    wanted: Option<&RepoName>,
+    wanted: Option<&BTreeSet<RepoName>>,
 ) -> Result<Vec<ClaimTexts>, IndexStoreError> {
+    #[cfg(test)]
+    CLAIM_READS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let conn = store.lock()?;
     let claims = claim_texts(&conn)?;
     let named = named_by_claim(&conn, &claims)?;
@@ -485,7 +497,10 @@ fn claims_naming(
         .into_iter()
         .filter(|claim| {
             named.get(&claim.cid).is_some_and(|named| match wanted {
-                Some(name) => named.named.contains(name),
+                // ONE read for the whole set (ADR-016 D9, review 2027-01-01):
+                // K names cost one read of the claims, their evidence and
+                // their name rows, not K reads of all three.
+                Some(names) => named.named.iter().any(|name| names.contains(name)),
                 None => named.uncheckable,
             })
         })
@@ -499,12 +514,15 @@ fn claims_naming(
 /// The connection is released while the files are deleted, exactly as the
 /// author purge does (ADR-082 review M2), and the parent rows go last, so a
 /// crash leaves a state the next pass finishes.
-pub(crate) fn purge_repo_claims(
+pub(crate) fn purge_repos_claims(
     store: &IndexStoreAdapter,
-    name: &RepoName,
+    names: &BTreeSet<RepoName>,
     at_secs: i64,
 ) -> Result<PurgeReport, IndexStoreError> {
-    purge_claims_naming(store, Some(name), at_secs)
+    if names.is_empty() {
+        return Ok(PurgeReport { claims_removed: 0 });
+    }
+    purge_claims_naming(store, Some(names), at_secs)
 }
 
 /// Delete every claim that names something nobody can check (ADR-016 D2).
@@ -519,10 +537,10 @@ pub(crate) fn purge_unnameable_claims(
 /// their record files with the connection released, then their rows.
 fn purge_claims_naming(
     store: &IndexStoreAdapter,
-    name: Option<&RepoName>,
+    names: Option<&BTreeSet<RepoName>>,
     at_secs: i64,
 ) -> Result<PurgeReport, IndexStoreError> {
-    let doomed = claims_naming(store, name)?;
+    let doomed = claims_naming(store, names)?;
     if doomed.is_empty() {
         return Ok(PurgeReport { claims_removed: 0 });
     }
@@ -726,6 +744,85 @@ mod repo_name_tests {
         (dir, store)
     }
 
+    /// Review 2027-01-01: deleting K names costs ONE read of the claims,
+    /// their evidence and their name rows — not K reads of all three. With a
+    /// read per name a Lambda pass could be killed before it published any
+    /// deletion, and the next pass would start from the same object and
+    /// repeat the same work for ever.
+    #[test]
+    fn deleting_a_set_of_names_reads_the_claims_once() {
+        use std::sync::atomic::Ordering;
+        let (_dir, store) = store();
+        let names: Vec<RepoName> = (0..5)
+            .map(|i| name(&format!("orchardlabs/held-{i}")))
+            .collect();
+        for (i, held) in names.iter().enumerate() {
+            let mut claim = crate::tests::sample_claim();
+            claim.cid = ports::claim_domain::Cid(format!("bafyreadcount{i}"));
+            claim.subject = format!("github:{}", held.full_name());
+            let repos = ClaimRepos::of(&claim.subject, &[&claim.object]);
+            ports::IndexStorePort::upsert_naming(&store, &claim, &repos).expect("upsert");
+        }
+        let doomed: BTreeSet<RepoName> = names.iter().cloned().collect();
+
+        CLAIM_READS.store(0, Ordering::Relaxed);
+        let report = purge_repos_claims(&store, &doomed, 1_800_000_000).expect("purge");
+
+        assert_eq!(report.claims_removed, 5, "every claim of the set goes");
+        assert_eq!(
+            CLAIM_READS.load(Ordering::Relaxed),
+            1,
+            "five names cost ONE read of the claims, not five"
+        );
+        assert!(
+            indexed_repos(&store).expect("names").is_empty(),
+            "and the index holds none of those names afterwards"
+        );
+    }
+
+    /// Review 2027-01-01: a pass with a short deadline deletes what it can,
+    /// keeps it, and the next pass finishes the rest. Each pass records the
+    /// deletion in the same write, so a pass that is killed leaves a state
+    /// the next one carries on from.
+    #[test]
+    fn several_short_passes_finish_what_one_could_not() {
+        let (_dir, store) = store();
+        let names: Vec<RepoName> = (0..6)
+            .map(|i| name(&format!("orchardlabs/short-{i}")))
+            .collect();
+        for (i, held) in names.iter().enumerate() {
+            let mut claim = crate::tests::sample_claim();
+            claim.cid = ports::claim_domain::Cid(format!("bafyshortpass{i}"));
+            claim.subject = format!("github:{}", held.full_name());
+            let repos = ClaimRepos::of(&claim.subject, &[&claim.object]);
+            ports::IndexStorePort::upsert_naming(&store, &claim, &repos).expect("upsert");
+        }
+
+        // Three passes, each with time for two names only.
+        let mut removed = 0;
+        let mut at = 1_800_000_000;
+        for pass in names.chunks(2) {
+            let chunk: BTreeSet<RepoName> = pass.iter().cloned().collect();
+            removed += purge_repos_claims(&store, &chunk, at)
+                .expect("purge")
+                .claims_removed;
+            at += 60;
+            assert_eq!(
+                last_claim_deletion_at(&store).expect("read"),
+                Some(at - 60),
+                "every pass records its own deletion, so the next one knows"
+            );
+            assert_eq!(
+                indexed_repos(&store).expect("names").len(),
+                names.len() - removed as usize,
+                "and what it deleted stays deleted: the passes make progress"
+            );
+        }
+
+        assert_eq!(removed, 6, "three short passes finish what one could not");
+        assert!(indexed_repos(&store).expect("names").is_empty());
+    }
+
     /// ADR-016 D9, settled: the row holds the id, the confirmation and the
     /// takeover, and a name GitHub says is not public keeps none.
     #[test]
@@ -779,7 +876,8 @@ mod repo_name_tests {
             indexed_repos(&store).expect("names").contains(&tidewell),
             "the Out sweep asks about the repo the reason names"
         );
-        let report = purge_repo_claims(&store, &tidewell, 1_800_000_000).expect("purge");
+        let report = purge_repos_claims(&store, &BTreeSet::from([tidewell.clone()]), 1_800_000_000)
+            .expect("purge");
 
         assert_eq!(report.claims_removed, 1);
         assert_eq!(
@@ -850,7 +948,9 @@ mod repo_name_tests {
             indexed_repos(&store).expect("names").contains(&tidewell),
             "the interrupted deletion is still visible to the next pass"
         );
-        let finished = purge_repo_claims(&store, &tidewell, 1_800_000_100).expect("purge");
+        let finished =
+            purge_repos_claims(&store, &BTreeSet::from([tidewell.clone()]), 1_800_000_100)
+                .expect("purge");
         assert_eq!(finished.claims_removed, 1);
         assert!(indexed_repos(&store).expect("names").is_empty());
     }
@@ -922,8 +1022,12 @@ mod repo_name_tests {
         );
 
         // Nothing to delete is not a deletion.
-        let report =
-            purge_repo_claims(&store, &name("orchardlabs/tidewell"), 1_800_000_000).expect("purge");
+        let report = purge_repos_claims(
+            &store,
+            &BTreeSet::from([name("orchardlabs/tidewell")]),
+            1_800_000_000,
+        )
+        .expect("purge");
         assert_eq!(report.claims_removed, 0);
         assert_eq!(last_claim_deletion_at(&store).expect("read"), None);
     }

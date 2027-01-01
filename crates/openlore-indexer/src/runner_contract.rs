@@ -97,11 +97,11 @@ impl RunnerPurge<'_> {
     // the SAME lent capability: the pass runner holds the one handle that
     // may delete, and the gate deletes by the table of D8.
 
-    pub fn purge_repo_claims(
+    pub fn purge_repos_claims(
         &self,
-        name: &ports::RepoName,
+        names: &std::collections::BTreeSet<ports::RepoName>,
     ) -> Result<ports::PurgeReport, IndexStoreError> {
-        self.0.purge_repo_claims(name)
+        self.0.purge_repos_claims(names)
     }
 
     pub fn purge_unnameable_claims(&self) -> Result<ports::PurgeReport, IndexStoreError> {
@@ -168,19 +168,38 @@ fn purge_each(purge: &dyn IndexPurgePort, removed: impl IntoIterator<Item = Bare
     PurgeStep::Purged(purged)
 }
 
-/// TEST-FAULT seam (`OPENLORE_INDEXER_TEST_FAULT=purge_fails`, debug builds
-/// only): `purge`, except that its first author purge fails. The purge is
-/// resumable, so the next pass finishes it.
-pub fn failing_first_purge(purge: SharedPurge) -> SharedPurge {
+/// Which ONE call of the purge a fault seam fails the first time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailingFirstCall {
+    /// `purge_fails`: the first author purge (ADR-082).
+    AuthorPurge,
+    /// `repo_purge_fails`: the first deletion of a repo's claims (ADR-016 D9).
+    RepoClaimsPurge,
+}
+
+/// TEST-FAULT seam (`OPENLORE_INDEXER_TEST_FAULT=purge_fails` or
+/// `repo_purge_fails`, debug builds only): `purge`, except that the named call
+/// fails the first time. Both deletions are resumable, so the next pass
+/// finishes what this one could not.
+pub fn failing_first_purge(purge: SharedPurge, call: FailingFirstCall) -> SharedPurge {
     Arc::new(FailingFirstPurge {
         purge,
+        call,
         failed_once: AtomicBool::new(false),
     })
 }
 
 struct FailingFirstPurge {
     purge: SharedPurge,
+    call: FailingFirstCall,
     failed_once: AtomicBool,
+}
+
+impl FailingFirstPurge {
+    /// Whether THIS call is the one that fails, and has not failed yet.
+    fn fails_now(&self, call: FailingFirstCall) -> bool {
+        self.call == call && !self.failed_once.swap(true, Ordering::SeqCst)
+    }
 }
 
 impl IndexPurgePort for FailingFirstPurge {
@@ -193,20 +212,27 @@ impl IndexPurgePort for FailingFirstPurge {
     }
 
     fn purge_author(&self, bare_did: &str) -> Result<PurgeReport, IndexStoreError> {
-        if self.failed_once.swap(true, Ordering::SeqCst) {
-            self.purge.purge_author(bare_did)
-        } else {
-            Err(IndexStoreError::QueryFailed {
+        if self.fails_now(FailingFirstCall::AuthorPurge) {
+            return Err(IndexStoreError::QueryFailed {
                 message: "test fault: the purge fails".to_string(),
-            })
+            });
         }
+        self.purge.purge_author(bare_did)
     }
 
-    // The repo gate's own reads and writes (ADR-016 D9) are the real purge's:
-    // this seam fails ONE author purge and nothing else.
+    // The repo gate's other reads and writes (ADR-016 D9) are the real
+    // purge's: this seam fails ONE call once and nothing else.
 
-    fn purge_repo_claims(&self, name: &ports::RepoName) -> Result<PurgeReport, IndexStoreError> {
-        self.purge.purge_repo_claims(name)
+    fn purge_repos_claims(
+        &self,
+        names: &std::collections::BTreeSet<ports::RepoName>,
+    ) -> Result<PurgeReport, IndexStoreError> {
+        if self.fails_now(FailingFirstCall::RepoClaimsPurge) {
+            return Err(IndexStoreError::QueryFailed {
+                message: "test fault: the deletion of a repo's claims fails".to_string(),
+            });
+        }
+        self.purge.purge_repos_claims(names)
     }
 
     fn forget_repo_row(&self, name: &ports::RepoName) -> Result<(), IndexStoreError> {

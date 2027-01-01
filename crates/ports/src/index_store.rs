@@ -124,16 +124,14 @@ pub trait IndexStorePort: IndexReadPort {
     /// `repos` is read by the pure rule over the WHOLE record, the counter's
     /// `reason` included, which the stored columns do not carry.
     ///
-    /// The default forgets the names and upserts the claim, so a double that
-    /// serves reads only still compiles; the real index store overrides it.
+    /// There is no default: an implementor that forgot the names would leave
+    /// the index unable to delete those claims, and nothing would say so
+    /// (review 2027-01-01).
     fn upsert_naming(
         &self,
         claim: &IndexedClaim,
         repos: &claim_domain::repo_names::ClaimRepos,
-    ) -> Result<(), IndexStoreError> {
-        let _ = repos;
-        self.upsert(claim)
-    }
+    ) -> Result<(), IndexStoreError>;
 
     /// Every repo name the index's own claims name (ADR-016 D9, "Out"), read
     /// by the ONE rule of ADR-016 D2 over every text the index holds: the
@@ -186,10 +184,18 @@ pub trait IndexPurgePort {
     /// Remove one author (a BARE DID) from the index.
     fn purge_author(&self, bare_did: &str) -> Result<PurgeReport, IndexStoreError>;
 
-    /// Delete every claim the index holds that names `name` — its evidence,
-    /// its outgoing references and its record file with it (ADR-016 D8/D9).
-    /// The count it reports names no repo.
-    fn purge_repo_claims(&self, name: &RepoName) -> Result<PurgeReport, IndexStoreError>;
+    /// Delete every claim the index holds that names ANY of `names` — its
+    /// evidence, its outgoing references and its record file with it
+    /// (ADR-016 D8/D9). The count it reports names no repo.
+    ///
+    /// The whole set in ONE call on purpose (review 2027-01-01): each name
+    /// costs a full read of the claims, their evidence and their name rows,
+    /// so deleting K names one by one read everything K times and a Lambda
+    /// pass could be killed before it published any deletion at all.
+    fn purge_repos_claims(
+        &self,
+        names: &BTreeSet<RepoName>,
+    ) -> Result<PurgeReport, IndexStoreError>;
 
     /// Hold no row for `name`: no table keeps a name GitHub says is not
     /// public (ADR-016 D9, settled 2026-12-31).

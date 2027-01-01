@@ -34,8 +34,8 @@ use std::time::{Duration, Instant};
 
 use appview_domain::ingest_pass::PassFailure;
 use appview_domain::repo_gate::{
-    composed_after_takeover, decide, refuses_a_held_claim, ClaimsAction, Held, NameAnswer,
-    RowAction,
+    composed_after_takeover, decide, refuses_a_held_claim, row_after, ClaimsAction, Held,
+    NameAnswer, RowAction,
 };
 use ports::claim_domain::repo_names::ClaimRepos;
 use ports::{IndexStoreError, IndexedClaim, PublicRepos, RepoName, RepoRow};
@@ -55,9 +55,34 @@ const MAX_WAITING_CLAIMS: usize = 5_000;
 /// number of requests follows the number of distinct names, not the reading.
 const NAMES_PER_REQUEST: usize = 100;
 
+/// How many names one deletion call carries. The whole set in one call is
+/// one read of the index; a chunk bounds how much work a pass can lose when
+/// it runs out of time between two calls (review 2027-01-01).
+const NAMES_PER_DELETION: usize = 64;
+
 /// How long one gate request may take (the gate crate's own timeout). A
 /// request that cannot end before the pass's deadline is not started.
 const GATE_REQUEST_BUDGET: Duration = Duration::from_secs(10);
+
+/// How long one deletion call may take: an estimate, not a measurement. A
+/// wrong one costs a repeated pass, never a kept claim. A chunk that cannot end before the
+/// pass's deadline is not started: a pass killed in the middle of a deletion
+/// loses the work of the whole chunk, and the next pass does it again
+/// (review 2027-01-01).
+const DELETION_CHUNK_BUDGET: Duration = Duration::from_secs(2);
+
+/// What a pass really holds back for one deletion chunk: the chunk's budget,
+/// but never more than a quarter of the pass's own deadline, so a pass with a
+/// short but reasonable deadline still deletes instead of reserving its whole
+/// time. PURE.
+const fn deletion_reserve(pass_deadline: Duration) -> Duration {
+    let quarter = Duration::from_nanos(pass_deadline.as_nanos() as u64 / 4);
+    if quarter.as_nanos() < DELETION_CHUNK_BUDGET.as_nanos() {
+        quarter
+    } else {
+        DELETION_CHUNK_BUDGET
+    }
+}
 
 /// What one pass's gate came to, for the figures.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -236,8 +261,12 @@ impl<'a> GatePass<'a> {
             })
             .cloned()
             .collect();
-        for name in refused {
-            self.delete_claims_of(&name);
+        let refused: BTreeSet<RepoName> = refused.into_iter().collect();
+        let deleted = self.delete_claims_of(&refused);
+        for left in refused.difference(&deleted) {
+            // Not deleted, so nothing about this name may be admitted in
+            // this pass either, and its row stays as it was.
+            self.answers.remove(left);
         }
     }
 
@@ -301,9 +330,15 @@ impl<'a> GatePass<'a> {
         self.admit_waiting()
             .map_err(|_| PassFailure::UpsertFailed)?;
         if let Some(purge) = self.purge {
-            match purge.purge_unnameable_claims() {
-                Ok(report) => self.claims_removed += report.claims_removed,
-                Err(err) => self.store_failed("delete the claims nobody can check", &err),
+            if Instant::now() + deletion_reserve(self.wiring.pass_deadline) > self.deadline_at {
+                // The claims nobody can check are still in the index; the
+                // next pass deletes them, and this pass is not a success.
+                self.out_of_time_to_delete(0);
+            } else {
+                match purge.purge_unnameable_claims() {
+                    Ok(report) => self.claims_removed += report.claims_removed,
+                    Err(err) => self.store_failed("delete the claims nobody can check", &err),
+                }
             }
         }
         match self.fault {
@@ -382,6 +417,13 @@ impl<'a> GatePass<'a> {
     /// each: delete the claims, write or forget the row, count the name.
     fn ask_and_decide(&mut self, names: &BTreeSet<RepoName>) {
         let answer = self.ask_github(names);
+        // The deletions of the WHOLE round go first, in ONE call: each name
+        // costs a full read of the claims, their evidence and their name
+        // rows, so a name-by-name deletion read everything K times and a
+        // pass could run out of time before it had deleted anything
+        // (review 2027-01-01). Deletion stays ahead of every write.
+        let mut doomed: BTreeSet<RepoName> = BTreeSet::new();
+        let mut decisions = Vec::with_capacity(names.len());
         for name in names {
             let said = answer_for(&answer, name);
             self.answers.insert(name.clone(), said);
@@ -396,9 +438,22 @@ impl<'a> GatePass<'a> {
                 self.now_secs,
             );
             if decided.claims == ClaimsAction::Delete {
-                self.delete_claims_of(name);
+                doomed.insert(name.clone());
             }
-            match decided.row {
+            decisions.push((name, decided));
+        }
+        let deleted = self.delete_claims_of(&doomed);
+        for (name, decided) in decisions {
+            let deletion_done = deleted.contains(name);
+            if decided.claims == ClaimsAction::Delete && !deletion_done {
+                // The deletion did not happen: out of time, a store failure
+                // or no purge capability. Nothing about this name is
+                // admitted in this pass, and its row stays as it was, so
+                // the next pass decides the very same deletion again
+                // (review 2027-01-01, `row_after`).
+                self.answers.remove(name);
+            }
+            match row_after(&decided, deletion_done) {
                 RowAction::Write(row) => {
                     self.write_row(name, row);
                     self.rows.insert(name.clone(), row);
@@ -482,18 +537,62 @@ impl<'a> GatePass<'a> {
         answer
     }
 
-    /// Delete the claims of one name. A pass that cannot delete them — for
-    /// a store failure or for want of the purge capability — must not end as
-    /// a good pass: a private repo would stay in the index.
-    fn delete_claims_of(&mut self, name: &RepoName) {
+    /// Delete the claims of a SET of names, in one read of the index. A pass
+    /// that cannot delete them — for a store failure or for want of the
+    /// purge capability — must not end as a good pass: a private repo would
+    /// stay in the index.
+    ///
+    /// The set is deleted in chunks, and the pass's own deadline is checked
+    /// between them: a pass that runs out of time keeps the deletions it
+    /// achieved, adds nothing it did not confirm, deletes the rest at the
+    /// next pass, and does NOT report success.
+    fn delete_claims_of(&mut self, names: &BTreeSet<RepoName>) -> BTreeSet<RepoName> {
+        let mut done = BTreeSet::new();
+        if names.is_empty() {
+            return done;
+        }
         let Some(purge) = self.purge else {
             self.cannot_delete();
-            return;
+            return done;
         };
-        match purge.purge_repo_claims(name) {
-            Ok(report) => self.claims_removed += report.claims_removed,
-            Err(err) => self.store_failed("delete the claims about a repo", &err),
+        let ordered: Vec<RepoName> = names.iter().cloned().collect();
+        let reserve = deletion_reserve(self.wiring.pass_deadline);
+        for chunk in ordered.chunks(NAMES_PER_DELETION) {
+            if Instant::now() + reserve > self.deadline_at {
+                self.out_of_time_to_delete(ordered.len() - done.len());
+                return done;
+            }
+            let set: BTreeSet<RepoName> = chunk.iter().cloned().collect();
+            match purge.purge_repos_claims(&set) {
+                Ok(report) => {
+                    self.claims_removed += report.claims_removed;
+                    done.extend(set);
+                }
+                Err(err) => {
+                    self.store_failed("delete the claims about a repo", &err);
+                    return done;
+                }
+            }
         }
+        done
+    }
+
+    /// The pass ran out of time with deletions left. What it deleted stands
+    /// and may be published; what is left is deleted by the next pass, which
+    /// reads the same names again. The pass does not report success.
+    fn out_of_time_to_delete(&mut self, names_due: usize) {
+        if self.fault.is_none() {
+            self.fault = Some(PassFailure::PassDeadlineExceeded);
+        }
+        self.wiring.events.emit_in(
+            Some(self.pass),
+            serde_json::json!({
+                "event": "indexer.ingest.repo_gate_deletion_unfinished",
+                "names_due": names_due,
+                "claims_removed": self.claims_removed,
+                "effect": "what was deleted stands; the next pass deletes the rest",
+            }),
+        );
     }
 
     /// A deletion is due and this pass holds no capability to do it.
@@ -551,4 +650,41 @@ fn answer_for(answer: &PublicRepos, name: &RepoName) -> NameAnswer {
 /// root's publish decision reads too (ADR-016 D9).
 fn now_secs(wiring: &IndexerWiring) -> i64 {
     wiring.gate_now_secs()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// ADR-016 D9, review 2027-01-01: a deletion chunk that cannot end before
+    /// the pass's deadline is not started, because a pass killed in the
+    /// middle of one loses the whole chunk. A pass with a short but
+    /// reasonable deadline must still delete, so the reserve is never more
+    /// than a quarter of the pass's own time.
+    #[test]
+    fn a_deletion_chunk_reserves_time_without_eating_a_short_pass() {
+        assert_eq!(
+            deletion_reserve(Duration::from_secs(60)),
+            DELETION_CHUNK_BUDGET,
+            "a whole pass has room for a chunk's budget"
+        );
+        assert_eq!(
+            deletion_reserve(Duration::from_secs(4)),
+            Duration::from_secs(1),
+            "a four-second pass holds back one second and deletes in three"
+        );
+        for deadline in [
+            Duration::from_millis(200),
+            Duration::from_secs(1),
+            Duration::from_secs(8),
+            Duration::from_secs(900),
+        ] {
+            let reserve = deletion_reserve(deadline);
+            assert!(
+                reserve < deadline,
+                "{deadline:?} leaves {reserve:?} for the deletions"
+            );
+            assert!(reserve <= DELETION_CHUNK_BUDGET, "{deadline:?}");
+        }
+    }
 }

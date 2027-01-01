@@ -21,9 +21,6 @@ use crate::{ProbeOutcome, SecretToken};
 /// of this type is logged, so it may carry no part of a token.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum GithubTokenError {
-    /// No parameter is configured: this deployment asks GitHub nothing.
-    #[error("no GitHub token parameter is configured")]
-    NotConfigured,
     /// The parameter store refused the read, could not be reached, holds no
     /// such parameter, or holds a blank value.
     #[error("the GitHub token could not be read: {detail}")]

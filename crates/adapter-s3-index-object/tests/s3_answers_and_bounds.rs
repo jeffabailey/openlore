@@ -36,6 +36,8 @@ const NO_SUCH_BUCKET: &str = "<Error><Code>NoSuchBucket</Code></Error>";
 /// One request as the store saw it, with the header names lowercased.
 struct Seen {
     head: String,
+    /// The request's own body, as text (the delete request's XML).
+    body: String,
 }
 
 impl Seen {
@@ -73,7 +75,10 @@ fn read_request(stream: &mut TcpStream) -> Option<Seen> {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    let seen = Seen { head };
+    let seen = Seen {
+        head,
+        body: String::new(),
+    };
     if seen.header("expect").is_some() {
         stream.write_all(b"HTTP/1.1 100 Continue\r\n\r\n").ok()?;
     }
@@ -87,9 +92,13 @@ fn read_request(stream: &mut TcpStream) -> Option<Seen> {
         if read == 0 {
             return None;
         }
+        bytes.extend_from_slice(&chunk[..read]);
         left = left.saturating_sub(read);
     }
-    Some(seen)
+    Some(Seen {
+        body: String::from_utf8_lossy(&bytes[end..]).into_owned(),
+        ..seen
+    })
 }
 
 fn answer_with(stream: &mut TcpStream, status: &str, headers: &[&str], body: &str) {
@@ -104,7 +113,7 @@ fn answer_with(stream: &mut TcpStream, status: &str, headers: &[&str], body: &st
 /// A store that hands each request to `respond`, one per connection.
 struct LoopbackStore {
     endpoint: String,
-    requests: Arc<Mutex<Vec<String>>>,
+    requests: Arc<Mutex<Vec<(String, String)>>>,
 }
 
 impl LoopbackStore {
@@ -120,7 +129,10 @@ impl LoopbackStore {
                 thread::spawn(move || {
                     let mut stream = stream;
                     if let Some(seen) = read_request(&mut stream) {
-                        recorded.lock().expect("log").push(seen.head.clone());
+                        recorded
+                            .lock()
+                            .expect("log")
+                            .push((seen.head.clone(), seen.body.clone()));
                         respond(&seen, &mut stream);
                     }
                 });
@@ -131,7 +143,12 @@ impl LoopbackStore {
 
     fn requests(&self) -> Vec<Seen> {
         let log = self.requests.lock().expect("log");
-        log.iter().map(|head| Seen { head: head.clone() }).collect()
+        log.iter()
+            .map(|(head, body)| Seen {
+                head: head.clone(),
+                body: body.clone(),
+            })
+            .collect()
     }
 
     fn set_credentials() {
@@ -1004,4 +1021,343 @@ async fn a_silent_parameter_store_fails_at_its_five_seconds() {
         "{took:?}"
     );
     assert!(took < FIVE_SECONDS + MARGIN, "{took:?}");
+}
+
+// =============================================================================
+// Deleting the older versions of the index object (ADR-016 D9): what the store
+// really answers, over the wire
+// =============================================================================
+
+/// The key every version below belongs to.
+const INDEX_KEY: &str = "index/index.duckdb";
+
+/// One `<Version>` of a listing.
+fn version_entry(version_id: &str, is_latest: Option<bool>) -> String {
+    let latest = match is_latest {
+        Some(true) => "<IsLatest>true</IsLatest>".to_string(),
+        Some(false) => "<IsLatest>false</IsLatest>".to_string(),
+        None => String::new(),
+    };
+    entry_of("Version", INDEX_KEY, version_id, &latest)
+}
+
+/// One entry of any key, so a listing can carry a neighbour's versions too.
+fn entry_of(tag: &str, key: &str, version_id: &str, latest: &str) -> String {
+    format!(
+        "<{tag}><Key>{key}</Key><VersionId>{version_id}</VersionId>{latest}\
+         <LastModified>2026-10-27T14:00:00.000Z</LastModified><ETag>\"e\"</ETag>\
+         <Size>7</Size><StorageClass>STANDARD</StorageClass></{tag}>"
+    )
+}
+
+/// A whole `ListVersionsResult`, truncated or not.
+fn listing(entries: &str, next: Option<(&str, &str)>) -> String {
+    let (truncated, markers) = match next {
+        Some((key, version)) => (
+            "true",
+            format!(
+                "<NextKeyMarker>{key}</NextKeyMarker>\
+                 <NextVersionIdMarker>{version}</NextVersionIdMarker>"
+            ),
+        ),
+        None => ("false", String::new()),
+    };
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+         <ListVersionsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">\
+         <Name>openlore-index-test</Name><Prefix>{INDEX_KEY}</Prefix>\
+         <KeyMarker></KeyMarker><MaxKeys>1000</MaxKeys>\
+         <IsTruncated>{truncated}</IsTruncated>{markers}{entries}\
+         </ListVersionsResult>"
+    )
+}
+
+/// A truncated listing whose store names no marker at all.
+fn listing_truncated_without_markers(entries: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+         <ListVersionsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">\
+         <Name>openlore-index-test</Name><Prefix>{INDEX_KEY}</Prefix>\
+         <IsTruncated>true</IsTruncated>{entries}</ListVersionsResult>"
+    )
+}
+
+/// `DeleteResult` saying every version of the request went.
+fn deleted_result(version_ids: &[String]) -> String {
+    let deleted: String = version_ids
+        .iter()
+        .map(|id| format!("<Deleted><Key>{INDEX_KEY}</Key><VersionId>{id}</VersionId></Deleted>"))
+        .collect();
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+         <DeleteResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">{deleted}</DeleteResult>"
+    )
+}
+
+/// The version ids a delete request's body names.
+fn version_ids_in(body: &str) -> Vec<String> {
+    body.split("<VersionId>")
+        .skip(1)
+        .filter_map(|rest| rest.split("</VersionId>").next())
+        .map(str::to_string)
+        .collect()
+}
+
+fn is_a_listing(seen: &Seen) -> bool {
+    seen.method() == "GET" && seen.head.contains("versions")
+}
+
+fn is_a_delete(seen: &Seen) -> bool {
+    seen.method() == "POST" && seen.head.contains("delete")
+}
+
+/// A store that answers each listing from `pages` in turn, and every delete
+/// with "all of them went".
+fn store_listing(pages: Vec<String>) -> LoopbackStore {
+    let listings = Arc::new(Mutex::new(pages.into_iter()));
+    LoopbackStore::answering(move |seen, stream| {
+        if is_a_listing(seen) {
+            let page = listings.lock().expect("pages").next();
+            match page {
+                Some(body) => answer_with(stream, "200 OK", &[], &body),
+                None => answer_with(stream, "500 Internal Server Error", &[], ""),
+            }
+        } else if is_a_delete(seen) {
+            let asked = version_ids_in(&seen.body);
+            answer_with(stream, "200 OK", &[], &deleted_result(&asked));
+        } else {
+            answer_with(stream, "404 Not Found", &[], NO_SUCH_KEY);
+        }
+    })
+}
+
+/// D9: the listing is read page by page, and the second page is asked for from
+/// the markers the first one named.
+#[tokio::test]
+async fn both_markers_of_a_page_are_sent_back_and_every_page_is_deleted() {
+    let store = store_listing(vec![
+        listing(&version_entry("v1", Some(false)), Some((INDEX_KEY, "v1"))),
+        listing(&version_entry("v2", Some(false)), None),
+    ]);
+    let adapter = store.adapter().await;
+
+    let deleted = adapter.delete_older_versions().await;
+
+    assert_eq!(deleted.as_ref().ok(), Some(&2), "{deleted:?}");
+    let listings: Vec<Seen> = store.requests().into_iter().filter(is_a_listing).collect();
+    assert_eq!(listings.len(), 2, "two pages were read");
+    let second = &listings[1].head;
+    assert!(
+        second.contains("key-marker") && second.contains("version-id-marker"),
+        "WHAT: the second page was asked for without both markers.\n\
+         WHY: a listing of one key's versions is paged by key AND version id; \
+         dropping one marker repeats or skips versions, and a version left \
+         behind keeps a deleted claim readable (ADR-016 D9).\n\
+         HOW: send back both markers the page named.\nAsked: {second}"
+    );
+    let asked: Vec<String> = store
+        .requests()
+        .into_iter()
+        .filter(is_a_delete)
+        .flat_map(|seen| version_ids_in(&seen.body))
+        .collect();
+    assert_eq!(asked, vec!["v1".to_string(), "v2".to_string()]);
+}
+
+/// D9: a listing that breaks part way deletes nothing. What was not listed
+/// could still be a version that holds the deleted claim.
+#[tokio::test]
+async fn a_failing_second_page_deletes_nothing() {
+    let store = store_listing(vec![listing(
+        &version_entry("v1", Some(false)),
+        Some((INDEX_KEY, "v1")),
+    )]);
+    let adapter = store.adapter().await;
+
+    let deleted = adapter.delete_older_versions().await;
+
+    assert!(deleted.is_err(), "{deleted:?}");
+    assert_eq!(
+        store.requests().into_iter().filter(is_a_delete).count(),
+        0,
+        "WHAT: versions were deleted although the listing never finished.\n\
+         WHY: the pass must fail and try again rather than report a cleanup it \
+         did not complete (ADR-016 D9).\nHOW: delete nothing until every page \
+         was read."
+    );
+}
+
+/// D9: more versions than one request may carry go in separate batches, and
+/// every one of them is asked for.
+#[tokio::test]
+async fn more_than_a_thousand_versions_go_in_separate_batches() {
+    let entries: String = (1..=1001)
+        .map(|n| version_entry(&format!("v{n:04}"), Some(false)))
+        .collect();
+    let store = store_listing(vec![listing(&entries, None)]);
+    let adapter = store.adapter().await;
+
+    let deleted = adapter.delete_older_versions().await;
+
+    assert_eq!(deleted.as_ref().ok(), Some(&1001), "{deleted:?}");
+    let batches: Vec<Vec<String>> = store
+        .requests()
+        .into_iter()
+        .filter(is_a_delete)
+        .map(|seen| version_ids_in(&seen.body))
+        .collect();
+    assert_eq!(
+        batches.len(),
+        2,
+        "WHAT: 1001 versions were asked for in {} request(s).\n\
+         WHY: the store takes at most 1000 keys in one delete; a bigger request \
+         is refused whole, so nothing would be deleted.\n\
+         HOW: send them in batches of at most 1000.",
+        batches.len()
+    );
+    assert_eq!(batches[0].len(), 1000);
+    assert_eq!(batches[1].len(), 1);
+}
+
+/// D9: a 200 answer that reports one version as not deleted is a failure. The
+/// version is still there, so the claim in it is still readable.
+#[tokio::test]
+async fn a_per_version_error_inside_a_200_answer_is_a_failure() {
+    let store = LoopbackStore::answering(|seen, stream| {
+        if is_a_listing(seen) {
+            let entries = format!(
+                "{}{}",
+                version_entry("v1", Some(false)),
+                version_entry("v2", Some(false))
+            );
+            answer_with(stream, "200 OK", &[], &listing(&entries, None));
+        } else if is_a_delete(seen) {
+            let body = format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+                 <DeleteResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">\
+                 <Deleted><Key>{INDEX_KEY}</Key><VersionId>v1</VersionId></Deleted>\
+                 <Error><Key>{INDEX_KEY}</Key><VersionId>v2</VersionId>\
+                 <Code>InternalError</Code><Message>try again</Message></Error>\
+                 </DeleteResult>"
+            );
+            answer_with(stream, "200 OK", &[], &body);
+        } else {
+            answer_with(stream, "404 Not Found", &[], NO_SUCH_KEY);
+        }
+    });
+    let adapter = store.adapter().await;
+
+    let deleted = adapter.delete_older_versions().await;
+
+    assert!(
+        deleted.is_err(),
+        "WHAT: a delete whose answer reported an error for one version was \
+         reported as done ({deleted:?}).\n\
+         WHY: that version is still there, and a deleted claim inside it is \
+         still readable; the pass must fail so the next one tries again \
+         (ADR-016 D9).\nHOW: read the per-version errors of the 200 answer."
+    );
+}
+
+/// D9: only versions of THIS key that the store calls not-current are deleted.
+/// A neighbouring key shares the prefix, the current version is never touched,
+/// and an entry the store says nothing about stays.
+#[tokio::test]
+async fn a_neighbouring_key_the_current_version_and_an_unsaid_entry_are_never_deleted() {
+    let entries = format!(
+        "{}{}{}{}",
+        entry_of(
+            "Version",
+            "index/index.duckdb.backup",
+            "v-neighbour",
+            "<IsLatest>false</IsLatest>"
+        ),
+        version_entry("v-current", Some(true)),
+        version_entry("v-unsaid", None),
+        version_entry("v-stale", Some(false)),
+    );
+    let store = store_listing(vec![listing(&entries, None)]);
+    let adapter = store.adapter().await;
+
+    let deleted = adapter.delete_older_versions().await;
+
+    assert_eq!(deleted.as_ref().ok(), Some(&1), "{deleted:?}");
+    let asked: Vec<String> = store
+        .requests()
+        .into_iter()
+        .filter(is_a_delete)
+        .flat_map(|seen| version_ids_in(&seen.body))
+        .collect();
+    assert_eq!(
+        asked,
+        vec!["v-stale".to_string()],
+        "WHAT: a delete request named {asked:?}.\n\
+         WHY: the listing is by prefix, so another key's versions are in it; the \
+         current version is what search serves; and an entry the store does not \
+         call not-current says nothing, so it stays (ADR-016 D9).\n\
+         HOW: delete only the entries of this exact key that the store calls \
+         not current."
+    );
+}
+
+/// D9: a delete marker of the key is an older version too, and goes with them.
+#[tokio::test]
+async fn the_delete_markers_of_the_key_are_deleted_as_well() {
+    let entries = format!(
+        "{}{}",
+        version_entry("v-stale", Some(false)),
+        entry_of(
+            "DeleteMarker",
+            INDEX_KEY,
+            "v-marker",
+            "<IsLatest>false</IsLatest>"
+        ),
+    );
+    let store = store_listing(vec![listing(&entries, None)]);
+    let adapter = store.adapter().await;
+
+    let deleted = adapter.delete_older_versions().await;
+
+    assert_eq!(deleted.as_ref().ok(), Some(&2), "{deleted:?}");
+    let asked: Vec<String> = store
+        .requests()
+        .into_iter()
+        .filter(is_a_delete)
+        .flat_map(|seen| version_ids_in(&seen.body))
+        .collect();
+    assert!(
+        asked.contains(&"v-marker".to_string()),
+        "WHAT: the key's delete marker stayed ({asked:?}).\n\
+         WHY: a delete marker is a version of the key, and leaving it behind \
+         leaves a version the cleanup claims to have removed (ADR-016 D9).\n\
+         HOW: read the delete markers of the listing by the same rule as the \
+         versions."
+    );
+}
+
+/// D9: a store that says more versions follow and names no marker cannot be
+/// followed; asking again from the same place would never end.
+#[tokio::test]
+async fn a_truncated_page_with_no_marker_is_a_failure() {
+    let store = store_listing(vec![listing_truncated_without_markers(&version_entry(
+        "v1",
+        Some(false),
+    ))]);
+    let adapter = store.adapter().await;
+
+    let deleted = adapter.delete_older_versions().await;
+
+    assert!(
+        deleted.is_err(),
+        "WHAT: a truncated listing with no marker was treated as complete \
+         ({deleted:?}).\n\
+         WHY: the versions after it were never read, so a version holding a \
+         deleted claim could stay; and carrying on from the same place would \
+         ask for ever.\nHOW: fail the pass, so the next one tries again."
+    );
+    assert_eq!(
+        store.requests().into_iter().filter(is_a_delete).count(),
+        0,
+        "nothing is deleted on a listing that could not be read"
+    );
 }

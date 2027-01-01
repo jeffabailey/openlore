@@ -59,7 +59,7 @@ use crate::probe_gauntlet::{
     capability_boundary_probe, check_probe, control_channel_probe, origin_classification_probe,
     probe_gauntlet,
 };
-use crate::runner_contract::{failing_first_purge, PassLabel, RunnerPurge};
+use crate::runner_contract::{failing_first_purge, FailingFirstCall, PassLabel, RunnerPurge};
 use crate::search_handler::{
     search_handler, unreadable_index, SearchStoreError, SearchTruncated, SharedIndexReads,
 };
@@ -248,10 +248,15 @@ impl IndexerWiring {
         );
         let purge_capability = cfg.purge_unlisted.then(|| {
             let purge = Arc::clone(&index_store) as SharedIndexPurge;
-            if cfg.test_fault == Some(TestFault::PurgeFails) {
-                failing_first_purge(purge)
-            } else {
-                purge
+            // Each fault fails ONE call of the purge once (debug builds only).
+            let failing_call = match cfg.test_fault {
+                Some(TestFault::PurgeFails) => Some(FailingFirstCall::AuthorPurge),
+                Some(TestFault::RepoPurgeFails) => Some(FailingFirstCall::RepoClaimsPurge),
+                _ => None,
+            };
+            match failing_call {
+                Some(call) => failing_first_purge(purge, call),
+                None => purge,
             }
         });
         let index_reads = if cfg.test_fault == Some(TestFault::SearchStoreReadFails) {
@@ -799,9 +804,9 @@ mod tests {
             panic!("a refused purge was used")
         }
 
-        fn purge_repo_claims(
+        fn purge_repos_claims(
             &self,
-            _name: &ports::RepoName,
+            _names: &BTreeSet<ports::RepoName>,
         ) -> Result<PurgeReport, IndexStoreError> {
             panic!("a refused purge was used")
         }

@@ -997,7 +997,6 @@ impl FakeGithubAccounts {
         }
     }
 
-    /// The base URL fed to `adapter-github` via `OPENLORE_GITHUB_API_BASE`.
     /// Answer every name the gate asks about as a public repo (see
     /// `graphql_every_name_public`).
     pub fn answering_every_repo_public(self) -> Self {
@@ -1007,6 +1006,7 @@ impl FakeGithubAccounts {
         self
     }
 
+    /// The base URL fed to `adapter-github` via `OPENLORE_GITHUB_API_BASE`.
     pub fn base_url(&self) -> &str {
         &self.base_url
     }
@@ -1789,12 +1789,6 @@ pub const GRAPHQL_PATH: &str = "/graphql";
 /// string is a parse error, which is exactly what a path joined raw produces.
 /// Without an `Authorization` header the answer is `401`: GraphQL needs a
 /// token (ADR-015 D3).
-/// Answer one public-repo gate query (ADR-016 D1): for every `o{i}`/`n{i}`
-/// pair in the variables, the repo GitHub serves under exactly that name, or
-/// `null` with a `NOT_FOUND` error for it. Faithful to GitHub: a repo nobody
-/// registered, like a private repo seen by a token that cannot read it, is
-/// answered so — the gate is never told
-/// which of the two it is.
 /// A repo id that follows only from the name, so two passes about the same
 /// name read the same repo (ADR-016 D9: a changed id is a takeover).
 fn stable_repo_id(owner: &str, name: &str) -> u64 {
@@ -1807,6 +1801,11 @@ fn stable_repo_id(owner: &str, name: &str) -> u64 {
     (hasher.finish() % 1_000_000_000) + 1
 }
 
+/// Answer one public-repo gate query (ADR-016 D1): for every `o{i}`/`n{i}`
+/// pair in the variables, the repo GitHub serves under exactly that name, or
+/// `null` with a `NOT_FOUND` error for it. Faithful to GitHub: a repo nobody
+/// registered, like a private repo seen by a token that cannot read it, is
+/// answered so — the gate is never told which of the two it is.
 fn public_repos_answer(state: &GhState, variables: &serde_json::Value) -> serde_json::Value {
     let accounts = state.accounts.lock().unwrap();
     let pinned = state.graphql_visibility.lock().unwrap();

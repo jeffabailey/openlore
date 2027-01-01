@@ -163,6 +163,7 @@ fn each_test_fault_is_named_by_its_own_token_in_a_development_build() {
         ("store_poisoned", TestFault::StorePoisoned),
         ("search_store_read_fails", TestFault::SearchStoreReadFails),
         ("purge_fails", TestFault::PurgeFails),
+        ("repo_purge_fails", TestFault::RepoPurgeFails),
     ];
     for (token, fault) in faults {
         assert_eq!(fault.token(), token);

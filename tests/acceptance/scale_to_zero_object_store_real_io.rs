@@ -639,3 +639,116 @@ fn the_seeds_really_reach_the_moto_store() {
     assert!(read.contains("did:plc:priyaraman7x2k"), "{read}");
     given_an_empty_versioned_bucket(&endpoint);
 }
+
+/// RIO-7
+/// ```gherkin
+/// @real-io @adapter-integration @requires_external @ADR-016-D9
+/// @contract-shape:bounded-change
+/// Scenario: A real object store keeps only the current index after the cleanup
+///   Given a versioned bucket holding three published versions of the index
+///   And a pass record beside them
+///   When the pass deletes the older versions
+///   Then the store holds only the current version, which still downloads whole
+///   And the pass record beside them is untouched
+///   And a second cleanup finds nothing left to delete
+/// ```
+#[test]
+#[ignore = "requires_external: moto"]
+fn a_real_object_store_keeps_only_the_current_index_after_the_cleanup() {
+    let endpoint = moto();
+    moto_credentials();
+    let location = given_an_empty_versioned_bucket(&endpoint);
+    let key = location.index_key.clone();
+    let rt = runtime();
+    let store = rt
+        .block_on(S3IndexObjectAdapter::connect(location.clone()))
+        .expect("connect");
+    let dir = tempfile::tempdir().expect("scratch");
+    let file = dir.path().join("index.duckdb");
+
+    let mut etag = {
+        std::fs::write(&file, b"index bytes v1").expect("v1");
+        let first = rt
+            .block_on(store.publish_if_match(
+                &file,
+                WriteCondition::IfNoneMatch,
+                metadata("pass-1"),
+                LIMIT,
+            ))
+            .expect("publish");
+        let PublishOutcome::Published(version) = first else {
+            panic!("the first publish creates the object: {first:?}")
+        };
+        version.etag
+    };
+    for pass in 2..=3 {
+        std::fs::write(&file, format!("index bytes v{pass}")).expect("a newer file");
+        let next = rt
+            .block_on(store.publish_if_match(
+                &file,
+                WriteCondition::IfMatch(etag.clone()),
+                metadata(&format!("pass-{pass}")),
+                LIMIT,
+            ))
+            .expect("publish");
+        let PublishOutcome::Published(version) = next else {
+            panic!("publish {pass} replaces the object: {next:?}")
+        };
+        etag = version.etag;
+    }
+    rt.block_on(store.put_last_pass(&LastPass {
+        pass_id: "pass-3".to_string(),
+        finished_at: "2026-10-27T14:00:09Z".to_string(),
+        exit_code: 0,
+        published: true,
+        index_published_at: Some("2026-10-27T14:00:02Z".to_string()),
+        older_versions_deleted_for: None,
+    }))
+    .expect("the pass record");
+    assert_eq!(
+        versions_of(&endpoint, &location, &key).0,
+        3,
+        "three versions"
+    );
+
+    let deleted = rt
+        .block_on(store.delete_older_versions())
+        .expect("the cleanup");
+
+    assert_eq!(deleted, 2, "the two older versions went");
+    let (held, _) = versions_of(&endpoint, &location, &key);
+    assert_eq!(
+        held, 1,
+        "WHAT: a real store holds {held} versions of the index after the \
+         cleanup.\nWHY: ADR-016 D9 deletes the older versions after a pass that \
+         deleted a claim, because a claim readable in an older version is not \
+         deleted.\nHOW: delete every version of the key the store does not call \
+         current."
+    );
+    let copy = dir.path().join("copy.duckdb");
+    let fetched = rt
+        .block_on(store.fetch_to(&copy))
+        .expect("get")
+        .expect("an object");
+    assert_eq!(fetched.etag, etag, "the current version stayed");
+    assert_eq!(
+        std::fs::read(&copy).expect("downloaded"),
+        b"index bytes v3",
+        "the current version still downloads whole"
+    );
+    let record = rt.block_on(store.get_last_pass()).expect("the pass record");
+    assert_eq!(
+        record.map(|last| last.pass_id),
+        Some("pass-3".to_string()),
+        "WHAT: the cleanup took the pass record with it.\n\
+         WHY: `index/last-pass.json` is a key of its own (ADR-090), and losing \
+         it makes the next pass delete the older versions again for nothing.\n\
+         HOW: delete only the versions of the index key."
+    );
+
+    let again = rt
+        .block_on(store.delete_older_versions())
+        .expect("a second cleanup");
+    assert_eq!(again, 0, "nothing older was left to delete");
+    assert_eq!(versions_of(&endpoint, &location, &key).0, 1);
+}

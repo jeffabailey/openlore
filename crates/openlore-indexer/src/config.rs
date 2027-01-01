@@ -130,6 +130,10 @@ pub enum TestFault {
     SearchStoreReadFails,
     /// The first author purge fails; later ones succeed.
     PurgeFails,
+    /// The first deletion of a repo's claims fails; later ones succeed, so a
+    /// pass can be seen to finish next pass what it could not do in this one
+    /// (ADR-016 D9).
+    RepoPurgeFails,
     /// Every search read of a Lambda search instance outlasts the request's
     /// time limit. Self-host never acts on it.
     SearchStoreSlow,
@@ -139,11 +143,12 @@ pub enum TestFault {
 }
 
 impl TestFault {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::FirstPassPanics,
         Self::StorePoisoned,
         Self::SearchStoreReadFails,
         Self::PurgeFails,
+        Self::RepoPurgeFails,
         Self::SearchStoreSlow,
         Self::StorePoisonedAfterFirstSearch,
     ];
@@ -155,6 +160,7 @@ impl TestFault {
             Self::StorePoisoned => "store_poisoned",
             Self::SearchStoreReadFails => "search_store_read_fails",
             Self::PurgeFails => "purge_fails",
+            Self::RepoPurgeFails => "repo_purge_fails",
             Self::SearchStoreSlow => "search_store_slow",
             Self::StorePoisonedAfterFirstSearch => "store_poisoned_after_first_search",
         }
@@ -907,7 +913,7 @@ mod tests {
     /// derived from `TestFault::ALL`, `token` or `from_token`), with near
     /// misses of each. Every setting is trimmed, so surrounding whitespace
     /// still names the fault, and a blank value provokes nothing.
-    const FAULT_SEAM_TABLE: [(&str, SeamOutcome); 22] = [
+    const FAULT_SEAM_TABLE: [(&str, SeamOutcome); 24] = [
         (
             "first_pass_panics",
             SeamOutcome::Loads(TestFault::FirstPassPanics),
@@ -921,6 +927,10 @@ mod tests {
             SeamOutcome::Loads(TestFault::SearchStoreReadFails),
         ),
         ("purge_fails", SeamOutcome::Loads(TestFault::PurgeFails)),
+        (
+            "repo_purge_fails",
+            SeamOutcome::Loads(TestFault::RepoPurgeFails),
+        ),
         (
             "search_store_slow",
             SeamOutcome::Loads(TestFault::SearchStoreSlow),
@@ -940,6 +950,7 @@ mod tests {
         ("Store_Poisoned", SeamOutcome::Refused),
         ("first_pass", SeamOutcome::Refused),
         ("purge", SeamOutcome::Refused),
+        ("repo_purge_fail", SeamOutcome::Refused),
         ("search_store_read_fail", SeamOutcome::Refused),
         ("store_poisoned_", SeamOutcome::Refused),
         ("search_store_slo", SeamOutcome::Refused),
@@ -958,6 +969,7 @@ mod tests {
             TestFault::StorePoisoned => "store_poisoned",
             TestFault::SearchStoreReadFails => "search_store_read_fails",
             TestFault::PurgeFails => "purge_fails",
+            TestFault::RepoPurgeFails => "repo_purge_fails",
             TestFault::SearchStoreSlow => "search_store_slow",
             TestFault::StorePoisonedAfterFirstSearch => "store_poisoned_after_first_search",
         }
@@ -976,6 +988,7 @@ mod tests {
                         "store_poisoned",
                         "search_store_read_fails",
                         "purge_fails",
+                        "repo_purge_fails",
                         "search_store_slow",
                         "store_poisoned_after_first_search",
                     ]
@@ -1023,7 +1036,7 @@ mod tests {
     /// so the table cannot silently fall behind a new fault.
     #[test]
     fn every_test_fault_has_a_literal_row() {
-        assert_eq!(TestFault::ALL.len(), 6, "a new fault needs a literal row");
+        assert_eq!(TestFault::ALL.len(), 7, "a new fault needs a literal row");
         for fault in TestFault::ALL {
             let rows: Vec<&str> = FAULT_SEAM_TABLE
                 .iter()

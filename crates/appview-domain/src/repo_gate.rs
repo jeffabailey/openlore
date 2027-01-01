@@ -137,6 +137,23 @@ pub fn refuses_a_held_claim(answer: NameAnswer, row: Option<RepoRow>, composed_a
     }
 }
 
+/// The row action a name's decision really carries out, given whether its
+/// deletion is DONE (review 2027-01-01).
+///
+/// A decision to delete and a row write belong together. If the deletion did
+/// not happen — the pass ran out of time, the store refused, the runner holds
+/// no purge capability — the row MUST stay as it was. A taken-over name whose
+/// row took the new `repo_id` without the deletion reads as "the same repo"
+/// at the next pass, which then decides `Keep`, and the previous owner's
+/// claims stay in the index for ever.
+#[must_use]
+pub fn row_after(decided: &NameDecision, deletion_done: bool) -> RowAction {
+    match decided.claims {
+        ClaimsAction::Delete if !deletion_done => RowAction::Keep,
+        _ => decided.row,
+    }
+}
+
 pub fn decide(answer: NameAnswer, row: Option<RepoRow>, held: Held, now_secs: i64) -> NameDecision {
     match (answer, row) {
         (NameAnswer::Public { repo_id }, Some(known))
@@ -377,6 +394,62 @@ mod tests {
             "2026-10-04T15:02:11Z",
             answered.row_written()
         ));
+    }
+
+    /// Review 2027-01-01: a row write belongs to its deletion. When the
+    /// deletion of a taken-over name does not happen, the row stays as it
+    /// was, so the NEXT pass decides the same deletion again; only a
+    /// deletion that is done moves the row on.
+    #[test]
+    fn a_row_moves_on_only_when_its_deletion_is_done() {
+        let old_owner = RepoRow {
+            repo_id: Some(7),
+            confirmed_at_secs: NOW - 100,
+            taken_over_at_secs: None,
+        };
+        let took_over = NameAnswer::Public { repo_id: 9 };
+
+        for (answer, what) in [
+            (took_over, "another repo took the name"),
+            (
+                NameAnswer::NotPublic,
+                "GitHub does not call the name public",
+            ),
+        ] {
+            let decided = decide(answer, Some(old_owner), Held::Claims, NOW);
+            assert_eq!(
+                decided.claims,
+                ClaimsAction::Delete,
+                "{what}: the claims go"
+            );
+            assert_eq!(
+                row_after(&decided, false),
+                RowAction::Keep,
+                "{what}: a deletion that did not happen moves no row"
+            );
+            assert_eq!(
+                row_after(&decided, true),
+                decided.row,
+                "{what}: a deletion that is done carries out its row action"
+            );
+        }
+
+        // With the row unmoved, the next pass decides the very same thing.
+        let first = decide(took_over, Some(old_owner), Held::Claims, NOW);
+        assert_eq!(
+            decide(took_over, Some(old_owner), Held::Claims, NOW + 600).claims,
+            ClaimsAction::Delete,
+            "the next pass deletes the previous owner's claims after all"
+        );
+        // And once it is done, the new row says the name is settled.
+        let RowAction::Write(moved) = row_after(&first, true) else {
+            panic!("a takeover writes a row");
+        };
+        assert_eq!(
+            decide(took_over, Some(moved), Held::Claims, NOW + 600).claims,
+            ClaimsAction::Keep,
+            "and only then does the name stop being deleted over and over"
+        );
     }
 
     /// An answer given earlier in the same pass refuses the old claim the
