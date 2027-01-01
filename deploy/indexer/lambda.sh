@@ -24,7 +24,7 @@
 #   lambda measure                   the R-STZ-1 and R-STZ-2 gate: exit 1 blocks Stage 2
 #   lambda kpi [days]                KPIs over the current log group, without gates or test lines
 #   lambda parity                    the host and the edge answer alike (trial only)
-#   lambda test-alarm <target>       a1|a2|a3|a4|a5|a8|a9|a10|a11|errors|throttles|a11 --metric
+#   lambda test-alarm <target>       a1|a2|a3|a4|a5|a8|a9|a10|a11|a12|errors|throttles|a11 --metric
 #   lambda cutover-watch             the search gap over the cut-over, until interrupted
 #
 # Each step below does I/O and stops the deploy with `die`. Decisions are in plain predicates
@@ -58,8 +58,9 @@ ALARM_A8=openlore-indexer-search-hourly
 ALARM_A9=openlore-indexer-edge-requests
 ALARM_A10=openlore-indexer-freshness-failed
 ALARM_A11=openlore-indexer-search-5xx
+ALARM_A12=openlore-indexer-repos-unconfirmed
 LAMBDA_ONLY_ALARMS=("$ALARM_A4" "$ALARM_A5" "$ALARM_A6" "$ALARM_A7" "$ALARM_A8" "$ALARM_A9"
-  "$ALARM_A10" "$ALARM_A11")
+  "$ALARM_A10" "$ALARM_A11" "$ALARM_A12")
 ALARM_WAIT_S=900        # 15 min for an alarm to arrive, and 15 more for short-period alarms to clear
 ALARM_CLEAR_900S_WAIT_S=3600 # 60 min for a 900 s-period alarm to clear on missing data (~45 min observed on A10)
 OVERSIZED_INDEX_BYTES=104857601 # one past A5's threshold
@@ -797,6 +798,8 @@ recorded_index_version() {
   jq -Rr 'capture("idx=(?<v>[^ ]+)").v' <<<"$record"
 }
 
+# A build from before the public-repo gate indexes claims about private repos again at its next
+# pass: run `pass-off` first (README, "Public-repo gate").
 # No prev= in the new record: that version is what `live` now holds, so a second rollback is
 # refused, not a quiet no-op. $2 keeps the pass's index id, which recovery reads after a rollback.
 flip_back() { # $1 = index into LAMBDA_FUNCTIONS, $2 = extra record
@@ -821,7 +824,7 @@ lambda_rollback() {
   point_candidate_at "${NEW_VERSIONS[0]}" ||
     die "every live is back, but candidate did not follow to version ${NEW_VERSIONS[0]}"
   flip_summary
-  echo "pre-publish index version: ${index_version:-none}"
+  echo "pre-publish index version: ${index_version:-none} (gone if a claim was deleted since)"
 }
 
 set_concurrency() { # $1 = function, $2 = reserved concurrency
@@ -904,8 +907,8 @@ lambda_probe() {
   probe_health live
 }
 
-# D-STZ-27. Deleting with no version id leaves a delete marker, so every version stays and the
-# next pass rebuilds with If-None-Match: *. The empty IFS keeps a stray space in the answer: the
+# D-STZ-27. Deleting with no version id leaves a delete marker, so every version stays until a
+# later pass deletes a claim (ADR-016 D9), and the next pass rebuilds with If-None-Match: *. The empty IFS keeps a stray space in the answer: the
 # word must be exact. A closed stdin reads as no word.
 lambda_reset_index() { # [--trigger]
   refuse_all_but_flag reset-index --trigger "$@"
@@ -919,6 +922,7 @@ lambda_reset_index() { # [--trigger]
   aws s3api delete-object --region "$REGION" --bucket "$INDEX_BUCKET" --key "$INDEX_KEY" >/dev/null
   echo "index deleted; its version is now noncurrent: $version"
   echo "restore: deploy.sh lambda restore-index $version"
+  echo "a later pass that deletes a claim removes that version for good"
   if [ "${1:-}" = --trigger ]; then
     echo "search serves an empty index within 60 s; this pass rebuilds it"
     run_pass
@@ -936,13 +940,15 @@ pass_due_or_running() { # $1 = minute of the hour, two digits
 }
 
 # D-STZ-27. The copy is a new current version with the source's metadata, and the source stays.
-# The next pass ingests on top of it, so this is a starting point, not a pin.
+# The next pass ingests on top of it, so this is a starting point, not a pin. A pass that deleted a
+# claim has removed every older version (ADR-016 D9), so the one asked for may be gone.
 lambda_restore_index() { # $1 = version id
   [[ "$#" = 1 && -n "$1" ]] || die "refusing: restore-index takes one version id, got '$*'"
   lambda_account_check
   local version=$1 head minute copied
   head=$(aws s3api head-object --region "$REGION" --bucket "$INDEX_BUCKET" --key "$INDEX_KEY" \
-    --version-id "$version") || die "refusing: could not read version $version of the index"
+    --version-id "$version") || die "refusing: could not read version $version of the index" \
+    "(a claim deletion removes every older version)"
   jq -r --arg version "$version" \
     '"version \($version): \(.ContentLength) bytes, published at \(.Metadata["published-at"] // "unknown")"' \
     <<<"$head"
@@ -1527,6 +1533,15 @@ test_alarm_a10() {
   fire_and_clear "$ALARM_A10" "$ALARM_CLEAR_900S_WAIT_S"
 }
 
+# An age past the hour, then a zero. Missing data is ignored, so only a line that says so clears it;
+# a real pass writes one too.
+test_alarm_a12() {
+  put_test_line '{"event":"indexer.ingest.repos_unconfirmed","pass_id":"TEST-a12-1","count":1,"oldest_age_secs":3601}'
+  await_alarm "$ALARM_A12" ALARM "$ALARM_WAIT_S" || exit 1
+  put_test_line '{"event":"indexer.ingest.repos_unconfirmed","pass_id":"TEST-a12-2","count":0,"oldest_age_secs":0}'
+  await_alarm "$ALARM_A12" OK "$ALARM_CLEAR_900S_WAIT_S" || exit 1
+}
+
 # U-STZ-7: a list is not an object, so the probe's handler refuses it and does nothing else. The
 # probe, because it holds no write port, so a slip here cannot touch the single writer.
 test_alarm_errors() {
@@ -1576,8 +1591,8 @@ test_alarm_a11_metric() {
 
 lambda_test_alarm() { # $@ = target
   case "$*" in
-    a1 | a2 | a3 | a4 | a5 | a8 | a9 | a10 | a11 | "a11 --metric" | errors | throttles) ;;
-    *) die "refusing: test-alarm takes a1|a2|a3|a4|a5|a8|a9|a10|a11|errors|throttles" \
+    a1 | a2 | a3 | a4 | a5 | a8 | a9 | a10 | a11 | a12 | "a11 --metric" | errors | throttles) ;;
+    *) die "refusing: test-alarm takes a1|a2|a3|a4|a5|a8|a9|a10|a11|a12|errors|throttles" \
       "or a11 --metric, got '$*'" ;;
   esac
   lambda_account_check
@@ -1594,6 +1609,7 @@ lambda_test_alarm() { # $@ = target
     a10) test_alarm_a10 ;;
     a11) notify_alarm "$ALARM_A11" ;;
     "a11 --metric") test_alarm_a11_metric ;;
+    a12) test_alarm_a12 ;;
     errors) test_alarm_errors ;;
     throttles) test_alarm_throttles ;;
   esac

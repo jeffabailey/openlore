@@ -96,6 +96,20 @@ resource "aws_cloudwatch_log_metric_filter" "freshness_failed" {
   }
 }
 
+# ADR-016 D9: each pass says how old the oldest repo name is that GitHub has not confirmed, 0 when
+# every name was answered.
+resource "aws_cloudwatch_log_metric_filter" "repos_unconfirmed" {
+  name           = "indexer-lambda-repos-unconfirmed"
+  log_group_name = local.lambda_log_group
+  pattern        = "{ $.event = \"indexer.ingest.repos_unconfirmed\" }"
+
+  metric_transformation {
+    name      = "IndexerOldestUnconfirmedAge"
+    namespace = local.indexer_namespace
+    value     = "$.oldest_age_secs"
+  }
+}
+
 # -- Trial alarms, A1-A3 on the trial metrics ---------------------------------------------------
 
 resource "aws_cloudwatch_metric_alarm" "trial_total_outage" {
@@ -162,7 +176,7 @@ resource "aws_cloudwatch_metric_alarm" "trial_not_live" {
   depends_on = [aws_cloudwatch_log_metric_filter.trial_not_live]
 }
 
-# -- Permanent alarms, A4-A11 --------------------------------------------------------------------
+# -- Permanent alarms, A4-A12 --------------------------------------------------------------------
 
 resource "aws_cloudwatch_metric_alarm" "search_invocations" {
   alarm_name          = "openlore-indexer-search-invocations"
@@ -327,6 +341,28 @@ resource "aws_cloudwatch_metric_alarm" "search_5xx" {
     FunctionName = aws_lambda_function.search.function_name
     Resource     = "${aws_lambda_function.search.function_name}:${aws_lambda_alias.search_live.name}"
   }
+}
+
+# Maximum over one pass interval: a no-publish gate in the same period cannot lower it. Missing
+# data is ignored, so a late or failed pass neither clears nor fires it (A2 and A3 cover those),
+# and only a pass that says an hour or less clears it. The claims go at 24 h.
+resource "aws_cloudwatch_metric_alarm" "repos_unconfirmed" {
+  alarm_name          = "openlore-indexer-repos-unconfirmed"
+  alarm_description   = "A12: GitHub has not confirmed a repo name for over an hour; at 24 h its claims are deleted. See deploy/indexer/README.md, Public-repo gate."
+  namespace           = local.indexer_namespace
+  metric_name         = "IndexerOldestUnconfirmedAge"
+  statistic           = "Maximum"
+  period              = 900
+  evaluation_periods  = 1
+  datapoints_to_alarm = 1
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = 3600
+  treat_missing_data  = "ignore"
+  actions_enabled     = var.lambda_alarms_enabled
+  alarm_actions       = local.alarm_topic
+  ok_actions          = local.alarm_topic
+
+  depends_on = [aws_cloudwatch_log_metric_filter.repos_unconfirmed]
 }
 
 # -- Saved Logs Insights queries (free) ----------------------------------------------------------

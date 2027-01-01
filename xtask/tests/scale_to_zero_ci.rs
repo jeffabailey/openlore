@@ -259,6 +259,10 @@ fn every_function_takes_the_file_and_the_object_store_names() {
             ("index_key", r#""index/index.duckdb""#),
             ("last_pass_key", r#""index/last-pass.json""#),
             ("write_probe_key", r#""index/.write-probe""#),
+            (
+                "github_token_parameter",
+                r#""/openlore/prod/indexer/github-token""#,
+            ),
         ],
     );
     let environment_of = |name: &str| {
@@ -274,11 +278,23 @@ fn every_function_takes_the_file_and_the_object_store_names() {
     assert_rows(
         "the pass",
         environment_of("pass"),
-        &[(
-            "OPENLORE_INDEXER_LAMBDA_DID_PARAMETER",
-            "local.prod_outputs.indexer_repo_dids_parameter",
-        )],
+        &[
+            (
+                "OPENLORE_INDEXER_LAMBDA_DID_PARAMETER",
+                "local.prod_outputs.indexer_repo_dids_parameter",
+            ),
+            (
+                "OPENLORE_INDEXER_LAMBDA_GITHUB_TOKEN_PARAMETER",
+                "local.github_token_parameter",
+            ),
+        ],
     );
+    for name in ["search", "probe"] {
+        assert!(
+            !environment_of(name).contains("GITHUB_TOKEN"),
+            "{name}: only the pass asks GitHub"
+        );
+    }
 }
 
 /// The parser refuses a name in its namespace that it does not read, so a typo
@@ -556,8 +572,9 @@ fn the_registry_is_immutable_and_only_lambda_pulls() {
     );
 }
 
-/// A statement of a role's policy, by what it may do, on what, under what.
-type Statement<'a> = (&'a str, &'a str, Option<(&'a str, &'a str)>);
+/// A statement of a role's policy, by what it may do, on what, under what:
+/// EVERY condition as (operator, variable, values).
+type Statement<'a> = (&'a str, &'a str, Vec<(&'a str, &'a str, &'a str)>);
 
 /// The policy holds exactly these statements. A row compared to a list of
 /// statements, so a grant nobody listed fails too.
@@ -565,20 +582,25 @@ fn assert_statements(name: &str, body: &str, expected: &[Statement]) {
     let found: BTreeSet<Statement> = nested(body, "statement")
         .into_iter()
         .map(|statement| {
-            let condition = nested(statement, "condition").first().map(|condition| {
-                (
-                    setting(condition, "variable").expect("a variable"),
-                    setting(condition, "values").expect("values"),
-                )
-            });
+            let mut conditions: Vec<(&str, &str, &str)> = nested(statement, "condition")
+                .into_iter()
+                .map(|condition| {
+                    (
+                        setting(condition, "test").expect("an operator"),
+                        setting(condition, "variable").expect("a variable"),
+                        setting(condition, "values").expect("values"),
+                    )
+                })
+                .collect();
+            conditions.sort_unstable();
             (
                 setting(statement, "actions").expect("actions"),
                 setting(statement, "resources").expect("resources"),
-                condition,
+                conditions,
             )
         })
         .collect();
-    let expected: BTreeSet<Statement> = expected.iter().copied().collect();
+    let expected: BTreeSet<Statement> = expected.iter().cloned().collect();
     assert_eq!(found, expected, "{name}");
 }
 
@@ -590,8 +612,23 @@ fn each_role_can_do_what_its_table_says_and_nothing_else() {
     const LAST_PASS: &str = "[local.last_pass_object_arn]";
     const PROBE_MARKER: &str = "[local.write_probe_object_arn]";
     const PRESENT: &str = r#"["false"]"#;
+    const NULL: &str = r#""Null""#;
+    const EQUALS: &str = r#""StringEquals""#;
+    const TOKEN_ARN: &str = "[local.github_token_parameter_arn]";
     let tofu = tofu();
 
+    assert_rows(
+        "the token parameter",
+        &tofu,
+        &[(
+            "github_token_parameter_arn",
+            r#""arn:aws:ssm:${local.region}:${local.account_id}:parameter${local.github_token_parameter}""#,
+        )],
+    );
+    assert!(
+        !tofu.contains(r#"resource "aws_ssm_parameter""#),
+        "the token's value would be in the state: the operator creates the parameter"
+    );
     assert_statements(
         "every function",
         policy(&tofu, "every_function"),
@@ -599,30 +636,59 @@ fn each_role_can_do_what_its_table_says_and_nothing_else() {
             (
                 r#"["s3:ListBucket"]"#,
                 "[aws_s3_bucket.index.arn]",
-                Some((r#""s3:prefix""#, r#"["index/*"]"#)),
+                vec![(r#""StringLike""#, r#""s3:prefix""#, r#"["index/*"]"#)],
             ),
             (
                 r#"["logs:CreateLogStream", "logs:PutLogEvents"]"#,
                 "local.lambda_log_arns",
-                None,
+                vec![],
             ),
         ],
     );
-    assert_statements("search", policy(&tofu, "search"), &[(GET, INDEX, None)]);
+    assert_statements("search", policy(&tofu, "search"), &[(GET, INDEX, vec![])]);
     assert_statements(
         "pass",
         policy(&tofu, "pass"),
         &[
-            (GET, INDEX, None),
-            (PUT, INDEX, Some((r#""s3:if-match""#, PRESENT))),
-            (PUT, INDEX, Some((r#""s3:if-none-match""#, PRESENT))),
-            (PUT, LAST_PASS, None),
-            (PUT, PROBE_MARKER, Some((r#""s3:if-none-match""#, PRESENT))),
+            (GET, INDEX, vec![]),
+            (PUT, INDEX, vec![(NULL, r#""s3:if-match""#, PRESENT)]),
+            (PUT, INDEX, vec![(NULL, r#""s3:if-none-match""#, PRESENT)]),
+            (PUT, LAST_PASS, vec![]),
+            (
+                PUT,
+                PROBE_MARKER,
+                vec![(NULL, r#""s3:if-none-match""#, PRESENT)],
+            ),
             (
                 r#"["ssm:GetParameter"]"#,
                 r#"["arn:aws:ssm:${local.region}:${local.account_id}:parameter${local.prod_outputs.indexer_repo_dids_parameter}"]"#,
-                None,
+                vec![],
             ),
+            // ADR-016 D9: the gate's token, then the older versions of the
+            // index after a claim deletion. Only the pass.
+            (r#"["ssm:GetParameter"]"#, TOKEN_ARN, vec![]),
+            (
+                r#"["kms:Decrypt"]"#,
+                r#"["arn:aws:kms:${local.region}:${local.account_id}:key/*"]"#,
+                vec![
+                    (
+                        EQUALS,
+                        r#""kms:EncryptionContext:PARAMETER_ARN""#,
+                        TOKEN_ARN,
+                    ),
+                    (
+                        EQUALS,
+                        r#""kms:ViaService""#,
+                        r#"["ssm.${local.region}.amazonaws.com"]"#,
+                    ),
+                ],
+            ),
+            (
+                r#"["s3:ListBucketVersions"]"#,
+                "[aws_s3_bucket.index.arn]",
+                vec![(EQUALS, r#""s3:prefix""#, "[local.index_key]")],
+            ),
+            (r#"["s3:DeleteObjectVersion"]"#, INDEX, vec![]),
         ],
     );
     // The probe's init HEADs the index object; without GET on it every cold start
@@ -630,7 +696,7 @@ fn each_role_can_do_what_its_table_says_and_nothing_else() {
     assert_statements(
         "probe",
         policy(&tofu, "probe"),
-        &[(GET, INDEX, None), (GET, LAST_PASS, None)],
+        &[(GET, INDEX, vec![]), (GET, LAST_PASS, vec![])],
     );
     assert_statements(
         "scheduler",
@@ -638,7 +704,7 @@ fn each_role_can_do_what_its_table_says_and_nothing_else() {
         &[(
             r#"["lambda:InvokeFunction"]"#,
             "[aws_lambda_alias.pass_live.arn, aws_lambda_alias.probe_live.arn]",
-            None,
+            vec![],
         )],
     );
     for name in FUNCTIONS {
@@ -823,7 +889,7 @@ const NOT_BREACHING: &str = r#""notBreaching""#;
 const SEARCH_ONLY: &[(&str, &str)] =
     &[("FunctionName", "aws_lambda_function.search.function_name")];
 
-const ALARMS: [AlarmRow; 11] = [
+const ALARMS: [AlarmRow; 12] = [
     AlarmRow {
         id: "A1-T",
         resource: "trial_total_outage",
@@ -987,6 +1053,20 @@ const ALARMS: [AlarmRow; 11] = [
             ),
         ],
     },
+    AlarmRow {
+        id: "A12",
+        resource: "repos_unconfirmed",
+        name: "openlore-indexer-repos-unconfirmed",
+        namespace: OPENLORE,
+        metric: "IndexerOldestUnconfirmedAge",
+        statistic: "Maximum",
+        period: "900",
+        of: "1",
+        operator: ABOVE,
+        threshold: "3600",
+        missing: r#""ignore""#,
+        dimensions: &[],
+    },
 ];
 
 /// How many `resource "<kind>"` the root declares.
@@ -1104,7 +1184,7 @@ fn the_trial_filters_copy_the_prod_filters_onto_their_own_group_and_namespace() 
 /// filter has a default: one would publish for every other line and A1's Minimum
 /// could never reach 1.
 #[test]
-fn the_size_and_freshness_filters_follow_the_log_group() {
+fn the_size_freshness_and_unconfirmed_filters_follow_the_log_group() {
     let tofu = tofu();
     let rows = [
         (
@@ -1118,6 +1198,12 @@ fn the_size_and_freshness_filters_follow_the_log_group() {
             r#""{ $.event = \"indexer.lambda.freshness_check_failed\" || $.event = \"indexer.lambda.served_index_stale\" }""#,
             "IndexerFreshnessFailed",
             "1",
+        ),
+        (
+            "repos_unconfirmed",
+            r#""{ $.event = \"indexer.ingest.repos_unconfirmed\" }""#,
+            "IndexerOldestUnconfirmedAge",
+            "$.oldest_age_secs",
         ),
     ];
 
@@ -1141,7 +1227,7 @@ fn the_size_and_freshness_filters_follow_the_log_group() {
             ],
         );
     }
-    assert_eq!(declared(&tofu, "aws_cloudwatch_log_metric_filter"), 6);
+    assert_eq!(declared(&tofu, "aws_cloudwatch_log_metric_filter"), 7);
     assert!(!tofu.contains("default_value"));
 }
 

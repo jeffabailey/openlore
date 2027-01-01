@@ -3541,3 +3541,36 @@ fn test_alarm_a10_waits_longer_than_900s_for_clear() {
         stubs.calls()
     );
 }
+
+/// ADR-016 D9: A12 is fired by an age past the hour and cleared by a zero, and
+/// `lambda status` reads it with the other alarms.
+#[test]
+fn test_alarm_a12_fires_an_old_age_then_a_zero() {
+    let stubs = Stubs::new(Posture::default());
+
+    let run = stubs.run(
+        &["lambda", "test-alarm", "a12"],
+        &[("INDEXER_ALARM_POLL_S", "900")],
+        "",
+    );
+
+    let calls = stubs.calls();
+    assert_eq!(run.status, 0, "{}\n{calls}", run.out);
+    let old = calls.find("TEST-a12-1").expect("the old age");
+    let cleared = calls.find("TEST-a12-2").expect("the zero");
+    assert!(old < cleared, "{calls}");
+    assert!(run.out.contains(r#""oldest_age_secs":3601"#), "{}", run.out);
+    assert!(run.out.contains(r#""oldest_age_secs":0"#), "{}", run.out);
+    assert!(
+        calls.contains("openlore-indexer-repos-unconfirmed"),
+        "{calls}"
+    );
+
+    let status = stubs.run(&["lambda", "status"], &[], "");
+    let after = &stubs.calls()[calls.len()..];
+    assert!(
+        after.contains("openlore-indexer-repos-unconfirmed"),
+        "{}\n{after}",
+        status.out
+    );
+}

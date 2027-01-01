@@ -5,6 +5,11 @@ locals {
   lambda_entry_point = ["/usr/local/bin/openlore-indexer-lambda"]
   lambda_log_group   = var.phase == "cutover" ? local.prod_outputs.indexer_log_group : aws_cloudwatch_log_group.lambda.name
 
+  # The public-repo gate's token (ADR-016 D9): the NAME of an SSM SecureString, read by the pass.
+  # The parameter is NOT a tofu resource, or the token would be in the state. The operator creates
+  # it (deploy/indexer/README.md, "Public-repo gate").
+  github_token_parameter = "/openlore/prod/indexer/github-token"
+
   # The settings every function reads from a resource here, not from lambda-env.json.
   object_store_env = {
     OPENLORE_INDEXER_LAMBDA_BUCKET        = aws_s3_bucket.index.bucket
@@ -88,7 +93,8 @@ resource "aws_lambda_function" "pass" {
 
   environment {
     variables = merge(local.lambda_env, local.object_store_env, {
-      OPENLORE_INDEXER_LAMBDA_DID_PARAMETER = local.prod_outputs.indexer_repo_dids_parameter
+      OPENLORE_INDEXER_LAMBDA_DID_PARAMETER          = local.prod_outputs.indexer_repo_dids_parameter
+      OPENLORE_INDEXER_LAMBDA_GITHUB_TOKEN_PARAMETER = local.github_token_parameter
     })
   }
 

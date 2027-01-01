@@ -6,6 +6,8 @@ locals {
   last_pass_object_arn   = "${aws_s3_bucket.index.arn}/${local.last_pass_key}"
   write_probe_object_arn = "${aws_s3_bucket.index.arn}/${local.write_probe_key}"
 
+  github_token_parameter_arn = "arn:aws:ssm:${local.region}:${local.account_id}:parameter${local.github_token_parameter}"
+
   # The prod group is granted only at cut-over, so during the trial no function can write into
   # the group A1-A3 read.
   lambda_log_arns = concat(
@@ -145,6 +147,55 @@ data "aws_iam_policy_document" "pass" {
     sid       = "ReadDidList"
     actions   = ["ssm:GetParameter"]
     resources = ["arn:aws:ssm:${local.region}:${local.account_id}:parameter${local.prod_outputs.indexer_repo_dids_parameter}"]
+  }
+
+  # The public-repo gate (ADR-016 D9). The pass reads the token at the start of every pass.
+  statement {
+    sid       = "ReadGithubToken"
+    actions   = ["ssm:GetParameter"]
+    resources = [local.github_token_parameter_arn]
+  }
+
+  # The token is under the AWS managed key aws/ssm, whose own key policy should already let an
+  # account principal decrypt through SSM. This says it here too, for this one parameter. The key
+  # id is not known before the first SecureString exists, so the conditions do the narrowing.
+  statement {
+    sid       = "DecryptGithubToken"
+    actions   = ["kms:Decrypt"]
+    resources = ["arn:aws:kms:${local.region}:${local.account_id}:key/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["ssm.${local.region}.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:EncryptionContext:PARAMETER_ARN"
+      values   = [local.github_token_parameter_arn]
+    }
+  }
+
+  # After a pass that deleted a claim, the older versions of the index go too, or a deleted claim
+  # stays in them. The listing sends the index key as its prefix. Deleting by version id needs
+  # DeleteObjectVersion only: no s3:DeleteObject, so the pass cannot put a delete marker on it.
+  statement {
+    sid       = "ListIndexVersions"
+    actions   = ["s3:ListBucketVersions"]
+    resources = [aws_s3_bucket.index.arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "s3:prefix"
+      values   = [local.index_key]
+    }
+  }
+
+  statement {
+    sid       = "DeleteOlderIndexVersions"
+    actions   = ["s3:DeleteObjectVersion"]
+    resources = [local.index_object_arn]
   }
 }
 

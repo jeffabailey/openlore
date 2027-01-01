@@ -14,6 +14,7 @@ then the review app (800), and never the PDS.
 
 **Moving to Lambda (scale-to-zero-hosting):** §1-§9 describe the host, which still serves. §10-§17
 are the operator's runbook for the Lambda path: apply order, stages, verbs, recovery and evidence.
+§18 is the public-repo gate: the GitHub token, its first rollout and alarm A12.
 
 ## Files
 
@@ -337,7 +338,7 @@ Carry every `-var` forward to each later plan. A dropped value returns to its de
 4. Test-fire with alarm actions still off, so these prove the alarm moves, not that mail arrives:
 
    ```sh
-   deploy.sh lambda test-alarm a1     # and a2 a3 a4 a5 a8 a9 a10 a11 errors throttles
+   deploy.sh lambda test-alarm a1     # and a2 a3 a4 a5 a8 a9 a10 a11 a12 errors throttles
    deploy.sh lambda test-alarm a11 --metric
    ```
 
@@ -418,6 +419,9 @@ reboot, confirm it with the check in §15.**
 
 **Rollback to the host (soak only, target ≤ 10 min):**
 
+The host has no public-repo gate (§18), so this serves claims about private repos again if a listed
+author has any. Prefer a fix on the Lambda path.
+
 1. `deploy.sh lambda pass-off` and `deploy.sh lambda probe-off`.
 2. `deploy.sh resume`.
 3. `deploy.sh trigger`.
@@ -468,7 +472,7 @@ All of these have run on stubs only (§10). A refusal starts with `refusing` and
 | `lambda deploy <git-sha\|digest>` | Blue-green by alias: all gates, then `live` flips, search first | Takes a 40-hex sha or `sha256:<64 hex>`. The gates can take 28.5 min. A stop before the flip leaves nothing flipped. `LAMBDA_ACCEPT_NOT_LIVE=1` accepts the probe gate alone. `LAMBDA_ACCEPT_EXIT_3=1` accepts exit 3 alone. **Refused if any function publishes nothing new** (§16). A failure in step 15 or an interrupt has its own recovery (§16). |
 | `lambda seed <git-sha\|digest>` | Gates and ECR copy only; prints `bootstrap_image_uri` | First apply only (§11). |
 | `lambda republish` | Republishes each function's live image, through the same gates and flips | Run it after any tofu change to function configuration. Takes no arguments. Refuses if the live image is not in ECR. **Refused if any function publishes nothing new** (§16): a change that reaches only some functions needs a deploy of a new build. |
-| `lambda rollback` | Every `live` back to its recorded `prev=`; `candidate` follows | Prints the pre-publish index version. **`lambda rollback --to <sha>` is refused**: rollback takes no arguments, and reaches one record back only. To reach an earlier build, see §16. **A second rollback is refused**: a rollback leaves no `prev=`. A partly failed rollback cannot be rerun (§16). Afterwards `lambda status` shows `$LATEST` drift. That is expected. |
+| `lambda rollback` | Every `live` back to its recorded `prev=`; `candidate` follows | **A build from before the public-repo gate indexes claims about private repos again** (§18). Prints the pre-publish index version, which may already be deleted (§18). **`lambda rollback --to <sha>` is refused**: rollback takes no arguments, and reaches one record back only. To reach an earlier build, see §16. **A second rollback is refused**: a rollback leaves no `prev=`. A partly failed rollback cannot be rerun (§16). Afterwards `lambda status` shows `$LATEST` drift. That is expected. |
 | `lambda stop [--wait]` | The kill switch: search concurrency 0, then the distribution off | Lambda stops in seconds, the edge in minutes. Pass and probe keep running. Expect A3 within about 10 min, staying in ALARM while stopped. A deploy during a stop fails its post-checks. |
 | `lambda start` | Search concurrency back to 3, the distribution on | Safe to run twice. The raw URL answers at once, the public name when the distribution is `Deployed`. |
 | `lambda pass-off` | Pass concurrency 0 | A later apply sets it back to 1. |
@@ -477,13 +481,13 @@ All of these have run on stubs only (§10). A refusal starts with `refusing` and
 | `lambda probe-on` | Probe concurrency 1 | |
 | `lambda trigger` | One real pass on `live`, payload `{}` | Prints `pass_id` and exits with the pass's exit code. |
 | `lambda probe` | One real probe on `live` | Prints the health line. Judging it is yours. |
-| `lambda reset-index [--trigger]` | After you type `reset`: a delete marker on the index | Versions stay. Search serves an empty index within 60 s. `--trigger` runs the rebuilding pass now. Without it, A10 can fire once. |
-| `lambda restore-index <version-id>` | Copies that version back as a new current version | **Refused when minute % 15 is 14, 0 or 1**, when a pass is due or running. Wait and rerun. The next pass ingests on top, so this is a starting point, not a pin. A10 can fire once. |
+| `lambda reset-index [--trigger]` | After you type `reset`: a delete marker on the index | The old versions stay until a later pass deletes a claim (§18). Search serves an empty index within 60 s. `--trigger` runs the rebuilding pass now. Without it, A10 can fire once. |
+| `lambda restore-index <version-id>` | Copies that version back as a new current version | A claim deletion removes every older version, so the one you want may be gone: the verb then refuses with `could not read version` (§18). **Refused when minute % 15 is 14, 0 or 1**, when a pass is due or running. Wait and rerun. The next pass ingests on top, so this is a starting point, not a pin. A10 can fire once. |
 | `lambda status` | The whole estate: versions, drift, concurrency, schedules, logs, index, alarms, budget, edge, metric check | Takes no arguments. |
 | `lambda measure` | The R-STZ-1 and R-STZ-2 gate. Exit 1 blocks Stage 2 | Pass: 5 cold calls < 3 s, 20 warm calls < 200 ms. Refuses unless search is at 3 and pass at 1. Cold calls use the raw `candidate` URL. Warm calls use the raw URL and the CloudFront domain. **Cold through CloudFront is not measured**: the edge reaches only `live`. Run it from your laptop. Prints `measure: PASS <digest>` or `FAIL`. |
 | `lambda kpi [days]` | KPIs over the current log group, 1-30 days, default 7 | Read this, not the saved `indexer/kpi-freshness` query, which counts gate and test lines. |
 | `lambda parity` | The host and the edge answer alike for three DIDs | Trial only. Refused unless minute % 15 is 7. If a pass was in flight, rerun it 15 min later. |
-| `lambda test-alarm <target>` | Fires one alarm and waits for ALARM, then OK | Targets: `a1`, `a2`, `a3`, `a4`, `a5`, `a8`, `a9`, `a10`, `a11`, `errors`, `throttles`, `a11 --metric`. `a1` turns the pass off and on itself, and takes about an hour. `a4`, `a8`, `a9`, `a11` test the notification path only. `errors` is a real failing probe invoke. `throttles` sets search concurrency 0 for a moment. `a11 --metric` is Stage 0 only and refuses once alarm actions are on. |
+| `lambda test-alarm <target>` | Fires one alarm and waits for ALARM, then OK | Targets: `a1`, `a2`, `a3`, `a4`, `a5`, `a8`, `a9`, `a10`, `a11`, `a12`, `errors`, `throttles`, `a11 --metric`. `a1` turns the pass off and on itself, and takes about an hour. `a12` writes an age over an hour, then a zero. `a4`, `a8`, `a9`, `a11` test the notification path only. `errors` is a real failing probe invoke. `throttles` sets search concurrency 0 for a moment. `a11 --metric` is Stage 0 only and refuses once alarm actions are on. |
 | `lambda cutover-watch` | Polls the public name once a second | Stage 2 only. Runs until you press Ctrl-C, then prints the summary. Exit 1 if the gap passed 30 s. |
 
 ## 15. Host verbs
@@ -599,7 +603,7 @@ and the flip records the version it replaced, so `lambda rollback` then returns 
 | Abuse or runaway spend | `deploy.sh lambda stop` |
 | `refusing: could not read the index object` | The read failed, and only a 404 counts as an empty bucket. Read the error. Without `s3:ListBucket` a missing object answers 403. Nothing flipped; fix it and run the verb again |
 | `starting_index_unusable`, repeating | The pass will not work on an index it cannot use: nothing is published, the last object stays, and A2 pages after every pass, about every 15 minutes, until this is fixed. Find the pass's stderr line. `starting index not usable: read through` means the object is damaged: go to **A bad index**. A failed download, no room in `/tmp` or a refused probe is not a bad object, so reset does not help: fix that cause. The pass never heals an object |
-| A bad index | `lambda rollback` first if new code wrote it. Then `lambda reset-index --trigger`, or `lambda restore-index <id>`. The id is in the deploy summary, the pass alias's `idx=`, or the rollback output. While the object is damaged, every no-publish gate exits 2, so `lambda deploy` refuses, and so does a search instance starting cold: recover the index before deploying. Prefer `lambda restore-index <id>` when you have a good version: search keeps its data, and the next pass reads that version through first, so a damaged one pages again. `lambda reset-index --trigger` serves an empty index until the pass rebuilds it |
+| A bad index | `lambda rollback` first if new code wrote it (read §18 first if that build has no public-repo gate). A claim deletion removes every older version, so an id you kept may be gone; then only `reset-index` is left. Then `lambda reset-index --trigger`, or `lambda restore-index <id>`. The id is in the deploy summary, the pass alias's `idx=`, or the rollback output. While the object is damaged, every no-publish gate exits 2, so `lambda deploy` refuses, and so does a search instance starting cold: recover the index before deploying. Prefer `lambda restore-index <id>` when you have a good version: search keeps its data, and the next pass reads that version through first, so a damaged one pages again. `lambda reset-index --trigger` serves an empty index until the pass rebuilds it |
 | Traffic after cut-over | Rollback to the host, §12 Stage 3 |
 | Infrastructure | Revert the commit, saved plan, `check-plan.sh`, apply; then `lambda republish` if function config changed |
 
@@ -650,6 +654,25 @@ sim --action-names s3:PutObject --resource-arns "$OBJECT"
 # P-17: expect allowed
 sim --action-names s3:ListBucket --resource-arns "$BUCKET" \
   --context-entries 'ContextKeyName=s3:prefix,ContextKeyValues=index/index.duckdb,ContextKeyType=string'
+
+# Public-repo gate (§18). Expect allowed, implicitDeny
+PARAMETER=arn:aws:ssm:us-east-1:091153021562:parameter/openlore/prod/indexer/github-token
+sim --action-names ssm:GetParameter --resource-arns "$PARAMETER"
+sim --action-names ssm:GetParameter --resource-arns "${PARAMETER}x"
+# Expect allowed, implicitDeny. The key id is a placeholder: the grant is on any key id.
+KEY=arn:aws:kms:us-east-1:091153021562:key/00000000-0000-0000-0000-000000000000
+VIA='ContextKeyName=kms:ViaService,ContextKeyValues=ssm.us-east-1.amazonaws.com,ContextKeyType=string'
+CONTEXT="ContextKeyName=kms:EncryptionContext:PARAMETER_ARN,ContextKeyValues=$PARAMETER,ContextKeyType=string"
+sim --action-names kms:Decrypt --resource-arns "$KEY" --context-entries "$VIA" "$CONTEXT"
+sim --action-names kms:Decrypt --resource-arns "$KEY" --context-entries "$VIA"
+# Expect allowed, implicitDeny
+sim --action-names s3:ListBucketVersions --resource-arns "$BUCKET" \
+  --context-entries 'ContextKeyName=s3:prefix,ContextKeyValues=index/index.duckdb,ContextKeyType=string'
+sim --action-names s3:ListBucketVersions --resource-arns "$BUCKET"
+# Expect allowed, implicitDeny, implicitDeny
+sim --action-names s3:DeleteObjectVersion --resource-arns "$OBJECT"
+sim --action-names s3:DeleteObjectVersion --resource-arns "$BUCKET/index/last-pass.json"
+sim --action-names s3:DeleteObject --resource-arns "$OBJECT"
 ```
 
 The simulator reads the policy only. It does not prove S3 sends the keys, and CI cannot check this.
@@ -663,3 +686,124 @@ seq 20 | xargs -P 20 -I{} curl -s -o /dev/null -w '%{http_code}\n' -X POST \
   -H 'content-type: application/json' --data '{"dimension":"subject","value":"p18"}' \
   "${RAW%/}/xrpc/org.openlore.appview.searchClaims" | sort | uniq -c
 ```
+
+## 18. Public-repo gate
+
+The pass asks GitHub whether each repo a claim names is public (ADR-016 D9). It indexes only claims
+about public repos. It deletes claims about a repo that is not public. A name GitHub has not
+confirmed for 24 hours loses its claims too. After a pass that deleted a claim, it deletes **every
+older version of the index object**.
+
+### The token
+
+A fine-grained GitHub token: public repositories only, no permissions. It lives in the SSM
+SecureString `/openlore/prod/indexer/github-token` (us-east-1). **Tofu does not create it**, because
+its value would be in the state. You create it, and you replace it, with the same commands. Run them
+from this account (`export AWS_PROFILE=jeff`), in bash or zsh. The token is never on screen, in
+shell history or in the process list:
+
+```sh
+(
+  umask 077
+  file=$(mktemp) || exit 1
+  trap 'rm -f "$file"' EXIT
+  printf 'GitHub token: ' >&2
+  IFS= read -rs token
+  echo >&2
+  printf '%s' "$token" >"$file"      # a builtin, and no newline
+  unset token
+  aws ssm put-parameter --region us-east-1 --name /openlore/prod/indexer/github-token \
+    --type SecureString --overwrite --value "file://$file" --query Version --output text
+)
+```
+
+It prints the new version number. Check the type, without reading the value:
+
+```sh
+aws ssm get-parameter --region us-east-1 --name /openlore/prod/indexer/github-token \
+  --query 'Parameter.[Type,Version]' --output text      # SecureString <n>
+```
+
+Do not use `--key-id`: the default key is `aws/ssm`. The pass reads the parameter at the start of
+every pass, so a new token works at the next pass with no deploy.
+
+### First rollout
+
+The order is: token, `tofu apply` of `prod-indexer`, then `lambda deploy` of the new build.
+
+1. **Before anything, check that each `live` alias holds a version number, not `$LATEST`:**
+
+   ```sh
+   aws lambda get-alias --region us-east-1 --function-name openlore-indexer-pass --name live \
+     --query FunctionVersion --output text
+   ```
+
+   `lambda deploy` points `live` at a published version, and a version keeps its own copy of the
+   configuration. The apply changes only `$LATEST`. This matters: the old build refuses an
+   `OPENLORE_INDEXER_LAMBDA_` setting it does not know, so it does not start with the new one. With
+   `live` on `$LATEST` (never deployed), every pass fails from the apply to the deploy.
+2. Create the token. Without one, no repo claim is added, and the repo claims already held are
+   deleted 24 hours after the first pass of the new build.
+3. Plan, gate and apply (§11 shape). Carry forward every `-var` you use now.
+4. **Do not run `lambda republish` or `lambda measure` between the apply and the deploy.**
+   `lambda status` shows `DRIFT` for the pass. That is expected. `republish` would put the old build
+   with the new setting, and its pass gate would refuse it.
+5. `deploy.sh lambda deploy <40-hex sha>`.
+6. `deploy.sh lambda trigger`. In the log group, that pass has no
+   `indexer.ingest.github_token_missing` line, and its `indexer.ingest.repos_unconfirmed` line has
+   `count` 0. The gate in the deploy does not prove the token: a pass with no token also passes it.
+7. Run the gate's simulator lines (§17), then `deploy.sh lambda test-alarm a12`.
+8. **Cut over (§12, Stage 2).** Until then the host serves the public name, and the host has no gate:
+   its compose file gives it no token. Do not add an author to the DID list before the cut-over is
+   done, because both indexes read that list.
+9. Keep the host in standby. Do not deploy the new build to it: with no token it would delete every
+   repo claim after 24 hours.
+
+### A12: a repo name has gone unconfirmed for over an hour
+
+`openlore-indexer-repos-unconfirmed` reads `oldest_age_secs` from
+`indexer.ingest.repos_unconfirmed`, which each pass writes once. It is the age of the oldest name
+GitHub did not confirm, and 0 when all were answered. It fires 60 to 75 minutes after the last
+confirmation. It clears at the next pass with an age of an hour or less. A period with no line
+leaves it as it is: stopped or failing passes are A2's and A3's business.
+
+A no-publish deploy gate writes the same line, and it counts. That is safe: the gate reads the ages
+from the published index, so its figure is true.
+
+**You have until the 24th hour** to act, before the claims are deleted:
+
+1. Read the last passes for `indexer.ingest.github_token_missing` and the
+   `openlore-indexer` lines on stderr.
+2. A missing, expired or revoked token: replace it (above). Otherwise check GitHub's status and the
+   token's rate limit.
+3. `deploy.sh lambda trigger`, and check that the line's `count` is 0.
+
+A name the index never held a claim for, and never confirmed, has age 0. So a first rollout with no
+token and no repo claims held does not fire A12. Step 6 above is what catches it.
+
+### A failed cleanup
+
+A pass that cannot delete the older versions logs `indexer.lambda.older_versions_not_deleted` and
+exits 2, so A2 fires. The next pass tries again. Private names can stay in older versions until it
+succeeds.
+
+### Older versions and recovery
+
+After a claim deletion there is no older version to go back to. `restore-index` then refuses, and
+the ids in the deploy summary, in `idx=` and in the rollback output point at nothing. This is the
+point: an old version would serve the deleted claims again. `reset-index` still works. It rebuilds
+from the authors' PDS records, through the gate.
+
+### Rollback to a build without the gate
+
+Such a build knows no gate. Its next pass reads the authors' records again and **adds the claims
+about private repos back**, and search serves them. It also keeps older versions. So, if you must
+roll back:
+
+1. `deploy.sh lambda pass-off` **first**.
+2. `deploy.sh lambda rollback`.
+3. Leave the pass off until a build with the gate is live. The index ages, and A3 pages. A later
+   `tofu apply` turns the pass back on, so do not apply meanwhile.
+
+The old build starts: its version keeps its old configuration. But do not `republish` it, because
+`$LATEST` holds the new setting.
