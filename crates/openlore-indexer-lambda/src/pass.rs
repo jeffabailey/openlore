@@ -40,8 +40,9 @@ use tokio::task::JoinError;
 
 use crate::config::ConfigRefused;
 use crate::decide::{
-    dids_copy_usable, final_exit, pass_mode, publish_decision, publish_time_limit, EventRefused,
-    PassMode, Publish, PublishStep, RecordStep, DIDS_COPY_MAX_AGE,
+    dids_copy_usable, final_exit, pass_mode, publish_decision, publish_time_limit,
+    should_delete_older_versions, EventRefused, PassMode, Publish, PublishStep, RecordStep,
+    DIDS_COPY_MAX_AGE,
 };
 use crate::no_publish::run_no_publish;
 use crate::{
@@ -62,6 +63,7 @@ pub(crate) struct WorkedPass {
     pub(crate) seen: Option<ObjectVersion>,
     pub(crate) ended: EndedPass,
     pub(crate) publish: Publish,
+    pub(crate) last_claim_deletion_at: Option<i64>,
 }
 
 impl WorkedPass {
@@ -73,6 +75,7 @@ impl WorkedPass {
             seen,
             ended: EndedPass::before_work(PassFailure::StartingIndexUnusable),
             publish: Publish::Skip,
+            last_claim_deletion_at: None,
         }
     }
 }
@@ -182,6 +185,7 @@ impl PassFunction {
             seen,
             ended,
             publish,
+            last_claim_deletion_at,
         } = work_from_the_starting_index(
             self.driven.index_read.as_ref(),
             &self.config,
@@ -190,17 +194,53 @@ impl PassFunction {
             started,
         )
         .await?;
+        let previous_older_versions_deleted_at = self
+            .driven
+            .index_read
+            .get_last_pass()
+            .await
+            .ok()
+            .flatten()
+            .and_then(|record| record.older_versions_deleted_at);
         let events = events_through(self.driven.events.clone());
-        let PublishEnd { published, step } = match publish {
+        let PublishEnd {
+            published,
+            mut step,
+        } = match publish {
             Publish::Publish => {
                 let limit = publish_limit(started.elapsed());
                 self.publish(pass, seen.as_ref(), limit, &events).await
             }
             Publish::Skip => PublishEnd::nothing_attempted(),
         };
+        let older_versions_deleted_at = if step == PublishStep::NoFailure
+            && should_delete_older_versions(
+                last_claim_deletion_at,
+                previous_older_versions_deleted_at,
+            ) {
+            match self.driven.index_write.delete_older_versions().await {
+                Ok(_) => {
+                    let now_secs = self.driven.clock.now_utc().timestamp();
+                    Some(now_secs.max(last_claim_deletion_at.unwrap_or(0)))
+                }
+                Err(failed) => {
+                    eprintln!("openlore-indexer-lambda: older versions not deleted: {failed}");
+                    step = PublishStep::OlderVersionsDeleteFailed;
+                    previous_older_versions_deleted_at
+                }
+            }
+        } else {
+            previous_older_versions_deleted_at
+        };
         let exit_so_far = final_exit(ended.exit(), step, RecordStep::NoFailure);
         let recorded = self
-            .record(pass, exit_so_far, published.as_ref(), seen.as_ref())
+            .record(
+                pass,
+                exit_so_far,
+                published.as_ref(),
+                seen.as_ref(),
+                older_versions_deleted_at,
+            )
             .await;
         let exit = final_exit(ended.exit(), step, recorded);
         let exit_code = write_pass_summary(&events, pass, &ended, exit, started);
@@ -289,6 +329,7 @@ impl PassFunction {
         exit: PassExit,
         published: Option<&PublishedIndex>,
         seen: Option<&ObjectVersion>,
+        older_versions_deleted_at: Option<i64>,
     ) -> RecordStep {
         let record = LastPass {
             pass_id: pass.to_string(),
@@ -296,6 +337,7 @@ impl PassFunction {
             finished_at: self.now_stamp(),
             published: published.is_some(),
             index_published_at: index_published_at(published, seen),
+            older_versions_deleted_at,
         };
         match self.driven.index_write.put_last_pass(&record).await {
             Ok(()) => RecordStep::NoFailure,
@@ -451,6 +493,7 @@ fn work_on(
     };
     let ended = wired.pass_work(pass, started);
     let (ended, after) = closing_fingerprint(&store, ended);
+    let last_claim_deletion_at = store.last_claim_deletion_at().ok().flatten();
     let unusable = store.unusable_reason();
     drop(store);
     if let Some(reason) = unusable {
@@ -466,6 +509,7 @@ fn work_on(
         seen,
         ended,
         publish,
+        last_claim_deletion_at,
     }
 }
 
@@ -1118,7 +1162,7 @@ mod tests {
         assert_eq!(worked.publish, Publish::Skip);
         assert_eq!(
             worked.ended.exit(),
-            PassExit::Failed(PassFailure::PublishFailed)
+            PassExit::Failed(PassFailure::PurgeFailed)
         );
         assert_eq!(worked.ended.exit().code(), 2);
     }

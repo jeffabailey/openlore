@@ -356,11 +356,14 @@ fn an_author_removed_from_the_did_list_leaves_search_on_the_next_pass() {
 
     let summary = run.assert_exit(Exit::Completed);
     assert_eq!(summary["purged_authors"], 1, "{}", run.dump());
+    // ADR-016 D9: a pass that deletes a claim also deletes older versions of
+    // the index object once the new file is stored, so version_count stays 1.
     assert_state_delta(
         &before,
         &world.pass_universe(),
         &world.pass_universe_names(),
-        &published_and_recorded(&world, &summary, Exit::Completed),
+        &published_and_recorded(&world, &summary, Exit::Completed)
+            .with_slot("index.version_count", set_to(json!(1))),
     );
     let reply = world
         .cold_search_instance()

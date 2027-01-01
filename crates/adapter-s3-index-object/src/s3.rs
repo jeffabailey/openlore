@@ -238,6 +238,8 @@ struct StoredPassRecord {
     finished_at: String,
     published: bool,
     index_published_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    older_versions_deleted_at: Option<i64>,
 }
 
 impl From<&LastPass> for StoredPassRecord {
@@ -248,6 +250,7 @@ impl From<&LastPass> for StoredPassRecord {
             finished_at: last.finished_at.clone(),
             published: last.published,
             index_published_at: last.index_published_at.clone(),
+            older_versions_deleted_at: last.older_versions_deleted_at,
         }
     }
 }
@@ -260,6 +263,7 @@ impl From<StoredPassRecord> for LastPass {
             finished_at: stored.finished_at,
             published: stored.published,
             index_published_at: stored.index_published_at,
+            older_versions_deleted_at: stored.older_versions_deleted_at,
         }
     }
 }
@@ -730,6 +734,7 @@ mod tests {
             finished_at in "[ -~]{0,20}",
             published in any::<bool>(),
             index_published_at in prop::option::of("[ -~]{0,20}"),
+            older_versions_deleted_at in prop::option::of(any::<i64>()),
         ) {
             let record = LastPass {
                 pass_id,
@@ -737,6 +742,7 @@ mod tests {
                 finished_at,
                 published,
                 index_published_at,
+                older_versions_deleted_at,
             };
 
             let stored = serde_json::to_vec(&StoredPassRecord::from(&record)).expect("json");

@@ -624,6 +624,7 @@ async fn a_pass_record_that_is_refused_is_a_failure_and_goes_to_its_own_key() {
                 finished_at: "2026-10-27T14:15:01Z".to_string(),
                 published: false,
                 index_published_at: None,
+                older_versions_deleted_at: None,
             })
             .await;
 
@@ -661,6 +662,7 @@ async fn a_pass_record_is_json_at_its_own_key_both_ways() {
         finished_at: "2026-10-27T14:15:01Z".to_string(),
         published: false,
         index_published_at: None,
+        older_versions_deleted_at: None,
     };
 
     let written = adapter.put_last_pass(&record).await;
@@ -794,6 +796,7 @@ async fn a_silent_store_fails_a_pass_record_write_at_its_five_seconds() {
             finished_at: "2026-10-27T14:15:01Z".to_string(),
             published: false,
             index_published_at: None,
+            older_versions_deleted_at: None,
         })
         .await;
 

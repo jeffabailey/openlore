@@ -434,10 +434,11 @@ mod core_5_dids_copy_usable {
 mod core_6_final_exit {
     use super::*;
 
-    const PUBLISHES: [PublishStep; 3] = [
+    const PUBLISHES: [PublishStep; 4] = [
         PublishStep::NoFailure,
         PublishStep::Conflict,
         PublishStep::Failed,
+        PublishStep::OlderVersionsDeleteFailed,
     ];
     const RECORDS: [RecordStep; 2] = [RecordStep::NoFailure, RecordStep::Failed];
 
@@ -446,6 +447,9 @@ mod core_6_final_exit {
             (PassExit::Failed(cause), _, _) => PassExit::Failed(cause),
             (_, PublishStep::Conflict, _) => PassExit::Failed(PassFailure::PublishConflict),
             (_, PublishStep::Failed, _) => PassExit::Failed(PassFailure::PublishFailed),
+            (_, PublishStep::OlderVersionsDeleteFailed, _) => {
+                PassExit::Failed(PassFailure::OlderVersionsDeleteFailed)
+            }
             (_, PublishStep::NoFailure, RecordStep::Failed) => {
                 PassExit::Failed(PassFailure::PassRecordFailed)
             }

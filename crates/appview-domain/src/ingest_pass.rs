@@ -432,6 +432,9 @@ pub enum PassFailure {
     PublishFailed,
     /// `last-pass.json` could not be written (D-STZ-41).
     PassRecordFailed,
+    /// Older versions of the index object could not be deleted after a claim
+    /// deletion (ADR-016 D9).
+    OlderVersionsDeleteFailed,
 }
 
 impl PassFailure {
@@ -448,6 +451,7 @@ impl PassFailure {
             Self::PublishConflict => "publish_conflict",
             Self::PublishFailed => "publish_failed",
             Self::PassRecordFailed => "pass_record_failed",
+            Self::OlderVersionsDeleteFailed => "older_versions_delete_failed",
         }
     }
 }

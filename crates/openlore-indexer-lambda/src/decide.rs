@@ -158,6 +158,21 @@ pub enum PublishStep {
     Conflict,
     /// Any other store error, including a timed-out publish (D-STZ-40a).
     Failed,
+    /// Deleting older index versions failed after a claim deletion (ADR-016 D9).
+    OlderVersionsDeleteFailed,
+}
+
+/// ADR-016 D9: whether this pass must delete older versions of the index
+/// object. True iff the index records a claim deletion and the previous
+/// `last-pass.json` is missing, unreadable, or older than that deletion.
+pub fn should_delete_older_versions(
+    last_claim_deletion_at: Option<i64>,
+    previous_older_versions_deleted_at: Option<i64>,
+) -> bool {
+    let Some(deleted_at) = last_claim_deletion_at else {
+        return false;
+    };
+    previous_older_versions_deleted_at.is_none_or(|covered| covered < deleted_at)
 }
 
 /// How the `last-pass.json` write of a pass ended (D-STZ-40).
@@ -178,6 +193,9 @@ pub fn final_exit(pass_exit: PassExit, publish: PublishStep, record: RecordStep)
         (PassExit::Failed(_), _, _) => pass_exit,
         (_, PublishStep::Conflict, _) => PassExit::Failed(PassFailure::PublishConflict),
         (_, PublishStep::Failed, _) => PassExit::Failed(PassFailure::PublishFailed),
+        (_, PublishStep::OlderVersionsDeleteFailed, _) => {
+            PassExit::Failed(PassFailure::OlderVersionsDeleteFailed)
+        }
         (_, PublishStep::NoFailure, RecordStep::Failed) => {
             PassExit::Failed(PassFailure::PassRecordFailed)
         }

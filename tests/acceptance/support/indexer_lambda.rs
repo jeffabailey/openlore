@@ -581,6 +581,7 @@ impl FakeIndexBucket {
             finished_at: finished_at.to_rfc3339(),
             published: false,
             index_published_at: index_published_at.map(str::to_string),
+            older_versions_deleted_at: None,
         });
     }
 
@@ -592,6 +593,7 @@ impl FakeIndexBucket {
             finished_at: "not a time".to_string(),
             published: false,
             index_published_at: None,
+            older_versions_deleted_at: None,
         });
     }
 

@@ -86,6 +86,10 @@ pub struct LastPass {
     /// RFC 3339 (U-STZ-6, D-STZ-48): the `published-at` of this pass's publish,
     /// otherwise of the object seen at the start of the pass, otherwise `None`.
     pub index_published_at: Option<String>,
+    /// Unix epoch seconds of the last time older index versions were deleted
+    /// after a claim deletion (ADR-016 D9). `None` when no older-version
+    /// deletion has been recorded yet.
+    pub older_versions_deleted_at: Option<i64>,
 }
 
 /// Why an index-object operation failed. A missing object is NOT an error

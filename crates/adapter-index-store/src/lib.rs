@@ -259,6 +259,12 @@ impl IndexStoreAdapter {
         })
     }
 
+    /// When a pass last deleted a claim from this index, if ever (ADR-016 D9).
+    /// Read-only.
+    pub fn last_claim_deletion_at(&self) -> Result<Option<i64>, IndexStoreError> {
+        purge::last_claim_deletion_at(self)
+    }
+
     /// What DuckDB reports for the capped settings now.
     fn reported_settings(conn: &Connection) -> Result<DuckDbSettings, duckdb::Error> {
         conn.query_row(
