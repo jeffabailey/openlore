@@ -454,7 +454,7 @@ fn a_rescan_whose_files_were_too_large_to_read_withdraws_nothing() {
                         runs-on: ubuntu-latest\n    steps:\n      \
                         - run: cargo test --locked\n"
         .to_string();
-    while workflow.len() < 101_000 {
+    while workflow.len() < 501_000 {
         workflow.push_str("# padding that pushes this workflow past the limit\n");
     }
     world.github.put_repo(
