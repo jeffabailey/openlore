@@ -193,7 +193,7 @@ jobs:
   # Real-I/O home of the S3 and SSM adapter (scale-to-zero-hosting D-STZ-47): RIO-1..9 and the
   # seed check, against moto by digest, on every push. They stay #[ignore]d so the moto-less
   # `test` job passes, which also means a run here can quietly select none of them. So the
-  # filter names all 10, a new ignored test cannot join silently, and each one must report
+  # filter names all 11, an ignored test missing from it fails the job, and each one must report
   # PASS by name: a skip fails this job. indexer-build needs it, so no digest is signed
   # without it. A pin bump reruns the proof in feature-delta.md (P-16); ci-image-lambda uses
   # the same pin.
@@ -245,7 +245,15 @@ jobs:
             a_pass_record_nobody_can_read_is_an_error_never_no_pass_yet
             a_store_that_accepts_the_connection_and_never_answers_does_not_stop_a_pass_starting
             the_seeds_really_reach_the_moto_store
+            a_real_object_store_keeps_only_the_current_index_after_the_cleanup
           )
+          # An ignored test that is not in the list would never run anywhere.
+          source=tests/acceptance/scale_to_zero_object_store_real_io.rs
+          ignored=$(grep --count '^#\[ignore' "$source")
+          if [ "$ignored" -ne "${#tests[@]}" ]; then
+            echo "::error::$source has $ignored ignored tests, and this job names ${#tests[@]}"
+            exit 1
+          fi
           filter="test(=${tests[0]})"
           for name in "${tests[@]:1}"; do
             filter+=" | test(=$name)"
