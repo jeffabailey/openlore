@@ -965,7 +965,10 @@ mod tests {
 
     #[test]
     fn supplement_languages_does_not_double_count_when_forge_reports_blood() {
-        let reported = vec![("Blood".to_string(), 9_000_000), ("C".to_string(), 1_000_000)];
+        let reported = vec![
+            ("Blood".to_string(), 9_000_000),
+            ("C".to_string(), 1_000_000),
+        ];
         let tree_bytes = vec![("Blood".to_string(), 10_000_000)];
         let merged = supplement_languages(reported.clone(), &tree_bytes);
         assert_eq!(
@@ -976,7 +979,10 @@ mod tests {
 
     #[test]
     fn uncounted_tree_language_counts_blood_outside_excluded_places() {
-        assert_eq!(uncounted_tree_language("compiler/main.blood"), Some("Blood"));
+        assert_eq!(
+            uncounted_tree_language("compiler/main.blood"),
+            Some("Blood")
+        );
         assert_eq!(uncounted_tree_language("examples/hello.blood"), None);
         assert_eq!(uncounted_tree_language("tests/foo.blood"), None);
         assert_eq!(uncounted_tree_language("docs/guide.blood"), None);
