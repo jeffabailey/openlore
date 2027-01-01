@@ -230,13 +230,8 @@ impl IndexObjectWritePort for S3IndexObjectAdapter {
         self.store.put_last_pass(last).await
     }
 
-    /// Not built yet (ADR-016 D9): it answers with an error, so a pass that
-    /// deleted a claim fails and says so rather than leaving the older
-    /// versions behind without a word.
     async fn delete_older_versions(&self) -> Result<u64, IndexObjectError> {
-        Err(IndexObjectError::Unavailable {
-            detail: "deleting the older versions of the index object is not built yet".to_string(),
-        })
+        self.store.delete_older_versions().await
     }
 }
 

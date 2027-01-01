@@ -547,6 +547,75 @@ impl IndexObjectStore {
             Err(failed) => Err(StoreFailure::of(store_reply(&failed).0).error(detail_of(&failed))),
         }
     }
+
+    /// Delete every non-latest version (and delete marker) of `self.index_key`
+    /// (ADR-016 D9). Returns how many versions were deleted.
+    pub(crate) async fn delete_older_versions(&self) -> Result<u64, IndexObjectError> {
+        let mut stale_ids = Vec::new();
+        let mut key_marker: Option<String> = None;
+        let mut version_id_marker: Option<String> = None;
+        loop {
+            let mut req = self
+                .client
+                .list_object_versions()
+                .bucket(&self.bucket)
+                .prefix(&self.index_key);
+            if let Some(marker) = key_marker.take() {
+                req = req.key_marker(marker);
+            }
+            if let Some(marker) = version_id_marker.take() {
+                req = req.version_id_marker(marker);
+            }
+            let page = req
+                .customize()
+                .config_override(client_settings(StoreCall::PutLastPass).s3_config())
+                .send()
+                .await
+                .map_err(|failed| {
+                    StoreFailure::of(store_reply(&failed).0).error(detail_of(&failed))
+                })?;
+            for version in page.versions() {
+                if version.key() == Some(self.index_key.as_str())
+                    && version.is_latest() != Some(true)
+                {
+                    if let Some(id) = version.version_id() {
+                        stale_ids.push(id.to_string());
+                    }
+                }
+            }
+            for marker in page.delete_markers() {
+                if marker.key() == Some(self.index_key.as_str()) && marker.is_latest() != Some(true)
+                {
+                    if let Some(id) = marker.version_id() {
+                        stale_ids.push(id.to_string());
+                    }
+                }
+            }
+            if page.is_truncated() == Some(true) {
+                key_marker = page.next_key_marker().map(str::to_string);
+                version_id_marker = page.next_version_id_marker().map(str::to_string);
+            } else {
+                break;
+            }
+        }
+        let mut deleted = 0_u64;
+        for version_id in stale_ids {
+            self.client
+                .delete_object()
+                .bucket(&self.bucket)
+                .key(&self.index_key)
+                .version_id(version_id)
+                .customize()
+                .config_override(client_settings(StoreCall::PutLastPass).s3_config())
+                .send()
+                .await
+                .map_err(|failed| {
+                    StoreFailure::of(store_reply(&failed).0).error(detail_of(&failed))
+                })?;
+            deleted += 1;
+        }
+        Ok(deleted)
+    }
 }
 
 #[cfg(test)]
