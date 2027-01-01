@@ -338,6 +338,7 @@ impl GithubPort for GithubAdapter {
         // this one answer (ADR-015 D3).
         let mut wanted = client::WantedFiles::default();
         let mut contents_ref = tree_ref.to_string();
+        let mut tree_language_bytes = Vec::new();
         if let Some(tree) = listing {
             wanted = client::wanted_paths(&tree.wanted);
             // Read from the exact version the list named, so the text a rule
@@ -346,14 +347,19 @@ impl GithubPort for GithubAdapter {
             if let Some(sha) = tree.sha {
                 contents_ref = sha;
             }
+            tree_language_bytes = tree.tree_language_bytes;
             facts.tree_paths = tree.paths;
             facts.tree_truncated = tree.truncated;
         } else {
             facts.cargo_lock_url = self.content_exists(owner, repo, "Cargo.lock").await?;
         }
         // How much of the code each language is (ADR-015 D2, Share). An empty
-        // answer leaves every share rule silent.
-        facts.language_bytes = self.fetch_languages(owner, repo).await?;
+        // answer leaves every share rule silent. Supplement with tree-derived
+        // bytes for languages GitHub's `/languages` API does not yet count
+        // (currently `.blood`; ADR-015 D2, I2c).
+        let reported_languages = self.fetch_languages(owner, repo).await?;
+        facts.language_bytes =
+            scraper_domain::supplement_languages(reported_languages, &tree_language_bytes);
         // The versions the repo published: half of what semantic-versioning
         // asks for, and read from THIS harvest, never assumed from an earlier
         // one (ADR-015 D2).

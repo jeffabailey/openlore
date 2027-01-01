@@ -44,7 +44,10 @@ mod proptest_strategies;
 
 pub use content_rules::{ReadWorkflows, SCANNER_ACTIONS, SCANNER_COMMANDS, TEST_COMMANDS};
 pub use derive::derive_candidates;
-pub use detect::{detect_signals, MEMORY_SAFE_LANGUAGES, STATIC_TYPE_SAFE_LANGUAGES};
+pub use detect::{
+    detect_signals, supplement_languages, uncounted_tree_language, MEMORY_SAFE_LANGUAGES,
+    STATIC_TYPE_SAFE_LANGUAGES,
+};
 pub use file_contents::FileContents;
 pub use mapping::{
     load_mapping, MappingEntry, MappingError, SignalPredicateMapping, EMBEDDED_MAPPING_YAML,

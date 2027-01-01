@@ -349,12 +349,11 @@ fn a_test_command_nobody_runs_proves_no_continuous_integration() {
             ),
         ),
         silent(
-            "a nightly schedule",
-            a_repo("only-on-a-schedule").files(&["src/main.rs"]).file(
+            "only a manual dispatch",
+            a_repo("only-manual-dispatch").files(&["src/main.rs"]).file(
                 ".github/workflows/ci.yml",
-                "name: nightly\non:\n  schedule:\n    - cron: '0 3 * * *'\n  \
-                 workflow_dispatch:\njobs:\n  verify:\n    runs-on: ubuntu-latest\n    \
-                 steps:\n      - run: cargo test --locked\n",
+                "name: manual\non:\n  workflow_dispatch:\njobs:\n  verify:\n    \
+                 runs-on: ubuntu-latest\n    steps:\n      - run: cargo test --locked\n",
             ),
         ),
     ];
@@ -1199,22 +1198,22 @@ fn a_file_too_large_to_read_is_named_on_the_page_and_still_remembered() {
                 .binary_file(".github/workflows/ci.yml"),
         ),
         (
-            "150,000 bytes on its own",
-            a_repo("hundred-and-a-half-kilobytes")
+            "550,000 bytes on its own",
+            a_repo("five-hundred-and-fifty-kilobytes")
                 .files(&["src/main.rs"])
-                .file(".github/workflows/ci.yml", &workflow_of_exactly(150_000)),
+                .file(".github/workflows/ci.yml", &workflow_of_exactly(550_000)),
         ),
-        ("1,080,000 bytes together", {
-            // Twelve workflows of 90,000 bytes: each one fits under 100,000,
-            // and the dozen passes 1,000,000 together.
-            let mut repo = a_repo("megabyte").files(&["src/main.rs"]);
-            for n in 0..11 {
+        ("2,250,000 bytes together", {
+            // Five workflows of 450,000 bytes: each one fits under 500,000,
+            // and the five pass 2,000,000 together (ADR-015 D3, I2c).
+            let mut repo = a_repo("two-megabytes").files(&["src/main.rs"]);
+            for n in 0..4 {
                 repo = repo.file(
                     &format!(".github/workflows/{n:02}-lint.yml"),
-                    &workflow_of_exactly(90_000),
+                    &workflow_of_exactly(450_000),
                 );
             }
-            repo.file(".github/workflows/99-ci.yml", &workflow_of_exactly(90_000))
+            repo.file(".github/workflows/99-ci.yml", &workflow_of_exactly(450_000))
         }),
     ];
 
@@ -1318,13 +1317,13 @@ fn a_file_of_exactly_the_limit_is_read() {
 /// ADR-015 D3: the contents read takes "the first 16 workflows in path order".
 /// The repo below lists the test-running workflow LAST, so a read that honours
 /// the limit cannot have seen it — a rule never guesses about a file it did
-/// not read, and workflow seventeen onwards is `ContentsCutShort` like any
-/// other file left unread.
+/// not read, and workflow thirty-three onwards is `ContentsCutShort` like any
+/// other file left unread (ADR-015 D3, I2c).
 #[test]
-fn a_repo_with_more_workflows_than_the_limit_reads_only_the_first_sixteen() {
+fn a_repo_with_more_workflows_than_the_limit_reads_only_the_first_thirty_two() {
     let world = ReviewWorld::new();
     let mut repo = a_repo("overworked").files(&["src/main.rs"]);
-    for n in 0..19 {
+    for n in 0..35 {
         repo = repo.file(
             &format!(".github/workflows/{n:02}-lint.yml"),
             "name: lint\non:\n  push:\njobs:\n  lint:\n    runs-on: ubuntu-latest\n    \
@@ -1342,14 +1341,14 @@ fn a_repo_with_more_workflows_than_the_limit_reads_only_the_first_sixteen() {
     then_does_not_show(
         &page,
         "continuous-integration",
-        "the twentieth workflow is past the sixteen a contents read takes, so \
-         it was never read",
+        "the thirty-sixth workflow is past the thirty-two a contents read \
+         takes, so it was never read",
     );
     assert!(
         page.shows(CONTENTS_CUT_SHORT),
-        "WHAT: {} read only sixteen of twenty workflows and did not say so.\n\
+        "WHAT: {} read only thirty-two of thirty-six workflows and did not say so.\n\
          WHY: a workflow past the count limit is a wanted file left unread, \
-         which is ContentsCutShort (ADR-015 D3).\n\
+         which is ContentsCutShort (ADR-015 D3, I2c).\n\
          HOW: report the coverage when the count limit bites.\n{}",
         page.url,
         page.text()
@@ -1842,9 +1841,9 @@ fn three_hundred_spellings_of_the_wanted_files_are_not_all_asked_for() {
 ///   Then the contents read asked for the README and not for the workflow
 /// ```
 ///
-/// ADR-015 D3: "The tree gives each file's size, so a file over a limit is not
-/// asked for." Asking anyway spends the 1,000,000-byte budget on a file whose
-/// rules must stay silent regardless.
+/// ADR-015 D3 (I2c): "The tree gives each file's size, so a file over a limit
+/// is not asked for." Asking anyway spends the 2,000,000-byte budget on a file
+/// whose rules must stay silent regardless.
 #[test]
 fn a_file_the_list_says_is_too_large_is_never_asked_for() {
     let world = ReviewWorld::new();
@@ -1853,7 +1852,7 @@ fn a_file_the_list_says_is_too_large_is_never_asked_for() {
         &world,
         a_repo("weighed")
             .files(&["src/main.rs"])
-            .file(workflow, &workflow_of_exactly(150_000))
+            .file(workflow, &workflow_of_exactly(550_000))
             .file("README.md", "# weighed\n\nA small document.\n"),
     );
     let before = world.github.graphql_paths().len();
@@ -1869,10 +1868,10 @@ fn a_file_the_list_says_is_too_large_is_never_asked_for() {
     assert!(
         !asked.iter().any(|path| path == workflow),
         "WHAT: the scan asked for a file the file list already said is \
-         150,000 bytes.\n\
-         WHY: the tree gives each file's size, so a file over the 100,000-byte \
+         550,000 bytes.\n\
+         WHY: the tree gives each file's size, so a file over the 500,000-byte \
          limit is not asked for — its rules stay silent either way, and the \
-         bytes are not spent (ADR-015 D3).\n\
+         bytes are not spent (ADR-015 D3, I2c).\n\
          HOW: read each blob's size from the tree and skip the oversized \
          ones.\nAsked:\n{asked:?}"
     );

@@ -71,9 +71,9 @@ impl Key {
 const MAX_DEPTH: usize = 24;
 
 /// Text and values one document may hold AFTER its aliases are replayed
-/// (ADR-015 D3): a file is at most 100,000 bytes, so a document past these
-/// grew by repeating itself.
-const MAX_DOCUMENT_TEXT_BYTES: usize = 400_000;
+/// (ADR-015 D3, I2c): a file is at most 500,000 bytes, so a document past
+/// these grew by repeating itself.
+const MAX_DOCUMENT_TEXT_BYTES: usize = 2_000_000;
 const MAX_DOCUMENT_NODES: usize = 100_000;
 
 /// The parser's own limits, set for a small file from a stranger. Its defaults

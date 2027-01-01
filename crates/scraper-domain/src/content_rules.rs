@@ -35,7 +35,8 @@ const ROOT_TSCONFIG: &str = "tsconfig.json";
 /// Maven is NOT here: its test phase runs under several goals and is turned
 /// off by a flag, so [`runs_the_maven_test_phase`] owns it alone (ADR-015 D2,
 /// I2b).
-pub const TEST_COMMANDS: [&str; 39] = [
+pub const TEST_COMMANDS: [&str; 40] = [
+    "blood test",
     "cargo test",
     "cargo nextest",
     "cargo llvm-cov",
@@ -1120,16 +1121,27 @@ mod tests {
             None,
             "a workflow on every change that runs no test proves nothing"
         );
+        assert!(
+            detect_continuous_integration_for(&facts_with(
+                &[(
+                    ".github/workflows/ci.yml",
+                    &workflow("schedule", "blood test")
+                )],
+                &[]
+            ))
+            .is_some(),
+            "a scheduled workflow that runs tests counts (ADR-015 D2, I2c)"
+        );
         assert_eq!(
             detect_continuous_integration_for(&facts_with(
                 &[(
-                    ".github/workflows/nightly.yml",
-                    &workflow("schedule", "cargo test")
+                    ".github/workflows/manual.yml",
+                    &workflow("workflow_dispatch", "cargo test")
                 )],
                 &[]
             )),
             None,
-            "tests run nightly are not tests run on every change"
+            "a workflow run only by hand does not prove continuous integration"
         );
         // A job that IS a call to a reusable workflow of this same repo
         // counts; a call to a workflow this scan did not read does not.

@@ -30,13 +30,14 @@ use ports::{Signal, SignalKind};
 use crate::repo_facts::RepoFacts;
 use crate::repo_path::{directories, extension, file_name, file_stem, is_excluded_place};
 
-/// Statically typed languages for `StaticTypeSafetyLanguage` (ADR-015 D2).
-/// Stored LOWERCASE so the match against GitHub's language names is
-/// case-insensitive. C and C++ are deliberately absent: their type systems
-/// accept unsafe casts. TypeScript joins the list in I2, where a strict root
-/// `tsconfig` can be read.
-pub const STATIC_TYPE_SAFE_LANGUAGES: [&str; 11] = [
+/// Statically typed languages for `StaticTypeSafetyLanguage` (ADR-015 D2, I2c).
+/// Stored LOWERCASE so the match against forge language names is
+/// case-insensitive. C, C++ and Objective-C are deliberately absent: their type
+/// systems accept unsafe casts. TypeScript joins the list in I2, where a strict
+/// root `tsconfig` can be read.
+pub const STATIC_TYPE_SAFE_LANGUAGES: [&str; 12] = [
     "rust", "haskell", "ocaml", "scala", "kotlin", "go", "swift", "elm", "f#", "c#", "java",
+    "blood",
 ];
 
 /// TypeScript, which is statically typed only as far as its compiler is told
@@ -44,11 +45,60 @@ pub const STATIC_TYPE_SAFE_LANGUAGES: [&str; 11] = [
 /// otherwise. Lowercase, like the rest of the admitted names.
 pub const TYPESCRIPT: &str = "typescript";
 
-/// The languages whose share evidences memory-safety (ADR-015 D2): the seeded
-/// definition asks for STATIC safety with no data races, which only Rust gives
-/// among the languages GitHub counts. A garbage-collected language is not it
-/// (ADR-015 §4) — to include one, the definition changes, not this rule.
-pub const MEMORY_SAFE_LANGUAGES: [&str; 1] = ["rust"];
+/// The languages whose share evidences memory-safety (ADR-015 D2, I2c): the
+/// seeded definition asks for STATIC safety with no data races, which Rust and
+/// Blood give (compile-time ownership checks with no garbage collector). A
+/// garbage-collected language is not it (ADR-015 §4) — to include one, the
+/// definition changes, not this rule.
+pub const MEMORY_SAFE_LANGUAGES: [&str; 2] = ["rust", "blood"];
+
+/// Map a non-excluded file path to a language whose files are not yet counted
+/// by GitHub's `/languages` API (ADR-015 D2, I2c). PURE + total.
+///
+/// **Sunset note:** remove the `.blood` entry once GitHub's `/languages` API
+/// (Linguist) reports `Blood` directly.
+/// **Multi-forge note:** kept forge-neutral here so future GitLab and Gitea
+/// adapters can also supplement or derive `RepoFacts.language_bytes` from tree
+/// blob sizes without coupling `scraper-domain` to GitHub.
+pub fn uncounted_tree_language(path: &str) -> Option<&'static str> {
+    if is_excluded_place(path) {
+        return None;
+    }
+    match extension(path).as_str() {
+        "blood" => Some("Blood"),
+        _ => None,
+    }
+}
+
+/// Merge tree-derived language byte counts into a forge's reported
+/// `language_bytes` without double-counting any language the forge already
+/// reported (ADR-015 D2, I2c). PURE + total.
+///
+/// Keeps `RepoFacts.language_bytes` forge-neutral for GitHub today and for
+/// GitLab / Gitea later. Once GitHub reports `"Blood"` in `/languages`, the
+/// tree-derived `"Blood"` entry is ignored automatically.
+pub fn supplement_languages(
+    mut reported: Vec<(String, u64)>,
+    tree_bytes: &[(String, u64)],
+) -> Vec<(String, u64)> {
+    let mut added = false;
+    for (lang, bytes) in tree_bytes {
+        if *bytes == 0 {
+            continue;
+        }
+        let already_reported = reported
+            .iter()
+            .any(|(existing, _)| existing.eq_ignore_ascii_case(lang));
+        if !already_reported {
+            reported.push((lang.clone(), *bytes));
+            added = true;
+        }
+    }
+    if added {
+        reported.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    }
+    reported
+}
 
 /// Lockfiles that pin a repo's dependencies, counted AT THE ROOT only
 /// (ADR-015 D2, Place): a lockfile in a nested example or benchmark pins that
@@ -894,5 +944,42 @@ mod tests {
                 prop_assert!(c.evidence.iter().all(|u| u.starts_with("https://github.com/")));
             }
         }
+    }
+
+    #[test]
+    fn blood_at_half_or_more_fires_memory_safety_and_type_safety() {
+        let reported = vec![("C".to_string(), 4_600_000), ("Shell".to_string(), 800_000)];
+        let tree_bytes = vec![("Blood".to_string(), 10_000_000)];
+        let merged = supplement_languages(reported, &tree_bytes);
+        assert_eq!(merged[0], ("Blood".to_string(), 10_000_000));
+
+        let facts = RepoFacts {
+            source_url: "https://github.com/anomalyco/blood".to_string(),
+            language_bytes: merged,
+            ..Default::default()
+        };
+        let detected = kinds(&facts);
+        assert!(detected.contains(&SignalKind::MemorySafetyLanguage));
+        assert!(detected.contains(&SignalKind::StaticTypeSafetyLanguage));
+    }
+
+    #[test]
+    fn supplement_languages_does_not_double_count_when_forge_reports_blood() {
+        let reported = vec![("Blood".to_string(), 9_000_000), ("C".to_string(), 1_000_000)];
+        let tree_bytes = vec![("Blood".to_string(), 10_000_000)];
+        let merged = supplement_languages(reported.clone(), &tree_bytes);
+        assert_eq!(
+            merged, reported,
+            "once a forge reports Blood directly, tree bytes are ignored"
+        );
+    }
+
+    #[test]
+    fn uncounted_tree_language_counts_blood_outside_excluded_places() {
+        assert_eq!(uncounted_tree_language("compiler/main.blood"), Some("Blood"));
+        assert_eq!(uncounted_tree_language("examples/hello.blood"), None);
+        assert_eq!(uncounted_tree_language("tests/foo.blood"), None);
+        assert_eq!(uncounted_tree_language("docs/guide.blood"), None);
+        assert_eq!(uncounted_tree_language("src/lib.rs"), None);
     }
 }

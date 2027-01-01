@@ -270,6 +270,12 @@ pub struct GitTree {
     /// paths: choosing what to read must never walk 100,000 paths again
     /// (found in review, 2026-12-29).
     pub wanted: Vec<TreeFile>,
+    /// Byte totals of non-excluded files in languages GitHub's `/languages`
+    /// API does not yet count (currently `.blood`; ADR-015 D2, I2c), gathered
+    /// in the same pass as `paths`.
+    ///
+    /// **Sunset note:** remove once GitHub's `/languages` API supports `.blood`.
+    pub tree_language_bytes: Vec<(String, u64)>,
 }
 
 /// Parse a `GET /repos/{o}/{r}/git/trees/{ref}?recursive=1` 200 body, or
@@ -283,28 +289,43 @@ pub fn parse_git_tree(body: &serde_json::Value) -> Option<GitTree> {
     let truncated = flag(body, "truncated") || entries.len() > GIT_TREE_DECODED_LIMIT;
     let mut paths = Vec::with_capacity(entries.len().min(GIT_TREE_DECODED_LIMIT));
     let mut wanted = Vec::new();
+    let mut lang_totals: std::collections::BTreeMap<&'static str, u64> =
+        std::collections::BTreeMap::new();
     for entry in entries.iter().take(GIT_TREE_DECODED_LIMIT) {
         let Some(path) = text(entry, "path") else {
             continue;
         };
         // A folder and a submodule are listed too, and hold no text to read.
         let is_a_file = text(entry, "type").is_none_or(|kind| kind == "blob");
-        if is_a_file && scraper_domain::wanted_files::is_a_wanted_file(&path) {
-            wanted.push(TreeFile {
-                size: entry
-                    .get("size")
-                    .and_then(serde_json::Value::as_u64)
-                    .unwrap_or(0),
-                path: path.clone(),
-            });
+        if is_a_file {
+            let size = entry
+                .get("size")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0);
+            if scraper_domain::wanted_files::is_a_wanted_file(&path) {
+                wanted.push(TreeFile {
+                    size,
+                    path: path.clone(),
+                });
+            }
+            if size > 0 {
+                if let Some(lang) = scraper_domain::uncounted_tree_language(&path) {
+                    *lang_totals.entry(lang).or_insert(0) += size;
+                }
+            }
         }
         paths.push(path);
     }
+    let tree_language_bytes = lang_totals
+        .into_iter()
+        .map(|(lang, bytes)| (lang.to_string(), bytes))
+        .collect();
     Some(GitTree {
         paths,
         truncated,
         sha: text(body, "sha"),
         wanted,
+        tree_language_bytes,
     })
 }
 
@@ -344,18 +365,19 @@ pub struct WantedFiles {
 
 /// Workflows one contents read takes, in path order, and other files it takes,
 /// in the order [`scraper_domain::wanted_files::root_file_rank`] prefers
-/// (ADR-015 D3): at most sixteen of each.
-pub const MAX_FILES_READ: usize = 16;
+/// (ADR-015 D3, I2c): at most thirty-two of each.
+pub const MAX_FILES_READ: usize = 32;
 
-/// Bytes one file may hold and still be read (ADR-015 D3). A file of EXACTLY
-/// this size is read; only a file OVER a limit is not.
-pub const MAX_FILE_BYTES: u64 = 100_000;
+/// Bytes one file may hold and still be read (ADR-015 D3, I2c). A file of
+/// EXACTLY this size is read; only a file OVER a limit is not.
+pub const MAX_FILE_BYTES: u64 = 500_000;
 
-/// Bytes one contents read may ask for in total (ADR-015 D3). The production
-/// container is small and two scans run at once, so this ceiling is what keeps
-/// a repo of enormous workflows from being asked for at all: the tree gives
-/// each file's size, so the read stops here and the rest is skipped.
-pub const MAX_TOTAL_BYTES: u64 = 1_000_000;
+/// Bytes one contents read may ask for in total (ADR-015 D3, I2c). Sized for
+/// the production container (`mem_limit: 192m`, 48 MB DuckDB, two concurrent
+/// scans), so this ceiling keeps a repo of enormous workflows bounded: the
+/// tree gives each file's size, so the read stops here and the rest is
+/// skipped.
+pub const MAX_TOTAL_BYTES: u64 = 2_000_000;
 
 /// Choose the files to read from the file list GitHub already served
 /// (ADR-015 D3). PURE + total.
@@ -1992,10 +2014,19 @@ mod tests {
     #[test]
     fn at_most_sixteen_of_each_kind_are_asked_for_and_the_rest_are_skipped() {
         let mut files: Vec<(String, u64)> = Vec::new();
-        for n in 0..20 {
+        for n in 0..36 {
             files.push((format!(".github/workflows/w{n:02}.yml"), 100));
         }
-        for stem in ["readme", "contributing", "changelog", "architecture"] {
+        for stem in [
+            "readme",
+            "contributing",
+            "changelog",
+            "architecture",
+            "versioning",
+            "releasing",
+            "release",
+            "releases",
+        ] {
             for extension in ["", "md", "markdown", "rst", "adoc", "txt"] {
                 let dot = if extension.is_empty() { "" } else { "." };
                 files.push((format!("{stem}{dot}{extension}"), 100));
@@ -2016,16 +2047,16 @@ mod tests {
         assert_eq!(
             (workflows, wanted.asked.len() - workflows),
             (MAX_FILES_READ, MAX_FILES_READ),
-            "sixteen workflows and sixteen other files"
+            "thirty-two workflows and thirty-two other files"
         );
         assert_eq!(
             wanted.skipped,
-            (20 - MAX_FILES_READ) + (24 - MAX_FILES_READ),
+            (36 - MAX_FILES_READ) + (48 - MAX_FILES_READ),
             "every wanted file the count left out is counted as skipped"
         );
         assert!(
             wanted.asked.contains(&"readme.md".to_string()),
-            "the plain name is among the sixteen that were read"
+            "the plain name is among the thirty-two that were read"
         );
     }
 
@@ -2048,8 +2079,8 @@ mod tests {
              skipped, never asked for"
         );
 
-        let many: Vec<(String, u64)> = (0..12)
-            .map(|n| (format!(".github/workflows/w{n:02}.yml"), 90_000))
+        let many: Vec<(String, u64)> = (0..5)
+            .map(|n| (format!(".github/workflows/w{n:02}.yml"), 450_000))
             .collect();
         let listed: Vec<(&str, u64)> = many
             .iter()
@@ -2058,13 +2089,13 @@ mod tests {
         let total = wanted_paths(&tree_of(&listed).wanted);
         assert_eq!(
             (total.asked.len(), total.skipped),
-            (0, 12),
-            "twelve files of 90,000 bytes are more together than one read may \
+            (0, 5),
+            "five files of 450,000 bytes are more together than one read may \
              hold, so the request is not made and none of them is read"
         );
 
         // EXACTLY the ceiling is still read: only a read OVER it is refused.
-        let exact: Vec<(String, u64)> = (0..10)
+        let exact: Vec<(String, u64)> = (0..4)
             .map(|n| (format!(".github/workflows/w{n:02}.yml"), MAX_FILE_BYTES))
             .collect();
         let listed: Vec<(&str, u64)> = exact
@@ -2074,10 +2105,10 @@ mod tests {
         let at_the_ceiling = wanted_paths(&tree_of(&listed).wanted);
         assert_eq!(
             (at_the_ceiling.asked.len(), at_the_ceiling.skipped),
-            (10, 0),
-            "ten files of 100,000 bytes are exactly the 1,000,000 one read may \
-             hold (ADR-015 D3): all ten are asked for, and a repo on the line \
-             is not left unread"
+            (4, 0),
+            "four files of 500,000 bytes are exactly the 2,000,000 one read may \
+             hold (ADR-015 D3, I2c): all four are asked for, and a repo on the \
+             line is not left unread"
         );
     }
 
@@ -2108,7 +2139,7 @@ mod tests {
             .collect();
         let mut listed: Vec<(&str, u64)> = workflows
             .iter()
-            .map(|path| (path.as_str(), 95_000))
+            .map(|path| (path.as_str(), 195_000))
             .collect();
         listed.push(("tsconfig.a.json", 30_000));
         listed.push(("tsconfig.b.json", 20_000));
@@ -2133,12 +2164,18 @@ mod tests {
             "the bases that fit exactly are read, and the next one is not"
         );
 
-        let many: Vec<String> = (0..17).map(|n| format!("tsconfig.{n:02}.json")).collect();
+        let many: Vec<String> = (0..=MAX_FILES_READ)
+            .map(|n| format!("tsconfig.{n:02}.json"))
+            .collect();
         let listed: Vec<(&str, u64)> = many.iter().map(|path| (path.as_str(), 10)).collect();
         let wanted = wanted_paths(&tree_of(&listed).wanted);
         assert_eq!(
             (wanted.asked.len(), wanted.skipped, wanted.skipped_bases),
-            (16, 0, vec!["tsconfig.16.json".to_string()])
+            (
+                MAX_FILES_READ,
+                0,
+                vec![format!("tsconfig.{MAX_FILES_READ:02}.json")]
+            )
         );
         let big = wanted_paths(&tree_of(&[("tsconfig.base.json", MAX_FILE_BYTES + 1)]).wanted);
         assert_eq!((big.asked.len(), big.skipped_bases.len()), (0, 1));
@@ -2242,7 +2279,7 @@ mod tests {
 
         // The ceiling is the SUM of the files, not the largest of them: every
         // file here is inside the per-file limit, and together they are over.
-        let many: Vec<(String, String)> = (0..11)
+        let many: Vec<(String, String)> = (0..5)
             .map(|n| (format!("f{n}"), format!("w{n:02}.yml")))
             .collect();
         let mut repository = serde_json::Map::new();
@@ -2259,8 +2296,24 @@ mod tests {
                 files: std::collections::BTreeMap::new(),
                 cut_short: true,
             }),
-            "eleven files of 100,000 bytes are 1,100,000 together: each is \
+            "five files of 500,000 bytes are 2,500,000 together: each is \
              inside the per-file limit, their TOTAL is not, and nothing is held"
+        );
+    }
+
+    #[test]
+    fn parse_git_tree_sums_non_excluded_blood_bytes() {
+        let tree = tree_of(&[
+            ("compiler/main.blood", 600_000),
+            ("std/rt/sync.blood", 400_000),
+            ("examples/hello.blood", 50_000),
+            ("docs/sample.blood", 20_000),
+            ("src/lib.c", 100_000),
+        ]);
+        assert_eq!(
+            tree.tree_language_bytes,
+            vec![("Blood".to_string(), 1_000_000)],
+            "non-excluded .blood files are summed; examples and docs are excluded"
         );
     }
 

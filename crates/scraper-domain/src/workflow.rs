@@ -16,10 +16,10 @@ use std::collections::BTreeMap;
 use crate::shell_run;
 use crate::yaml_node::Node;
 
-/// The events that mean "on every change" (ADR-015 D2,
-/// continuous-integration): a workflow run by a nightly schedule or by hand is
-/// not run on every change.
-pub const EVERY_CHANGE_TRIGGERS: [&str; 3] = ["push", "pull_request", "merge_group"];
+/// The events that count for continuous integration (ADR-015 D2, I2c):
+/// `push`, `pull_request`, `merge_group`, or `schedule`. A workflow run only
+/// by hand (`workflow_dispatch`) does not count.
+pub const EVERY_CHANGE_TRIGGERS: [&str; 4] = ["push", "pull_request", "merge_group", "schedule"];
 
 /// Jobs read from one workflow. A file with more is still read; what is past
 /// the bound is not, and no rule claims anything about it.
@@ -34,8 +34,8 @@ const MAX_STEPS: usize = 256;
 pub const MAX_COMMAND_BYTES: usize = 10_000;
 
 /// Bytes the `${{ env.X }}` replacements of ONE workflow may add in total
-/// (ADR-015 D3): as much again as the largest file that is read.
-const MAX_EXPANSION_BYTES: usize = 100_000;
+/// (ADR-015 D3, I2c): as much again as the largest file that is read.
+const MAX_EXPANSION_BYTES: usize = 500_000;
 
 /// One workflow, holding only what a run of it would do.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -400,13 +400,13 @@ mod tests {
             "on:\n  merge_group:\n",
             "on:\n  pull_request:\n",
             "on: PUSH\n",
+            "on:\n  schedule:\n    - cron: '0 3 * * *'\n  workflow_dispatch:\n",
         ] {
             let workflow = Workflow::parse(&format!("name: ci\n{on}{jobs}"))
                 .unwrap_or_else(|| panic!("{on:?} is a workflow"));
             assert!(workflow.runs_on_every_change(), "{on:?}");
         }
         for on in [
-            "on:\n  schedule:\n    - cron: '0 3 * * *'\n  workflow_dispatch:\n",
             "on: workflow_dispatch\n",
             "on:\n  release:\n    types: [published]\n",
         ] {
