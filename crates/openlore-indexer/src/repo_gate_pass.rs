@@ -654,7 +654,20 @@ fn now_secs(wiring: &IndexerWiring) -> i64 {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use adapter_atproto_did::AtProtoDidAdapter;
+    use appview_domain::pass_runner::PassId;
+    use ports::claim_domain::{Cid, Did, KeyId};
+    use ports::{
+        AuthorRelationship, GithubError, IndexPurgePort, PeerClaimProvenance, ProbeOutcome,
+        PublicRepoGatePort, PurgeReport,
+    };
+
     use super::*;
+    use crate::config::{parse_config, BuildProfile};
+    use crate::events::{EventWriter, Events};
+    use crate::runner_contract::BootNonce;
 
     /// ADR-016 D9, review 2027-01-01: a deletion chunk that cannot end before
     /// the pass's deadline is not started, because a pass killed in the
@@ -686,5 +699,264 @@ mod tests {
             );
             assert!(reserve <= DELETION_CHUNK_BUDGET, "{deadline:?}");
         }
+    }
+
+    const PASS_DEADLINE: Duration = Duration::from_secs(60);
+    const PRIVATE: &str = "acme/secret";
+
+    /// A GitHub that calls no name public, and remembers what it was asked.
+    #[derive(Default)]
+    struct NothingIsPublic(Mutex<Vec<RepoName>>);
+
+    #[async_trait::async_trait]
+    impl PublicRepoGatePort for NothingIsPublic {
+        async fn public_repos(&self, names: &[RepoName]) -> Result<PublicRepos, GithubError> {
+            self.0.lock().unwrap().extend(names.iter().cloned());
+            Ok(PublicRepos {
+                answered: names.iter().cloned().collect(),
+                ..PublicRepos::default()
+            })
+        }
+    }
+
+    #[derive(Default)]
+    struct Lines(Mutex<Vec<serde_json::Value>>);
+
+    impl EventWriter for Lines {
+        fn write_line(&self, line: &str) -> std::io::Result<()> {
+            let event = serde_json::from_str(line).expect("an event is one JSON object");
+            self.0.lock().unwrap().push(event);
+            Ok(())
+        }
+
+        fn flush(&self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Lines {
+        fn the_unfinished_deletion(&self) -> serde_json::Value {
+            let lines = self.0.lock().unwrap();
+            let unfinished: Vec<_> = lines
+                .iter()
+                .filter(|line| line["event"] == "indexer.ingest.repo_gate_deletion_unfinished")
+                .collect();
+            assert_eq!(unfinished.len(), 1, "one line says so: {lines:?}");
+            unfinished[0].clone()
+        }
+    }
+
+    /// A real index in a scratch directory, and a GitHub that answers.
+    struct World {
+        wiring: IndexerWiring,
+        github: Arc<NothingIsPublic>,
+        lines: Arc<Lines>,
+        _scratch: tempfile::TempDir,
+    }
+
+    impl World {
+        fn new() -> Self {
+            let scratch = tempfile::tempdir().expect("a scratch directory");
+            let index_path = scratch.path().join("index.duckdb").display().to_string();
+            let config = parse_config(
+                |name| (name == "OPENLORE_INDEXER_INDEX_PATH").then(|| index_path.clone()),
+                BuildProfile::Development,
+            )
+            .expect("a configuration");
+            let lines = Arc::new(Lines::default());
+            let resolver = Box::new(AtProtoDidAdapter::resolve_only());
+            let mut wiring =
+                IndexerWiring::production(config, Events::new(lines.clone()), resolver)
+                    .expect("a wiring")
+                    .wiring;
+            let github = Arc::new(NothingIsPublic::default());
+            wiring.repo_gate = Some(github.clone());
+            wiring.pass_deadline = PASS_DEADLINE;
+            Self {
+                wiring,
+                github,
+                lines,
+                _scratch: scratch,
+            }
+        }
+
+        fn holds(&self, claim: &IndexedClaim) -> bool {
+            let found = self.wiring.index_store.get_by_cid(&claim.cid);
+            found.expect("a read").is_some()
+        }
+    }
+
+    fn a_pass<'a>(world: &'a World, purge: &'a RunnerPurge<'a>) -> GatePass<'a> {
+        let label = PassLabel::new(BootNonce::now(), PassId(1));
+        GatePass::start(&world.wiring, label, Some(purge), Instant::now())
+    }
+
+    fn a_claim(cid: &str) -> IndexedClaim {
+        IndexedClaim {
+            author_did: Did("did:plc:priya".to_string()),
+            cid: Cid(cid.to_string()),
+            subject: "https://example.invalid/a".to_string(),
+            predicate: "embodiesPhilosophy".to_string(),
+            object: "org.openlore.philosophy.reproducible-builds".to_string(),
+            confidence: 0.8,
+            composed_at: "2026-10-27T14:00:00Z".parse().expect("a fixed instant"),
+            verified_against: KeyId("did:plc:priya".to_string()),
+            evidence: Vec::new(),
+            references: Vec::new(),
+            relationship: AuthorRelationship::NetworkUnfollowed,
+            provenance: PeerClaimProvenance::AppSigned,
+        }
+    }
+
+    fn naming_the_private_repo() -> ClaimRepos {
+        ClaimRepos::of(&format!("github:{PRIVATE}"), &[])
+    }
+
+    /// Something nobody can check (ADR-016 D2).
+    fn naming_nothing_anyone_can_check() -> ClaimRepos {
+        let repos = ClaimRepos::of("github:", &[]);
+        assert!(!repos.all_public(|_| true), "no answer can confirm it");
+        repos
+    }
+
+    /// ADR-016 D9: an index from before the gate knows no names. A pass that
+    /// learns an old claim names a repo it already refused deletes the claim
+    /// at once, not at the next pass, and asks GitHub about the name once.
+    #[test]
+    fn an_old_claim_whose_private_repo_becomes_known_is_deleted_in_this_pass() {
+        let world = World::new();
+        let (known, old) = (a_claim("bafyknown"), a_claim("bafyold"));
+        let store = &world.wiring.index_store;
+        store
+            .upsert_naming(&known, &naming_the_private_repo())
+            .expect("a claim under its name");
+        store.upsert(&old).expect("a claim from before the gate");
+        let purge = RunnerPurge::lent(world.wiring.store_condition.as_ref());
+
+        let mut gate = a_pass(&world, &purge);
+        assert!(!world.holds(&known), "the first answer deletes it");
+        assert!(world.holds(&old), "the index does not know its name yet");
+
+        gate.write_or_hold(old.clone(), naming_the_private_repo())
+            .expect("a write");
+        assert!(!world.holds(&old), "a private repo's claim stayed");
+
+        gate.close_reading().expect("a good pass");
+        assert!(!world.holds(&old), "a refused claim came back");
+        assert_eq!(gate.finish().claims_removed, 2);
+        let asked: Vec<String> = world
+            .github
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(asked, [PRIVATE], "each name is asked about once a pass");
+    }
+
+    /// ADR-016 D2: a held claim that names something nobody can check goes at
+    /// the end of the reading, and the pass counts it.
+    #[test]
+    fn a_held_claim_nobody_can_check_is_deleted_and_counted() {
+        let world = World::new();
+        let claim = a_claim("bafyunnameable");
+        world.wiring.index_store.upsert(&claim).expect("a claim");
+        let purge = RunnerPurge::lent(world.wiring.store_condition.as_ref());
+
+        let mut gate = a_pass(&world, &purge);
+        let written = gate.write_or_hold(claim.clone(), naming_nothing_anyone_can_check());
+        assert_eq!(written.expect("a write"), Written::Refused);
+        gate.close_reading().expect("a good pass");
+
+        assert!(!world.holds(&claim));
+        assert_eq!(gate.finish().claims_removed, 1);
+    }
+
+    /// A pass with no time for a deletion does not start it, and does not
+    /// report success: the claim is still there.
+    #[test]
+    fn a_pass_with_no_time_to_delete_at_the_end_fails_and_says_so() {
+        let world = World::new();
+        let claim = a_claim("bafyunnameable");
+        world.wiring.index_store.upsert(&claim).expect("a claim");
+        let purge = RunnerPurge::lent(world.wiring.store_condition.as_ref());
+
+        let mut gate = a_pass(&world, &purge);
+        gate.write_or_hold(claim.clone(), naming_nothing_anyone_can_check())
+            .expect("a write");
+        gate.deadline_at = Instant::now() + deletion_reserve(PASS_DEADLINE) / 2;
+
+        assert_eq!(
+            gate.close_reading(),
+            Err(PassFailure::PassDeadlineExceeded),
+            "a claim that had to go is still in the index"
+        );
+        assert!(world.holds(&claim), "a deletion that cannot end began");
+        world.lines.the_unfinished_deletion();
+    }
+
+    /// A purge that deletes one claim per name, and takes its time.
+    struct SlowPurge(Duration);
+
+    impl IndexPurgePort for SlowPurge {
+        fn purge_repos_claims(
+            &self,
+            names: &BTreeSet<RepoName>,
+        ) -> Result<PurgeReport, IndexStoreError> {
+            std::thread::sleep(self.0);
+            Ok(PurgeReport {
+                claims_removed: names.len() as u64,
+            })
+        }
+
+        fn probe(&self) -> ProbeOutcome {
+            unreachable!("this test only deletes")
+        }
+
+        fn indexed_authors(&self) -> Result<BTreeSet<String>, IndexStoreError> {
+            unreachable!("this test only deletes")
+        }
+
+        fn purge_author(&self, _bare_did: &str) -> Result<PurgeReport, IndexStoreError> {
+            unreachable!("this test only deletes")
+        }
+
+        fn forget_repo_row(&self, _name: &RepoName) -> Result<(), IndexStoreError> {
+            unreachable!("this test only deletes")
+        }
+
+        fn purge_unnameable_claims(&self) -> Result<PurgeReport, IndexStoreError> {
+            unreachable!("this test only deletes")
+        }
+
+        fn last_claim_deletion_at(&self) -> Result<Option<i64>, IndexStoreError> {
+            unreachable!("this test only deletes")
+        }
+    }
+
+    /// Time that runs out between two calls keeps what the first one deleted,
+    /// starts no second one, and reports how many names are still due.
+    #[test]
+    fn a_pass_out_of_time_between_two_deletions_reports_what_is_still_due() {
+        let world = World::new();
+        let still_due = 6;
+        let names: BTreeSet<RepoName> = (0..NAMES_PER_DELETION + still_due)
+            .map(|n| RepoName::parse_path(&format!("acme/r{n}")).expect("a name"))
+            .collect();
+        // Room for the reserve and one second more; the first call takes it.
+        let slow = SlowPurge(Duration::from_millis(1_200));
+        let purge = RunnerPurge::lent(&slow);
+        let mut gate = a_pass(&world, &purge);
+        gate.deadline_at =
+            Instant::now() + deletion_reserve(PASS_DEADLINE) + Duration::from_secs(1);
+
+        let deleted = gate.delete_claims_of(&names);
+
+        assert_eq!(deleted.len(), NAMES_PER_DELETION);
+        assert_eq!(gate.fault(), Some(PassFailure::PassDeadlineExceeded));
+        let said = world.lines.the_unfinished_deletion();
+        assert_eq!(said["names_due"], still_due);
+        assert_eq!(said["claims_removed"], NAMES_PER_DELETION);
     }
 }

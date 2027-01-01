@@ -62,6 +62,8 @@ tokio = { workspace = true, features = ["macros", "rt", "net", "time"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 
 [dev-dependencies]
+# A stand-in for GitHub in the gate pass's own tests.
+async-trait = "0.1.92"
 tempfile = { workspace = true }
 # Property tests for the pure `config::parse_config` (indexer-per-did-pds-fetch).
 proptest = { workspace = true }

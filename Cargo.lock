@@ -3256,6 +3256,7 @@ dependencies = [
  "adapter-xrpc-query-server",
  "anyhow",
  "appview-domain",
+ "async-trait",
  "chrono",
  "claim-domain",
  "clap",
