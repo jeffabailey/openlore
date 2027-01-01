@@ -15,6 +15,7 @@
 //! plan value. That arm is `no_publish::run_no_publish`, which takes the read port
 //! only, so it has no path to a write (D-STZ-44).
 
+use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -32,17 +33,17 @@ use openlore_indexer::run::{store_unusable_event, ProbedWiring};
 use openlore_indexer::runner_contract::{BootNonce, PassLabel};
 use ports::{
     IndexFingerprint, IndexObjectError, IndexObjectReadPort, IndexStoreError, LastPass,
-    ObjectVersion, ProbeOutcome, ProbeRefused, PublishMetadata, PublishOutcome, WriteCondition,
-    PUBLISH_OPERATION_TIMEOUT,
+    ObjectVersion, ProbeOutcome, ProbeRefused, PublishMetadata, PublishOutcome, RepoName, RepoRow,
+    SecretToken, WriteCondition, DELETE_OLDER_VERSIONS_TIMEOUT, PUBLISH_OPERATION_TIMEOUT,
 };
 use serde_json::json;
 use tokio::task::JoinError;
 
 use crate::config::ConfigRefused;
 use crate::decide::{
-    dids_copy_usable, final_exit, pass_mode, publish_decision, publish_time_limit,
-    should_delete_older_versions, EventRefused, PassMode, Publish, PublishStep, RecordStep,
-    DIDS_COPY_MAX_AGE,
+    current_object, dids_copy_usable, final_exit, memory_change, older_versions_cleanup, pass_mode,
+    publish_decision, publish_time_limit, Cleanup, EventRefused, MemoryChange, PassMode, Publish,
+    PublishStep, RecordStep, CONFIRMATION_MAX_LAG, DIDS_COPY_MAX_AGE,
 };
 use crate::no_publish::run_no_publish;
 use crate::{
@@ -63,7 +64,10 @@ pub(crate) struct WorkedPass {
     pub(crate) seen: Option<ObjectVersion>,
     pub(crate) ended: EndedPass,
     pub(crate) publish: Publish,
-    pub(crate) last_claim_deletion_at: Option<i64>,
+    /// What the index records about the last claim a pass deleted from it
+    /// (ADR-016 D9). `None` when no pass ever deleted one, or when the store
+    /// could not say — and then `ended` already carries the failure.
+    pub(crate) last_claim_deletion: Option<i64>,
 }
 
 impl WorkedPass {
@@ -75,7 +79,7 @@ impl WorkedPass {
             seen,
             ended: EndedPass::before_work(PassFailure::StartingIndexUnusable),
             publish: Publish::Skip,
-            last_claim_deletion_at: None,
+            last_claim_deletion: None,
         }
     }
 }
@@ -169,15 +173,41 @@ impl PassFunction {
         let started = Instant::now();
         let pass = self.next_pass();
         self.render_did_list().await;
+        let config = self.config_with(self.gate_token().await);
         match mode {
-            PassMode::Normal => self.publishing_run(pass, started).await,
-            PassMode::NoPublish => self.no_publish_run(pass, started).await,
+            PassMode::Normal => self.publishing_run(&config, pass, started).await,
+            PassMode::NoPublish => self.no_publish_run(&config, pass, started).await,
+        }
+    }
+
+    /// ADR-016 D9, settled 2026-12-31: *on Lambda the token is read from SSM
+    /// when the pass starts, never from the function's configuration*. It is
+    /// read at the start of EVERY pass, so a token the operator replaces works
+    /// at the next pass with no deploy, and no pass keeps one.
+    ///
+    /// Every way of having none — no parameter configured, no such parameter,
+    /// access denied, a blank value — is "GitHub does not answer": this logs
+    /// the reason, which carries no part of a token, and the pass runs on. The
+    /// gate itself writes the named event
+    /// `indexer.ingest.github_token_missing` (ADR-016 D9).
+    async fn gate_token(&self) -> Option<SecretToken> {
+        read_gate_token(self.driven.github_token.as_deref()).await
+    }
+
+    /// This pass's configuration: the function's, with the token this pass
+    /// read. The function's own environment carries none (`config` refuses
+    /// `OPENLORE_INDEXER_GITHUB_TOKEN`), so this is the only way one gets in.
+    fn config_with(&self, token: Option<SecretToken>) -> IndexerConfig {
+        IndexerConfig {
+            github_token: token,
+            ..self.config.clone()
         }
     }
 
     /// The arm that may write: publish on change, then the record, then the summary.
     async fn publishing_run(
         &self,
+        config: &IndexerConfig,
         pass: PassLabel,
         started: Instant,
     ) -> Result<serde_json::Value, FunctionError> {
@@ -185,53 +215,47 @@ impl PassFunction {
             seen,
             ended,
             publish,
-            last_claim_deletion_at,
+            last_claim_deletion,
         } = work_from_the_starting_index(
             self.driven.index_read.as_ref(),
-            &self.config,
+            config,
             self.driven.events.clone(),
             pass,
             started,
         )
         .await?;
-        let previous_older_versions_deleted_at = self
+        // A record that is missing OR unreadable shows no cleanup, so the rule
+        // treats both as none: losing it costs one more deletion, never a kept
+        // copy (ADR-016 D9, settled 2026-12-31).
+        let cleaned_before = self
             .driven
             .index_read
             .get_last_pass()
             .await
             .ok()
             .flatten()
-            .and_then(|record| record.older_versions_deleted_at);
+            .and_then(|record| record.older_versions_deleted_for);
         let events = events_through(self.driven.events.clone());
-        let PublishEnd {
-            published,
-            mut step,
-        } = match publish {
+        let PublishEnd { published, step } = match publish {
             Publish::Publish => {
                 let limit = publish_limit(started.elapsed());
                 self.publish(pass, seen.as_ref(), limit, &events).await
             }
             Publish::Skip => PublishEnd::nothing_attempted(),
         };
-        let older_versions_deleted_at = if step == PublishStep::NoFailure
-            && should_delete_older_versions(
-                last_claim_deletion_at,
-                previous_older_versions_deleted_at,
-            ) {
-            match self.driven.index_write.delete_older_versions().await {
-                Ok(_) => {
-                    let now_secs = self.driven.clock.now_utc().timestamp();
-                    Some(now_secs.max(last_claim_deletion_at.unwrap_or(0)))
-                }
-                Err(failed) => {
-                    eprintln!("openlore-indexer-lambda: older versions not deleted: {failed}");
-                    step = PublishStep::OlderVersionsDeleteFailed;
-                    previous_older_versions_deleted_at
-                }
-            }
-        } else {
-            previous_older_versions_deleted_at
-        };
+        let current = current_object(published.is_some(), publish, step, ended.exit());
+        let (step, cleaned_for) =
+            match older_versions_cleanup(current, last_claim_deletion, cleaned_before) {
+                Cleanup::Delete => match self.delete_older_versions(pass, started, &events).await {
+                    Ok(()) => (step, last_claim_deletion),
+                    // The cleanup is still due: the record keeps the value it
+                    // had, so the next pass runs it again (ADR-016 D9).
+                    Err(()) => (PublishStep::OlderVersionsDeleteFailed, cleaned_before),
+                },
+                // Every pass writes the record, so one with nothing to delete
+                // carries the known value forward instead of forgetting it.
+                Cleanup::Skip => (step, cleaned_before),
+            };
         let exit_so_far = final_exit(ended.exit(), step, RecordStep::NoFailure);
         let recorded = self
             .record(
@@ -239,7 +263,7 @@ impl PassFunction {
                 exit_so_far,
                 published.as_ref(),
                 seen.as_ref(),
-                older_versions_deleted_at,
+                cleaned_for,
             )
             .await;
         let exit = final_exit(ended.exit(), step, recorded);
@@ -255,18 +279,13 @@ impl PassFunction {
     /// The arm that cannot: it is handed the read port and none of the rest.
     async fn no_publish_run(
         &self,
+        config: &IndexerConfig,
         pass: PassLabel,
         started: Instant,
     ) -> Result<serde_json::Value, FunctionError> {
         let read = self.driven.index_read.as_ref();
-        let report = run_no_publish(
-            read,
-            &self.config,
-            self.driven.events.clone(),
-            pass,
-            started,
-        )
-        .await?;
+        let report =
+            run_no_publish(read, config, self.driven.events.clone(), pass, started).await?;
         Ok(report.reply())
     }
 
@@ -321,6 +340,50 @@ impl PassFunction {
         end
     }
 
+    /// Delete every older version of the index object, bounded by what this
+    /// function has left (D-STZ-40a): the record and the summary keep their
+    /// reserve, so a slow store cannot cost the pass its own account of
+    /// itself. `Err(())` is reported through the exit, and the next pass runs
+    /// the cleanup again (ADR-016 D9).
+    async fn delete_older_versions(
+        &self,
+        pass: PassLabel,
+        started: Instant,
+        events: &Events,
+    ) -> Result<(), ()> {
+        let limit = cleanup_limit(started.elapsed());
+        let deleted = tokio::time::timeout(limit, self.driven.index_write.delete_older_versions())
+            .await
+            .unwrap_or_else(|_| {
+                Err(IndexObjectError::Unavailable {
+                    detail: format!("the deletion did not end within {limit:?}"),
+                })
+            });
+        match deleted {
+            Ok(versions) => {
+                events.emit_in(
+                    Some(pass),
+                    json!({
+                        "event": "indexer.lambda.older_versions_deleted",
+                        "versions_deleted": versions,
+                    }),
+                );
+                Ok(())
+            }
+            Err(failed) => {
+                eprintln!("openlore-indexer-lambda: older versions not deleted: {failed}");
+                events.emit_in(
+                    Some(pass),
+                    json!({
+                        "event": "indexer.lambda.older_versions_not_deleted",
+                        "effect": "the pass fails; the next pass deletes them",
+                    }),
+                );
+                Err(())
+            }
+        }
+    }
+
     /// Write `last-pass.json`, every pass (U-STZ-3), carrying the exit decided
     /// before this write. A failed write changes only the summary (D-STZ-40).
     async fn record(
@@ -329,7 +392,7 @@ impl PassFunction {
         exit: PassExit,
         published: Option<&PublishedIndex>,
         seen: Option<&ObjectVersion>,
-        older_versions_deleted_at: Option<i64>,
+        cleaned_for: Option<i64>,
     ) -> RecordStep {
         let record = LastPass {
             pass_id: pass.to_string(),
@@ -337,7 +400,7 @@ impl PassFunction {
             finished_at: self.now_stamp(),
             published: published.is_some(),
             index_published_at: index_published_at(published, seen),
-            older_versions_deleted_at,
+            older_versions_deleted_for: cleaned_for,
         };
         match self.driven.index_write.put_last_pass(&record).await {
             Ok(()) => RecordStep::NoFailure,
@@ -491,9 +554,16 @@ fn work_on(
             return WorkedPass::no_usable_start(seen);
         }
     };
+    // The per-name memory of ADR-016 D9, read on both sides of the work: the
+    // rows the fetched object holds, and the rows the pass leaves. The store
+    // handle outlives the work, which consumes the wiring.
+    let rows = Arc::clone(&wired.wiring.index_store);
+    let memory_before = rows.repo_rows().ok();
+    let pass_at_secs = wired.wiring.gate_now_secs();
     let ended = wired.pass_work(pass, started);
     let (ended, after) = closing_fingerprint(&store, ended);
-    let last_claim_deletion_at = store.last_claim_deletion_at().ok().flatten();
+    let (ended, last_claim_deletion) = recorded_claim_deletion(&store, ended);
+    let memory = memory_to_store(memory_before, rows.repo_rows().ok(), pass_at_secs);
     let unusable = store.unusable_reason();
     drop(store);
     if let Some(reason) = unusable {
@@ -503,13 +573,14 @@ fn work_on(
         ended.exit(),
         Some(before),
         after,
+        memory,
         ready_to_upload(unusable.is_none(), index_path),
     );
     WorkedPass {
         seen,
         ended,
         publish,
-        last_claim_deletion_at,
+        last_claim_deletion,
     }
 }
 
@@ -549,12 +620,63 @@ fn publish_on_change(
     exit: PassExit,
     before: Option<IndexFingerprint>,
     after: Option<IndexFingerprint>,
+    memory: MemoryChange,
     store_usable: bool,
 ) -> Publish {
     let usable = store_usable && exit != PANICKED;
     before.zip(after).map_or(Publish::Skip, |(before, after)| {
-        publish_decision(exit, before, after, usable)
+        publish_decision(exit, before, after, memory, usable)
     })
+}
+
+/// `decide::memory_change`, when the per-name memory could be read on BOTH
+/// sides of the work. A store that cannot say has nothing to compare, so the
+/// claim fingerprint decides alone — the gate itself already fails a pass that
+/// cannot read those rows (ADR-016 D9).
+fn memory_to_store(
+    before: Option<BTreeMap<RepoName, RepoRow>>,
+    after: Option<BTreeMap<RepoName, RepoRow>>,
+    pass_at_secs: i64,
+) -> MemoryChange {
+    match before.zip(after) {
+        Some((before, after)) => memory_change(&before, &after, pass_at_secs, CONFIRMATION_MAX_LAG),
+        None => {
+            // The gate of ADR-016 D9 reads the same rows at the start of its
+            // work and fails the pass when it cannot, so this pass is failing
+            // already; it must still not pass for "nothing to store" in
+            // silence.
+            eprintln!(
+                "openlore-indexer-lambda: the index's per-name memory could not be read; this \
+                 pass stores nothing for it"
+            );
+            MemoryChange::Nothing
+        }
+    }
+}
+
+/// What the index records about the last claim a pass deleted from it
+/// (ADR-016 D9). A store that cannot say cannot show the cleanup is done, so
+/// the pass ends as a failed cleanup does: nothing older is deleted, the
+/// record keeps the value it had, and the next pass tries again.
+fn recorded_claim_deletion(
+    store: &IndexStoreAdapter,
+    ended: EndedPass,
+) -> (EndedPass, Option<i64>) {
+    match store.last_claim_deletion_at() {
+        Ok(recorded) => (ended, recorded),
+        Err(unreadable) => {
+            eprintln!(
+                "openlore-indexer-lambda: the index cannot say when it last deleted a claim: \
+                 {unreadable}"
+            );
+            let exit = final_exit(
+                ended.exit(),
+                PublishStep::OlderVersionsDeleteFailed,
+                RecordStep::NoFailure,
+            );
+            (ended.ending_as(exit), None)
+        }
+    }
 }
 
 /// D-STZ-6: on the version the pass fetched, or on no object existing when it
@@ -565,11 +687,34 @@ fn publish_condition(seen: Option<&ObjectVersion>) -> WriteCondition {
     })
 }
 
+/// The token for one pass, or `None` for every way of not having one: no
+/// parameter configured (no source at all), no such parameter, access denied,
+/// a blank value. The reason is logged and carries no part of a token; the
+/// gate then writes its own named event and the pass runs on (ADR-016 D9).
+async fn read_gate_token(source: Option<&dyn ports::GithubTokenSourcePort>) -> Option<SecretToken> {
+    match source?.current().await {
+        Ok(token) => Some(token),
+        Err(no_token) => {
+            eprintln!("openlore-indexer-lambda: no GitHub token this pass: {no_token}");
+            None
+        }
+    }
+}
+
 /// `decide::publish_time_limit`, `elapsed` after handler entry.
 fn publish_limit(elapsed: Duration) -> Duration {
     publish_time_limit(
         FUNCTION_TIMEOUT.saturating_sub(elapsed),
         PUBLISH_OPERATION_TIMEOUT,
+    )
+}
+
+/// The same budget for the cleanup, which follows the publish and leaves the
+/// record and the summary their reserve (ADR-016 D9, D-STZ-40a).
+fn cleanup_limit(elapsed: Duration) -> Duration {
+    publish_time_limit(
+        FUNCTION_TIMEOUT.saturating_sub(elapsed),
+        DELETE_OLDER_VERSIONS_TIMEOUT,
     )
 }
 
@@ -888,12 +1033,16 @@ mod tests {
             exit in any_exit(),
             before in any_fingerprint(),
             after in any_fingerprint(),
+            memory in prop_oneof![Just(MemoryChange::Nothing), Just(MemoryChange::Storable)],
             store_usable in any::<bool>(),
         ) {
-            let changed = before.is_some() && after.is_some() && before != after;
+            let readable = before.is_some() && after.is_some();
+            // ADR-016 D9: a changed per-name memory is a change too, so a pass
+            // that confirmed a name with no claim of its own still stores it.
+            let changed = readable && (before != after || memory == MemoryChange::Storable);
             let panicked = exit == PassExit::Failed(PassFailure::PassPanicked);
 
-            let publish = publish_on_change(exit, before, after, store_usable);
+            let publish = publish_on_change(exit, before, after, memory, store_usable);
 
             prop_assert_eq!(
                 publish == Publish::Publish,
@@ -1151,8 +1300,12 @@ mod tests {
         }
     }
 
-    // bypass: one fixed fault at one fixed step. The work finds nothing to write,
-    // so nothing but the fingerprint after it notices the store went away.
+    // bypass: one fixed fault at one fixed step. The gate of ADR-016 D9 reads
+    // the index's own repo names and rows at the START of the work, so a store
+    // that went away is noticed there, before any fingerprint: the cause is the
+    // gate's `PurgeFailed`, and the pass still publishes nothing and exits 2.
+    // The later path — the work runs and only the END fingerprint cannot be
+    // read — is `closing_fingerprint`'s own contract, tested below.
     #[test]
     fn a_pass_that_cannot_say_what_it_ended_with_fails_instead_of_exiting_clean() {
         let bench = PassBench::listing(INDEXED_AUTHOR, &[(TEST_FAULT_VAR, "store_poisoned")]);
@@ -1165,6 +1318,99 @@ mod tests {
             PassExit::Failed(PassFailure::PurgeFailed)
         );
         assert_eq!(worked.ended.exit().code(), 2);
+    }
+
+    /// The parameter store's token, as a pass reads it, counting the reads.
+    struct TokenParameter {
+        held: Result<SecretToken, ports::GithubTokenError>,
+        reads: AtomicU64,
+    }
+
+    impl TokenParameter {
+        fn holding(held: Result<SecretToken, ports::GithubTokenError>) -> Self {
+            Self {
+                held,
+                reads: AtomicU64::new(0),
+            }
+        }
+    }
+
+    #[async_trait]
+    impl ports::GithubTokenSourcePort for TokenParameter {
+        fn probe(&self) -> ProbeOutcome {
+            ProbeOutcome::Ok
+        }
+
+        async fn current(&self) -> Result<SecretToken, ports::GithubTokenError> {
+            self.reads.fetch_add(1, Ordering::SeqCst);
+            self.held.clone()
+        }
+    }
+
+    // bypass: the three answers a parameter read has, and the one case with no
+    // parameter at all; what the token's text is does not vary the rule.
+    #[tokio::test]
+    async fn a_pass_takes_the_token_the_parameter_holds_and_nothing_else_stops_it() {
+        let saved = SecretToken::of("github_pat_0").expect("a token");
+        let gone = ports::GithubTokenError::Unavailable {
+            detail: "no such parameter".to_string(),
+        };
+        let held = TokenParameter::holding(Ok(saved.clone()));
+        let missing = TokenParameter::holding(Err(gone));
+
+        let read = read_gate_token(Some(&held)).await;
+        let none = read_gate_token(Some(&missing)).await;
+        let unconfigured = read_gate_token(None).await;
+
+        assert_eq!(read, Some(saved));
+        assert_eq!(none, None, "a parameter that cannot be read is no token");
+        assert_eq!(unconfigured, None, "no parameter configured is no token");
+        // Read once per pass, so a replaced token lands at the next pass.
+        assert_eq!(held.reads.load(Ordering::SeqCst), 1);
+        assert_eq!(missing.reads.load(Ordering::SeqCst), 1);
+    }
+
+    // bypass: a real store that cannot be read after the work, which only a
+    // fault reaches; the rows it would hold do not vary the rule.
+    #[test]
+    fn a_store_that_cannot_be_read_after_the_work_ends_the_pass_as_a_failed_publish() {
+        let bench = PassBench::whose_purge_changes_the_index();
+        let wired = bench.wired_over(&a_published_index("bafypublished"));
+        let store = Arc::clone(&wired.wiring.store_condition);
+        let completed = EndedPass::before_work(PassFailure::StartingIndexUnusable)
+            .ending_as(PassExit::Completed);
+        store.poison_for_test_fault();
+
+        let (ended, after) = closing_fingerprint(&store, completed);
+
+        assert_eq!(after, None, "a store that cannot say what it holds");
+        assert_eq!(ended.exit(), PassExit::Failed(PassFailure::PublishFailed));
+        assert_eq!(ended.exit().code(), 2);
+    }
+
+    // bypass: the index's own deletion fact has two readable shapes and one
+    // unreadable one; a real store reaches the last only through a fault.
+    #[test]
+    fn an_index_that_cannot_say_when_it_last_deleted_a_claim_fails_the_pass() {
+        let bench = PassBench::whose_purge_changes_the_index();
+        let wired = bench.wired_over(&a_published_index("bafypublished"));
+        let store = Arc::clone(&wired.wiring.store_condition);
+        let completed = || {
+            EndedPass::before_work(PassFailure::StartingIndexUnusable)
+                .ending_as(PassExit::Completed)
+        };
+
+        let (read, none_yet) = recorded_claim_deletion(&store, completed());
+        store.poison_for_test_fault();
+        let (unreadable, nothing) = recorded_claim_deletion(&store, completed());
+
+        assert_eq!((read.exit(), none_yet), (PassExit::Completed, None));
+        assert_eq!(nothing, None, "nothing is taken for 'no deletion'");
+        assert_eq!(
+            unreadable.exit(),
+            PassExit::Failed(PassFailure::OlderVersionsDeleteFailed),
+            "the cleanup cannot be shown done, so the next pass tries again"
+        );
     }
 
     // bypass: P-7 is one rule over a file's three states, and a real pass can

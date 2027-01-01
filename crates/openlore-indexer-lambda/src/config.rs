@@ -8,7 +8,9 @@ use std::fmt;
 use std::time::Duration;
 
 use adapter_s3_index_object::{S3Location, SsmLocation, StoreCall};
-use openlore_indexer::config::{parse_config, BuildProfile, ConfigError, REPO_DIDS_FILE_VAR};
+use openlore_indexer::config::{
+    parse_config, BuildProfile, ConfigError, GITHUB_TOKEN_VAR, REPO_DIDS_FILE_VAR,
+};
 use ports::{ProbeRefusalReason, ProbeRefused};
 use serde_json::json;
 
@@ -22,6 +24,13 @@ pub const INDEX_KEY_VAR: &str = "OPENLORE_INDEXER_LAMBDA_INDEX_KEY";
 pub const LAST_PASS_KEY_VAR: &str = "OPENLORE_INDEXER_LAMBDA_LAST_PASS_KEY";
 /// The parameter holding the operator's DID list (the pass's).
 pub const DID_PARAMETER_VAR: &str = "OPENLORE_INDEXER_LAMBDA_DID_PARAMETER";
+/// The NAME of the SSM SecureString parameter holding the public-repo gate's
+/// token (ADR-016 D9, settled 2026-12-31: *on Lambda the token is read from
+/// SSM when the pass starts, never from the function's configuration*). The
+/// pass reads the parameter at the start of every pass, with decryption.
+/// Unset is "GitHub does not answer": the pass runs and adds no claim about a
+/// repo. Only the pass reads it; search never asks for a token at all.
+pub const GITHUB_TOKEN_PARAMETER_VAR: &str = "OPENLORE_INDEXER_LAMBDA_GITHUB_TOKEN_PARAMETER";
 /// How often a warm search checks the object (UI-5, D-STZ-10).
 pub const FRESHNESS_TTL_VAR: &str = "OPENLORE_INDEXER_LAMBDA_FRESHNESS_TTL_SECS";
 /// How long the probe lets a pass go missing before it says not live (UI-5).
@@ -36,11 +45,12 @@ const ENDPOINT_URL_VAR: &str = "AWS_ENDPOINT_URL";
 
 /// The namespace this root owns, so a name in it that nothing reads is a typo.
 const LAMBDA_VAR_PREFIX: &str = "OPENLORE_INDEXER_LAMBDA_";
-const LAMBDA_VARS: [&str; 7] = [
+const LAMBDA_VARS: [&str; 8] = [
     BUCKET_VAR,
     INDEX_KEY_VAR,
     LAST_PASS_KEY_VAR,
     DID_PARAMETER_VAR,
+    GITHUB_TOKEN_PARAMETER_VAR,
     FRESHNESS_TTL_VAR,
     LAST_PASS_STALE_VAR,
     PROBE_BASE_URL_VAR,
@@ -165,7 +175,11 @@ impl ProbeSettings {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModeSettings {
     Search(SearchSettings),
-    Pass { did_list: SsmLocation },
+    Pass {
+        did_list: SsmLocation,
+        /// Where the gate's token is read from; `None` asks GitHub nothing.
+        github_token: Option<SsmLocation>,
+    },
     Probe(ProbeSettings),
 }
 
@@ -184,6 +198,7 @@ pub fn parse_lambda_config(
     profile: BuildProfile,
 ) -> Result<LambdaConfig, ConfigRefused> {
     refuse_an_unknown_setting(env)?;
+    refuse_a_token_in_the_environment(env)?;
     parse_config(|name| env.0.get(name).cloned(), profile)?;
     let region = required(env, REGION_VAR)?;
     let endpoint_url = optional(env, ENDPOINT_URL_VAR);
@@ -201,10 +216,17 @@ pub fn parse_lambda_config(
             required(env, REPO_DIDS_FILE_VAR)?;
             ModeSettings::Pass {
                 did_list: SsmLocation {
-                    region,
-                    endpoint_url,
+                    region: region.clone(),
+                    endpoint_url: endpoint_url.clone(),
                     parameter: required(env, DID_PARAMETER_VAR)?,
                 },
+                github_token: optional(env, GITHUB_TOKEN_PARAMETER_VAR).map(|parameter| {
+                    SsmLocation {
+                        region,
+                        endpoint_url,
+                        parameter,
+                    }
+                }),
             }
         }
     };
@@ -227,6 +249,27 @@ fn refuse_an_unknown_setting(env: &Environment) -> Result<(), ConfigRefused> {
             "is not a setting of this function",
         ))
     })
+}
+
+/// ADR-016 D9, settled 2026-12-31: *on Lambda the token is read from SSM when
+/// the pass starts, never from the function's configuration.* A token in the
+/// environment would sit in the function's own settings, where anybody who may
+/// read the function can see it, so no function of this root starts with one —
+/// in any build, whatever mode it is. The pass reads
+/// [`GITHUB_TOKEN_PARAMETER_VAR`]'s parameter instead.
+fn refuse_a_token_in_the_environment(env: &Environment) -> Result<(), ConfigRefused> {
+    match env.0.get(GITHUB_TOKEN_VAR) {
+        None => Ok(()),
+        // The value is NOT put in the refusal: it is a token.
+        Some(_) => Err(ConfigRefused::of(
+            GITHUB_TOKEN_VAR,
+            "",
+            &format!(
+                "is not a setting of this function: the pass reads its token from the parameter \
+                 {GITHUB_TOKEN_PARAMETER_VAR} names"
+            ),
+        )),
+    }
 }
 
 /// The value of a variable a deployment must set; blank counts as unset.
@@ -266,6 +309,7 @@ mod tests {
     const INDEX_KEY: &str = "index/index.duckdb";
     const LAST_PASS_KEY: &str = "index/last-pass.json";
     const DID_PARAMETER: &str = "/openlore/prod/indexer/repo-dids";
+    const GITHUB_TOKEN_PARAMETER: &str = "/openlore/prod/indexer/github-token";
     const PROBE_BASE_URL: &str = "https://d111111abcdef8.cloudfront.net";
 
     /// What Lambda and the tofu root hand each function, DESIGN's figures included.
@@ -295,6 +339,7 @@ mod tests {
                 ("OPENLORE_INDEXER_MAX_CONCURRENT_FETCHES", "4"),
                 ("OPENLORE_INDEXER_PER_DID_TIMEOUT_SECS", "30"),
                 (DID_PARAMETER_VAR, DID_PARAMETER),
+                (GITHUB_TOKEN_PARAMETER_VAR, GITHUB_TOKEN_PARAMETER),
             ],
             Mode::Probe => &[
                 (PROBE_BASE_URL_VAR, PROBE_BASE_URL),
@@ -406,9 +451,14 @@ mod tests {
             Mode::Pass => ModeSettings::Pass {
                 did_list: SsmLocation {
                     region: REGION.to_string(),
-                    endpoint_url,
+                    endpoint_url: endpoint_url.clone(),
                     parameter: DID_PARAMETER.to_string(),
                 },
+                github_token: Some(SsmLocation {
+                    region: REGION.to_string(),
+                    endpoint_url,
+                    parameter: GITHUB_TOKEN_PARAMETER.to_string(),
+                }),
             },
             Mode::Probe => ModeSettings::Probe(ProbeSettings {
                 base_url: PROBE_BASE_URL.to_string(),
@@ -528,6 +578,31 @@ mod tests {
         assert_eq!(Mode::Search.fetch_call(), StoreCall::SearchInitGet);
         assert_eq!(Mode::Pass.fetch_call(), StoreCall::PassGet);
         assert_eq!(Mode::Probe.fetch_call(), StoreCall::PassGet);
+    }
+
+    // bypass: one fixed setting, in every mode: ADR-016 D9 (settled) keeps the
+    // token out of the function's own configuration, and the refusal shows no
+    // part of the value it found.
+    #[test]
+    fn a_token_in_the_environment_refuses_every_function_without_showing_it() {
+        for mode in [Mode::Search, Mode::Pass, Mode::Probe] {
+            let mut env = production_environment(mode);
+            env.insert(GITHUB_TOKEN_VAR.to_string(), "github_pat_0".to_string());
+
+            let refused = release_parse(env.clone(), mode).expect_err("no function reads a token");
+            let development =
+                parse_lambda_config(&Environment(env), mode, BuildProfile::Development)
+                    .expect_err("a debug build refuses it too");
+
+            assert_eq!(refused.variable, GITHUB_TOKEN_VAR, "{mode:?}");
+            assert_eq!(refused, development, "{mode:?}: the build does not matter");
+            let rendered = format!("{refused}|{refused:?}");
+            assert!(!rendered.contains("github_pat"), "{rendered}");
+            assert!(
+                rendered.contains(GITHUB_TOKEN_PARAMETER_VAR),
+                "the refusal says where the token belongs: {rendered}"
+            );
+        }
     }
 
     // bypass: one fixed mapping into the startup line's fields.

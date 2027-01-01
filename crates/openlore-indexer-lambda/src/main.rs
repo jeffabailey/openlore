@@ -13,7 +13,9 @@ use std::io::Write;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use adapter_s3_index_object::{S3IndexObjectAdapter, S3Location, SsmRepoDidListAdapter};
+use adapter_s3_index_object::{
+    S3IndexObjectAdapter, S3Location, SsmGithubTokenAdapter, SsmRepoDidListAdapter,
+};
 use adapter_system_clock::SystemClockAdapter;
 use lambda_http::Request;
 use lambda_runtime::LambdaEvent;
@@ -117,14 +119,27 @@ async fn start(
                 .await
                 .map(Function::Search)
         }
-        ModeSettings::Pass { did_list } => {
+        ModeSettings::Pass {
+            did_list,
+            github_token,
+        } => {
             let repo_dids = SsmRepoDidListAdapter::connect(did_list)
                 .await
                 .map_err(|failed| refuse_connect(&events, DID_LIST_ADAPTER, &failed))?;
+            // ADR-016 D9: no parameter configured is "GitHub does not answer",
+            // never a refused start. The pass reads the parameter itself, once
+            // a pass, so a token that is not there yet costs no deploy.
+            let gate_token = match github_token {
+                Some(location) => {
+                    Some(Arc::new(SsmGithubTokenAdapter::connect(location).await) as _)
+                }
+                None => None,
+            };
             let driven = PassDriven {
                 index_read: Arc::clone(&store) as _,
                 index_write: store,
                 repo_dids: Arc::new(repo_dids),
+                github_token: gate_token,
                 clock,
                 events,
             };

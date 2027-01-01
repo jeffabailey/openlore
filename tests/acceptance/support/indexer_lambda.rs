@@ -55,9 +55,10 @@ use openlore_indexer_lambda::{
 };
 use openlore_test_support::{BlueskyAccount, FakeAtprotoNetwork, CLAIM_COLLECTION};
 use ports::{
-    ClockPort, HeadOutcome, IndexObjectError, IndexObjectReadPort, IndexObjectWritePort, LastPass,
-    ObjectVersion, ProbeOutcome, ProbeRefusalReason, PublishMetadata, PublishOutcome,
-    RepoDidListError, RepoDidListSourcePort, WriteCondition,
+    ClockPort, GithubTokenError, GithubTokenSourcePort, HeadOutcome, IndexObjectError,
+    IndexObjectReadPort, IndexObjectWritePort, LastPass, ObjectVersion, ProbeOutcome,
+    ProbeRefusalReason, PublishMetadata, PublishOutcome, RepoDidListError, RepoDidListSourcePort,
+    SecretToken, WriteCondition,
 };
 use serde_json::{json, Value};
 
@@ -240,8 +241,9 @@ pub enum ObjectTrouble {
 /// Where a pass asks whether a repo is public, and the token it asks with
 /// (ADR-016 D9, the two settled names).
 const GATE_API_BASE_VAR: &str = "OPENLORE_INDEXER_GITHUB_API_BASE";
-const GATE_TOKEN_VAR: &str = "OPENLORE_INDEXER_GITHUB_TOKEN";
-/// Any non-empty value does: the fake accepts whatever it is sent.
+/// Any non-empty value does: the fake accepts whatever it is sent. It reaches
+/// the pass through [`FakeGateToken`], the parameter store's stand-in, because
+/// no function of this root takes a token from its environment (ADR-016 D9).
 const GATE_TOKEN: &str = "harness-gate-token";
 
 /// A local GitHub that answers PUBLIC for every repo a Lambda scenario
@@ -581,7 +583,7 @@ impl FakeIndexBucket {
             finished_at: finished_at.to_rfc3339(),
             published: false,
             index_published_at: index_published_at.map(str::to_string),
-            older_versions_deleted_at: None,
+            older_versions_deleted_for: None,
         });
     }
 
@@ -593,7 +595,7 @@ impl FakeIndexBucket {
             finished_at: "not a time".to_string(),
             published: false,
             index_published_at: None,
-            older_versions_deleted_at: None,
+            older_versions_deleted_for: None,
         });
     }
 
@@ -861,6 +863,57 @@ impl IndexObjectWritePort for ForbiddenWrites {
 
     async fn delete_older_versions(&self) -> Result<u64, IndexObjectError> {
         Err(self.attempted())
+    }
+}
+
+/// The gate's token in the parameter store (ADR-016 D9): a SecureString the
+/// pass reads at the start of every pass, with decryption. The operator can
+/// replace it or take it away between passes, with no deploy.
+pub struct FakeGateToken {
+    value: Mutex<Option<String>>,
+    reads: AtomicUsize,
+}
+
+impl Default for FakeGateToken {
+    fn default() -> Self {
+        Self {
+            value: Mutex::new(Some(GATE_TOKEN.to_string())),
+            reads: AtomicUsize::new(0),
+        }
+    }
+}
+
+impl FakeGateToken {
+    /// The operator saves this value (blank included).
+    pub fn saves(&self, token: &str) {
+        *self.value.lock().unwrap() = Some(token.to_string());
+    }
+
+    /// The parameter is gone, or the role may not read it.
+    pub fn cannot_be_read(&self) {
+        *self.value.lock().unwrap() = None;
+    }
+
+    /// How many times a pass read it.
+    pub fn reads(&self) -> usize {
+        self.reads.load(Ordering::SeqCst)
+    }
+}
+
+#[async_trait]
+impl GithubTokenSourcePort for FakeGateToken {
+    fn probe(&self) -> ProbeOutcome {
+        ProbeOutcome::Ok
+    }
+
+    async fn current(&self) -> Result<SecretToken, GithubTokenError> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        let held = self.value.lock().unwrap().clone();
+        held.as_deref()
+            .and_then(SecretToken::of)
+            .ok_or_else(|| GithubTokenError::Unavailable {
+                detail: "the parameter store holds no token there (fake)".to_string(),
+            })
     }
 }
 
@@ -1141,6 +1194,7 @@ pub struct LambdaWorld {
     pub net: FakeAtprotoNetwork,
     pub bucket: Arc<FakeIndexBucket>,
     pub did_list: Arc<FakeDidList>,
+    pub gate_token: Arc<FakeGateToken>,
     pub clock: Arc<FakeClock>,
     pub events: Arc<CapturedEvents>,
     pub timeline: Arc<Timeline>,
@@ -1166,6 +1220,7 @@ impl LambdaWorld {
             net: FakeAtprotoNetwork::start(accounts),
             bucket: Arc::new(FakeIndexBucket::on(timeline.clone())),
             did_list: Arc::new(FakeDidList::default()),
+            gate_token: Arc::new(FakeGateToken::default()),
             clock: Arc::new(FakeClock::at(START)),
             events: Arc::new(CapturedEvents::on(timeline.clone())),
             timeline,
@@ -1298,7 +1353,6 @@ impl LambdaWorld {
                 GATE_API_BASE_VAR.to_string(),
                 lambda_public_github().base_url().to_string(),
             ),
-            (GATE_TOKEN_VAR.to_string(), GATE_TOKEN.to_string()),
         ]);
         env.extend(self.settings.lock().unwrap().clone());
         Environment(env)
@@ -1309,6 +1363,7 @@ impl LambdaWorld {
             index_read: self.bucket.clone(),
             index_write,
             repo_dids: self.did_list.clone(),
+            github_token: Some(self.gate_token.clone()),
             clock: self.clock.clone(),
             events: self.events.clone(),
         }

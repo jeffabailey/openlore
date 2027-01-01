@@ -44,7 +44,7 @@ fn record() -> LastPass {
         finished_at: START.to_string(),
         published: false,
         index_published_at: None,
-        older_versions_deleted_at: None,
+        older_versions_deleted_for: None,
     }
 }
 

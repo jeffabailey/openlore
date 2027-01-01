@@ -8,7 +8,7 @@ use ports::{
 
 use crate::public_repos_answer::read_public_repos;
 use crate::public_repos_query::{public_repos_query, public_repos_variables};
-use crate::secret_token::SecretToken;
+use ports::SecretToken;
 
 /// The bound on one gate request, whole: the 10 s every other GitHub read of
 /// this workspace uses (`adapter-github::client::REQUEST_TIMEOUT`).

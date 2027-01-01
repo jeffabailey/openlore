@@ -181,6 +181,8 @@ pub use identity_link_listing::{
 
 /// The DuckDB caps the indexer (B9) and the review app (B11) accept.
 pub mod duckdb_caps;
+/// public-repo gate (ADR-016 D9): the token source the pass reads per pass.
+mod github_token;
 mod identity_resolve;
 /// scale-to-zero-hosting (ADR-090): the published index object + fingerprint.
 mod index_object;
@@ -192,13 +194,17 @@ mod ingest_source;
 pub mod net_policy;
 /// scale-to-zero-hosting (ADR-090): the DID list source read on every pass.
 mod repo_did_list;
+/// public-repo gate (ADR-016 D9): the token value itself, redacted everywhere.
+mod secret_token;
 
+pub use github_token::{GithubTokenError, GithubTokenSourcePort};
 pub use index_object::{
     HeadOutcome, IndexFingerprint, IndexObjectError, IndexObjectReadPort, IndexObjectWritePort,
     LastPass, ObjectVersion, PublishMetadata, PublishOutcome, WriteCondition,
-    PUBLISH_OPERATION_TIMEOUT,
+    DELETE_OLDER_VERSIONS_TIMEOUT, PUBLISH_OPERATION_TIMEOUT,
 };
 pub use repo_did_list::{RepoDidListError, RepoDidListSourcePort};
+pub use secret_token::SecretToken;
 
 pub use identity_resolve::{
     IdentityLookupError, IdentityLookupPort, IdentityResolvePort, ResolveError, ResolvedIdentity,

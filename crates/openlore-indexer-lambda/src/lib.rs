@@ -33,8 +33,9 @@ use openlore_indexer::config::{parse_config, BuildProfile, IndexerConfig};
 use openlore_indexer::events::{EventWriter, Events};
 use openlore_indexer::run::{IndexerWiring, ProbedWiring};
 use ports::{
-    location_names_write_probe_key, ClockPort, IdentityResolvePort, IndexObjectReadPort,
-    IndexObjectWritePort, ProbeRefusalReason, ProbeRefused, RepoDidListSourcePort, WRITE_PROBE_KEY,
+    location_names_write_probe_key, ClockPort, GithubTokenSourcePort, IdentityResolvePort,
+    IndexObjectReadPort, IndexObjectWritePort, ProbeRefusalReason, ProbeRefused,
+    RepoDidListSourcePort, WRITE_PROBE_KEY,
 };
 use serde_json::{json, Value};
 
@@ -191,12 +192,17 @@ pub struct SearchDriven {
     pub events: Arc<dyn EventSink>,
 }
 
-/// What the pass function is composed with: both object ports and the DID list.
+/// What the pass function is composed with: both object ports, the DID list,
+/// and — the pass alone (ADR-016 D9) — the public-repo gate's token source.
+/// `None` is a deployment that configured no token parameter, which is "GitHub
+/// does not answer": the pass runs and adds no claim about a repo. Search and
+/// probe hold no such field, so neither can read the token.
 #[derive(Clone)]
 pub struct PassDriven {
     pub index_read: Arc<dyn IndexObjectReadPort>,
     pub index_write: Arc<dyn IndexObjectWritePort>,
     pub repo_dids: Arc<dyn RepoDidListSourcePort>,
+    pub github_token: Option<Arc<dyn GithubTokenSourcePort>>,
     pub clock: Arc<dyn ClockPort + Send + Sync>,
     pub events: Arc<dyn EventSink>,
 }

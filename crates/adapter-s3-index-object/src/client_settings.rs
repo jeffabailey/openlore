@@ -78,9 +78,9 @@ mod tests {
     use super::*;
     use aws_config::retry::RetryMode;
 
-    // bypass: a closed enum of ten rows. Every row is checked, so a generated
-    // input could only repeat them.
-    const EVERY_CALL: [StoreCall; 10] = [
+    // bypass: a closed enum of twelve rows. Every row is checked, so a
+    // generated input could only repeat them.
+    const EVERY_CALL: [StoreCall; 12] = [
         StoreCall::WriteProbePut,
         StoreCall::ReadProbeHead,
         StoreCall::SearchInitGet,
@@ -91,6 +91,8 @@ mod tests {
         StoreCall::Publish,
         StoreCall::PutLastPass,
         StoreCall::GetLastPass,
+        StoreCall::ListVersions,
+        StoreCall::DeleteVersions,
     ];
 
     /// What a client really holds, read back from the built SDK config.

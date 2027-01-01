@@ -33,9 +33,10 @@ use aws_smithy_http_client::tls::rustls_provider::CryptoMode;
 use aws_smithy_http_client::tls::Provider;
 use aws_smithy_http_client::Builder as HttpClientBuilder;
 use ports::{
-    HeadOutcome, IndexObjectError, IndexObjectReadPort, IndexObjectWritePort, LastPass,
-    ObjectVersion, ProbeOutcome, ProbeRefusalReason, ProbeRefused, PublishMetadata, PublishOutcome,
-    RepoDidListError, RepoDidListSourcePort, WriteCondition, PUBLISH_OPERATION_TIMEOUT,
+    GithubTokenError, GithubTokenSourcePort, HeadOutcome, IndexObjectError, IndexObjectReadPort,
+    IndexObjectWritePort, LastPass, ObjectVersion, ProbeOutcome, ProbeRefusalReason, ProbeRefused,
+    PublishMetadata, PublishOutcome, RepoDidListError, RepoDidListSourcePort, SecretToken,
+    WriteCondition, PUBLISH_OPERATION_TIMEOUT,
 };
 use tokio::runtime::{Builder as RuntimeBuilder, Handle};
 
@@ -58,6 +59,10 @@ pub enum StoreCall {
     Publish,
     PutLastPass,
     GetLastPass,
+    /// One page of `ListObjectVersions` (ADR-016 D9).
+    ListVersions,
+    /// One `DeleteObjects` batch of at most 1,000 versions (ADR-016 D9).
+    DeleteVersions,
 }
 
 /// One call's bound: an operation timeout, and how many attempts it may make.
@@ -77,6 +82,8 @@ pub fn call_budget(call: StoreCall) -> CallBudget {
         StoreCall::GetParameter | StoreCall::PutLastPass => 5,
         StoreCall::SearchInitGet => 8,
         StoreCall::Publish => PUBLISH_OPERATION_TIMEOUT.as_secs(),
+        StoreCall::ListVersions => 5,
+        StoreCall::DeleteVersions => 10,
         StoreCall::PassGet => 60,
     };
     CallBudget {
@@ -232,6 +239,35 @@ impl IndexObjectWritePort for S3IndexObjectAdapter {
 
     async fn delete_older_versions(&self) -> Result<u64, IndexObjectError> {
         self.store.delete_older_versions().await
+    }
+}
+
+/// `GithubTokenSourcePort` over SSM `GetParameter` with decryption (ADR-016
+/// D9). The pass reads it at the start of every pass.
+pub struct SsmGithubTokenAdapter {
+    token: ssm::GithubTokenParameter,
+}
+
+impl SsmGithubTokenAdapter {
+    /// Build the adapter (credentials from the standard provider chain).
+    pub async fn connect(location: SsmLocation) -> Self {
+        Self {
+            token: ssm::GithubTokenParameter::connect(location).await,
+        }
+    }
+}
+
+#[async_trait]
+impl GithubTokenSourcePort for SsmGithubTokenAdapter {
+    /// No token is not a refused start but "GitHub does not answer" (ADR-016
+    /// D9), so this proves only that the adapter exists: the pass's own read,
+    /// once a pass, is where a missing token shows.
+    fn probe(&self) -> ProbeOutcome {
+        ProbeOutcome::Ok
+    }
+
+    async fn current(&self) -> Result<SecretToken, GithubTokenError> {
+        self.token.read().await
     }
 }
 

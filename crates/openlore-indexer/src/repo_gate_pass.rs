@@ -547,13 +547,8 @@ fn answer_for(answer: &PublicRepos, name: &RepoName) -> NameAnswer {
     }
 }
 
-/// The pass's own clock, moved on by the TEST-ONLY offset in a debug build
-/// (ADR-016 D9; the configuration refuses that seam in a release build, so
-/// the offset is always zero there).
+/// The pass's own clock: `IndexerWiring::gate_now_secs`, which the Lambda
+/// root's publish decision reads too (ADR-016 D9).
 fn now_secs(wiring: &IndexerWiring) -> i64 {
-    wiring
-        .clock
-        .now_utc()
-        .timestamp()
-        .saturating_add(wiring.gate_clock_offset_secs)
+    wiring.gate_now_secs()
 }

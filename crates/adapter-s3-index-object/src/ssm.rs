@@ -10,7 +10,9 @@
 
 use aws_sdk_ssm::error::DisplayErrorContext;
 use aws_sdk_ssm::Client;
-use ports::{ProbeOutcome, ProbeRefusalReason, ProbeRefused, RepoDidListError};
+use ports::{
+    GithubTokenError, ProbeOutcome, ProbeRefusalReason, ProbeRefused, RepoDidListError, SecretToken,
+};
 use serde_json::json;
 
 use crate::client_settings::client_settings;
@@ -84,6 +86,55 @@ impl DidListParameter {
     }
 }
 
+/// The public-repo gate's token (ADR-016 D9, settled 2026-12-31). A
+/// SecureString, so the read asks for decryption; the DID list beside it is a
+/// plain String and asks for none.
+///
+/// The token NEVER appears in a returned error: every failure of this read is
+/// reported with the parameter's name and the store's reason only, and the
+/// value itself leaves here inside a [`SecretToken`], which redacts its own
+/// `Debug`.
+pub(crate) struct GithubTokenParameter {
+    client: Client,
+    parameter: String,
+}
+
+/// A parameter that holds no value, or a blank one, is no token (ADR-016 D9:
+/// "no token configured" is *GitHub does not answer*).
+fn token_of(value: Option<&str>) -> Result<SecretToken, GithubTokenError> {
+    value
+        .and_then(SecretToken::of)
+        .ok_or_else(|| GithubTokenError::Unavailable {
+            detail: "the parameter store holds no token there".to_string(),
+        })
+}
+
+impl GithubTokenParameter {
+    pub(crate) async fn connect(location: SsmLocation) -> Self {
+        Self {
+            client: client_at(&location).await,
+            parameter: location.parameter,
+        }
+    }
+
+    pub(crate) async fn read(&self) -> Result<SecretToken, GithubTokenError> {
+        let answer = self
+            .client
+            .get_parameter()
+            .name(&self.parameter)
+            .with_decryption(true)
+            .customize()
+            .config_override(client_settings(StoreCall::GetParameter).ssm_config())
+            .send()
+            .await
+            .map_err(|failed| GithubTokenError::Unavailable {
+                // The SDK error carries the request, never the value.
+                detail: format!("{}: {}", self.parameter, DisplayErrorContext(failed)),
+            })?;
+        token_of(answer.parameter().and_then(|held| held.value()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
@@ -102,6 +153,23 @@ mod tests {
     }
 
     proptest! {
+        // ADR-016 D9: the token reaches no log line, no error and no answer.
+        // The failure of this read IS logged, so whatever the parameter held
+        // may not come back inside it.
+        #[test]
+        fn the_failure_of_a_token_read_carries_no_part_of_the_value(
+            value in "[ \t]{0,3}",
+            secret in "github_pat_[a-zA-Z0-9]{8}",
+        ) {
+            let blank = token_of(Some(&value)).expect_err("a blank parameter is no token");
+            let held = token_of(Some(&format!("{value}{secret}"))).expect("a token");
+
+            let rendered = format!("{blank}|{blank:?}|{held:?}");
+
+            prop_assert!(!rendered.contains(&secret), "{}", rendered);
+            prop_assert!(!rendered.contains("github_pat"), "{}", rendered);
+        }
+
         // RIO-4, KPI-IXD-4: the loader sees what the operator saved, whitespace
         // and separators included.
         #[test]
@@ -134,6 +202,21 @@ mod tests {
             prop_assert_eq!(detail, failed.to_string());
             prop_assert_eq!(structured, json!({ "parameter": parameter }));
         }
+    }
+
+    // bypass: the three shapes a token parameter's value can have; the gate's
+    // own `SecretToken::of` owns trimming.
+    #[test]
+    fn a_parameter_with_no_token_in_it_is_not_a_token() {
+        assert!(matches!(
+            token_of(None),
+            Err(GithubTokenError::Unavailable { .. })
+        ));
+        assert!(matches!(
+            token_of(Some("   ")),
+            Err(GithubTokenError::Unavailable { .. })
+        ));
+        assert!(token_of(Some("github_pat_0")).is_ok());
     }
 
     // bypass: the one absence a value can have.

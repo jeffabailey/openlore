@@ -49,7 +49,11 @@ fn sut_publish(
     after: IndexFingerprint,
     usable: bool,
 ) -> Publish {
-    decide::publish_decision(exit, before, after, usable)
+    // This scenario is about the claim fingerprint, so the per-name memory of
+    // ADR-016 D9 is bound to "nothing new to store": the publish then follows
+    // the fingerprint alone, as the scenario says. The memory's own rule is
+    // `decide::memory_change`.
+    decide::publish_decision(exit, before, after, decide::MemoryChange::Nothing, usable)
 }
 
 fn sut_not_live(facts: &ProbeFacts) -> Liveness {

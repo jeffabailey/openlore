@@ -323,7 +323,7 @@ fn the_pass_record_round_trips_through_a_real_object_store() {
         finished_at: "2026-10-27T14:15:01Z".to_string(),
         published: false,
         index_published_at: Some("2026-10-27T14:00:02Z".to_string()),
-        older_versions_deleted_at: None,
+        older_versions_deleted_for: None,
     };
     let no_index = LastPass {
         pass_id: "pass-8".to_string(),
@@ -519,7 +519,7 @@ fn a_write_the_store_cannot_take_is_a_failure_never_a_lost_update() {
         finished_at: "2026-10-27T14:15:01Z".to_string(),
         published: false,
         index_published_at: None,
-        older_versions_deleted_at: None,
+        older_versions_deleted_for: None,
     };
 
     let publish = rt.block_on(store.publish_if_match(

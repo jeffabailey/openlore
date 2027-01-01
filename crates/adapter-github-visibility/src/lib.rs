@@ -24,11 +24,12 @@
 mod github_visibility_gate;
 mod public_repos_answer;
 mod public_repos_query;
-mod secret_token;
 
 pub use github_visibility_gate::GithubVisibilityGate;
 pub use public_repos_answer::read_public_repos;
 pub use public_repos_query::{
     public_repos_query, public_repos_variables, PublicReposQuery, CONTROL_REPO,
 };
-pub use secret_token::SecretToken;
+// The token's type lives in `ports` (ADR-016 D9): the pass reads it through
+// `ports::GithubTokenSourcePort`, and this crate is the one that spends it.
+pub use ports::SecretToken;

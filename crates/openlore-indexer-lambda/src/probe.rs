@@ -347,7 +347,7 @@ mod tests {
             finished_at: (now - chrono::Duration::seconds(seconds_before)).to_rfc3339(),
             published: false,
             index_published_at: None,
-            older_versions_deleted_at: None,
+            older_versions_deleted_for: None,
         }
     }
 

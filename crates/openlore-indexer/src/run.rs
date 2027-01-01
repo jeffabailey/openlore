@@ -320,6 +320,20 @@ impl IndexerWiring {
         })
     }
 
+    /// The pass's own clock in whole seconds, moved on by the TEST-ONLY offset
+    /// of ADR-016 D9 in a debug build (the configuration refuses that seam in
+    /// a release build, so the offset is always zero there). The gate's
+    /// confirmations are stamped with it, so anything that compares them — the
+    /// gate itself, and the Lambda root's publish decision — reads the time
+    /// from here and from nowhere else.
+    #[must_use]
+    pub fn gate_now_secs(&self) -> i64 {
+        self.clock
+            .now_utc()
+            .timestamp()
+            .saturating_add(self.gate_clock_offset_secs)
+    }
+
     /// Run the wire → PROBE → use gate: the `capability_boundary_probe` FIRST
     /// (ADR-023), then the per-adapter gauntlet + the query-server probe. Returns
     /// the first refusal so the composition root can emit `health.startup.refused`

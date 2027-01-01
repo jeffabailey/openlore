@@ -25,7 +25,9 @@ use aws_config::timeout::TimeoutConfig;
 use aws_sdk_s3::config::http::HttpResponse;
 use aws_sdk_s3::error::{DisplayErrorContext, ProvideErrorMetadata, SdkError};
 use aws_sdk_s3::operation::get_object::GetObjectOutput;
+use aws_sdk_s3::operation::list_object_versions::ListObjectVersionsOutput;
 use aws_sdk_s3::primitives::ByteStream;
+use aws_sdk_s3::types::{Delete, ObjectIdentifier};
 use aws_sdk_s3::Client;
 use ports::{
     HeadOutcome, IndexObjectError, LastPass, ObjectVersion, ProbeOutcome, ProbeRefused,
@@ -102,6 +104,107 @@ fn write_answer(status: Option<u16>, code: Option<&str>) -> WriteAnswer {
         (Some(412), _) | (Some(409), Some(CONDITIONAL_REQUEST_CONFLICT)) => WriteAnswer::Conflict,
         _ => WriteAnswer::Failed(StoreFailure::of(status)),
     }
+}
+
+/// How many versions one `DeleteObjects` may carry (the S3 limit).
+const MAX_VERSIONS_PER_DELETE: usize = 1_000;
+
+/// Where the next page of the version listing starts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PageMarkers {
+    key: Option<String>,
+    version_id: Option<String>,
+}
+
+/// One entry of a version listing, as either a version or a delete marker
+/// gives it. Both are read by the same rule (ADR-016 D9: *delete markers
+/// included*).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Listed<'a> {
+    key: Option<&'a str>,
+    is_latest: Option<bool>,
+    version_id: Option<&'a str>,
+}
+
+/// One page's versions and delete markers, read by the one rule.
+fn listed_of(page: &ListObjectVersionsOutput) -> Vec<Listed<'_>> {
+    let versions = page.versions().iter().map(|version| Listed {
+        key: version.key(),
+        is_latest: version.is_latest(),
+        version_id: version.version_id(),
+    });
+    let markers = page.delete_markers().iter().map(|marker| Listed {
+        key: marker.key(),
+        is_latest: marker.is_latest(),
+        version_id: marker.version_id(),
+    });
+    versions.chain(markers).collect()
+}
+
+/// Which listed entries of `key` are to be deleted: the ones that key names
+/// and that the store calls NOT current.
+///
+/// An entry the store does not call current and gives no version id for
+/// cannot be deleted, and reporting the cleanup done while it stays would
+/// leave a deleted claim readable: that is a failure, so the next pass tries
+/// again. An entry whose `is_latest` is ABSENT says nothing, so it stays:
+/// the current version is never touched.
+fn stale_version_ids(listed: &[Listed<'_>], key: &str) -> Result<Vec<String>, IndexObjectError> {
+    let mut stale = Vec::new();
+    for entry in listed.iter().filter(|entry| entry.key == Some(key)) {
+        if entry.is_latest != Some(false) {
+            continue;
+        }
+        match entry.version_id {
+            Some(version_id) => stale.push(version_id.to_string()),
+            None => {
+                return Err(unavailable(format!(
+                    "the store listed a version of {key} with no version id"
+                )))
+            }
+        }
+    }
+    Ok(stale)
+}
+
+/// Where to carry on, or `None` when the listing is complete. A store that
+/// says there is more and names no marker cannot be followed, and carrying on
+/// from the same place would ask for ever: that is a failure.
+fn next_page(
+    is_truncated: Option<bool>,
+    key_marker: Option<&str>,
+    version_id_marker: Option<&str>,
+) -> Result<Option<PageMarkers>, IndexObjectError> {
+    if is_truncated != Some(true) {
+        return Ok(None);
+    }
+    match (key_marker, version_id_marker) {
+        (None, None) => Err(unavailable(
+            "the store says more versions follow and names no marker to carry on from".to_string(),
+        )),
+        (key, version_id) => Ok(Some(PageMarkers {
+            key: key.map(str::to_string),
+            version_id: version_id.map(str::to_string),
+        })),
+    }
+}
+
+/// What one delete batch came to. A per-version error inside a 200 answer is a
+/// failure: those versions are still there (ADR-016 D9).
+fn delete_report(deleted: usize, asked: usize, errors: &[String]) -> Result<u64, IndexObjectError> {
+    if !errors.is_empty() {
+        return Err(unavailable(format!(
+            "{} of {asked} versions were not deleted: {}",
+            errors.len(),
+            errors.join("; ")
+        )));
+    }
+    if deleted != asked {
+        return Err(unavailable(format!(
+            "the store deleted {deleted} of {asked} versions and reported no error"
+        )));
+    }
+    Ok(deleted as u64)
 }
 
 /// What one PUT of the write probe's marker got, in the words of the repeat's
@@ -239,7 +342,7 @@ struct StoredPassRecord {
     published: bool,
     index_published_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    older_versions_deleted_at: Option<i64>,
+    older_versions_deleted_for: Option<i64>,
 }
 
 impl From<&LastPass> for StoredPassRecord {
@@ -250,7 +353,7 @@ impl From<&LastPass> for StoredPassRecord {
             finished_at: last.finished_at.clone(),
             published: last.published,
             index_published_at: last.index_published_at.clone(),
-            older_versions_deleted_at: last.older_versions_deleted_at,
+            older_versions_deleted_for: last.older_versions_deleted_for,
         }
     }
 }
@@ -263,7 +366,7 @@ impl From<StoredPassRecord> for LastPass {
             finished_at: stored.finished_at,
             published: stored.published,
             index_published_at: stored.index_published_at,
-            older_versions_deleted_at: stored.older_versions_deleted_at,
+            older_versions_deleted_for: stored.older_versions_deleted_for,
         }
     }
 }
@@ -548,73 +651,103 @@ impl IndexObjectStore {
         }
     }
 
-    /// Delete every non-latest version (and delete marker) of `self.index_key`
-    /// (ADR-016 D9). Returns how many versions were deleted.
+    /// Delete every version of `self.index_key` but the one that is current
+    /// (ADR-016 D9): list the versions page by page, keep only the entries
+    /// whose key is EXACTLY that key — the listing is by prefix, and other
+    /// keys share it — and delete those by their own version id, delete
+    /// markers included. Deleting by id and never by key is what makes this
+    /// safe beside another writer: a version stored between the listing and
+    /// the deletion was never listed, so it is never deleted.
+    ///
+    /// Run again after a part-way failure, it finishes the job: what was
+    /// deleted is no longer listed.
     pub(crate) async fn delete_older_versions(&self) -> Result<u64, IndexObjectError> {
-        let mut stale_ids = Vec::new();
-        let mut key_marker: Option<String> = None;
-        let mut version_id_marker: Option<String> = None;
+        let mut stale: Vec<String> = Vec::new();
+        let mut from: Option<PageMarkers> = None;
         loop {
-            let mut req = self
-                .client
-                .list_object_versions()
-                .bucket(&self.bucket)
-                .prefix(&self.index_key);
-            if let Some(marker) = key_marker.take() {
-                req = req.key_marker(marker);
-            }
-            if let Some(marker) = version_id_marker.take() {
-                req = req.version_id_marker(marker);
-            }
-            let page = req
-                .customize()
-                .config_override(client_settings(StoreCall::PutLastPass).s3_config())
-                .send()
-                .await
-                .map_err(|failed| {
-                    StoreFailure::of(store_reply(&failed).0).error(detail_of(&failed))
-                })?;
-            for version in page.versions() {
-                if version.key() == Some(self.index_key.as_str())
-                    && version.is_latest() != Some(true)
-                {
-                    if let Some(id) = version.version_id() {
-                        stale_ids.push(id.to_string());
-                    }
-                }
-            }
-            for marker in page.delete_markers() {
-                if marker.key() == Some(self.index_key.as_str()) && marker.is_latest() != Some(true)
-                {
-                    if let Some(id) = marker.version_id() {
-                        stale_ids.push(id.to_string());
-                    }
-                }
-            }
-            if page.is_truncated() == Some(true) {
-                key_marker = page.next_key_marker().map(str::to_string);
-                version_id_marker = page.next_version_id_marker().map(str::to_string);
-            } else {
-                break;
+            let page = self.list_versions(from).await?;
+            stale.extend(stale_version_ids(&listed_of(&page), &self.index_key)?);
+            match next_page(
+                page.is_truncated(),
+                page.next_key_marker(),
+                page.next_version_id_marker(),
+            )? {
+                Some(markers) => from = Some(markers),
+                None => break,
             }
         }
-        let mut deleted = 0_u64;
-        for version_id in stale_ids {
-            self.client
-                .delete_object()
-                .bucket(&self.bucket)
-                .key(&self.index_key)
-                .version_id(version_id)
-                .customize()
-                .config_override(client_settings(StoreCall::PutLastPass).s3_config())
-                .send()
-                .await
-                .map_err(|failed| {
-                    StoreFailure::of(store_reply(&failed).0).error(detail_of(&failed))
-                })?;
-            deleted += 1;
+        let mut deleted = 0;
+        for batch in stale.chunks(MAX_VERSIONS_PER_DELETE) {
+            deleted += self.delete_versions(batch).await?;
         }
         Ok(deleted)
+    }
+
+    /// One page of the version listing, from `markers` on.
+    async fn list_versions(
+        &self,
+        markers: Option<PageMarkers>,
+    ) -> Result<ListObjectVersionsOutput, IndexObjectError> {
+        let mut request = self
+            .client
+            .list_object_versions()
+            .bucket(&self.bucket)
+            .prefix(&self.index_key);
+        if let Some(markers) = markers {
+            request = request
+                .set_key_marker(markers.key)
+                .set_version_id_marker(markers.version_id);
+        }
+        request
+            .customize()
+            .config_override(client_settings(StoreCall::ListVersions).s3_config())
+            .send()
+            .await
+            .map_err(|failed| StoreFailure::of(store_reply(&failed).0).error(detail_of(&failed)))
+    }
+
+    /// Delete one batch of at most [`MAX_VERSIONS_PER_DELETE`] version ids of
+    /// this key, and say how many went.
+    async fn delete_versions(&self, version_ids: &[String]) -> Result<u64, IndexObjectError> {
+        let mut doomed = Delete::builder().quiet(false);
+        for version_id in version_ids {
+            doomed = doomed.objects(
+                ObjectIdentifier::builder()
+                    .key(&self.index_key)
+                    .version_id(version_id)
+                    .build()
+                    .map_err(|incomplete| unavailable(incomplete.to_string()))?,
+            );
+        }
+        let doomed = doomed
+            .build()
+            .map_err(|incomplete| unavailable(incomplete.to_string()))?;
+        let answer = self
+            .client
+            .delete_objects()
+            .bucket(&self.bucket)
+            .delete(doomed)
+            .customize()
+            .config_override(client_settings(StoreCall::DeleteVersions).s3_config())
+            .send()
+            .await
+            .map_err(|failed| StoreFailure::of(store_reply(&failed).0).error(detail_of(&failed)))?;
+        delete_report(
+            answer.deleted().len(),
+            version_ids.len(),
+            answer
+                .errors()
+                .iter()
+                .map(|failed| {
+                    format!(
+                        "{}: {}",
+                        failed.code().unwrap_or("no code"),
+                        failed.message().unwrap_or("no message")
+                    )
+                })
+                .collect::<Vec<String>>()
+                .as_slice(),
+        )
     }
 }
 
@@ -624,6 +757,101 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+
+    const INDEX_KEY: &str = "index/index.duckdb";
+
+    fn listed<'a>(
+        key: Option<&'a str>,
+        is_latest: Option<bool>,
+        version_id: Option<&'a str>,
+    ) -> Listed<'a> {
+        Listed {
+            key,
+            is_latest,
+            version_id,
+        }
+    }
+
+    // bypass: the listing is by prefix, so the rule has a closed set of shapes
+    // to read — the key, what the store says about current, and the id.
+    #[test]
+    fn only_the_listed_not_current_versions_of_the_one_key_are_deleted() {
+        let page = [
+            listed(Some(INDEX_KEY), Some(true), Some("current")),
+            listed(Some(INDEX_KEY), Some(false), Some("older")),
+            // The prefix also matches other keys; they are not ours to delete.
+            listed(Some("index/index.duckdb.bak"), Some(false), Some("foreign")),
+            listed(Some("index/last-pass.json"), Some(false), Some("record")),
+            // A delete marker of the key, read by the same rule.
+            listed(Some(INDEX_KEY), Some(false), Some("marker")),
+            // The store said nothing about current, so it stays.
+            listed(Some(INDEX_KEY), None, Some("unsaid")),
+            listed(None, Some(false), Some("keyless")),
+        ];
+
+        let stale = stale_version_ids(&page, INDEX_KEY).expect("a readable page");
+
+        assert_eq!(stale, vec!["older".to_string(), "marker".to_string()]);
+    }
+
+    // bypass: one entry the store gives no id for — it cannot be deleted, and
+    // a cleanup reported done while it stays hides a readable deleted claim.
+    #[test]
+    fn a_version_of_the_key_with_no_version_id_fails_the_cleanup() {
+        let page = [listed(Some(INDEX_KEY), Some(false), None)];
+
+        let failed = stale_version_ids(&page, INDEX_KEY).expect_err("nothing to delete it by");
+
+        assert!(
+            matches!(failed, IndexObjectError::Unavailable { .. }),
+            "{failed:?}"
+        );
+    }
+
+    // bypass: the four answers a page's end can have.
+    #[test]
+    fn a_truncated_page_carries_on_from_its_markers_and_one_without_them_fails() {
+        assert_eq!(
+            next_page(None, Some("k"), Some("v")).expect("complete"),
+            None
+        );
+        assert_eq!(
+            next_page(Some(false), Some("k"), Some("v")).expect("complete"),
+            None
+        );
+        assert_eq!(
+            next_page(Some(true), Some("k"), Some("v")).expect("more"),
+            Some(PageMarkers {
+                key: Some("k".to_string()),
+                version_id: Some("v".to_string()),
+            })
+        );
+        assert_eq!(
+            next_page(Some(true), Some("k"), None).expect("more"),
+            Some(PageMarkers {
+                key: Some("k".to_string()),
+                version_id: None,
+            })
+        );
+        assert!(
+            next_page(Some(true), None, None).is_err(),
+            "more versions and nowhere to carry on from"
+        );
+    }
+
+    // bypass: what one 200 answer of a delete batch can say.
+    #[test]
+    fn a_delete_batch_is_done_only_when_every_asked_version_went() {
+        assert_eq!(delete_report(3, 3, &[]).expect("all three"), 3);
+        let per_version = delete_report(2, 3, &["AccessDenied: no".to_string()])
+            .expect_err("a 200 carrying an error is a failure");
+        assert!(
+            format!("{per_version}").contains("AccessDenied"),
+            "{per_version}"
+        );
+        let short = delete_report(2, 3, &[]).expect_err("a short count is a failure");
+        assert!(format!("{short}").contains("2 of 3"), "{short}");
+    }
 
     const THIRTY_FIVE_SECONDS: Duration = Duration::from_secs(35);
 
@@ -803,7 +1031,7 @@ mod tests {
             finished_at in "[ -~]{0,20}",
             published in any::<bool>(),
             index_published_at in prop::option::of("[ -~]{0,20}"),
-            older_versions_deleted_at in prop::option::of(any::<i64>()),
+            older_versions_deleted_for in prop::option::of(any::<i64>()),
         ) {
             let record = LastPass {
                 pass_id,
@@ -811,7 +1039,7 @@ mod tests {
                 finished_at,
                 published,
                 index_published_at,
-                older_versions_deleted_at,
+                older_versions_deleted_for,
             };
 
             let stored = serde_json::to_vec(&StoredPassRecord::from(&record)).expect("json");

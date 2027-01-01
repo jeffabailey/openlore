@@ -28,6 +28,11 @@ use crate::ProbeOutcome;
 /// has left, and the adapter's call table reads the same figure.
 pub const PUBLISH_OPERATION_TIMEOUT: Duration = Duration::from_secs(35);
 
+/// The longest the deletion of the index object's older versions may take, all
+/// its listing and deleting together (ADR-016 D9, D-STZ-40a). The pass narrows
+/// it by the time it has left, as it does a publish.
+pub const DELETE_OLDER_VERSIONS_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// The version of the index object as the store reports it (`HEAD` / `GET`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ObjectVersion {
@@ -86,10 +91,14 @@ pub struct LastPass {
     /// RFC 3339 (U-STZ-6, D-STZ-48): the `published-at` of this pass's publish,
     /// otherwise of the object seen at the start of the pass, otherwise `None`.
     pub index_published_at: Option<String>,
-    /// Unix epoch seconds of the last time older index versions were deleted
-    /// after a claim deletion (ADR-016 D9). `None` when no older-version
-    /// deletion has been recorded yet.
-    pub older_versions_deleted_at: Option<i64>,
+    /// The VALUE the index's own "a pass last deleted a claim" fact held when
+    /// the older versions were last deleted (ADR-016 D9, settled 2026-12-31).
+    /// It is compared with that fact for EQUALITY, never for order: a claim
+    /// deleted later in the same second must not pass for cleaned up. `None`
+    /// when no pass ever recorded such a deletion, and an old record written
+    /// before this field existed parses as `None` — which costs one more
+    /// deletion, never a kept copy.
+    pub older_versions_deleted_for: Option<i64>,
 }
 
 /// Why an index-object operation failed. A missing object is NOT an error

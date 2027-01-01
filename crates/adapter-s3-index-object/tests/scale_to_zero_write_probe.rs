@@ -243,6 +243,8 @@ fn every_store_call_has_one_attempt_and_its_own_time_limit() {
         (StoreCall::Publish, 35),
         (StoreCall::PutLastPass, 5),
         (StoreCall::GetLastPass, 3),
+        (StoreCall::ListVersions, 5),
+        (StoreCall::DeleteVersions, 10),
     ];
     for (call, secs) in rows {
         let budget = call_budget(call);
