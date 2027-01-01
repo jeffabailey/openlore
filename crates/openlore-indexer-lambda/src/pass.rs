@@ -818,6 +818,20 @@ mod tests {
         "2026-10-27T14:00:00Z".parse().expect("a fixed instant")
     }
 
+    /// ADR-016 D9: a cleanup with no time deletes nothing, so a deleted claim
+    /// would stay readable in an older version. Only the record's and the
+    /// summary's reserve may take its time away.
+    #[test]
+    fn a_cleanup_has_its_whole_time_until_the_reserve_needs_it() {
+        assert!(DELETE_OLDER_VERSIONS_TIMEOUT > Duration::ZERO);
+        assert_eq!(cleanup_limit(Duration::ZERO), DELETE_OLDER_VERSIONS_TIMEOUT);
+
+        let reserve_starts = FUNCTION_TIMEOUT - crate::decide::AFTER_PUBLISH_RESERVE;
+        let a_second_before = reserve_starts - Duration::from_secs(1);
+        assert_eq!(cleanup_limit(a_second_before), Duration::from_secs(1));
+        assert_eq!(cleanup_limit(reserve_starts), Duration::ZERO);
+    }
+
     /// What a reader can see of the copy: the file, and the age it is held to.
     fn copy_slots(file: &Path, rendered_at: Option<DateTime<Utc>>) -> HashMap<String, Value> {
         let text = std::fs::read_to_string(file).map_or(Value::Null, Value::String);

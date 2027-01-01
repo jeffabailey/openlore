@@ -133,8 +133,8 @@ pub fn memory_change(
     pass_at_secs: i64,
     max_lag: Duration,
 ) -> MemoryChange {
-    let names_changed =
-        stored.len() != now.len() || stored.keys().any(|name| !now.contains_key(name));
+    let a_name_went = stored.keys().any(|name| !now.contains_key(name));
+    // A name that came has no stored row, so it is a changed one.
     let rows_changed = now.iter().any(|(name, fresh)| {
         stored.get(name).is_none_or(|held| {
             held.repo_id != fresh.repo_id || held.taken_over_at_secs != fresh.taken_over_at_secs
@@ -146,7 +146,7 @@ pub fn memory_change(
                 && pass_at_secs.saturating_sub(held.confirmed_at_secs) >= max_lag.as_secs() as i64
         })
     });
-    if names_changed || rows_changed || lagging {
+    if a_name_went || rows_changed || lagging {
         MemoryChange::Storable
     } else {
         MemoryChange::Nothing

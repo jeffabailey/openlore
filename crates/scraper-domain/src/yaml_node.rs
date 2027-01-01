@@ -510,6 +510,13 @@ mod tests {
             Err(Unread::NotADocument),
             "malformed YAML is not a limit: there is nothing more to read"
         );
+        for malformed in ["a: *nowhere\n", "a: 1\n---\nb: 2\n"] {
+            assert_eq!(
+                Node::read_within(malformed, MAX_DOCUMENT_TEXT_BYTES, MAX_DOCUMENT_NODES),
+                Err(Unread::NotADocument),
+                "{malformed:?}"
+            );
+        }
         assert!(
             Node::read_within("a: 1\n", MAX_DOCUMENT_TEXT_BYTES, MAX_DOCUMENT_NODES).is_ok(),
             "a document a reader can hold"
@@ -535,6 +542,19 @@ mod tests {
         assert_eq!(
             read(&commented(MAX_COMMENTS_IN_A_ROW + 1)),
             Err(Unread::PastALimit)
+        );
+    }
+
+    /// A mapping's keys are text and values a tree holds, as its entries are.
+    #[test]
+    fn what_a_tree_holds_counts_its_keys() {
+        let node = Node::parse("name: text\nlist: [ab, cde]\n").expect("a document");
+        assert_eq!(
+            node.held(),
+            HeldByANode {
+                bytes: "name".len() + "text".len() + "list".len() + "ab".len() + "cde".len(),
+                nodes: 7,
+            }
         );
     }
 }

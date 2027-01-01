@@ -1142,6 +1142,41 @@ mod tests {
         );
     }
 
+    /// The figure the memory tests compare with the allowance counts every
+    /// text a workflow keeps, once. A count that left one out would let those
+    /// tests pass while the set holds more.
+    #[test]
+    fn what_a_set_holds_is_every_text_it_keeps() {
+        let text = "on: push\nenv: {A: bb}\njobs:\n  one:\n    env: {C: ddd}\n    steps:\n      \
+                    - uses: a/b@v1\n        env: {E: ffff}\n      - run: cargo test\n  two:\n    \
+                    uses: ./.github/workflows/w.yml\n";
+        let path = ".github/workflows/ci.yml";
+        let facts = facts_with(&[(path, text)], &[]);
+        let read = ReadWorkflows::of(&facts);
+
+        assert!(!read.is_empty());
+        let kept = [
+            path,
+            "push",
+            "A",
+            "bb",
+            "C",
+            "ddd",
+            "a/b@v1",
+            "E",
+            "ffff",
+            "cargo test",
+            "./.github/workflows/w.yml",
+        ];
+        assert_eq!(
+            read.retained_bytes(),
+            kept.iter().map(|text| text.len()).sum::<usize>()
+        );
+
+        assert!(ReadWorkflows::of(&facts_with(&[], &[])).is_empty());
+        assert_eq!(WORKFLOW_SET_BYTES, 3_600_000, "ADR-015 D3");
+    }
+
     /// ADR-015 D3/D4, I2c: a workflow a LIMIT left out is not silence — the
     /// rules wanted that file and did not get it, so the set says so and the
     /// harvest is cut short. A file that is malformed, or that is no workflow

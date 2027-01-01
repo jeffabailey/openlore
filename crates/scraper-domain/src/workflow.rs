@@ -255,7 +255,7 @@ impl Workflow {
                     if added <= *may_add {
                         *may_add -= added;
                         *command = replaced;
-                    } else if added > 0 {
+                    } else {
                         left_unexpanded = true;
                     }
                 }
@@ -552,6 +552,23 @@ mod tests {
             left.runs_a_command(|command| command == "cargo ${{ env.BIG }} test"),
             "the command stays as the file wrote it: {:?}",
             left.jobs
+        );
+    }
+
+    /// The set's allowance pays for the bytes a replacement adds, no more.
+    #[test]
+    fn a_replacement_spends_what_it_adds() {
+        let value = "v".repeat(100);
+        let text = format!(
+            "on: push\nenv: {{A: {value}}}\njobs:\n  b:\n    steps:\n      - run: ${{{{ env.A }}}}\n"
+        );
+        let mut allowance = WorkflowAllowance::for_one_repo();
+        Workflow::parse_within(&text, &mut allowance).expect("a workflow");
+
+        let added = value.len() - "${{ env.A }}".len();
+        assert_eq!(
+            WORKFLOW_SET_EXPANSION_BYTES - allowance.expansion_bytes,
+            added
         );
     }
 
