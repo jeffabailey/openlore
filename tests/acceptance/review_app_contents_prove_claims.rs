@@ -287,13 +287,14 @@ fn a_workflow_that_runs_tests_shows_continuous_integration_with_its_link() {
 ///   Then continuous-integration is not inferred
 ///   Examples: in a YAML comment | as a step name | inside an echoed string |
 ///     in a shell comment inside run | in a step that is skipped |
-///     in a job that is skipped | run on a schedule only
+///     in a job that is skipped
 /// ```
 ///
 /// ADR-015 D3: workflows are PARSED, so a comment or a string that mentions a
 /// test command does not count, and "neither does a shell comment inside `run`
 /// or a job or step with `if: false`"; D2: the workflow must run on push,
-/// pull_request or merge_group.
+/// pull_request, merge_group or schedule — a workflow run only by hand
+/// (`workflow_dispatch`) does not count, and a scheduled one is NOT silent.
 #[test]
 fn a_test_command_nobody_runs_proves_no_continuous_integration() {
     let world = ReviewWorld::new();

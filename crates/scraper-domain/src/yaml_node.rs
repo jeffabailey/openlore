@@ -76,26 +76,175 @@ const MAX_DEPTH: usize = 24;
 const MAX_DOCUMENT_TEXT_BYTES: usize = 2_000_000;
 const MAX_DOCUMENT_NODES: usize = 100_000;
 
+/// Comment lines in a row one document may hold. The parser's default is 32,
+/// which refuses a workflow with one job commented out.
+const MAX_COMMENTS_IN_A_ROW: usize = 10_000;
+
 /// The parser's own limits, set for a small file from a stranger. Its defaults
 /// admit 64 MiB of text and 50,000 aliases.
-fn parser_limits() -> serde_saphyr::Options {
+///
+/// `text_bytes` and `nodes` are what is LEFT of the caller's allowance, so a
+/// parse can never hold more than that — the transient tree included, which
+/// the parser refuses to build past the budget it is given.
+fn parser_limits(text_bytes: usize, nodes: usize) -> serde_saphyr::Options {
     let mut options = serde_saphyr::Options::default();
-    options.alias_limits.max_total_replayed_events = MAX_DOCUMENT_NODES;
+    options.alias_limits.max_total_replayed_events = nodes;
     // Never without a budget, whatever the parser's default becomes.
     let budget = options.budget.get_or_insert_with(Default::default);
     budget.max_aliases = 100;
-    budget.max_nodes = MAX_DOCUMENT_NODES;
-    budget.max_total_scalar_bytes = MAX_DOCUMENT_TEXT_BYTES;
+    budget.max_nodes = nodes;
+    budget.max_total_scalar_bytes = text_bytes;
+    budget.max_buffered_comment_events = MAX_COMMENTS_IN_A_ROW;
     options
+}
+
+/// Why the parser refused a document: a LIMIT was reached, or the file is not
+/// YAML (ADR-015 D3, I2c).
+///
+/// [`Node`] is an untagged enum, and `serde` replaces every error inside one
+/// by "data did not match any variant", so the error of the first read says
+/// nothing. The document is read a second time into nothing at all, within
+/// the same limits, and THAT error is the parser's own.
+///
+/// A document the second read accepts is YAML this reader has no shape for.
+/// It was not read either, so it counts as a limit of the reader.
+fn why_refused(text: &str, text_bytes: usize, nodes: usize) -> Unread {
+    match serde_saphyr::from_str_with_options::<serde::de::IgnoredAny>(
+        text,
+        parser_limits(text_bytes, nodes),
+    ) {
+        Err(error) if is_malformed(&error) => Unread::NotADocument,
+        _ => Unread::PastALimit,
+    }
+}
+
+/// Whether the error certainly means the file is not valid YAML.
+///
+/// Every other error counts as a limit, one this reader does not know
+/// included: a limit taken for a malformed file would let a rescan withdraw a
+/// suggestion that is still valid. Two places hide a limit. The scanner
+/// reports its own limits as syntax errors, so they are named here. An error
+/// met while an alias is replayed arrives as `AliasError` with its kind lost,
+/// and its text was already parsed once, so a limit stopped it.
+fn is_malformed(error: &serde_saphyr::Error) -> bool {
+    use serde_saphyr::granit_parser::ErrorKind;
+    use serde_saphyr::{Error, ExternalMessageSource};
+    match error.without_snippet() {
+        Error::ExternalMessage { source, .. } => match source.as_ref() {
+            ExternalMessageSource::Parser(scan) => !matches!(
+                scan.kind(),
+                ErrorKind::TooManyComments
+                    | ErrorKind::AnchorCountOverflow
+                    | ErrorKind::DirectiveByteLimitExceeded { .. }
+                    | ErrorKind::TooManyReservedDirectiveParams { .. }
+            ),
+            _ => false,
+        },
+        Error::UnknownAnchor { .. } | Error::MultipleDocuments { .. } | Error::Eof { .. } => true,
+        _ => false,
+    }
+}
+
+/// What one node tree holds: its scalar and key bytes, and its node count
+/// (ADR-015 D3, I2c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeldByANode {
+    pub bytes: usize,
+    pub nodes: usize,
+}
+
+impl HeldByANode {
+    /// Both together, saturating: a figure that cannot wrap.
+    #[must_use]
+    pub const fn and(self, other: Self) -> Self {
+        Self {
+            bytes: self.bytes.saturating_add(other.bytes),
+            nodes: self.nodes.saturating_add(other.nodes),
+        }
+    }
+}
+
+/// Why a document was NOT read (ADR-015 D3, I2c).
+///
+/// The two reasons mean opposite things to a reader of the page: a limit left
+/// evidence the rules wanted unread, and the scan must say so; a file that is
+/// not a YAML document at all told the scan everything it has to say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unread {
+    /// A limit refused it: the allowance left too little for it, the parser's
+    /// own budget was spent, its aliases replayed past what is allowed, or it
+    /// nests deeper than a reader follows.
+    PastALimit,
+    /// It is not a document this reader can hold: malformed YAML.
+    NotADocument,
 }
 
 impl Node {
     /// Parse `text` as YAML (JSON is YAML), or `None` when it is not a
     /// document this reader can hold. PURE + total: no panic on any input.
     pub fn parse(text: &str) -> Option<Node> {
-        serde_saphyr::from_str_with_options::<Node>(text, parser_limits())
-            .ok()
-            .filter(Node::bounded)
+        Self::parse_within(text, MAX_DOCUMENT_TEXT_BYTES, MAX_DOCUMENT_NODES)
+    }
+
+    /// [`parse`](Self::parse) within what is LEFT of a caller's allowance
+    /// (ADR-015 D3, I2c): a document that does not fit is not read at all.
+    /// PURE + total.
+    pub fn parse_within(text: &str, text_bytes: usize, nodes: usize) -> Option<Node> {
+        Self::read_within(text, text_bytes, nodes).ok()
+    }
+
+    /// [`parse_within`](Self::parse_within), saying WHY a document was not
+    /// read (ADR-015 D3, I2c): a limit refused it, or it is not a document at
+    /// all. The caller tells a reader of the page which of the two happened.
+    /// PURE + total.
+    pub fn read_within(text: &str, text_bytes: usize, nodes: usize) -> Result<Node, Unread> {
+        if text_bytes == 0 || nodes == 0 {
+            return Err(Unread::PastALimit);
+        }
+        let text_bytes = text_bytes.min(MAX_DOCUMENT_TEXT_BYTES);
+        let nodes = nodes.min(MAX_DOCUMENT_NODES);
+        match serde_saphyr::from_str_with_options::<Node>(text, parser_limits(text_bytes, nodes)) {
+            // Deeper than a reader follows is a limit of this reader, not a
+            // fault of the file.
+            Ok(node) if node.bounded() => Ok(node),
+            Ok(_) => Err(Unread::PastALimit),
+            Err(_) => Err(why_refused(text, text_bytes, nodes)),
+        }
+    }
+
+    /// What this tree HOLDS: the bytes of its scalars and keys, and how many
+    /// nodes they sit in. The walk is bounded by [`MAX_DEPTH`], which
+    /// [`bounded`](Self::bounded) has already established. PURE.
+    #[must_use]
+    pub fn held(&self) -> HeldByANode {
+        match self {
+            Node::Null => HeldByANode { bytes: 0, nodes: 1 },
+            Node::Bool(_) => HeldByANode { bytes: 1, nodes: 1 },
+            Node::Int(_) | Node::Float(_) => HeldByANode { bytes: 8, nodes: 1 },
+            Node::Text(text) => HeldByANode {
+                bytes: text.len(),
+                nodes: 1,
+            },
+            Node::Seq(items) => items
+                .iter()
+                .fold(HeldByANode { bytes: 0, nodes: 1 }, |held, item| {
+                    held.and(item.held())
+                }),
+            Node::Map(entries) => {
+                entries
+                    .iter()
+                    .fold(HeldByANode { bytes: 0, nodes: 1 }, |held, (key, value)| {
+                        held.and(HeldByANode {
+                            bytes: match key {
+                                Key::Text(text) => text.len(),
+                                _ => 8,
+                            },
+                            nodes: 1,
+                        })
+                        .and(value.held())
+                    })
+            }
+        }
     }
 
     /// Whether the tree is within [`MAX_DEPTH`], so every later walk ends.
@@ -322,5 +471,70 @@ mod tests {
         assert!(started.elapsed().as_secs() < 2, "{:?}", started.elapsed());
         let ordinary = Node::parse("a: &a {x: 1}\nb: *a\nc: *a\n").expect("a document");
         assert_eq!(ordinary.at("b"), ordinary.at("a"));
+    }
+
+    /// ADR-015 D3, I2c: a reader of the page must be told when a LIMIT left
+    /// evidence unread, and must NOT be told when a file is simply not a YAML
+    /// document — the first read less than the rules wanted, the second read
+    /// everything there is (found in review, 2027-01-01).
+    #[test]
+    fn a_limit_is_told_apart_from_a_file_that_is_not_yaml() {
+        let long = "x".repeat(50_000);
+        let bomb = format!("a: &a {long}\nb: [{}]\n", vec!["*a"; 90].join(", "));
+        assert_eq!(
+            Node::read_within(&bomb, MAX_DOCUMENT_TEXT_BYTES, MAX_DOCUMENT_NODES),
+            Err(Unread::PastALimit),
+            "a document past its own limits"
+        );
+        assert_eq!(
+            Node::read_within("a: [1, 2, 3]\n", 3, MAX_DOCUMENT_NODES),
+            Err(Unread::PastALimit),
+            "an allowance with too few bytes left"
+        );
+        assert_eq!(
+            Node::read_within("a: [1, 2, 3]\n", MAX_DOCUMENT_TEXT_BYTES, 2),
+            Err(Unread::PastALimit),
+            "an allowance with too few values left"
+        );
+        assert_eq!(
+            Node::read_within("a: [1, 2, 3]\n", 0, 0),
+            Err(Unread::PastALimit),
+            "an allowance already spent"
+        );
+        assert_eq!(
+            Node::read_within(
+                "a: \"unclosed\n  - b\n",
+                MAX_DOCUMENT_TEXT_BYTES,
+                MAX_DOCUMENT_NODES
+            ),
+            Err(Unread::NotADocument),
+            "malformed YAML is not a limit: there is nothing more to read"
+        );
+        assert!(
+            Node::read_within("a: 1\n", MAX_DOCUMENT_TEXT_BYTES, MAX_DOCUMENT_NODES).is_ok(),
+            "a document a reader can hold"
+        );
+    }
+
+    /// A job somebody commented out is ordinary: the parser's default of 32
+    /// comment lines in a row refused the whole workflow. Past the reader's
+    /// own limit the file is left unread, and that is a limit, although the
+    /// parser reports it as a syntax error.
+    #[test]
+    fn a_long_run_of_comments_is_read_and_an_endless_one_is_a_limit() {
+        let commented = |lines: usize| {
+            format!(
+                "on: push\njobs:\n{}  build: 1\n",
+                "  # - run: cargo test\n".repeat(lines)
+            )
+        };
+        let read =
+            |text: &str| Node::read_within(text, MAX_DOCUMENT_TEXT_BYTES, MAX_DOCUMENT_NODES);
+        let node = read(&commented(400)).expect("a workflow with a job commented out");
+        assert!(node.at("jobs").is_some(), "{node:?}");
+        assert_eq!(
+            read(&commented(MAX_COMMENTS_IN_A_ROW + 1)),
+            Err(Unread::PastALimit)
+        );
     }
 }

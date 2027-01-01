@@ -605,6 +605,45 @@ pub fn read_contents(
     Ok(ContentsAnswer::Read { files, cut_short })
 }
 
+/// What a contents read gave the coverage rule (ADR-015 D3).
+///
+/// It is taken from the fetch answer BEFORE the text moves into the facts,
+/// because the files are the largest thing a scan holds and they are moved,
+/// never copied; a limit of the pure read is then added to it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContentsRead {
+    /// The scan read no file at all.
+    NotRead,
+    /// It read files, and whether something the rules wanted stayed unread.
+    Read { cut_short: bool },
+}
+
+impl ContentsRead {
+    /// What the fetch answered, before any rule has read the text.
+    #[must_use]
+    pub fn of(answer: &ContentsAnswer) -> Self {
+        match answer {
+            ContentsAnswer::NotRead => ContentsRead::NotRead,
+            ContentsAnswer::Read { cut_short, .. } => ContentsRead::Read {
+                cut_short: *cut_short,
+            },
+        }
+    }
+
+    /// The same read, with a limit of the PURE read counted as cut short: a
+    /// workflow the set allowance refused, or an expansion it did not do,
+    /// leaves evidence the rules wanted unread (ADR-015 D3, I2c).
+    #[must_use]
+    pub const fn or_cut_short(self, evidence_unread: bool) -> Self {
+        match self {
+            ContentsRead::NotRead => ContentsRead::NotRead,
+            ContentsRead::Read { cut_short } => ContentsRead::Read {
+                cut_short: cut_short || evidence_unread,
+            },
+        }
+    }
+}
+
 /// How completely a harvest read its evidence (ADR-015 D3). PURE.
 ///
 /// `tree_truncated` is `None` when GitHub listed no files. A read is complete
@@ -614,27 +653,21 @@ pub fn read_contents(
 pub fn harvest_coverage(
     tree_truncated: Option<bool>,
     languages_counted: bool,
-    contents: &ContentsAnswer,
+    contents: ContentsRead,
 ) -> ports::HarvestCoverage {
     use ports::HarvestCoverage;
     // ADR-015 D3: "When more than one applies, the scan has the first of:
     // ContentsNotRead, FileListUnavailable, FileListCutShort,
     // ContentsCutShort, LanguagesNotCounted." One scan, one coverage, so one
     // notice — the reader is told the largest thing that is wrong, once.
-    let contents_cut_short = matches!(
-        contents,
-        ContentsAnswer::Read {
-            cut_short: true,
-            ..
-        }
-    );
+    let contents_cut_short = matches!(contents, ContentsRead::Read { cut_short: true });
     match (
         contents,
         tree_truncated,
         contents_cut_short,
         languages_counted,
     ) {
-        (ContentsAnswer::NotRead, _, _, _) => HarvestCoverage::ContentsNotRead,
+        (ContentsRead::NotRead, _, _, _) => HarvestCoverage::ContentsNotRead,
         (_, None, _, _) => HarvestCoverage::FileListUnavailable,
         (_, Some(true), _, _) => HarvestCoverage::FileListCutShort,
         (_, Some(false), true, _) => HarvestCoverage::ContentsCutShort,
@@ -2380,14 +2413,47 @@ mod tests {
                 harvest_coverage(
                     tree_truncated,
                     languages_counted,
-                    &ContentsAnswer::Read {
-                        files: std::collections::BTreeMap::new(),
-                        cut_short: false,
-                    },
+                    ContentsRead::Read { cut_short: false },
                 ),
                 expected,
                 "{tree_truncated:?} {languages_counted}"
             );
         }
+    }
+
+    /// ADR-015 D3, I2c: a workflow the set allowance refused is evidence the
+    /// rules wanted and did not get, so the harvest of a repo whose files and
+    /// languages were all read is `ContentsCutShort` — not `Complete`, which
+    /// would let a rescan withdraw a suggestion that is still valid
+    /// (ADR-015 D4, found in review 2027-01-01).
+    #[test]
+    fn a_limit_of_the_pure_read_cuts_the_harvest_short() {
+        let whole = ContentsRead::of(&ContentsAnswer::Read {
+            files: std::collections::BTreeMap::new(),
+            cut_short: false,
+        });
+        assert_eq!(
+            harvest_coverage(Some(false), true, whole),
+            HarvestCoverage::Complete
+        );
+        assert_eq!(
+            harvest_coverage(Some(false), true, whole.or_cut_short(true)),
+            HarvestCoverage::ContentsCutShort,
+            "a workflow a limit left unread"
+        );
+        // The order of the coverages is unchanged: a larger fault is still
+        // the one the reader is told about.
+        assert_eq!(
+            harvest_coverage(Some(true), true, whole.or_cut_short(true)),
+            HarvestCoverage::FileListCutShort
+        );
+        assert_eq!(
+            harvest_coverage(
+                Some(false),
+                true,
+                ContentsRead::of(&ContentsAnswer::NotRead).or_cut_short(true)
+            ),
+            HarvestCoverage::ContentsNotRead
+        );
     }
 }

@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 
 use crate::shell_run;
-use crate::yaml_node::Node;
+use crate::yaml_node::{HeldByANode, Node, Unread};
 
 /// The events that count for continuous integration (ADR-015 D2, I2c):
 /// `push`, `pull_request`, `merge_group`, or `schedule`. A workflow run only
@@ -36,6 +36,27 @@ pub const MAX_COMMAND_BYTES: usize = 10_000;
 /// Bytes the `${{ env.X }}` replacements of ONE workflow may add in total
 /// (ADR-015 D3, I2c): as much again as the largest file that is read.
 const MAX_EXPANSION_BYTES: usize = 500_000;
+
+/// What the WHOLE set of one repository's workflows may hold (ADR-015 D3,
+/// I2c). A scan downloads at most 2,000,000 bytes, so a set that holds more
+/// than that grew by repeating itself through aliases, and a reader keeps
+/// every workflow of a repository at once.
+///
+/// The text allowance is the download limit itself, so an honest repository
+/// at that limit is read in full; the expansion allowance is more than three
+/// times one workflow's, because an honest repository may have many workflows
+/// that share one long `env:` value and each expands it (found in review,
+/// 2027-01-01), while ONE workflow may still add no more than
+/// [`MAX_EXPANSION_BYTES`]; the node allowance is two nodes for every ten
+/// bytes of text, which no hand-written YAML reaches.
+pub const WORKFLOW_SET_TEXT_BYTES: usize = 2_000_000;
+pub const WORKFLOW_SET_EXPANSION_BYTES: usize = 1_600_000;
+pub const WORKFLOW_SET_NODES: usize = 400_000;
+
+/// Everything one repository's workflows may hold together: what a set may
+/// hold is [`WORKFLOW_SET_TEXT_BYTES`] of replayed text and
+/// [`WORKFLOW_SET_EXPANSION_BYTES`] of expansion.
+pub const WORKFLOW_SET_BYTES: usize = WORKFLOW_SET_TEXT_BYTES + WORKFLOW_SET_EXPANSION_BYTES;
 
 /// One workflow, holding only what a run of it would do.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -71,12 +92,115 @@ pub struct Step {
     pub env: Vec<(String, String)>,
 }
 
+/// What is LEFT of one repository's workflow allowance (ADR-015 D3, I2c).
+/// It is spent in path order: an early file that holds a great deal leaves
+/// less for the files after it, and a file that does not fit is not read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorkflowAllowance {
+    text_bytes: usize,
+    nodes: usize,
+    expansion_bytes: usize,
+    /// Whether a limit left evidence the rules wanted UNREAD: a document it
+    /// refused, or an expansion it did not do. A reader of the page is told,
+    /// because a scan that read less than the rules wanted may not withdraw a
+    /// waiting suggestion (ADR-015 D3/D4).
+    evidence_unread: bool,
+}
+
+impl WorkflowAllowance {
+    /// Everything one repository's workflows may hold together.
+    #[must_use]
+    pub const fn for_one_repo() -> Self {
+        Self {
+            text_bytes: WORKFLOW_SET_TEXT_BYTES,
+            nodes: WORKFLOW_SET_NODES,
+            expansion_bytes: WORKFLOW_SET_EXPANSION_BYTES,
+            evidence_unread: false,
+        }
+    }
+
+    /// What ONE workflow read by itself may hold: the same limits as before
+    /// the set allowance, so a reader of a single file is unchanged.
+    #[must_use]
+    pub const fn for_one_workflow() -> Self {
+        Self {
+            text_bytes: WORKFLOW_SET_TEXT_BYTES,
+            nodes: WORKFLOW_SET_NODES,
+            expansion_bytes: MAX_EXPANSION_BYTES,
+            evidence_unread: false,
+        }
+    }
+
+    /// Whether a limit left evidence the rules wanted unread.
+    #[must_use]
+    pub const fn evidence_unread(&self) -> bool {
+        self.evidence_unread
+    }
+
+    /// Take what a parsed document holds out of the allowance.
+    fn spend(&mut self, held: HeldByANode) {
+        self.text_bytes = self.text_bytes.saturating_sub(held.bytes);
+        self.nodes = self.nodes.saturating_sub(held.nodes);
+    }
+}
+
 impl Workflow {
+    /// How many bytes of file text this workflow HOLDS: every trigger, every
+    /// environment name and value, and every step's `uses`, commands and own
+    /// environment (ADR-015 D3, I2c).
+    ///
+    /// The reader keeps a whole repo's workflows at once, so this is what a
+    /// rule of the allowance is stated in, and what a test can count.
+    #[must_use]
+    pub fn retained_bytes(&self) -> usize {
+        let pairs = |env: &[(String, String)]| -> usize {
+            env.iter().map(|(n, v)| n.len() + v.len()).sum()
+        };
+        self.triggers.iter().map(String::len).sum::<usize>()
+            + pairs(&self.env)
+            + self
+                .jobs
+                .iter()
+                .map(|job| {
+                    pairs(&job.env)
+                        + job.calls.as_ref().map_or(0, String::len)
+                        + job
+                            .steps
+                            .iter()
+                            .map(|step| {
+                                step.uses.as_ref().map_or(0, String::len)
+                                    + step.commands.iter().map(String::len).sum::<usize>()
+                                    + pairs(&step.env)
+                            })
+                            .sum::<usize>()
+                })
+                .sum::<usize>()
+    }
+
     /// Read one workflow file, or `None` when it is not a workflow this reader
     /// can hold (malformed YAML, too deeply nested, or not a mapping).
     /// PURE + total.
     pub fn parse(text: &str) -> Option<Workflow> {
-        let document = Node::parse(text)?;
+        Self::parse_within(text, &mut WorkflowAllowance::for_one_workflow())
+    }
+
+    /// [`parse`](Self::parse) out of what is LEFT of one repository's
+    /// allowance, which it then spends (ADR-015 D3, I2c). A workflow that
+    /// does not fit is not read, and is therefore not evidence: no rule says
+    /// anything about it, and nothing of it is held.
+    pub fn parse_within(text: &str, allowance: &mut WorkflowAllowance) -> Option<Workflow> {
+        let document = match Node::read_within(text, allowance.text_bytes, allowance.nodes) {
+            Ok(document) => document,
+            // A limit refused it: the rules wanted this file and did not get
+            // it, so the page says the scan read less than they wanted.
+            Err(Unread::PastALimit) => {
+                allowance.evidence_unread = true;
+                return None;
+            }
+            // A file that is not a YAML document told the scan all it has.
+            Err(Unread::NotADocument) => return None,
+        };
+        let held = document.held();
         let triggers = triggers_of(&document);
         let jobs = document.at("jobs").map(jobs_of).unwrap_or_default();
         // A document that names neither a trigger nor a job is not a
@@ -90,7 +214,15 @@ impl Workflow {
             env: env_entries(document.at("env")),
             jobs,
         };
-        workflow.expand_env();
+        // ONE workflow may add no more than `MAX_EXPANSION_BYTES`, however
+        // much of the set's allowance is left (ADR-015 D3, I2c).
+        let budget = allowance.expansion_bytes.min(MAX_EXPANSION_BYTES);
+        let mut left = budget;
+        if workflow.expand_env(&mut left) {
+            allowance.evidence_unread = true;
+        }
+        allowance.expansion_bytes -= budget - left;
+        allowance.spend(held);
         Some(workflow)
     }
 
@@ -106,8 +238,11 @@ impl Workflow {
     /// one command: thousands of short steps that each name one long value
     /// would otherwise hold hundreds of times the text the repo wrote (found
     /// in review, 2026-12-30). Past the bound a command stays as written.
-    fn expand_env(&mut self) {
-        let mut may_add = MAX_EXPANSION_BYTES;
+    /// Returns whether a replacement was NOT done because the allowance was
+    /// spent: the command a rule reads is then not the command a run would
+    /// start, which is evidence left unread.
+    fn expand_env(&mut self, may_add: &mut usize) -> bool {
+        let mut left_unexpanded = false;
         let workflow_env = by_name(&self.env);
         for job in &mut self.jobs {
             let job_env = by_name(&job.env);
@@ -117,9 +252,11 @@ impl Workflow {
                 for command in &mut step.commands {
                     let replaced = expanded(command, &scopes);
                     let added = replaced.len().saturating_sub(command.len());
-                    if added <= may_add {
-                        may_add -= added;
+                    if added <= *may_add {
+                        *may_add -= added;
                         *command = replaced;
+                    } else if added > 0 {
+                        left_unexpanded = true;
                     }
                 }
                 // An expansion that grew past its limit leaves nothing, and
@@ -127,6 +264,7 @@ impl Workflow {
                 step.commands.retain(|command| !command.is_empty());
             }
         }
+        left_unexpanded
     }
 
     /// Whether the workflow runs on every change — `push`, `pull_request` or
@@ -386,6 +524,63 @@ fn collapsed(text: String) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ADR-015 D3, I2c: an expansion the allowance could not pay for leaves
+    /// the command as the file wrote it, and that is evidence the rules
+    /// wanted and did not get — the page says the read was cut short (found
+    /// in review, 2027-01-01). A command merely longer than
+    /// `MAX_COMMAND_BYTES` keeps today's behaviour: it is dropped, silently,
+    /// because the file was read in full and a command that long is nothing a
+    /// reader can audit.
+    #[test]
+    fn an_expansion_a_limit_did_not_do_leaves_evidence_unread() {
+        let value = "v".repeat(1_000);
+        let text =
+            format!("on: push\nenv:\n  BIG: {value}\njobs:\n  b:\n    steps:\n      - run: cargo ${{{{ env.BIG }}}} test\n");
+        let mut whole = WorkflowAllowance::for_one_repo();
+        let read = Workflow::parse_within(&text, &mut whole).expect("a workflow");
+        assert!(!whole.evidence_unread(), "the expansion was paid for");
+        assert!(read.runs_a_command(|command| command.contains(&value)));
+
+        let mut spent = WorkflowAllowance {
+            expansion_bytes: 10,
+            ..WorkflowAllowance::for_one_repo()
+        };
+        let left = Workflow::parse_within(&text, &mut spent).expect("a workflow");
+        assert!(spent.evidence_unread(), "an expansion that was not done");
+        assert!(
+            left.runs_a_command(|command| command == "cargo ${{ env.BIG }} test"),
+            "the command stays as the file wrote it: {:?}",
+            left.jobs
+        );
+    }
+
+    /// ADR-015 D3, I2c: ONE workflow may add no more than
+    /// `MAX_EXPANSION_BYTES`, however much of the set's allowance is left, so
+    /// the files after it still have theirs (found in review, 2027-01-01).
+    #[test]
+    fn one_workflow_spends_no_more_than_its_own_share_of_the_expansion() {
+        // Under `MAX_COMMAND_BYTES`, so each replacement really happens.
+        let value = "v".repeat(9_000);
+        let steps: String = (0..60)
+            .map(|_| "      - run: cargo ${{ env.BIG }} test\n".to_string())
+            .collect();
+        let text = format!("on: push\nenv:\n  BIG: {value}\njobs:\n  b:\n    steps:\n{steps}");
+        let mut allowance = WorkflowAllowance::for_one_repo();
+        let read = Workflow::parse_within(&text, &mut allowance).expect("a workflow");
+        let expanded = read
+            .steps()
+            .filter(|step| step.commands.iter().any(|command| command.contains(&value)))
+            .count();
+        let spent = WORKFLOW_SET_EXPANSION_BYTES - allowance.expansion_bytes;
+        assert!((1..60).contains(&expanded), "{expanded} of 60 steps");
+        assert!(spent <= MAX_EXPANSION_BYTES, "{spent} bytes of expansion");
+        assert!(
+            allowance.expansion_bytes >= WORKFLOW_SET_EXPANSION_BYTES - MAX_EXPANSION_BYTES,
+            "the files after it keep their share"
+        );
+        assert!(allowance.evidence_unread(), "the steps left as written");
+    }
 
     /// ADR-015 D3: a workflow's trigger is a word, a list or a mapping, and
     /// all three name the same events. A workflow run only nightly or by hand

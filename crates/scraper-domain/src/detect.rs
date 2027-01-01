@@ -148,6 +148,24 @@ const CONTRACT_MAX_FOLDERS: usize = 2;
 /// the owner's declared topics last. A philosophy appears where its first
 /// signal does.
 pub fn detect_signals(facts: &RepoFacts) -> Vec<Signal> {
+    detect(facts).signals
+}
+
+/// What a scan DETECTED: the signals, and whether a limit left some workflow
+/// evidence unread (ADR-015 D3, I2c).
+///
+/// A scan that read less than the rules wanted is `ContentsCutShort`, and a
+/// harvest that is not complete withdraws no waiting suggestion (ADR-015 D4);
+/// [`detect_signals`] is the thin form for a caller that only reads signals.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Detection {
+    pub signals: Vec<Signal>,
+    /// A workflow a limit refused, or an expansion a limit did not do.
+    pub workflow_evidence_unread: bool,
+}
+
+/// [`detect_signals`], also saying whether a limit left evidence unread. PURE.
+pub fn detect(facts: &RepoFacts) -> Detection {
     // Parsed ONCE for the whole scan and read by each content rule.
     let workflows = crate::content_rules::ReadWorkflows::of(facts);
     let mut signals: Vec<Signal> = [
@@ -167,7 +185,10 @@ pub fn detect_signals(facts: &RepoFacts) -> Vec<Signal> {
     .flatten()
     .collect();
     signals.extend(detect_declared_philosophy_topics(facts));
-    signals
+    Detection {
+        signals,
+        workflow_evidence_unread: workflows.evidence_unread(),
+    }
 }
 
 pub(crate) fn repo_blob_url(facts: &RepoFacts, path: &str) -> String {

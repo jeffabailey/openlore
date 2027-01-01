@@ -19,7 +19,7 @@ use crate::repo_facts::RepoFacts;
 use crate::tsconfig;
 use crate::version_tag;
 use crate::wanted_files::RELEASE_TOOL_CONFIGS;
-use crate::workflow::Workflow;
+use crate::workflow::{Workflow, WorkflowAllowance};
 
 /// The root file whose compiler settings decide whether TypeScript counts
 /// (ADR-015 D2). A package's own `tsconfig` configures that package.
@@ -249,7 +249,7 @@ pub fn detect_continuous_integration(facts: &RepoFacts, read: &ReadWorkflows) ->
     // Asked ONCE per workflow: many jobs may call the same one, and each file
     // is up to 100,000 bytes a stranger wrote (found in review, 2026-12-30).
     let testing: Vec<&str> = read
-        .0
+        .read
         .iter()
         .filter(|(_, workflow)| {
             workflow.runs_a_command(|command| {
@@ -593,24 +593,70 @@ fn stated(text: &str) -> String {
 /// them (ADR-015 D3). Parsing is the most expensive thing a scan does to a
 /// file, and four rules ask the same question of the same files; the scan
 /// pays for it once (found in review, 2026-12-29).
-pub struct ReadWorkflows<'a>(Vec<(&'a str, Workflow)>);
+pub struct ReadWorkflows<'a> {
+    read: Vec<(&'a str, Workflow)>,
+    /// Whether a limit left some workflow evidence unread (ADR-015 D3, I2c).
+    evidence_unread: bool,
+}
 
 impl<'a> ReadWorkflows<'a> {
     /// Parse the workflows whose contents were READ, in path order, each as a
     /// runner reads it. A workflow that was not read is not here, and a file
     /// that is not a workflow does not become one (ADR-015 D2, Silence).
     pub fn of(facts: &'a RepoFacts) -> ReadWorkflows<'a> {
-        ReadWorkflows(
-            facts
-                .contents
-                .paths()
-                .filter(|path| crate::is_a_workflow_path(path))
-                .filter_map(|path| {
-                    let text = facts.contents.text_at(path)?;
-                    Some((path, Workflow::parse(text)?))
-                })
-                .collect(),
-        )
+        // ADR-015 D3, I2c: ONE allowance for the whole set, spent in path
+        // order. A repository may send 32 workflow files, and the reader
+        // keeps them all at once, so a per-file limit would let the set hold
+        // 32 times a file's limit. What is held is now a small constant,
+        // whatever the files hold, while an honest repository at the
+        // download limit is still read in full.
+        let mut allowance = WorkflowAllowance::for_one_repo();
+        let read: Vec<(&str, Workflow)> = facts
+            .contents
+            .paths()
+            .filter(|path| crate::is_a_workflow_path(path))
+            .filter_map(|path| {
+                let text = facts.contents.text_at(path)?;
+                Some((path, Workflow::parse_within(text, &mut allowance)?))
+            })
+            .collect();
+        ReadWorkflows {
+            evidence_unread: allowance.evidence_unread(),
+            read,
+        }
+    }
+
+    /// Whether a limit left some workflow evidence unread: a file the
+    /// allowance or the parser's own budget refused, or an expansion that was
+    /// not done (ADR-015 D3, I2c).
+    ///
+    /// The scan then read less than the rules wanted, so the harvest is
+    /// `ContentsCutShort` and no waiting suggestion is withdrawn (ADR-015 D4).
+    #[must_use]
+    pub fn evidence_unread(&self) -> bool {
+        self.evidence_unread
+    }
+
+    /// How many workflows of this repository were read.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.read.len()
+    }
+
+    /// Whether none was read at all.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.read.is_empty()
+    }
+
+    /// How many bytes of file text this whole SET holds (ADR-015 D3, I2c):
+    /// the figure one repo's allowance is spent in.
+    #[must_use]
+    pub fn retained_bytes(&self) -> usize {
+        self.read
+            .iter()
+            .map(|(path, workflow)| path.len() + workflow.retained_bytes())
+            .sum()
     }
 
     /// The first workflow `admits`, with the path a reader can open.
@@ -620,7 +666,7 @@ impl<'a> ReadWorkflows<'a> {
 
     /// [`find`](Self::find), for a rule that also asks WHICH workflow it is.
     fn find_at(&self, admits: impl Fn(&str, &Workflow) -> bool) -> Option<&'a str> {
-        self.0
+        self.read
             .iter()
             .find(|(path, workflow)| admits(path, workflow))
             .map(|(path, _)| *path)
@@ -1050,6 +1096,130 @@ macro_rules! rule_of {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::workflow::WORKFLOW_SET_BYTES;
+
+    /// The size of one repo's whole workflow set, for the tests below and for
+    /// the measurement of I2c: a file of `scalar_bytes` of text, repeated
+    /// through aliases into `references` environment entries, which is what a
+    /// crafted repository sends.
+    pub(super) fn aliased_workflow(scalar_bytes: usize, references: usize) -> String {
+        let mut text = String::from("on: push\nenv:\n  BIG: &big \"");
+        text.push_str(&"A".repeat(scalar_bytes));
+        text.push_str("\"\n");
+        for i in 0..references {
+            text.push_str(&format!("  E{i}: *big\n"));
+        }
+        text.push_str("jobs:\n  build:\n    steps:\n      - run: cargo test\n");
+        text
+    }
+
+    /// ADR-015 D3 / I2c: the limits are the WHOLE SET's, not each file's. A
+    /// repository may send 32 workflow files; each one of them may replay its
+    /// aliases up to a document's limit, so a per-file limit lets the set hold
+    /// 32 times that — tens of megabytes in a 192 MB container. One allowance
+    /// for the set keeps the retained size a small constant, whatever the
+    /// files hold.
+    #[test]
+    fn the_workflows_of_one_repo_are_held_within_one_allowance() {
+        // The worst case of the review: 60 KB of source, replayed by its
+        // aliases into about 1.9 MB of environment text, in every file.
+        let crafted = aliased_workflow(60_000, 30);
+        let paths: Vec<String> = (0..32)
+            .map(|i| format!(".github/workflows/w{i:02}.yml"))
+            .collect();
+        let files: Vec<(&str, &str)> = paths
+            .iter()
+            .map(|path| (path.as_str(), crafted.as_str()))
+            .collect();
+        let facts = facts_with(&files, &[]);
+
+        let held = ReadWorkflows::of(&facts).retained_bytes();
+
+        assert!(
+            held <= WORKFLOW_SET_BYTES,
+            "32 crafted workflow files hold {held} bytes, past the {WORKFLOW_SET_BYTES} \
+             bytes one repository's workflows may hold (ADR-015 D3, I2c)"
+        );
+    }
+
+    /// ADR-015 D3/D4, I2c: a workflow a LIMIT left out is not silence — the
+    /// rules wanted that file and did not get it, so the set says so and the
+    /// harvest is cut short. A file that is malformed, or that is no workflow
+    /// at all, said everything it has to say, and the set stays quiet (found
+    /// in review, 2027-01-01).
+    #[test]
+    fn the_set_says_when_a_limit_left_workflow_evidence_unread() {
+        let crafted = aliased_workflow(60_000, 30);
+        let paths: Vec<String> = (0..32)
+            .map(|i| format!(".github/workflows/w{i:02}.yml"))
+            .collect();
+        let crafted_files: Vec<(&str, &str)> = paths
+            .iter()
+            .map(|path| (path.as_str(), crafted.as_str()))
+            .collect();
+        let crafted_facts = facts_with(&crafted_files, &[]);
+        let read = ReadWorkflows::of(&crafted_facts);
+        assert!(read.len() < 32, "{} of 32 files fit", read.len());
+        assert!(
+            read.evidence_unread(),
+            "the files the allowance refused are evidence the rules wanted"
+        );
+
+        let honest = "on: push\njobs:\n  b:\n    steps:\n      - run: cargo test\n";
+        let quiet_facts = facts_with(
+            &[
+                (".github/workflows/ci.yml", honest),
+                (".github/workflows/notes.yml", "title: release notes\n"),
+                (".github/workflows/typo.yml", "on: \"push\njobs: [\n"),
+            ],
+            &[],
+        );
+        let quiet = ReadWorkflows::of(&quiet_facts);
+        assert_eq!(quiet.len(), 1, "only the workflow is a workflow");
+        assert!(
+            !quiet.evidence_unread(),
+            "a file that is malformed, or no workflow at all, is silence"
+        );
+    }
+
+    /// The same allowance does not turn an HONEST repository away: a set of
+    /// plain files at the download limit (2 MB, no aliases) is read in full,
+    /// every file of it.
+    #[test]
+    fn an_honest_repository_at_the_download_limit_is_read_in_full() {
+        let plain = |n: usize| {
+            format!(
+                "on: push\njobs:\n  build:\n    steps:\n{}",
+                (0..n)
+                    .map(|i| format!("      - run: cargo test --test t{i}\n"))
+                    .collect::<String>()
+            )
+        };
+        // 32 files of about 62 KB: 2 MB of text, the whole download limit.
+        let text = plain(1_600);
+        let paths: Vec<String> = (0..32)
+            .map(|i| format!(".github/workflows/w{i:02}.yml"))
+            .collect();
+        let files: Vec<(&str, &str)> = paths
+            .iter()
+            .map(|path| (path.as_str(), text.as_str()))
+            .collect();
+        let facts = facts_with(&files, &[]);
+
+        let read = ReadWorkflows::of(&facts);
+
+        assert_eq!(
+            read.len(),
+            32,
+            "every honest workflow of a repository at the download limit is read"
+        );
+        assert!(
+            read.read
+                .iter()
+                .all(|(_, workflow)| workflow.jobs.iter().all(|job| job.steps.len() == 256)),
+            "and each is read as far as a workflow is read at all"
+        );
+    }
 
     /// ADR-015 D2: a promise is one sentence. Two entries of a list, a heading
     /// and the text under it, or two paragraphs are not one sentence, while a
@@ -1808,6 +1978,7 @@ mod tests {
 #[cfg(test)]
 mod laws {
     use super::*;
+    use crate::workflow::WORKFLOW_SET_BYTES;
 
     rule_of!(
         detect_continuous_integration_for,
@@ -1821,6 +1992,44 @@ mod laws {
     rule_of!(detect_semantic_versioning_for, detect_semantic_versioning);
     use crate::file_contents::FileContents;
     use proptest::prelude::*;
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(16))]
+
+        /// ADR-015 D3, I2c: WHATEVER a repository's workflow files hold —
+        /// how many they are, how large each scalar is, how often its
+        /// aliases replay it — the reader keeps them within ONE allowance.
+        /// The bound does not follow from the number of files.
+        #[test]
+        fn any_set_of_workflows_is_held_within_one_allowance(
+            scalar in 1_000usize..60_000,
+            references in 0usize..40,
+            files in 1usize..33,
+        ) {
+            let crafted = crate::content_rules::tests::aliased_workflow(scalar, references);
+            let paths: Vec<String> = (0..files)
+                .map(|i| format!(".github/workflows/w{i:02}.yml"))
+                .collect();
+            let read = RepoFacts {
+                source_url: "https://github.com/acme/widget".to_string(),
+                contents: FileContents::Read(
+                    paths
+                        .iter()
+                        .map(|path| (path.clone(), crafted.clone()))
+                        .collect(),
+                ),
+                ..Default::default()
+            };
+
+            let held = ReadWorkflows::of(&read).retained_bytes();
+
+            prop_assert!(
+                held <= WORKFLOW_SET_BYTES,
+                "{files} files of {scalar} bytes with {references} aliases hold {held} bytes, \
+                 past the {WORKFLOW_SET_BYTES} bytes one repository's workflows may hold"
+            );
+        }
+    }
 
     proptest! {
         /// ADR-015 §7 `pageIsProved`: `NotRead` fires no content rule. Over

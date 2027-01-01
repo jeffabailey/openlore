@@ -387,14 +387,23 @@ impl GithubPort for GithubAdapter {
         // The coverage is read from the answer BEFORE the text moves into the
         // facts: the files are the largest thing a scan holds, and the
         // production container is small, so they are moved, never copied.
-        let coverage =
-            client::harvest_coverage(tree_truncated, !facts.language_bytes.is_empty(), &contents);
+        let read = client::ContentsRead::of(&contents);
         facts.contents = match contents {
             client::ContentsAnswer::NotRead => scraper_domain::FileContents::NotRead,
             client::ContentsAnswer::Read { files, .. } => scraper_domain::FileContents::Read(files),
         };
+        // A limit of the PURE read leaves evidence the rules wanted unread,
+        // and that cuts the harvest short as any other limit does (ADR-015
+        // D3, I2c) — otherwise a rescan of a repo whose workflows did not fit
+        // would withdraw a suggestion that is still valid (D4).
+        let detection = scraper_domain::detect(&facts);
+        let coverage = client::harvest_coverage(
+            tree_truncated,
+            !facts.language_bytes.is_empty(),
+            read.or_cut_short(detection.workflow_evidence_unread),
+        );
         Ok(Harvest {
-            signals: scraper_domain::detect_signals(&facts),
+            signals: detection.signals,
             coverage,
         })
     }

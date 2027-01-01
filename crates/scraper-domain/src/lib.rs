@@ -45,8 +45,8 @@ mod proptest_strategies;
 pub use content_rules::{ReadWorkflows, SCANNER_ACTIONS, SCANNER_COMMANDS, TEST_COMMANDS};
 pub use derive::derive_candidates;
 pub use detect::{
-    detect_signals, supplement_languages, uncounted_tree_language, MEMORY_SAFE_LANGUAGES,
-    STATIC_TYPE_SAFE_LANGUAGES,
+    detect, detect_signals, supplement_languages, uncounted_tree_language, Detection,
+    MEMORY_SAFE_LANGUAGES, STATIC_TYPE_SAFE_LANGUAGES,
 };
 pub use file_contents::FileContents;
 pub use mapping::{
@@ -61,7 +61,10 @@ pub use repo_facts::RepoFacts;
 pub use target::normalize_target;
 pub use tsconfig::a_skipped_base_decides;
 pub use wanted_files::is_a_workflow_path;
-pub use workflow::{Workflow, EVERY_CHANGE_TRIGGERS, MAX_COMMAND_BYTES};
+pub use workflow::{
+    Workflow, WorkflowAllowance, EVERY_CHANGE_TRIGGERS, MAX_COMMAND_BYTES, WORKFLOW_SET_BYTES,
+    WORKFLOW_SET_EXPANSION_BYTES, WORKFLOW_SET_NODES, WORKFLOW_SET_TEXT_BYTES,
+};
 
 // Re-export the shared value types so consumers can reach the whole derivation
 // vocabulary through `scraper_domain::` without also importing `ports::`.

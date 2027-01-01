@@ -553,3 +553,172 @@ fn a_commit_between_the_two_reads_withdraws_nothing() {
         priya.page.text()
     );
 }
+
+/// A workflow that runs the tests, which is what `continuous-integration`
+/// rests on (ADR-015 D3).
+const WORKFLOW_THAT_RUNS_THE_TESTS: &str = "name: ci\non:\n  push:\njobs:\n  \
+    verify:\n    runs-on: ubuntu-latest\n    steps:\n      - run: cargo test \
+    --locked\n";
+
+/// A workflow that IS read and spends the set's allowance: one long value, and
+/// the same value again by alias, so the text the reader holds is many times
+/// the bytes GitHub served (ADR-015 D3, I2c). Each file stays under what ONE
+/// document may hold, so none of them is refused.
+fn a_workflow_that_repeats_a_long_value(copies: usize) -> String {
+    let long = "y".repeat(60_000);
+    let mut yaml = format!("name: lint\non:\n  push:\nenv:\n  LONG: &long \"{long}\"\n");
+    for copy in 1..=copies {
+        yaml.push_str(&format!("  COPY_{copy}: *long\n"));
+    }
+    yaml.push_str(
+        "jobs:\n  lint:\n    runs-on: ubuntu-latest\n    steps:\n      \
+         - run: echo lint\n",
+    );
+    yaml
+}
+
+/// A workflow no reader will take at all: each level repeats the level below
+/// it ten times, so its replayed text runs away and the document is refused.
+fn a_workflow_that_grows_by_aliases(levels: usize) -> String {
+    let mut yaml = String::from("name: lint\non:\n  push:\nx-0: &a0 \"step\"\n");
+    for level in 1..=levels {
+        let below = level - 1;
+        yaml.push_str(&format!("x-{level}: &a{level}\n"));
+        for _ in 0..10 {
+            yaml.push_str(&format!("  - *a{below}\n"));
+        }
+    }
+    yaml.push_str(
+        "jobs:\n  lint:\n    runs-on: ubuntu-latest\n    steps:\n      \
+         - run: echo lint\n",
+    );
+    yaml
+}
+
+/// Tidepool with one workflow, the last in path order, that runs the tests.
+fn tidepool_whose_last_workflow_runs_the_tests() -> GithubRepo {
+    tidepool_with_a_root_lockfile()
+        .file(".github/workflows/99-ci.yml", WORKFLOW_THAT_RUNS_THE_TESTS)
+}
+
+/// ```gherkin
+/// Scenario Outline: A rescan whose allowance ran out before the last workflow
+///   withdraws nothing
+///   Given Priya's first scan read tidepool's only workflow, which runs the
+///     tests, and continuous-integration is waiting on her queue
+///   When four earlier workflows are added, <shape>, and she scans again
+///   Then the repo's page says some files are too large to read
+///   And, where the allowance was spent, continuous-integration is still
+///     waiting and nothing was withdrawn
+///
+///   Examples:
+///     | shape                                                           |
+///     | each read in full and together past the set's text allowance     |
+///     | each growing by aliases until the reader refuses it              |
+/// ```
+///
+/// evidence-based-philosophy-inference, slice I2c. ADR-015 D3/D4: a file the
+/// scan could not read is not evidence of absence. The allowance is spent in
+/// PATH order, so a repository can push the file that carries the evidence out
+/// of reach with earlier ones; the coverage is then `ContentsCutShort`, which
+/// withdraws nothing and says so on the page.
+///
+/// The first row is the one that can catch a wrong withdrawal: each early file
+/// holds one 60,000-byte value and eight aliases of it, which is under what ONE
+/// document may hold (`MAX_DOCUMENT_TEXT_BYTES`), so every one of them is read
+/// and spends about 540,000 bytes of `WORKFLOW_SET_TEXT_BYTES`; four of them
+/// pass 2,000,000 and leave nothing for `99-ci.yml`. The second row is refused
+/// outright, spends nothing, and therefore checks the notice alone.
+#[test]
+fn a_rescan_whose_allowance_ran_out_before_the_last_workflow_withdraws_nothing() {
+    /// The shape, the text of one early workflow, and whether it is read and
+    /// so spends the allowance.
+    type Row = (&'static str, fn() -> String, bool);
+    let rows: [Row; 2] = [
+        (
+            "each read in full and together past the set's text allowance",
+            || a_workflow_that_repeats_a_long_value(8),
+            true,
+        ),
+        (
+            "each growing by aliases until the reader refuses it",
+            || a_workflow_that_grows_by_aliases(9),
+            false,
+        ),
+    ];
+    let waiting = "continuous-integration";
+    let mut failures: Vec<String> = Vec::new();
+
+    for (shape, early, spends_the_allowance) in rows {
+        let world = ReviewWorld::new();
+        given_the_repos_as_they_were(&world);
+        world
+            .github
+            .put_repo("priyaraman", tidepool_whose_last_workflow_runs_the_tests());
+        let mut priya = given_pending_suggestions(&world, Persona::Priya);
+        let found = pending_on_queue(&mut priya);
+        assert!(
+            found
+                .iter()
+                .any(|card| card.contains(waiting) && card.contains("tidepool")),
+            "the scenario needs her continuous-integration waiting, from the \
+             workflow that runs the tests ({shape}).\nQueue: {found:?}"
+        );
+
+        let mut greedy = tidepool_whose_last_workflow_runs_the_tests();
+        for n in 0..4 {
+            greedy = greedy.file(&format!(".github/workflows/{n:02}-lint.yml"), &early());
+        }
+        world.github.put_repo("priyaraman", greedy);
+        let status = when_scan_finishes(&mut priya);
+        assert_eq!(status, "completed", "{shape}: {}", priya.page.text());
+
+        let page = when_opens(&world, "/repo/priyaraman/tidepool");
+        if !page.shows(CONTENTS_CUT_SHORT) {
+            failures.push(format!(
+                "WHAT: the page did not say that some files are too large to \
+                 read ({shape}).\n\
+                 WHY: a wanted file was left unread, so the page is partial and \
+                 the reader must be told (ADR-015 D3, ContentsCutShort).\n\
+                 HOW: show that notice whenever a wanted file was left \
+                 unread.\n{}",
+                page.text()
+            ));
+        }
+        if !spends_the_allowance {
+            continue;
+        }
+
+        let after = pending_on_queue(&mut priya);
+        if !after
+            .iter()
+            .any(|card| card.contains(waiting) && card.contains("tidepool"))
+        {
+            failures.push(format!(
+                "WHAT: a scan whose allowance ran out before the workflow that \
+                 runs the tests withdrew that suggestion ({shape}).\n\
+                 WHY: the evidence is in the file the scan never read; a file \
+                 it could not open never says no (ADR-015 D3/D4, \
+                 ContentsCutShort).\n\
+                 HOW: withdraw only after a COMPLETE scan.\nQueue: {after:?}"
+            ));
+        }
+        if priya.page.text().contains("withdrawn") {
+            failures.push(format!(
+                "WHAT: the summary counted a withdrawal that did not happen \
+                 ({shape}).\n\
+                 WHY: any coverage but Complete withdraws nothing (ADR-015 \
+                 D4).\n\
+                 HOW: count nothing for a partial scan.\nQueue:\n{}",
+                priya.page.text()
+            ));
+        }
+    }
+
+    assert!(
+        failures.is_empty(),
+        "{} of the rescan's observations failed:\n\n{}",
+        failures.len(),
+        failures.join("\n\n")
+    );
+}
