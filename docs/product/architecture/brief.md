@@ -130,8 +130,9 @@ Shipped slice extensions:
     (ACM default quota), a zoned primary while `phase = trial` (it would flip traffic before the
     cutover), and a region other than us-east-1 (L3). `deploy.sh` and `health-timer.sh` read the
     hostname from the descriptor (host via `CONFIG/index-host`) and refuse without it (L4).
-  - **This deployment**: primary `index.openlore.jeffbailey.us`, extra apex `openlore.space`, both by
-    hand (`openlore.space` at Namecheap: validation CNAME plus apex ALIAS).
+  - **This deployment**: primary `index.openlore.space`, no extra names, by hand at Namecheap
+    (validation CNAME plus CNAME `index`). Until 2027-01-02 the primary was
+    `index.openlore.jeffbailey.us`.
   - **Residue**: a by-hand name blocks the apply at certificate validation until its record exists
     (the live certificate keeps serving); an apex serves only search and `/healthz`; one
     certificate for all names. The tofu test oracle was probed on a minimal root; DISTILL runs it on
@@ -1483,7 +1484,7 @@ app).
   `/openlore/prod/indexer/repo-dids`, read on every pass.
 - **Edge**: CloudFront (ACM us-east-1, no OAC) with three all-method behaviors and one viewer-request
   CloudFront Function that allows the two routes and answers 404 otherwise. DNS is a manual
-  Cloudflare exact CNAME `index.openlore` → CloudFront, DNS-only, TTL 60.
+  Namecheap CNAME `index` (`index.openlore.space`) → CloudFront.
 - **Credentials**: NFR-IXD-8 is superseded for the indexer on Lambda: short-lived role credentials,
   no secret in the image, read-only roles on the read-only functions.
 - **Alarms**: A1-A3 reused (A3 is fed by the probe). A4: more than 3,000 search calls per 5 min.

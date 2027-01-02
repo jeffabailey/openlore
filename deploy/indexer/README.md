@@ -393,8 +393,9 @@ Start at minute 1 after a quarter-hour pass.
    and alarms only. Read the plan first. Apply. Then `deploy.sh lambda republish`, so `live` carries
    the new log target. The first probe line must reach `/openlore/prod/indexer` by minute 12. If this
    step will overrun, stop and run the abort below.
-3. Start `deploy.sh lambda cutover-watch` in a second terminal. In Cloudflare create the exact CNAME
-   `index.openlore` → `<distribution>.cloudfront.net`, DNS-only, TTL 60.
+3. Start `deploy.sh lambda cutover-watch` in a second terminal. At the DNS provider of
+   `index_hostname.name`, create the exact CNAME for that name → `<distribution>.cloudfront.net`, not
+   proxied, TTL 60.
    (`tofu output -raw distribution_domain` gives the domain.)
 4. Check through the public name: `/healthz` and search 200, a `via`/`x-cache` header from
    CloudFront, edge 404s.
